@@ -1,0 +1,65 @@
+import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { boardColumns } from '../../payload/workflow/tools/lib/boardtext.mjs';
+import { toWindow } from '../../payload/workflow/tools/lib/inwindow.mjs';
+import { stillShown, takeFigures, toBoard, toChange } from '../src/engine/figures';
+import { boardInPractice, changeInPractice } from '../src/engine/practice-figures';
+import { waitsOn } from '../src/shared/ending';
+import { floorOf, MOST_TILES } from '../src/shared/figures';
+
+const fresh = () => mkdtempSync(join(tmpdir(), 'cairvio figures '));
+const issue = (number: number, title: string, more: object = {}) => ({ number, title, labels: ['effort: small', 'feature'], column: 'Ready', state: 'open', body: '', ...more });
+
+describe('what a tool leaves for the window', () => {
+  it('is the board as the tool of the kit makes it, also a big one', () => {
+    const all = [issue(1, 'The map'), issue(2, 'The list', { body: 'Depends on: #1' }), issue(3, 'Busy', { column: 'In progress' }), ...Array.from({ length: 200 }, (_, i) => issue(10 + i, `Card ${i}`))];
+    const data = boardColumns({ all, ranked: all.filter((c) => c.number !== 3 && c.number !== 2), plan: { limit: 3, count: 1, free: 2, sessions: [[1]], after: [] }, goal: [], types: ['feature'] } as never), dir = fresh();
+    expect(toWindow('board', { ...(data as object), goal: 'Maps' }, dir)).toBe(true);
+    const [card] = takeFigures(dir), b = card!.blocks[0]!;
+    if (b.is !== 'board') throw Error('no board');
+    expect(b.board.goal).toBe('Maps');
+    expect(b.board.lanes.map((l) => l.lane)).toEqual(['doing', 'start', 'waits', 'later']);
+    expect(b.board.lanes[1]).toMatchObject({ groups: [{ command: '/work 1', cards: [{ id: '1', title: 'The map', size: 'small', type: 'feature', frees: 1 }] }] });
+    expect(b.board.lanes[2]!.groups[0]!.cards[0]).toMatchObject({ id: '2', why: 'Needs “The map” first' });
+    expect(b.board.lanes[3]).toMatchObject({ n: 200 });
+    expect(b.board.lanes[3]!.groups[0]!.cards.length).toBeLessThan(30);
+    // each comes by once, and leaves nothing behind
+    expect(takeFigures(dir)).toEqual([]);
+    expect(readdirSync(dir)).toEqual([]);
+  });
+  it('is left for nobody in a terminal', () => {
+    expect(toWindow('board', {}, '')).toBe(false);
+    expect(toWindow('board', {}, join(fresh(), 'gone'))).toBe(false);
+  });
+  it('never breaks the window when it is something else', () => {
+    for (const bad of [null, 3, [], {}, { columns: [] }, { columns: [1, 2, 3, 4], cards: 3 }, { parts: 'x' }, { parts: [{ name: 'a', files: [{ title: 'x', st: 'odd' }] }] }]) { expect(toBoard(bad)).toBeNull(); expect(toChange(bad)).toBeNull(); }
+    const dir = fresh();
+    writeFileSync(join(dir, 'figure-board.json'), '{ half');
+    expect(takeFigures(dir)).toEqual([]);
+    expect(toBoard({ columns: [{}, { groups: [{ command: '/work 1; rm -rf', cards: [1] }] }, {}, {}], cards: { 1: { title: 'A' } } })!.lanes[1]!.groups[0]).toEqual({ cards: [{ id: '1', title: 'A' }] });
+  });
+  it('waits for nothing, and the board goes when the person goes on', () => {
+    const dir = fresh();
+    boardInPractice({ additionalDirectories: [dir] }); changeInPractice({ additionalDirectories: [dir] });
+    const [change, board] = takeFigures(dir);
+    expect([change!.blocks[0]!.is, board!.blocks[0]!.is]).toEqual(['change', 'board']);
+    expect([change!, board!].map(waitsOn)).toEqual([false, false]);
+    expect([change!, board!].map(stillShown)).toEqual([true, false]);
+  });
+});
+
+describe('the parts of an app as blocks', () => {
+  it('stay in sight, each on its own spot, with the ones that change in front', () => {
+    for (const [changes, still] of [[1, 0], [1, 1], [3, 58], [4, 900], [40, 5]] as const) {
+      const { tiles, view: [x, y, w, h], left } = floorOf(changes, still);
+      expect(tiles.length + left).toBe(changes + still);
+      expect(tiles.length).toBeLessThanOrEqual(MOST_TILES);
+      expect(new Set(tiles.map((t) => `${t.x} ${t.y}`)).size).toBe(tiles.length);
+      for (const t of tiles) expect(t.x - 20 >= x && t.x + 20 <= x + w && t.y - 24 >= y && t.y + 10 <= y + h).toBe(true);
+      const back = tiles.filter((t) => t.at >= changes).map((t) => t.y);
+      expect(Math.min(...tiles.filter((t) => t.at < changes).map((t) => t.y))).toBeGreaterThanOrEqual(Math.max(...back, -Infinity));
+    }
+  });
+});

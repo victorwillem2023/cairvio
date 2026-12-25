@@ -86,7 +86,7 @@ function toBlock(raw: unknown, folder: string): ChatBlock | null {
   return say ? { is: 'text', say } : null;
 }
 const answered = (b: ChatBlock) => b.is === 'choose' || b.is === 'ask';
-const saidIn = (b: ChatBlock): string[] => (b.is === 'points' ? b.points : b.is === 'shape' ? saidInDivided(b.shape) : b.is === 'choose' ? [b.say, b.why ?? '', ...b.from.flatMap((o) => [o.name, o.says ?? '', ...(o.likes ?? [])])] : [b.say]);
+const saidIn = (b: ChatBlock): string[] => (b.is === 'points' ? b.points : b.is === 'shape' ? saidInDivided(b.shape) : b.is === 'choose' ? [b.say, b.why ?? '', ...b.from.flatMap((o) => [o.name, o.says ?? '', ...(o.likes ?? [])])] : 'say' in b ? [b.say] : []);
 
 /** A whole card, or null: one that lost a question on the way would ask something else than the agent meant. `no`: hears why, in words of Cairvio alone. */
 export function toCard(raw: unknown, folder: string, no: (why: string) => void = () => {}): ChatCard | null {

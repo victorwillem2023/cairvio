@@ -4,7 +4,7 @@
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { boardBrief, boardColumns, boardText } from '../../payload/workflow/tools/lib/boardtext.mjs';
@@ -112,6 +112,20 @@ describe('the board in text from npm run board -- --next', () => {
     assert.ok(figure.length <= WIDTH);
     assert.doesNotMatch(r.stdout, /Goes together|^together, /m);
     assert.deepEqual(boardBrief(null, [card(985, 'Router map', [], 'Waiting for your check')]), []);
+  });
+  it('goes to the window that has one, and only when the answer shows it', () => {
+    const cards = [{ number: 2, title: 'Receipt total', state: 'OPEN', labels: [], projectItems: [{ status: { name: 'Backlog' } }], body: '' }];
+    const show = mkdtempSync(join(tmpdir(), 'boardtext show ')), was = process.env.CAIRVIO_SHOW;
+    made.push(show);
+    process.env.CAIRVIO_SHOW = show;
+    try {
+      assert.match(board(cards).r.stdout, /^end of figure$/m);
+      assert.deepEqual(readdirSync(show), []);
+      const { r } = board(cards, '--draw');
+      assert.match(r.stdout, /^figure: the window draws it/m, r.stderr);
+      assert.doesNotMatch(r.stdout, /end of figure/);
+      assert.equal(JSON.parse(readFileSync(join(show, 'figure-board.json'), 'utf8')).cards[2].title, 'Receipt total');
+    } finally { if (was === undefined) delete process.env.CAIRVIO_SHOW; else process.env.CAIRVIO_SHOW = was; }
   });
   it('is printed between its two lines for the answer, and no page is written', () => {
     const { dir, r } = board([{ number: 2, title: 'Receipt total', state: 'OPEN', labels: [{ name: 'bug' }, { name: 'effort: small' }], projectItems: [{ status: { name: 'Backlog' } }], body: '' },

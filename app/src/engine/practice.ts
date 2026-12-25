@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 import type { Options, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Advice, Advised, Agent, Card, Extra, Local, Model, Phase, Point, Promised, SessionInfo, Who } from '../shared/types';
 import { OTHERWISE } from './decided';
+import { aboutFigure, figureTurn } from './practice-figures';
 import { formatJson } from '../../../payload/workflow/tools/lib/jsonlayout.mjs';
 import { extrasIn } from './asking';
 import { patch, type Drawer, type DrawWork } from './draw';
@@ -23,7 +24,7 @@ import { CLEAR_TILES, CLOSED, CLOSED_KEPT, CLOSED_STEPS, PLACES } from './practi
 import { takePart } from '../../../src/parts.mjs';
 import { layPracticeEffect } from './practice-effects';
 import { layPracticePart, layPracticeSystem } from './practice-parts';
-import { becomesInPractice, briefInPractice, chosenInPractice, choiceInPractice, decidedInPractice, followInPractice, gameIdeaInPractice, offerInPractice, piecesInPractice, POSTERS, suggestInPractice, waysInPractice } from './practice-wanted';
+import { becomesInPractice, briefInPractice, choiceInPractice, decidedInPractice, followInPractice, gameIdeaInPractice, offerInPractice, piecesInPractice, POSTERS, suggestInPractice, waysInPractice } from './practice-wanted';
 import { MISSES, missesTool } from './practice-tool';
 import { DRAWS_ONE, drawsOne, HAS_ONE, hasOne } from './practice-worth';
 import { EARLIER_SPIKE, spikeTurn } from './practice-spike';
@@ -454,9 +455,8 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
       waysInPractice(options);
       yield* talk('Here are three ways. Play each one for a minute, and keep the one that you want to go on with.');
       yield done();
-    } else if (/no agreed shape|\/arch design/i.test(text)) {
-      chosenInPractice(options);
-      yield* talk('I chose how to divide the code of your app, and wrote it down as a proposal. Nothing in the app changed.\n\nNeeded from you: a yes to the proposal, or tell me what bothers you.');
+    } else if (aboutFigure(text)) {
+      yield* figureTurn(text, options, use, talk);
       yield done();
     } else if (/start button/i.test(text)) {
       piecesInPractice(options);

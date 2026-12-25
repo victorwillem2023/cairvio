@@ -42,6 +42,7 @@ import { ghRun } from './lib/gh.mjs';
 import { readCard } from './lib/board.mjs';
 import { readConfig } from './lib/config.mjs';
 import { cmd, standalone, inMode } from './lib/standalone.mjs';
+import { IN_WINDOW, toWindow } from './lib/inwindow.mjs';
 // core.quotePath off: a name with an accent comes back as written, not quoted
 const git = (...a) => { try { return execFileSync('git', ['-c', 'core.quotePath=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }).trim(); } catch { return ''; } };
 const root = standalone?.projectRoot ?? (git('rev-parse', '--show-toplevel') || process.cwd());
@@ -203,6 +204,7 @@ const quiet = built && args.includes('--handover') && cardSmall && pageLooks ===
 if (!data) console.log('figure: none, ' + (built ? 'nothing changed against ' + MAIN + ' yet' : 'no part of the app changes'));
 else if (args.includes('--json')) console.log('data: ' + JSON.stringify(data));
 else if (quiet) console.log('figure: none, a small change with nothing to look at');
+else if (!built && toWindow('change', data)) console.log(IN_WINDOW);
 else showFigure(!built ? planText(data) : args.includes('--words') ? stepsText(data) : changeText(data));
 for (const f of pic.facts) console.log('  ' + f);
 

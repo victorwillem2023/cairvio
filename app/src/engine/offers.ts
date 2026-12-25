@@ -7,6 +7,7 @@ import { withChoices, withCorrected, withKept } from './pointed';
 import { CLEAR, KEEP, madeHere } from './reuse';
 import { BRIEF_FILE, corrected, CORRECTED, takeBrief } from './brief';
 import { CARDS_FILE, LOST, takeCards } from './chatcards';
+import { stillShown, takeFigures } from './figures';
 import { MOST_WANTED, WANTED_FILE } from './wanted';
 import { Part, type Desk } from './desk';
 import type { Work } from './work';
@@ -119,13 +120,14 @@ export class Offers extends Part {
   private get calm() { return this.s.handsOver || this.t.stages.includes('commit'); }
   takeCards() {
     const all = this.info.cards ?? [], no: string[] = [], more = this.cardsFile && this.tools.cards ? takeCards(this.cardsFile, all, this.tools.cards(this.info.project), (why) => no.push(why), this.tools.ideas && this.game && this.calm ? this.tools.ideas.refused(this.info.project) : null) : [];
+    if (this.cardsFile) more.push(...takeFigures(this.own('')));
     if (no.length) this.info.cardLost = no[0]!; else if (more.length) delete this.info.cardLost;
     // only words the person typed can ask for work that starts without a press
     // and not when the work since then came from the bar on a program
     const last = this.t.items.findLast((it) => it.kind === 'you' || (it.kind === 'elsewhere' && it.reply === PASSED)), typed = last?.kind === 'you' && this.info.typed?.includes(markOf(last.text));
     if (!typed) for (const c of more) delete c.asked;
     // the same card again takes the place of the one that still waits
-    if (more.length) this.info.cards = [...all.filter((c) => c.choice || c.button === 'board' || !more.some((m) => m.button === c.button && (m.title === c.title || c.button === 'chosen'))), ...more].slice(-MOST_KEPT_CARDS);
+    if (more.length) this.info.cards = [...all.filter((c) => c.choice || c.button === 'board' || !more.some((m) => m.button === c.button && (m.title === c.title || c.button === 'chosen' || (c.button === 'shown' && m.blocks[0]?.is === c.blocks[0]?.is)))), ...more].slice(-MOST_KEPT_CARDS);
   }
   /** An idea waits behind a quiet line, so nothing has to wait for it. */
   get showing() { return this.chatCards.some((c) => waitsOn(c) && !c.idea); }
@@ -133,11 +135,11 @@ export class Offers extends Part {
   /** The ones without an answer. One that went to the board says so until the person goes on, and comes back when this work is committed. */
   get chatCards(): ChatCard[] {
     const free = this.t.stages.includes('commit') && this.info.state !== 'working';
-    return (this.info.cards ?? []).filter((c) => !c.choice || (c.choice === 'yes' && c.button === 'board' && (c.asked ? c.waits || c.fresh : !c.into && (free || c.fresh))));
+    return (this.info.cards ?? []).filter((c) => (!c.choice && (c.button !== 'shown' || c.fresh || !this.t.stages.includes('commit'))) || (c.choice === 'yes' && c.button === 'board' && (c.asked ? c.waits || c.fresh : !c.into && (free || c.fresh))));
   }
   /** The person went on: what went to the board is known. A question on a card stays until they answer it or put it away. */
   passCards() {
-    if (this.info.cards) this.info.cards = this.info.cards.map(({ fresh: _fresh, ...c }) => c);
+    if (this.info.cards) this.info.cards = this.info.cards.filter(stillShown).map(({ fresh: _fresh, ...c }) => c);
     delete this.info.cardLost;
   }
   /** The answers on a card go to the agent. A question for one step goes first: these words would turn that step down. */

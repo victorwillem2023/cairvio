@@ -48,7 +48,7 @@ export function quietOf({ decided, handy }: Pick<SessionView, 'decided' | 'handy
 
 /** An idea of the agent that the person hasn't answered. It has no hurry, so it never takes the place of something else. */
 /** A card that waits for the person. A choice the agent made waits for nothing, unless they doubted it and have yet to say what it will be. */
-export const waitsOn = (c: ChatCard): boolean => !c.choice && (c.button !== 'chosen' || Boolean(c.challenge && !c.challenge.kept));
+export const waitsOn = (c: ChatCard): boolean => !c.choice && c.button !== 'shown' && (c.button !== 'chosen' || Boolean(c.challenge && !c.challenge.kept));
 export const ideaOf = ({ chatCards }: Pick<SessionView, 'chatCards'>): ChatCard | undefined => chatCards?.find((c) => c.idea && !c.choice);
 
 /**

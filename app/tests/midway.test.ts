@@ -163,12 +163,15 @@ describe('words sent while the agent works', () => {
   });
 
   it('are no yes anymore when they go again together with other words', async () => {
-    const p = await atWork();
-    p.s.say('commit'); await p.settle(); p.s.say('Wait, fix the header first'); await p.settle();
-    p.gives({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['fetch failed'] }); await p.settle();
-    await goOn(p);
-    expect(human(p)).toEqual(['Build it', 'commit', 'Wait, fix the header first']);
-    p.s.close();
+    // "wait" takes the yes back in the same message, so those words are the person's again
+    for (const [then, again] of [['Make the header blue', []], ['Wait, fix the header first', ['commit\n\nWait, fix the header first']]] as const) {
+      const p = await atWork();
+      p.s.say('commit'); await p.settle(); p.s.say(then); await p.settle();
+      p.gives({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['fetch failed'] }); await p.settle();
+      await goOn(p);
+      expect(human(p)).toEqual(['Build it', 'commit', then, ...again]);
+      p.s.close();
+    }
   });
 
   it('are kept when Stop is pressed twice', async () => {

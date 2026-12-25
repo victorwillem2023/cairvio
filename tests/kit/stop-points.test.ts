@@ -286,10 +286,10 @@ describe('commands that get around the plain spelling', () => {
   });
 
   it('takes a word back that a later sentence takes back, in the ways people say that', () => {
-    for (const t of ["merge it. no wait, don't", 'merge it! nee wacht', 'yes, merge it. But first fix the title.', 'done. nee wacht', 'done, no wait', 'merge it. I changed my mind']) assert.deepEqual([saidInPrompt(t).merge, saidInPrompt(t).commit], [undefined, false], t);
+    for (const t of ["merge it. no wait, don't", 'merge it! nee wacht', 'yes, merge it. But first fix the title.', 'done. nee wacht', 'done, no wait', 'merge it. I changed my mind', 'merge it. no the title is wrong']) assert.deepEqual([saidInPrompt(t).merge, saidInPrompt(t).commit], [undefined, false], t);
     for (const t of ['doe maar niet', 'toch niet', 'nog even wachten', 'ik wil eerst kijken', 'niet samenvoegen', "don't", "don't do it", 'never mind', 'nope', 'hang on', 'hold it', 'I changed my mind', 'let me look first', 'push nog niet', 'commit nog niet', 'sla nog niet op', 'merge nog niet', 'done. nee wacht']) assert.equal(saidInPrompt(t).clear, true, t);
     for (const t of ['zet het niet op main', 'zet het nog niet op main', 'merge nog niet', 'niet samenvoegen']) assert.equal(saidInPrompt(t).noMerge, true, t);
-    for (const t of ['wachtwoord veld is kapot', 'ok, no problem', 'nee hoor, prima', 'ok, stop the music when paused', 'undo that change to the header']) assert.equal(saidInPrompt(t).clear, false, t);
+    for (const t of ['wachtwoord veld is kapot', 'ok, no problem', 'nee hoor, prima', 'Is it worth it? No is a good answer.', 'No sound plays when I jump',  'ok, stop the music when paused', 'undo that change to the header']) assert.equal(saidInPrompt(t).clear, false, t);
   });
 
   it('hears a clear yes to a merge, and no merge in what is about the app', () => {

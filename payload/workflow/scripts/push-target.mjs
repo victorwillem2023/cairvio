@@ -23,7 +23,7 @@ function commandOnly(seg) {
     if (quote) { if (ch === quote && seg[i - 1] !== '\\') quote = ''; out += ch; continue; }
     if (ch === '"' || ch === "'") quote = ch;
     if (ch === '#' && /^$|\s/.test(seg[i - 1] ?? '')) break;
-    if (ch === '{' && /^$|[\s)]/.test(seg[i - 1] ?? '') && !/^\{[^{}\s]*,[^{}\s]*\}/.test(seg.slice(i))) break;
+    if (ch === '{' && /^$|[\s)]/.test(seg[i - 1] ?? '') && !/^\{[^{}\s]*,[^{}\s]*\}/.test(seg.slice(i, i + 300))) break;
     if (ch === '{') open++;
     if (ch === '}' && open-- === 0) break;
     if (ch === '<' || ch === '>') {

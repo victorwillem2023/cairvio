@@ -50,7 +50,7 @@ const NO_MERGE = /\b(?:don'?t|do not|not|never|niet|wait|wacht|stop|cancel|undo|
 const END = "(?=\\s*(?:$|[,.!;:)–-]))";
 const BACK = new RegExp(`^(?:(?:please|oh|sorry|actually|hm+|hey|yes|ja|ok|okay)[\\s,.!]+)*(?:${[
   'wait\\b', 'hold (?:on|off|it)\\b', 'hang on\\b', 'not (?:yet|done|now)', "stop\\b(?! (?:the|a|an|my|its|de|het) (?!commit|push|merge|save|work\\b))",
-  'no\\b(?!,? (?:problem|worries|rush|hurry|need|changes?|more|longer|issues?|errors?|bugs?|questions?)\\b)', 'nope\\b', 'nah\\b', 'never ?mind\\b',
+  `no\\b(?:(?!,? (?:problem|worries|rush|hurry|need|changes?|more|issues?|errors?|bugs?|questions?)\\b)${END}| (?:no|wait|don'?t|do not|not|stop|hold|never|the|it|i|that|this|you|commit|push|merge)\\b)`, 'nope\\b', 'nah\\b', 'never ?mind\\b',
   `(?:don'?t|do not)(?: do (?:it|this|that))?(?: (?:yet|now))?${END}`, "i(?:'ve| have)? changed my mind", '(?:let me|i want to|i(?:\'d| would) like to) (?:first )?(?:look|see|check|try|test)\\b(?=.*\\bfirst\\b)', 'let me first\\b',
   'wacht(?:en)?\\b', 'nog (?:even |een )?(?:wachten|niet)\\b', 'nee\\b(?! hoor,? (?:prima|goed|top|ok|doe maar)\\b)', 'niet (?:doen|nu|opslaan|bewaren|committen|pushen|mergen|samenvoegen)', 'toch (?:maar )?niet\\b',
   `(?:doe|laat) (?:(?:het|dit|dat|maar|nog|toch) )*niet${END}`, `laat maar${END}`, 'ik wil (?:het |dit |dat )?eerst\\b', 'ik (?:heb me bedacht|bedenk me)\\b',

@@ -1,8 +1,8 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { pathFacts } from '../src/engine/path';
+import { pathFacts, toSend } from '../src/engine/path';
 import { saveLines } from '../src/engine/compass';
 import { readTale, saveTale } from '../src/engine/tale';
 import { handlePath } from '../src/main/path';
@@ -45,13 +45,20 @@ describe('the one suggestion', () => {
     expect(id(now({ lines: 3, runs: true, built: 1, place: 'The pier', scenes: 2 }))).toBe('gray');
     expect(id(now({ lines: 3, runs: true, built: 1, place: 'The pier', scenes: 2, people: 2, sheets: 1, bare: 'Bram' }, { ticked: ['world'] }))).toBe('sheet');
     expect(id(now({ lines: 3, runs: true, built: 1, silent: 2 }))).toBe('sounds');
-    expect(id(now({ lines: 3, runs: true, built: 1 }))).toBeUndefined();
-    expect(id(now({ lines: 3, runs: true, built: 3 }))).toBe('people');
+    expect(id(now({ lines: 3, runs: true, built: 1 }))).toBe('people');
+    expect(id(now({ lines: 3, runs: true, built: 1 }, { ticked: ['people'] }))).toBeUndefined();
   });
   it('speaks of an app where it is one', () => {
     const s = suggest(now({ game: false, lines: 3, runs: true, built: 1 }), pages, null);
     expect(s).toMatchObject({ id: 'screens', act: { to: 'studio' } });
-    expect(suggest(now({ game: false, lines: 3, runs: true, built: 6 }), pages, null)).toMatchObject({ title: 'Let one person use it', button: 'Open your app' });
+    expect(suggest(now({ game: false, lines: 3, runs: true, built: 6 }), pages, null)).toMatchObject({ title: 'Let one person use it', button: 'Make a version to send' });
+  });
+  it('makes something for a friend first, and then shows where it stands', () => {
+    const done = now({ lines: 3, runs: true, built: 1 }), send = { name: 'Firefly.exe', path: 'dist/windows/Firefly.exe', at: 1, size: 9 };
+    expect(suggest(done, pages, 4)).toMatchObject({ id: 'people', button: 'Make a version to send' });
+    expect(suggest({ ...done, facts: { ...done.facts, send } }, pages, 4)).toMatchObject({ button: 'Show the file to send', act: { show: true } });
+    expect(suggest({ ...done, facts: { ...done.facts, cairvio: false } }, pages, 4)).toMatchObject({ button: 'Open your game' });
+    expect(id({ ...later(done), facts: { ...done.facts, send } })).toBeUndefined();
   });
   it('doesn’t stop when everything on the board is done', () => {
     const app = now({ game: false, lines: 3, runs: true, built: 1, drawn: 2 });
@@ -92,6 +99,12 @@ describe('what is read and kept', () => {
     expect(await pathFacts(dir, around)).toMatchObject({ lines: 3, scenes: 1, place: 'The pier', people: 1, sheets: 0, bare: 'Bram' });
     expect(await pathFacts(dir, { ...around, pages: [] })).toMatchObject({ scenes: 0, people: 0 });
   });
+  it('finds the newest file that somebody else can open', () => {
+    expect(toSend(dir)).toBeNull();
+    for (const [f, at] of [['dist/windows/Firefly.exe', 200], ['dist/old.zip', 100], ['dist/notes.txt', 900]] as const) { mkdirSync(join(dir, f, '..'), { recursive: true }); writeFileSync(join(dir, f), 'x'); utimesSync(join(dir, f), at, at); }
+    writeFileSync(join(dir, 'dist/empty.exe'), '');
+    expect(toSend(dir)).toEqual({ name: 'Firefly.exe', path: 'dist/windows/Firefly.exe', at: 200_000, size: 1 });
+  });
   it('doesn’t call a project that only just began something that works', async () => {
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: { dev: 'vite' } }));
     expect(await pathFacts(dir, { ...around, start })).toMatchObject({ ours: true, opens: true, runs: false });
@@ -101,7 +114,8 @@ describe('what is read and kept', () => {
   it('keeps what the person said for each project, also next to a file that broke', async () => {
     const file = join(dir, 'path.json'), run = new Map<string, (...a: unknown[]) => unknown>();
     let facts = { ...bare };
-    const shelf = handlePath((name, f) => { run.set(name, f as never); }, { file, known: (p) => { if (p !== '/a') throw Error('unknown'); return p; }, about: () => Promise.resolve({ cairvio: true, pages, ideas: 0, sessions: [], drawings: [] }), facts: () => Promise.resolve(facts) });
+    const shown: string[] = [];
+    const shelf = handlePath((name, f) => { run.set(name, f as never); }, { file, show: (f) => { shown.push(f); }, known: (p) => { if (p !== '/a') throw Error('unknown'); return p; }, about: () => Promise.resolve({ cairvio: true, pages, ideas: 0, sessions: [], drawings: [] }), facts: () => Promise.resolve(facts) });
     const ask = (name: string, ...a: unknown[]) => run.get(name)!('/a', ...a) as Promise<PathNow>;
     expect((await ask('path-tick', 'world', true)).ticked).toEqual(['world']);
     expect((await ask('path-tick', 'world', true)).ticked).toEqual(['world']);
@@ -112,6 +126,8 @@ describe('what is read and kept', () => {
     expect(suggest(await ask('path-later', first.id, first.print), pages, null)).toBeNull();
     facts = { ...facts, lines: 3 };
     expect(suggest(await ask('path'), pages, null)?.id).toBe('fun');
+    expect(() => run.get('path-show')!('/a')).toThrow(/isn’t there/);
+    expect(shown).toEqual([]);
     shelf.forget('/a');
     expect(shelf.of('/a')).toEqual({ ticked: [], later: {} });
     writeFileSync(file, '{ half');

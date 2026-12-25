@@ -13,6 +13,7 @@ const { cairvio } = window;
 type Kind = Made['kind'] | 'look' | 'drawing';
 const KINDS: [Kind, string, IconName][] = [['look', 'Taste', 'light'], ['drawing', 'Screens', 'studio'], ['picture', 'Pictures', 'app'], ['plan', 'Plans', 'read'], ['page', 'Docs', 'docs'], ['link', 'Pages on claude.ai', 'web']];
 type Open = { by: MadeBy; things: Made[]; at: number };
+const keyIn = (o: Open) => `${o.by.session} ${o.things[o.at]!.id}`;
 const day = (at: number) => new Date(at).toLocaleDateString([], { day: 'numeric', month: 'long' });
 export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const count = (n: number) => (n > 1 ? <small>{n} versions</small> : null);
@@ -25,6 +26,8 @@ export function Collection({ project, onSession, onPage, onDrawing, onArchitectu
   const [kind, setKind] = useState<Kind | null>(null);
   const [open, setOpen] = useState<Open | 'looks' | null>(null);
   const [shared, setShared] = useState(false);
+  /** The picture they just put on top of the page of the project. */
+  const [cover, setCover] = useState('');
   const [found, setFound] = useFinds();
   const fresh = found?.finds.filter((f) => !f.into).length ?? 0;
   useEffect(() => {
@@ -112,6 +115,7 @@ export function Collection({ project, onSession, onPage, onDrawing, onArchitectu
       ) : open && (
         <Large name={open.things[0]!.name} onClose={() => setOpen(null)} beside={<>
           {open.things.length > 1 && <div className="switch" role="group" aria-label="Version">{open.things.map((t, i) => <button key={t.id} aria-pressed={open.at === i} onClick={() => setOpen({ ...open, at: i })}>{i === open.things.length - 1 ? 'Now' : `Version ${i + 1}`}</button>)}{<button aria-pressed={open.at < 0} onClick={() => setOpen({ ...open, at: -1 })}>Side by side</button>}</div>}
+          {open.at >= 0 && open.things[open.at]!.kind === 'picture' && <button className="button" disabled={cover === keyIn(open)} title="It becomes the big picture of this project" onClick={() => void cairvio.path.cover(project.path, keyIn(open)).then(() => setCover(keyIn(open)), () => undefined)}>{cover === keyIn(open) ? 'On the project page now' : 'Use as cover'}</button>}
           <button className="button" onClick={() => onSession(open.by.session)}>Open the session</button>
         </>}>
           <div className={`side-by-side ${open.at < 0 ? 'all' : ''}`}>{(open.at < 0 ? open.things : [open.things[open.at]!]).map((t) => <Whole key={t.id} by={open.by} thing={t} />)}</div>

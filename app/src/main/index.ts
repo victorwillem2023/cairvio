@@ -981,7 +981,7 @@ handleBrand(handle, {
     return withChoices(words, file);
   }),
 });
-const pathShelf = handlePath(handle, { file: join(app.getPath('userData'), 'path.json'), known, about: async (project) => ({
+const pathShelf = handlePath(handle, { file: join(app.getPath('userData'), 'path.json'), known, show: (file) => shell.showItemInFolder(file), about: async (project) => ({
   start: starts.list().find((s) => s.path === project), cairvio: projectAt(project).cairvio, pages: await pagesOn(project).catch(() => []), ideas: stormShelf.get(project).thoughts.length, sessions: store.sessions, drawings: studio.list(project),
 }) });
 handleCompass(handle, { guess: demo ? practiceGuesser : guesser(query, cleanEnv()), known, mayChange });

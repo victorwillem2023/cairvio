@@ -60,14 +60,14 @@ describe('what there is to look at', () => {
   const made: MadeBy[] = [{ session: 'a', title: 'A', at: 10, things: [{ id: '1', kind: 'picture', name: 'Before map' }, { id: '2', kind: 'plan', name: 'Plan' }, { id: '3', kind: 'picture', name: 'After map' }] }];
   const drawing = (id: string, at: number, versions: unknown[]) => ({ id, name: id, at, shape: 'screen', rounds: [{ versions }] }) as unknown as Drawing;
   const names = (...o: Parameters<typeof lookable>) => lookable(...o).map((s) => s.name);
-  it('is every drawing with something in it, the newest first, and then every picture as it is now', () => {
-    expect(names(made, [drawing('new', 20, [{}]), drawing('empty', 30, []), drawing('old', 5, [{}])])).toEqual(['new', 'old', 'After map']);
+  it('is every drawing with something in it, the newest first, and not what an agent looked at for a test', () => {
+    expect(names(made, [drawing('new', 20, [{}]), drawing('empty', 30, []), drawing('old', 5, [{}])])).toEqual(['new', 'old']);
   });
   it('begins with the app as Cairvio saw it, but never with a look that found something broken', () => {
     const look = (id: string, at: number, faults?: number) => ({ id, at, state: 'done', ...(faults ? { faults } : {}) });
     const seen = (...l: unknown[]) => [session('a', 'quiet', { seen: l } as never)];
     expect(lookable(made, [drawing('new', 20, [{}])], seen(look('good', 8), look('bad', 9, 2)))[0]).toMatchObject({ name: 'How it looks now', look: 'good' });
-    expect(names(made, [], seen(look('bad', 9, 2)))).toEqual(['After map']);
+    expect(names(made, [], seen(look('bad', 9, 2)))).toEqual([]);
   });
   it('puts the look the project began with before newer drawings, and what the person chose before all of it', () => {
     const drawings = [drawing('new', 20, [{ id: 'n' }]), drawing('first', 5, [{ id: 'one' }, { id: 'two' }])];
@@ -75,6 +75,9 @@ describe('what there is to look at', () => {
     expect(lookable(made, drawings, [], { start: began })[0]).toMatchObject({ name: 'first', version: 'two' });
     expect(names(made, drawings, [], { start: began, cover: 'a 3' })).toEqual(['After map', 'first', 'new']);
     expect(names(made, drawings, [], { cover: 'not there anymore' })[0]).toBe('new');
+  });
+  it('can be any picture the person chose, also an earlier version', () => {
+    expect(names(made, [], [], { cover: 'a 1' })).toEqual(['Before map']);
   });
   it('fills the page only with a wide, sharp picture', () => {
     expect([fills(1600, 900), fills(390, 844), fills(640, 360), fills(3000, 600)]).toEqual([true, false, false, false]);

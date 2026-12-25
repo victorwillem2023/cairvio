@@ -1,5 +1,6 @@
 import { copyFileSync } from 'node:fs';
-import { pathFacts, type Around } from '../engine/path';
+import { join } from 'node:path';
+import { pathFacts, toSend, type Around } from '../engine/path';
 import { readKept, saveFile } from '../engine/save';
 import { STEPS, printOf, type PathNow, type Quiet, type StepKey } from '../shared/path';
 import type { Drawing, SessionInfo } from '../shared/types';
@@ -33,10 +34,10 @@ export class PathShelf {
 
 /** What the program knows of a project: `sessions` are those of every project. */
 export interface About extends Omit<Around, 'built' | 'drawn'> { sessions: SessionInfo[]; drawings: Drawing[] }
-interface Needs { file: string; known: (project: string) => string; about: (project: string) => Promise<About>; /** Another one in a test. */ facts?: typeof pathFacts }
+interface Needs { file: string; known: (project: string) => string; /** Opens the folder with this file in it. */ show: (file: string) => void; about: (project: string) => Promise<About>; /** Another one in a test. */ facts?: typeof pathFacts }
 
 /** The path from idea to finished on the page of a project. */
-export function handlePath(handle: Handle, { file, known, about, facts = pathFacts }: Needs): PathShelf {
+export function handlePath(handle: Handle, { file, known, show, about, facts = pathFacts }: Needs): PathShelf {
   const shelf = new PathShelf(file);
   const now = async (project: string): Promise<PathNow> => {
     const { sessions, drawings, ...is } = await about(project);
@@ -52,6 +53,11 @@ export function handlePath(handle: Handle, { file, known, about, facts = pathFac
   handle('path-cover', (project: string, key: unknown) => {
     if (typeof key === 'string' && key.length < 300) shelf.change(known(project), (k) => ({ ...k, cover: key }));
     return now(known(project));
+  });
+  handle('path-show', (project: string) => {
+    const it = toSend(known(project));
+    if (!it) throw Error('That file isn’t there anymore.');
+    show(join(project, it.path));
   });
   handle('path-later', async (project: string, id: unknown, print: unknown) => {
     const is = await now(known(project)), { built } = is.facts;

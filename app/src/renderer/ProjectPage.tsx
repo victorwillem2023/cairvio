@@ -23,6 +23,7 @@ const { cairvio } = window;
 export const BEHIND = ['ideas', 'brand', 'architecture', 'docs', 'collection', 'goes', 'allow', 'scripts'] as const satisfies Where[];
 /** So many of the last things stand under the big picture; the rest is one press away. */
 const LAST = 5;
+const size = (bytes: number) => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${Math.round(bytes / 1e6)} MB`);
 
 interface Props {
   project: Project;
@@ -131,6 +132,7 @@ export function ProjectPage({ project, start, places, linked, whole, sessions, o
             <h2>Made so far{all && all.length > 0 && places.includes('collection') && <button className="link" onClick={() => onPlace('collection')}>See everything<Icon name="right" size={14} /></button>}</h2>
             <ul>
               {last.map((s) => <li key={s.key}><button className="tile" aria-pressed={s === now} onClick={() => { setAt(s.key); front.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }}><span className="face"><Small seen={s} onGone={() => lost(s.key)} /></span><span className="name">{s.name}</span></button></li>)}
+              {path.send && <li><button className="tile" disabled={acts.busy} title="Show it in its folder" onClick={() => void acts.act({ show: true })}><span className="face sends"><Icon name="folder" size={26} /></span><span className="name">{path.send.name}<small>Ready to send, {size(path.send.size)}</small></span></button></li>}
               {all && last.length < LAST && <li><span className="lands">What you make next lands here</span></li>}
             </ul>
           </section>

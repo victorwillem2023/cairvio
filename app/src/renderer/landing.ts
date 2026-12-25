@@ -1,7 +1,6 @@
 import type { Card, CardList, Drawing, Made, MadeBy, SessionInfo, Start } from '../shared/types';
 import { firstCards, planned, type Board, type Spot } from './board';
 import { heldUp, mostFirst } from '../shared/waiting';
-import { versionsIn } from './versions';
 import type { Suggestion } from '../shared/path';
 
 /** The one thing to go on with, with what its button does: open a session, start a card of the board, or build one of the first cards. */
@@ -43,14 +42,15 @@ function versionOf(d: Drawing, start?: Start) {
 
 /**
  * Everything there is to look at, and of one thing only how it is now. The first one is the cover: what the person chose, or else the app as
- * Cairvio saw it, or else a drawing. What an agent looked at to test its work comes last, because an error screen can be among it.
+ * Cairvio saw it, or else a drawing. What an agent looked at to test its work stays in the Collection, because it can be an error screen or a sound wave.
+ * The one of those that the person chose as cover does stand here.
  */
 export function lookable(made: MadeBy[], drawings: Drawing[], sessions: SessionInfo[] = [], { start, cover }: { start?: Start | undefined; cover?: string | undefined } = {}): Seen[] {
   const newest = (a: Seen, b: Seen) => b.at - a.at;
   const app = sessions.flatMap((s): Seen[] => { const l = s.seen?.findLast((x) => x.state !== 'looking' && !x.faults); return l ? [{ key: `${s.id} seen ${l.id}`, name: 'How it looks now', at: l.at, session: s.id, look: l.id }] : []; }).sort(newest).slice(0, 1);
   const drawn = drawings.flatMap((drawing): Seen[] => { const v = versionOf(drawing, start); return v ? [{ key: drawing.id, name: drawing.name, at: drawing.at, drawing, version: v.id }] : []; }).sort((a, b) => Number(b.key === start?.drawing) - Number(a.key === start?.drawing) || newest(a, b));
-  const pictures = made.flatMap((by) => versionsIn(by.things).map((g) => g.at(-1)!).filter((t) => t.kind === 'picture').reverse().map((thing): Seen => ({ key: `${by.session} ${thing.id}`, name: thing.name, at: by.at, by, thing }))).sort(newest);
-  const all = [...app, ...drawn, ...pictures], mine = all.find((s) => s.key === cover);
+  const pictures = made.flatMap((by) => by.things.filter((t) => t.kind === 'picture').map((thing): Seen => ({ key: `${by.session} ${thing.id}`, name: thing.name, at: by.at, by, thing })));
+  const all = [...app, ...drawn], mine = [...all, ...pictures].find((s) => s.key === cover);
   return mine ? [mine, ...all.filter((s) => s !== mine)] : all;
 }
 

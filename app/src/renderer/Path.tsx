@@ -23,7 +23,7 @@ export function usePath(path: string | undefined, places: readonly string[], car
     again: () => { if (path) void take(path, cairvio.path.get(path), true); },
     steps: now && stepsOf(now, places, cards), next: now && suggest(now, places, cards), why,
     tick: (step: StepKey, on: boolean) => { if (path) void take(path, cairvio.path.tick(path, step, on)); },
-    cover: now?.cover,
+    cover: now?.cover, send: now?.facts.send,
     putCover: (key: string) => { if (path) void take(path, cairvio.path.cover(path, key)); },
     ready: now !== null,
     later: (s: Suggestion) => { if (path) void take(path, cairvio.path.later(path, nameOf(s), s.print)); },
@@ -38,6 +38,7 @@ export function useAct(project: string, { onPlace, onOpen, onStep }: Ways) {
     if ('to' in a) { onPlace(a.to); return; }
     if ('step' in a) { if (onStep) onStep(a.step); else onPlace('project'); return; }
     setBusy(true); setWhy('');
+    if ('show' in a) { await cairvio.path.show(project).catch((e: unknown) => setWhy(said(e))); setBusy(false); return; }
     try { onOpen('app' in a ? await cairvio.live.begin(project) : await cairvio.begin({ project, ...a.start })); } catch (e) { setWhy(said(e)); }
     setBusy(false);
   };

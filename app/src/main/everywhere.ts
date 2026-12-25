@@ -7,6 +7,7 @@ import type { BrowserWindow } from 'electron';
 import type { BrandShelf } from '../engine/brand';
 import { git } from '../engine/changes';
 import type { IdeaShelf } from '../engine/ideas';
+import { boardAt } from '../../../payload/workflow/tools/lib/boarduse.mjs';
 import { boards, brands, looks, newest } from '../engine/meeting';
 import type { StyleShelf } from '../engine/style-words';
 import { addressOf, keyOfAddress, putOnline, readJson, stepsOf } from '../engine/online';
@@ -102,9 +103,11 @@ async function inFolder<T>(run: (at: string) => Promise<T>): Promise<T> {
 /** The cards on Cairvio's own board as text, the same each time while no card changes. */
 const cardsOf = (cairvio: Ask) => ({
   async takes(path: string) {
-    return existsSync(join(path, 'cairvio.json')) && (JSON.parse(await cairvio(path, ['code', '--json'])) as { cards: string | null }).cards !== 'github';
+    return boardAt(path)?.use === 'cairvio';
   },
   async read(path: string) {
+    // cards at GitHub are on every computer already, and asking for them can need a version of Cairvio's checks that isn't here yet
+    if (boardAt(path)?.use === 'github') return null;
     if (!existsSync(join(path, 'cairvio.json')) || !(JSON.parse(await cairvio(path, ['board', '--where', '--json'])) as { here: unknown }).here) return null;
     return inFolder(async (at) => { const file = join(at, 'cards.json'); await cairvio(path, ['board', '--export', file]); return `${JSON.stringify({ ...JSON.parse(await readFile(file, 'utf8')) as object, exportedAt: '' }, null, 1)}\n`; });
   },

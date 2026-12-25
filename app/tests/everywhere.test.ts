@@ -197,7 +197,7 @@ describe('one board changed on two computers', () => {
   });
   it('keeps a logo that was changed on both twice', () => {
     const b = (svg: string) => ({ logos: [{ name: 'Leaf', svg }], colours: [], slogans: [], tone: [], names: [], picked: {}, letters: '' }) as unknown as Brand, now = brands(b('1'), b('2'), b('3'));
-    expect(now.logos.map((x) => x.name)).toEqual(['Leaf', 'Leaf (from the other computer)']); expect(brands(b('3'), b('3'), now)).toEqual(now);
+    expect(now.logos.map((x) => x.name)).toEqual(['Leaf', 'Leaf (other version)']); expect(brands(b('3'), b('3'), now)).toEqual(now);
   });
   it('throws no look away when both have many', () => {
     const many = (n: string) => Array.from({ length: 20 }, (_, i) => ({ ...STYLES[1]!, id: `${n}${i}` }));
@@ -262,7 +262,7 @@ describe('the private place', { timeout: 60_000 }, () => {
     for (const [c, p] of [[pc, a], [mac, b]] as const) {
       expect(c.kept.get(p)!.thoughts.map((t) => t.id).sort()).toEqual(['a', 'mac', 'pc']);
       expect([...c.all.keys()].map((id) => c.page(id)).sort()).toEqual(['three', 'two']);
-      expect(c.all.size).toBe(2);
+      expect([...c.all.values()].map((d) => d.name).sort()).toEqual(['Harbour', 'Harbour (from pc)']);
     }
   });
   it('takes a thrown away drawing along, but not one of a project that is only closed here or stands elsewhere now', async () => {

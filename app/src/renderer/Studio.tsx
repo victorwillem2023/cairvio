@@ -1,3 +1,4 @@
+import { ThrowAway } from './ThrowAway';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Drawing, OwnKind, Project, Shape, Version, Like } from '../shared/types';
 import type { Style } from '../shared/scene';
@@ -212,6 +213,7 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', notYe
         <span className="reel-slot" ref={setSlot} />
         {!plays && <div className="switch" role="group" aria-label="Light">{([['day', 'Day'], ['night', 'Night'], ['sun', 'Full sun']] as const).filter(([x]) => x !== 'sun' || (d.shape !== 'scene' && d.shape !== 'sprite')).map(([x, label]) => <button key={x} aria-pressed={light === x} onClick={() => { setLight(x); onNight?.(x === 'night'); }}>{label}</button>)}</div>}
         {v && !plays && <button className={`button ${buildable || usable ? 'quiet' : 'main'}`} onClick={() => run(save({ phone: on === 'phone', dark, ...(d.shape === 'scene' ? { view: viewOf(d, v) } : {}) }))}>Save as picture</button>}
+        {!onUse && !first && !drawing && last?.versions.length ? <ThrowAway what={d.name} onDrop={() => run(cairvio.studio.drop(d.id).then(onBack))} /> : null}
         {v && !onUse && d.shape === 'screen' && <button className="button quiet" disabled={drawing || busy} title="New screens then start from this look" onClick={() => void begin('taste')}>Make this my style</button>}
         {v && onUse && !plays ? <button className="button main" disabled={(waitsFor(d, v.id) && !anytime) || !use || busy} onClick={() => void take(v.id)}>{busy ? <span className="spin" /> : null}{use || notYet}</button> : v && (buildable || usable) && <button className="button main" disabled={waitsFor(d, v.id) || busy} onClick={() => void begin('build')}>{busy ? <span className="spin" /> : null}{d.shape === 'sprite' ? 'Put it in my game' : usable ? 'Use it in my app' : 'Build this'}</button>}
       </header>

@@ -26,7 +26,7 @@ export interface DrawingsHere { folder: string; list(path: string): Drawing[]; b
 export class PrivateDrawings {
   /** A film isn't read again while it is the same. */
   private readonly prints = new Map<string, string>();
-  constructor(private readonly folder: string, private readonly here: DrawingsHere, private readonly again: () => void) {}
+  constructor(private readonly folder: string, private readonly here: DrawingsHere, private readonly again: () => void, /** The computer that sent what stands there now. */ private readonly whose: (at: string) => Promise<string>) {}
 
   /** The files of a drawing with a mark for each, without those that are too large to send. */
   private async files(at: string, own?: string): Promise<{ files: Map<string, string>; large: boolean }> {
@@ -102,7 +102,7 @@ export class PrivateDrawings {
       if (bad) { stayed.push(`the drawing “${d!.name}”, because it holds what looks like ${bad}`); continue; }
       // changed on both: the other one gets a name of its own, beside this one, on every computer
       if (theirs && t !== was) {
-        const next = randomUUID(), called = `${d!.name} (from the other computer)`, other = pretty({ ...JSON.parse(text!) as Drawing, id: next, name: called });
+        const next = randomUUID(), called = `${d!.name} (from ${await this.whose(from)})`, other = pretty({ ...JSON.parse(text!) as Drawing, id: next, name: called });
         await copy(from, theirs.files.keys(), join(all, next));
         saveFile(join(all, next, 'drawing.json'), other);
         const files = (await this.files(join(all, next))).files;

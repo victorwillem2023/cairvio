@@ -26,8 +26,9 @@ function Block({ b, at, session, card, given, onGive, onTake }: { b: ChatBlock; 
   if (b.is === 'text') return <p>{agentSaid(b.say)}</p>;
   if (b.is === 'points') return <ul className="lines-of">{b.points.map((p, i) => <li key={i}>{agentSaid(p)}</li>)}</ul>;
   if (b.is === 'picture') return <figure><Shot session={session} card={card} name={b.picture} alt={b.say} />{b.say && <figcaption className="soft">{agentSaid(b.say)}</figcaption>}</figure>;
-  if (b.is === 'shape' || b.is === 'board' || b.is === 'change') return null;
   if (b.is === 'ask') return <label><span>{agentSaid(b.say)}</span><input placeholder="Your answer" value={(given[at] ?? '') as string} onChange={(e) => onGive({ ...given, [at]: e.target.value })} /></label>;
+  // a drawing has a card of its own
+  if (b.is !== 'choose') return null;
   const picked = (given[at] ?? []) as string[];
   const press = (name: string) => onGive({ ...given, [at]: picked.includes(name) ? picked.filter((n) => n !== name) : b.many ? [...picked, name] : [name] });
   const pick = (o: ChatOption) => <button key={o.name} aria-pressed={picked.includes(o.name)} onClick={() => press(o.name)}>{o.picture && !o.piece && <Shot session={session} card={card} name={o.picture} alt="" />}<strong>{agentSaid(o.name)}{o.name === b.advise && <small className="soft"> advised</small>}</strong>{o.says && <span className="soft">{agentSaid(o.says)}</span>}</button>;

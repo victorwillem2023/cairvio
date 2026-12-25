@@ -32,7 +32,8 @@ outside services, infrastructure (new resources under `infra/`), the AI wrapper.
 
 A table, one row per new or changed cost: what, the provider, now a month, at 10 times the users, one-off, the source (the
 price page, read now: `CLAUDE.md`, *Docs before memory*), and the date. Start from `npm run costs`, the real bill today, so the
-answer is "from €38 to €61 a month", not a number in the air. Count:
+answer is "from €38 to €61 a month", not a number in the air. With cards in the chat that can hold "costs", show it as
+`.claude/skills/estimate/shown.md` says instead of a table. Count:
 
 - servers, storage, data transfer out, a bigger database plan, a new managed service;
 - outside APIs per use (maps, routing, email, SMS, payments' fees), with today's use from the analytics or the logs;
@@ -58,7 +59,7 @@ Only what applies, one line each. For `project.audience: me`, leave out what onl
 ## 6. The verdict
 
 The cheapest way to get most of the value, the full version, and what you would do; whether it is worth it at this stage
-(`docs/company/ROADMAP.md`). Keep the tables. Give the consequence for the decision without quoting the same figures again.
+(`docs/company/ROADMAP.md`). Keep the tables or the drawing. Give the consequence for the decision without quoting the same figures again.
 
 > Sharing a finished ride lets coaches review it without paying for live map updates. I'd start there unless they need to intervene during the ride.
 > Needed from you: shape the cheap version first (my pick), or plan the full one?

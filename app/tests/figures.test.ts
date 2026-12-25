@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { boardColumns } from '../../payload/workflow/tools/lib/boardtext.mjs';
 import { toWindow } from '../../payload/workflow/tools/lib/inwindow.mjs';
-import { stillShown, takeFigures, toBoard, toChange } from '../src/engine/figures';
-import { boardInPractice, changeInPractice } from '../src/engine/practice-figures';
+import { sameFigure, stillShown, takeFigures, toBoard, toChange } from '../src/engine/figures';
+import { boardInPractice, builtInPractice, changeInPractice, troubleInPractice } from '../src/engine/practice-figures';
 import { waitsOn } from '../src/shared/ending';
 import { floorOf, MOST_TILES } from '../src/shared/figures';
 
@@ -47,6 +47,25 @@ describe('what a tool leaves for the window', () => {
     expect([change!.blocks[0]!.is, board!.blocks[0]!.is]).toEqual(['change', 'board']);
     expect([change!, board!].map(waitsOn)).toEqual([false, false]);
     expect([change!, board!].map(stillShown)).toEqual([true, false]);
+  });
+});
+
+describe('what was built, and where it keeps going wrong', () => {
+  it('is read whole, with what moved, and what was not in the plan', () => {
+    const dir = fresh();
+    builtInPractice({ additionalDirectories: [dir] }); troubleInPractice({ additionalDirectories: [dir] });
+    const cards = takeFigures(dir), built = cards.map((c) => c.blocks[0]!).find((b) => b.is === 'change')!, trouble = cards.map((c) => c.blocks[0]!).find((b) => b.is === 'trouble')!;
+    if (built.is !== 'change' || trouble.is !== 'trouble') throw Error('something else');
+    expect(built.change).toMatchObject({ built: true, quiet: 59, moved: [{ from: 3, to: 5 }, { from: 4, to: 2.5 }, { was: 'Nothing found' }], words: [{}, { unplanned: true }] });
+    expect(built.change.parts[1]!.files[1]).toMatchObject({ unplanned: true });
+    expect(trouble.trouble).toMatchObject({ quiet: 59, parts: [{ of: 40, files: [{ changes: 9, repairs: 4 }, {}, {}] }, { files: [] }] });
+    expect(cards.map(waitsOn)).toEqual([false, false]);
+  });
+  it('takes the place of the same drawing, and of no other', () => {
+    const dir = fresh(), opts = { additionalDirectories: [dir] };
+    changeInPractice(opts); const [plan] = takeFigures(dir);
+    builtInPractice(opts); troubleInPractice(opts); const later = takeFigures(dir);
+    expect(later.map((c) => [c.blocks[0]!.is, sameFigure(plan!, c)]).sort()).toEqual([['change', true], ['trouble', false]]);
   });
 });
 

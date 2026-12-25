@@ -7,7 +7,7 @@ import { withChoices, withCorrected, withKept } from './pointed';
 import { CLEAR, KEEP, madeHere } from './reuse';
 import { BRIEF_FILE, corrected, CORRECTED, takeBrief } from './brief';
 import { CARDS_FILE, LOST, takeCards } from './chatcards';
-import { stillShown, takeFigures } from './figures';
+import { sameFigure, stillShown, takeFigures } from './figures';
 import { MOST_WANTED, WANTED_FILE } from './wanted';
 import { Part, type Desk } from './desk';
 import type { Work } from './work';
@@ -127,7 +127,7 @@ export class Offers extends Part {
     const last = this.t.items.findLast((it) => it.kind === 'you' || (it.kind === 'elsewhere' && it.reply === PASSED)), typed = last?.kind === 'you' && this.info.typed?.includes(markOf(last.text));
     if (!typed) for (const c of more) delete c.asked;
     // the same card again takes the place of the one that still waits
-    if (more.length) this.info.cards = [...all.filter((c) => c.choice || c.button === 'board' || !more.some((m) => m.button === c.button && (m.title === c.title || c.button === 'chosen' || (c.button === 'shown' && m.blocks[0]?.is === c.blocks[0]?.is)))), ...more].slice(-MOST_KEPT_CARDS);
+    if (more.length) this.info.cards = [...all.filter((c) => c.choice || c.button === 'board' || !more.some((m) => m.button === c.button && (m.title === c.title || c.button === 'chosen' || sameFigure(m, c)))), ...more].slice(-MOST_KEPT_CARDS);
   }
   /** An idea waits behind a quiet line, so nothing has to wait for it. */
   get showing() { return this.chatCards.some((c) => waitsOn(c) && !c.idea); }

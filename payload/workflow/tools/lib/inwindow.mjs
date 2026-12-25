@@ -8,7 +8,7 @@ import { join } from 'node:path';
 /** What the agent reads instead of the figure. */
 export const IN_WINDOW = 'figure: the window draws it under your answer; do not draw, repeat or describe it';
 
-/** Leaves a figure's data for the window, whole or not at all. kind: board | change. True when the window has it. */
+/** Leaves a figure's data for the window, whole or not at all. kind: board | change | trouble. True when the window has it. */
 export function toWindow(kind, data, folder = process.env.CAIRVIO_SHOW) {
   if (!folder) return false;
   const file = join(folder, `figure-${kind}.json`), part = `${file}.${randomUUID()}`;

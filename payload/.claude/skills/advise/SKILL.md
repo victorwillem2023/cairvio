@@ -55,8 +55,9 @@ yourself, one at a time. Each one:
 
 ## 3. The board's view
 
-- A table: the options down, the advisors across, a few words each.
-- Explain the trade-off behind a disagreement or a shared constraint. Leave individual positions in the table.
+- The options against the advisors, a few words each: with cards in the chat that can hold "views", as
+  `.claude/skills/advise/shown.md` says; else a table, the options down and the advisors across.
+- Explain the trade-off behind a disagreement or a shared constraint. Leave individual positions there.
 - The unknowns, and the cheapest way to settle each (often the pilot).
 - Your recommendation as the chair, its cost from the advisors' sources, and the links.
 

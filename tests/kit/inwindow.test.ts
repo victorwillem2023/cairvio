@@ -30,6 +30,18 @@ describe('a figure in the window', () => {
     assert.equal(data.parts[0].name, 'Prices');
     assert.equal(data.parts[0].files[0].st, 'changed');
     assert.equal(data.untouched.length, 1);
+    // the same once it is built, and where the code keeps changing
+    put('src/core/total.ts', 'export const total = 2;\n'); put('src/core/vat.ts', 'export const vat = 21;\n');
+    const run = (...a: string[]) => spawnSync(process.execPath, ['workflow/tools/picture.mjs', ...a], { cwd: dir, encoding: 'utf8', env: { ...process.env, CAIRVIO_SHOW: show } });
+    git('checkout', '-qb', 'card'); git('add', '-A'); git('commit', '-qm', 'fix: the total is right again');
+    const made = run('total', '--built'); assert.equal(made.status, 0, made.stderr); assert.match(made.stdout, /^figure: the window draws it/m);
+    const built = JSON.parse(readFileSync(join(show, 'figure-change.json'), 'utf8'));
+    assert.equal(built.built, true);
+    assert.deepEqual(built.parts.find((p: { name: string }) => p.name === 'Prices').files.map((f: { st: string }) => f.st).sort(), ['changed', 'new']);
+    const often = run('--trouble', JSON.stringify({ card: null, why: ['It keeps coming back'], files: ['src/core/total.ts'], areas: [] }));
+    assert.equal(often.status, 0, often.stderr); assert.match(often.stdout, /^figure: the window draws it/m);
+    const trouble = JSON.parse(readFileSync(join(show, 'figure-trouble.json'), 'utf8'));
+    assert.deepEqual([trouble.why, trouble.parts[0].name, trouble.quiet.length], [['It keeps coming back'], 'Prices', 1]);
     for (const none of ['', join(show, 'gone')]) assert.match(draw(none).stdout, /^figure:\n[\s\S]*Prices[\s\S]*^end of figure$/m);
   });
 });

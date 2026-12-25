@@ -138,11 +138,11 @@ export function findingWords(text) {
 
 /** A file's name in the text: what the brief says an unplanned file is for (its Step's title, else its card's), its step's title
  * (the brief's, else its opening words), else its file name. */
-const titleOf = (d, n) => (n.what || d.steps?.[n.id]?.title ? cap(n.what || d.steps[n.id].title) : n.path.slice(n.path.lastIndexOf('/') + 1));
-const stOf = (n) => (n?.kind === 'added' ? 'new' : n?.kind === 'removed' ? 'removed' : n?.kind === 'changed' ? 'changed' : 'same');
+export const titleOf = (d, n) => (n.what || d.steps?.[n.id]?.title ? cap(n.what || d.steps[n.id].title) : n.path.slice(n.path.lastIndexOf('/') + 1));
+export const stOf = (n) => (n?.kind === 'added' ? 'new' : n?.kind === 'removed' ? 'removed' : n?.kind === 'changed' ? 'changed' : 'same');
 
 /** The way a request goes: the brief's Path (its stops marked from their files), else the one read from the imports. */
-function stopsOf(d) {
+export function stopsOf(d) {
   const byId = new Map(d.nodes.map((n) => [n.id, n]));
   if (d.path?.length) return { by: 'brief', stops: d.path.map((s) => ({ title: s.title, id: s.id, st: s.id ? (s.added ? 'new' : s.removed ? 'removed' : 'changed') : 'same' })) };
   if (!d.way || d.way.length < 2) return null;
@@ -236,7 +236,7 @@ const lookLines = (looks) => looks.flatMap((x) => wrap(x.pill + ': ' + x.text, W
 const unchanged = (names) => (names.length ? hang('Unchanged: ' + (names.length <= 5 ? said(names) : names.slice(0, 4).join(', ') + ' and ' + (names.length - 4) + ' more parts')) : []);
 
 /** The change's data with what its text needs filled in: an unplanned file with no words of its own gets its opening words. */
-const filled = (data) => ({ ...data, nodes: (data.nodes ?? []).map((n) => (n.app && n.unplanned && n.what == null ? { ...n, what: openingWords(n.lines) } : n)), links: data.links ?? [], findings: data.findings ?? [], parts: data.parts ?? [] });
+export const filled = (data) => ({ ...data, nodes: (data.nodes ?? []).map((n) => (n.app && n.unplanned && n.what == null ? { ...n, what: openingWords(n.lines) } : n)), links: data.links ?? [], findings: data.findings ?? [], parts: data.parts ?? [] });
 
 /**
  * The change as text, in this order and nothing else: the headline and its opening paragraph, where a request goes, where in

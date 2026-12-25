@@ -1,14 +1,16 @@
-import { useMemo, useState } from 'react';
-import { floorOf, type BoardFigure, type BoardGroup, type BoardLane, type ChangeFigure, type ChangePart, type Lane, type Mark } from '../shared/figures';
+import { useState } from 'react';
+import type { BoardFigure, BoardGroup, BoardLane, Lane } from '../shared/figures';
 import { agentSaid } from '../shared/plain';
-import type { ChatCard, SessionView } from '../shared/types';
-import { Icon } from './Icon';
+import type { ChatBlock, ChatCard, SessionView } from '../shared/types';
+import { Change, Trouble } from './Changes';
+import { Icon, type IconName } from './Icon';
 import { said } from './Studio';
+import { Costs, Jobs, Stack, Views } from './Told';
 import './figures.css';
 
 const { cairvio } = window;
 /** What isn't about now shows a few, and the rest after a press. */
-const FEW = 3, FEW_FILES = 4, FEW_STILL = 10;
+const FEW = 3;
 const LANES: Record<Lane, string> = { doing: 'Busy now', start: 'You can start now', waits: 'Waits for something', later: 'Later' };
 const SIZES: Record<string, string> = { small: 'Small', medium: 'Medium', large: 'Large' };
 
@@ -55,70 +57,30 @@ function Board({ b, view, onSession }: { b: BoardFigure; view: SessionView; onSe
   return <>{b.goal && <p className="for-goal"><span className="soft">Your goal</span><strong>{b.goal}</strong></p>}<div className="fig-lanes">{b.lanes.map((l) => <LaneOf key={l.lane} l={l} view={view} onSession={onSession} />)}</div></>;
 }
 
-const MARKS: Record<Mark, string> = { changed: 'Changes', new: 'New', removed: 'Goes away' };
-function PartOf({ p, on, onPick }: { p: ChangePart; on: boolean; onPick: () => void }) {
-  const [all, setAll] = useState(false), folds = p.files.length > FEW_FILES + 1, files = all || !folds ? p.files : p.files.slice(0, FEW_FILES);
-  return (
-    <li className={on ? 'on' : ''}>
-      <button className="part-name" aria-pressed={on} onClick={onPick}><strong>{p.name}</strong><span className="soft">{p.n === 1 ? '1 thing' : `${p.n} things`}</span></button>
-      <ul>{files.map((f, i) => <li key={i}><span className={`fig-mark ${f.mark}`}>{MARKS[f.mark]}</span><span>{agentSaid(f.title)}</span></li>)}</ul>
-      {folds && <button className="more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show ${p.files.length - FEW_FILES} more`}</button>}
-      {(all || !folds) && p.n > p.files.length && <p className="dim">And {p.n - p.files.length} more</p>}
-    </li>
-  );
+const ICONS: Partial<Record<ChatBlock['is'], IconName>> = { board: 'board', change: 'fork', trouble: 'alert', views: 'talk', costs: 'scales', stack: 'docs', jobs: 'fork' };
+function Drawing({ b, view, onSession }: { b: ChatBlock; view: SessionView; onSession: (id: string) => void }) {
+  switch (b.is) {
+    case 'board': return <Board b={b.board} view={view} onSession={onSession} />;
+    case 'change': return <Change d={b.change} />;
+    case 'trouble': return <Trouble d={b.trouble} />;
+    case 'views': return <Views d={b.views} />;
+    case 'costs': return <Costs d={b.costs} />;
+    case 'stack': return <Stack d={b.stack} />;
+    case 'jobs': return <Jobs d={b.jobs} />;
+    case 'text': return <p>{agentSaid(b.say)}</p>;
+    case 'points': return <ul className="lines-of">{b.points.map((p, i) => <li key={i}>{agentSaid(p)}</li>)}</ul>;
+    default: return null;
+  }
 }
 
-/** Every part of the app as a block. The ones that change stand in front. */
-function Floor({ d, pick, onPick }: { d: ChangeFigure; pick: number | null; onPick: (at: number) => void }) {
-  const { tiles, view, left } = useMemo(() => floorOf(d.parts.length, d.quiet), [d]);
-  const words = `${d.parts.length} of ${d.parts.length + d.quiet} parts change`;
-  return (
-    <figure className="fig-floor">
-      <svg viewBox={view.join(' ')} role="img" aria-label={`${words}: ${d.parts.map((p) => p.name).join(', ')}`} style={{ maxWidth: Math.max(180, view[2] * 1.6) }}>
-        {tiles.map(({ x, y, at }) => {
-          const part = d.parts[at], h = part ? 14 : 4;
-          return (
-            <g key={at} className={part ? (pick === null || pick === at ? 'fig-tile lit' : 'fig-tile dimmed') : 'fig-tile'} onClick={part && (() => onPick(at))}>
-              <title>{part ? part.name : d.still[at - d.parts.length] ?? 'Stays as it is'}</title>
-              <polygon className="top" points={`${x},${y - 10 - h} ${x + 20},${y - h} ${x},${y + 10 - h} ${x - 20},${y - h}`} />
-              <polygon className="left" points={`${x - 20},${y - h} ${x},${y + 10 - h} ${x},${y + 10} ${x - 20},${y}`} />
-              <polygon className="right" points={`${x + 20},${y - h} ${x},${y + 10 - h} ${x},${y + 10} ${x + 20},${y}`} />
-            </g>
-          );
-        })}
-      </svg>
-      <figcaption><strong>{words}</strong><span className="soft">{d.quiet ? `The other ${d.quiet === 1 ? 'one stays' : `${d.quiet} stay`} as they are.${left ? ` ${left} of them aren’t drawn.` : ''}` : 'Every part of your app changes.'}</span></figcaption>
-    </figure>
-  );
-}
-
-function Change({ d }: { d: ChangeFigure }) {
-  const [pick, setPick] = useState<number | null>(null), [still, setStill] = useState(false);
-  const choose = (at: number) => setPick(pick === at ? null : at);
-  return (
-    <>
-      {d.headline && <strong className="title">{agentSaid(d.headline)}</strong>}
-      {d.fits && <p className="green fig-verdict"><Icon name="ok" size={15} /><span>{agentSaid(d.fits)}</span></p>}
-      {d.watch && <p className="amber fig-verdict"><Icon name="alert" size={15} /><span>{agentSaid(d.watch)}</span></p>}
-      <div className="fig-changes"><Floor d={d} pick={pick} onPick={choose} /><ul className="parts-of">{d.parts.map((p, i) => <PartOf key={p.name + i} p={p} on={pick === i} onPick={() => choose(i)} />)}</ul></div>
-      {d.way.length > 0 && <div className="fig-way"><small className="soft">How it goes through your app</small><ol>{d.way.map((s, i) => <li key={i} className={s.changes ? 'lit' : ''}><strong>{s.name}</strong>{s.does && <small>{agentSaid(s.does)}</small>}</li>)}</ol></div>}
-      {d.looks.length > 0 && <div className="looks-of"><h4>Worth checking</h4><ul>{d.looks.map((l, i) => <li key={i}><span className="amber">{l.what}</span><span>{agentSaid(l.says)}</span></li>)}</ul></div>}
-      {d.still.length > 0 && <div className="still-of"><button className="more" aria-expanded={still} onClick={() => setStill(!still)}>{still ? 'Hide what stays as it is' : 'What stays as it is'}</button>{still && <Still names={d.still} n={d.quiet} />}</div>}
-    </>
-  );
-}
-function Still({ names, n }: { names: string[]; n: number }) {
-  const [all, setAll] = useState(false), some = all ? names : names.slice(0, FEW_STILL), rest = n - some.length;
-  return <p>{some.map((s, i) => <span key={i} className="tag">{s}</span>)}{rest > 0 && (all ? <span className="dim">and {rest} more</span> : <button className="more" onClick={() => setAll(true)}>and {rest} more</button>)}</p>;
-}
-
-/** A figure of a tool, under the answer it belongs to. There is nothing to answer on it. Once the person went on it takes one line. */
+/** A drawing under the answer it belongs to, with nothing to answer on it. Once the person went on it takes one line. */
 export function ShownCard({ view, now, onSession }: { view: SessionView; now: ChatCard; onSession: (id: string) => void }) {
-  const [open, setOpen] = useState<boolean>(), shows = open ?? !!now.fresh, b = now.blocks[0];
+  // where the trouble is explains a plan, so it only opens after a press
+  const main = now.blocks.find((b) => ICONS[b.is])?.is ?? 'board', [open, setOpen] = useState<boolean>(), shows = open ?? (!!now.fresh && main !== 'trouble');
   return (
     <li className="report chatcard fig">
-      <button className="head" aria-expanded={shows} onClick={() => setOpen(!shows)}><span className="blue"><Icon name={b?.is === 'board' ? 'board' : 'fork'} /></span><span className="name">{now.title}</span><span className={shows ? 'flip' : ''}><Icon name="down" size={14} /></span></button>
-      {shows && <div className="blocks">{b?.is === 'board' ? <Board b={b.board} view={view} onSession={onSession} /> : b?.is === 'change' ? <Change d={b.change} /> : null}</div>}
+      <button className="head" aria-expanded={shows} onClick={() => setOpen(!shows)}><span className={main === 'trouble' ? 'amber' : 'blue'}><Icon name={ICONS[main]!} /></span><span className="name">{agentSaid(now.title)}</span><span className={shows ? 'flip' : ''}><Icon name="down" size={14} /></span></button>
+      {shows && <div className="blocks">{now.blocks.map((b, i) => <Drawing key={i} b={b} view={view} onSession={onSession} />)}</div>}
     </li>
   );
 }

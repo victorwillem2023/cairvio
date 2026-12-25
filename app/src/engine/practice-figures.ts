@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { aboutTold, toldTurn } from './practice-told';
 import { chosenInPractice } from './practice-wanted';
 
 // What the tools of the kit leave for the window, in a practice project that has grown big: many cards, and many parts.
@@ -48,13 +49,45 @@ export function changeInPractice(options: Options) {
   });
 }
 
+export function builtInPractice(options: Options) {
+  leave(options, 'change', {
+    built: true, topic: 'routes', headline: 'A city shows five loops now', verdict: { word: 'Watch', text: 'One change was not in the plan' }, line: [],
+    parts: [
+      { name: 'Finding loops', files: [{ title: 'How many loops you get', st: 'changed' }, { title: 'What counts as a city', st: 'new' }, { title: 'The old limit of three', st: 'removed' }] },
+      { name: 'The list', files: [{ title: 'Room for five', st: 'changed' }, { title: 'The colour of a long loop', st: 'changed', unplanned: true }] },
+    ],
+    untouched: Array.from({ length: 59 }, (_, i) => STILL[i] ?? `Part ${i + 3}`), looks: [],
+    moved: [{ title: 'Most loops in a city', was: '3', now: '5', from: 3, to: 5, lines: [], why: 'You asked for more choice in a city' }, { title: 'Longest wait for the map', was: '4 seconds', now: '2.5 seconds', from: 4, to: 2.5, lines: [] }, { title: 'Words when there is no loop', was: 'Nothing found', now: 'No loop here yet. Try a longer walk.', lines: [] }],
+    words: [{ title: 'More to choose from in a city', before: 'You got three loops everywhere', now: 'You get five in a city, and three everywhere else' }, { title: 'Long loops stand out', before: '', now: 'A loop of more than 10 km has its own colour', unplanned: true }],
+    about: ['12 files, 3 new tests'],
+  });
+}
+export function troubleInPractice(options: Options) {
+  leave(options, 'trouble', {
+    why: ['You see the wrong number of loops again after each new kind of place'], quiet: Array.from({ length: 59 }, (_, i) => STILL[i] ?? `Part ${i + 3}`),
+    parts: [
+      { name: 'Finding loops', of: 40, files: [{ title: 'How many loops you get', changes: 9, repairs: 4 }, { title: 'Which loop is best', changes: 5, repairs: 1 }, { title: 'The size of a village', changes: 2, repairs: 0 }], last: [{ at: '2026-12-22', says: 'A village shows three loops again', repair: true }, { at: '2026-12-19', says: 'Islands count as a village' }] },
+      { name: 'The list', of: 40, files: [], last: [] },
+    ],
+  });
+}
+
 type Say = (text: string) => AsyncGenerator<SDKMessage>;
 type Use = (tool: string, input: Record<string, unknown>, output?: string) => AsyncGenerator<SDKMessage>;
 const SHAPE = /no agreed shape|\/arch design/i, NEXT = /^\/next\b/, CHANGES = /what (?:does|would) (?:it|this|that) (?:touch|change)/i;
-export const aboutFigure = (text: string) => SHAPE.test(text) || NEXT.test(text) || CHANGES.test(text);
+const BUILT = /show (?:me )?what you built/i, TROUBLE = /where (?:is|does) (?:the trouble|it keep)/i;
+export const aboutFigure = (text: string) => aboutTold(text) || BUILT.test(text) || TROUBLE.test(text) || SHAPE.test(text) || NEXT.test(text) || CHANGES.test(text);
 export async function* figureTurn(text: string, options: Options, use: Use, talk: Say): AsyncGenerator<SDKMessage> {
   const drawn = 'figure: the window draws it';
-  if (SHAPE.test(text)) {
+  if (aboutTold(text)) {
+    yield* toldTurn(text, options, talk);
+  } else if (BUILT.test(text)) {
+    builtInPractice(options);
+    yield* talk('A city shows five loops now, and everywhere else still shows three. I also gave long loops their own colour, which was not in the plan.\n\nNeeded from you: try it, and say “done” when it works.');
+  } else if (TROUBLE.test(text)) {
+    troubleInPractice(options);
+    yield* talk('The number of loops keeps going wrong, because three places decide it.\n\nNeeded from you: may I give it one place first?');
+  } else if (SHAPE.test(text)) {
     chosenInPractice(options);
     yield* talk('I chose how to divide the code of your app, and wrote it down as a proposal. Nothing in the app changed.\n\nNeeded from you: a yes to the proposal, or tell me what bothers you.');
   } else if (NEXT.test(text)) {

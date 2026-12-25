@@ -11,6 +11,7 @@ codesign --verify --deep --strict --verbose=2 /Applications/Cairvio.app
 app=/Applications/Cairvio.app/Contents
 "$(find $app -path '*claude-agent-sdk-darwin*/claude' -type f)" --version
 
+steps=() # what to do in the window, for what-shows.mjs
 # opens it, and says whether it still runs and what it shows
 try() {
   local name=$1; shift
@@ -22,16 +23,29 @@ try() {
   cat "$shots/$name.txt"
   kill -0 $pid
   [ -n "$page" ]
-  node build/what-shows.mjs 9333
-  # and a new project can be started from it
-  [ "$name" = practice ] || node build/what-shows.mjs 9333 'Start a new one' 'Throw ideas around'
+  node build/what-shows.mjs 9333 ${steps[@]+"${steps[@]}"}
+  if [ "$name" = signing ]; then
+    # Claude's own program waits for the answer of the browser, on a port of this computer
+    local asks waits=
+    asks=$(pgrep -f 'claude auth login' | head -1)
+    for _ in $(seq 20); do waits=$(lsof -a -nP -p "$asks" -iTCP -sTCP:LISTEN || true); [ -n "$waits" ] && break; sleep 1; done
+    echo "$waits"
+    [ -n "$waits" ]
+    sleep 5
+    pgrep -lx Safari # the browser of the Mac did open
+  fi
+  screencapture -x "$shots/$name-after.png" || true
   kill $pid; wait $pid || true
 }
-try practice --demo
+steps=('press:Plan first' 'type:Show five routes in a city' 'press:Send' 'see:Change something first')
+try plan --demo
+steps=('press:Practice' 'press:Start a new project' 'press:Throw ideas around' 'see:The dreamer' 'type:A game about a lighthouse' 'press:Send' 'see:thinking along')
+try board --demo
 # a person gets a question from the Mac for each of these folders that a program looks in, so a start stays out of them
 mkdir -p "$HOME"/{Documents,Desktop,Downloads,Music,Movies,Pictures,lookhere}
 sudo fs_usage -w -f pathname > /tmp/files.txt 2>&1 &
 sleep 3
+steps=('press:Start a new one' 'see:Throw ideas around')
 try real
 sudo pkill -INT fs_usage || true; sleep 2
 grep -E '(Cairvio|claude|node|git)[^/]*\.[0-9]+ *$' /tmp/files.txt > /tmp/ours.txt
@@ -41,6 +55,11 @@ grep -E "$HOME/lookhere.*Cairvio" /tmp/ours.txt | head -3 | grep .
 # asking whether such a folder is there gives no question; opening it, or anything in it, does
 asked="$HOME/(Documents|Desktop|Downloads|Music|Movies|Pictures)"
 if grep -E " (open|open_nocancel|openat|opendir) .*$asked|$asked/" /tmp/ours.txt; then echo 'The start opened a folder that a Mac asks about.'; exit 1; fi
+# nobody is signed in to Claude here, so the page of a new project says it and opens Claude's own page
+steps=('press:Start a new one' 'see:Throw ideas around' 'see:Claude needs you to sign in first' 'press:Sign in' 'see:Finish it in your browser')
+try signing
+sleep 2
+if pgrep -fl 'claude auth login'; then echo 'The sign-in still waits after Cairvio was closed.'; exit 1; fi
 [ ! -e "$HOME/Library/Application Support/cairvio-app/didnt-start.txt" ]
 # a new terminal finds the command
 env -i HOME="$HOME" /bin/zsh -lc 'command -v cairvio && cairvio --version'

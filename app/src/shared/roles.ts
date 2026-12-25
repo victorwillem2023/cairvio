@@ -19,7 +19,7 @@ export const isHelper = (v: unknown): v is Helper => (HELPERS as readonly unknow
 
 const NAMES = HELPERS.flatMap((id) => [callName(id, false), callName(id, true), ...ALSO[id]].map((n) => ({ id, n: n.toLowerCase() }))).sort((a, b) => b.n.length - a.n.length);
 /** Behind a name without a comma one of these has to come: "User needs an account" calls nobody. */
-const ASKS = 'please|can you|could you|would you|will you|help|give|look|take|think|tell|show|write|make|what|how|why';
+const ASKS = 'please|can you|could you|would you|will you|help me|give (?:me|us|your)|look at|take a look|tell me|show me|what do you|what would you|how would you';
 /** Who is called at the start of what somebody says, and what is asked of them. Null: nobody. */
 export function calledIn(text: string): { role: Helper; words: string } | null {
   const said = text.trim();

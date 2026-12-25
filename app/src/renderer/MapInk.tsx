@@ -20,15 +20,22 @@ const HUES: Record<Helper | 'you', string> = { maker: '#8fc46b', seller: '#e58fb
 const hue = (by: Helper | 'you') => ({ '--hue': HUES[by] }) as CSSProperties;
 const BOX = { wide: 316, high: 440 };
 
-interface Use { map: PartMapNow; here: readonly Piece[]; spots: Record<string, Spot>; layer: string; cam: Camera | null; size: { width: number; height: number }; box: RefObject<HTMLDivElement | null>; /** The card they picked. */ picked: string }
+interface Use { map: PartMapNow; here: readonly Piece[]; spots: Record<string, Spot>; layer: string; cam: Camera | null; size: { width: number; height: number }; box: RefObject<HTMLDivElement | null>; /** The pen is taken, so nothing else goes on with the next press. */ onTake: () => void; /** The card they picked. */ picked: string }
+
+/** Which marks don't have to draw themselves anymore: all that lay on any layer when the map opened, and what was shown since. */
+function useSeenInk({ ink, ready }: PartMapNow['ink']) {
+  const seen = useRef<Set<string> | null>(null);
+  if (ready) seen.current ??= new Set(ink.marks.map((m) => m.id));
+  return { has: (id: string) => seen.current?.has(id) ?? true, add: (id: string) => { seen.current?.add(id); } };
+}
 
 /** Drawing on the map, and what was drawn since the pen was taken. While it is on, the cards and the map under it don't move. */
-function usePen({ map, spots, layer, cam, box }: Use, onPut: (id: string) => void) {
+function usePen({ map, spots, layer, cam, box, onTake }: Use, onPut: (id: string) => void, onDrawn: (id: string) => void) {
   const { change } = map.ink, [on, setOn] = useState(false), [did, setDid] = useState<string[]>([]);
   const line = useLine((e) => { const r = box.current!.getBoundingClientRect(); return { x: (e.clientX - r.left - cam!.x) / cam!.k, y: (e.clientY - r.top - cam!.y) / cam!.k }; });
   /** How the cards really lie there, not how tall they are thought to be. */
   const lying = (): (Lying & { name: string })[] => [...(box.current?.querySelectorAll<HTMLElement>('[data-part]') ?? [])].flatMap((e) => { const id = e.dataset.part!, s = spots[id]; return s ? [{ id, x: s[0], y: s[1], wide: e.offsetWidth, tall: e.offsetHeight, name: map.looked.of.get(id)?.name ?? '' }] : []; });
-  const put = async (m: NewMark) => { const id = await change({ put: m }); if (id) { onPut(id); setDid((d) => [...d, id]); } };
+  const put = async (m: NewMark) => { const id = await change({ put: m }); if (id) { onDrawn(id); onPut(id); setDid((d) => [...d, id]); } };
   const note = (key: string) => put({ on: [key], layer, at: [0, 0], near: [] });
   const off = () => { line.stop(); setOn(false); setDid([]); };
   const still = (e: { target: EventTarget }) => (e.target as Element).closest('[data-still]') !== null;
@@ -39,14 +46,14 @@ function usePen({ map, spots, layer, cam, box }: Use, onPut: (id: string) => voi
     onPointerCancelCapture: () => line.stop(),
     onClickCapture: (e: { target: EventTarget; stopPropagation: () => void }) => { if (!still(e)) e.stopPropagation(); },
   } : {};
-  return { on, did, look: on ? `drawing with-pencil ${line.line.length > 1 ? 'draws' : ''}` : '', line, lying, note, off, hold, turn: () => (on ? off() : setOn(true)), last: did.findLast((id) => map.ink.ink.marks.some((m) => m.id === id)) };
+  return { on, look: on ? `drawing with-pencil ${line.line.length > 1 ? 'draws' : ''}` : '', line, lying, note, off, hold, turn: () => { if (on) off(); else { onTake(); setOn(true); } }, last: did.findLast((id) => map.ink.ink.marks.some((m) => m.id === id)) };
 }
 
 /** The pen on the map, what was marked with it, and what the agents say there. */
 export function useInkOnMap(use: Use) {
   const { map, here, spots, layer, cam, size, picked } = use;
   const { ink, change, ask } = map.ink, { looked, game, kinds } = map;
-  const [open, setOpen] = useState(''), pen = usePen(use, setOpen);
+  const [open, setOpen] = useState(''), seen = useSeenInk(map.ink), pen = usePen(use, setOpen, seen.add);
   const name = (k: string) => looked.of.get(k)?.name;
   const marks = useMemo(() => marksOn(ink.marks, looked, layer), [ink.marks, looked, layer]), chosen = marks.find((m) => m.id === open);
   useEffect(() => { setOpen(''); pen.line.stop(); }, [layer]);
@@ -77,7 +84,7 @@ export function useInkOnMap(use: Use) {
   };
 
   const drawing = <>
-    <InkLines marks={marks} spots={spots} zoom={cam?.k ?? 1} open={open} drawing={pen.line.line} writing={marks.flatMap((m) => { const busy = ink.busy[m.id], at = pinAt(m); return busy?.runs && at ? [{ id: m.id, by: busy.by, at }] : []; })} ready={map.ink.ready} byHand={pen.did} />
+    <InkLines here={new Set(here.map((p) => p.key))} marks={marks} spots={spots} zoom={cam?.k ?? 1} open={open} drawing={pen.line.line} writing={marks.flatMap((m) => { const busy = ink.busy[m.id], at = pinAt(m); return busy?.runs && at ? [{ id: m.id, by: busy.by, at }] : []; })} seen={seen} />
     {offers.map(({ m, offer, spot }) => <button key={m.id} className="offered" data-still style={{ left: spot[0], top: spot[1], ...hue(offer.by) }} onClick={() => setOpen(m.id)}><small>{helperName(offer.by, game)} suggests</small><strong>{offer.name}</strong></button>)}
   </>;
   const over = cam && <>
@@ -91,7 +98,7 @@ export function useInkOnMap(use: Use) {
   }
 
   return {
-    look: pen.look, hold: pen.hold, drawing, over, bar: <InkBar map={map} marks={marks} pen={pen} empty={!here.length} onCall={async (role, words) => { const id = await map.ink.call({ role, words, on: picked ? [picked] : [], layer }); if (id) setOpen(id); }} about={picked ? name(picked) : undefined} onAsk={(ids) => { setOpen(''); send(ids, 'maker'); }} />,
+    /** The pen is put away. */ away: pen.off, look: pen.look, hold: pen.hold, drawing, over, bar: <InkBar map={map} marks={marks} pen={pen} empty={!here.length} onCall={async (role, words) => { const id = await map.ink.call({ role, words, on: picked ? [picked] : [], layer }); if (id) setOpen(id); }} about={picked ? name(picked) : undefined} onAsk={(ids) => { setOpen(''); send(ids, 'maker'); }} />,
     note: (key: string) => void pen.note(key),
     /** True: Escape was for this. */
     close: () => { if (open) setOpen(''); else if (pen.on) pen.off(); else return false; return true; },
@@ -99,20 +106,18 @@ export function useInkOnMap(use: Use) {
 }
 
 /** How a mark looks on the map: as it was drawn, or as a script draws it. A plain note has only its pin. */
-function lineOf(m: MapMark, spots: Record<string, Spot>): string {
-  const [a, b] = m.on.map((k) => spots[k]);
+function lineOf(m: MapMark, all: Record<string, Spot>, here: ReadonlySet<string>): string {
+  // a part that lies on another layer has a place there, not here
+  const spots = Object.fromEntries(Object.entries(all).filter(([k]) => here.has(k))), [a, b] = m.on.map((k) => spots[k]);
   return m.line ? pathOf(drawnAt(m, spots)) : m.ring ? m.on.flatMap((k) => (spots[k] ? [circleRound(spots[k])] : [])).join('') : a && b && m.on.length === 2 ? arrowTo(a, b) : '';
 }
 /** Everything that is drawn on this layer. What comes in while the person looks, and wasn't drawn by their own hand, draws itself. */
-function InkLines({ marks, spots, zoom, open, drawing, writing, ready, byHand }: { /** Where an agent is answering now. */ writing: { id: string; by: Helper; at: Spot }[]; marks: MapMark[]; spots: Record<string, Spot>; zoom: number; open: string; drawing: { x: number; y: number }[]; ready: boolean; byHand: string[] }) {
-  /** Those that lay there already when the map opened. */
-  const old = useRef<Set<string> | null>(null);
-  if (ready) old.current ??= new Set(marks.map((m) => m.id));
+function InkLines({ marks, spots, zoom, here, open, drawing, writing, seen }: { /** Those that lay there already, or were drawn by the person's own hand. */ seen: { has: (id: string) => boolean; add: (id: string) => void }; /** The parts that lie on this layer. */ here: ReadonlySet<string>; /** Where an agent is answering now. */ writing: { id: string; by: Helper; at: Spot }[]; marks: MapMark[]; spots: Record<string, Spot>; zoom: number; open: string; drawing: { x: number; y: number }[] }) {
   return (
     <svg className="inklines" aria-hidden="true">
       {marks.map((m) => {
-        const d = lineOf(m, spots), hue = HUES[m.by ?? 'you'], look = m.id === open ? 'on' : undefined;
-        return d && (old.current?.has(m.id) || m.line || byHand.includes(m.id) ? <path key={m.id} className={look} style={{ stroke: hue }} d={d} /> : <DrawnLine key={m.id} className={look} hue={hue} zoom={zoom} d={d} />);
+        const d = lineOf(m, spots, here), hue = HUES[m.by ?? 'you'], look = m.id === open ? 'on' : undefined;
+        return d && (seen.has(m.id) || m.line ? <path key={m.id} className={look} style={{ stroke: hue }} d={d} /> : <DrawnLine key={m.id} className={look} hue={hue} zoom={zoom} d={d} onDone={() => seen.add(m.id)} />);
       })}
       {writing.map(({ id, by, at: [x, y] }) => <Pencil key={id} at={{ x: x + 26 / zoom, y: y - 8 / zoom }} hue={HUES[by]} zoom={zoom} />)}
       {drawing.length > 1 && <><path d={pathOf(drawing)} /><Pencil at={drawing.at(-1)} hue={HUES.you} zoom={zoom} /></>}
@@ -165,15 +170,15 @@ function InkBox({ map, m, name, at, onAsk, onKeep, onClose }: { map: PartMapNow;
   const { ink: { ink, change }, game, kinds, looked } = map, [text, setText] = useState(''), [sent, setSent] = useState(false), end = useRef<HTMLDivElement>(null);
   const busy = ink.busy[m.id], waits = isWaiting(m, ink.busy), failed = ink.failed[m.id], last = m.said.at(-1), offer = m.offer, one = m.on.length === 1 ? looked.of.get(m.on[0]!) : undefined;
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [m.said.length, busy?.by, Boolean(offer)]);
-  const say = async (words: string, then?: Helper) => { if (!words.trim()) return; setSent(true); const called = calledIn(words), by = called?.role ?? then; if ((called && !called.words) || await change({ say: called?.words || words, on: m.id }) !== undefined) { setText(''); if (by) onAsk(by); } setSent(false); };
+  const say = async (words: string, then?: Helper, plain = false) => { if (!words.trim()) return; setSent(true); const called = plain ? null : calledIn(words), by = called?.role ?? then; if ((called && !called.words) || await change({ say: called?.words || words, on: m.id }) !== undefined) { setText(''); if (by) onAsk(by); } setSent(false); };
   /** What still stands in the field goes along. */
   const go = (by: Helper) => { if (text.trim()) void say(text, by); else onAsk(by); };
   return (
-    <section className="inkbox" data-still style={at} aria-label={markSays(m, name)}>
+    <section className="inkbox" data-still onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }} style={at} aria-label={markSays(m, name)}>
       <header><h2>{markSays(m, name)}</h2><button className="tool" aria-label="Close" onClick={onClose}><Icon name="close" size={14} /></button></header>
       <div className="inksaid">
         {m.said.map((w, i) => <p key={i} style={hue(w.by)}><b>{w.by === 'you' ? 'You' : helperName(w.by, game)}</b>{w.text}</p>)}
-        {last?.ask && !busy && <div className="inkpicks">{last.ask.map((a) => <button key={a} className="button" disabled={sent} onClick={() => void say(a, last.by === 'you' ? 'maker' : last.by)}>{a}</button>)}</div>}
+        {last?.ask && !busy && <div className="inkpicks">{last.ask.map((a) => <button key={a} className="button" disabled={sent} onClick={() => void say(a, last.by === 'you' ? 'maker' : last.by, true)}>{a}</button>)}</div>}
         {offer && <div className="inkoffer" style={hue(offer.by)}>
           <small>A new part, not in your project yet</small><strong>{offer.name}</strong><p className="soft">{offer.is}</p>
           <p className="dim">{kindName(offer.kind, kinds)}{offer.uses.some(name) && `. Uses ${offer.uses.flatMap((k) => name(k) ?? []).join(', ')}`}</p>

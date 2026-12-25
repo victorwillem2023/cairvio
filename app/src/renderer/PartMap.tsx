@@ -50,7 +50,7 @@ export function PartMap({ map, name, sessions, looks, lies: { layer, on }, onLie
   // a suggestion or a search can lead to a card that is out of sight
   const wanted = useRef('');
   useEffect(() => { const s = spots[on]; if (!on || !cam || wanted.current === `${layer} ${on}`) return; wanted.current = `${layer} ${on}`; if (s && (s[0] * cam.k + cam.x < 0 || s[1] * cam.k + cam.y < 0 || (s[0] + CARD.wide) * cam.k + cam.x > size.width || (s[1] + CARD.high) * cam.k + cam.y > size.height - 130)) camera.to(s[0] + CARD.wide / 2, s[1] + CARD.high / 2); }, [on, layer, !cam]);
-  const ink = useInkOnMap({ map, here, spots, layer, cam, size, box: camera.box, picked: looked.on(on, layer) ? on : '' });
+  const ink = useInkOnMap({ map, here, spots, layer, cam, size, box: camera.box, onTake: () => setLinking(false), picked: looked.on(on, layer) ? on : '' });
   const q = find.trim().toLowerCase(), hits = (p: Piece): boolean => p.name.toLowerCase().includes(q) || looked.in(p.key).some(hits);
   const pick = looked.of.get(on);
   const press = (key: string, twice: boolean) => {
@@ -73,7 +73,7 @@ export function PartMap({ map, name, sessions, looks, lies: { layer, on }, onLie
       {!here.length && <p className="hollow soft">Nothing lies in “{looked.of.get(layer)?.name}” yet. Press New part, or drop a card on it one layer up.</p>}
       {layer && <Crumb looked={looked} layer={layer} name={name} onGo={go} />}
       {layer && <Outside looked={looked} pieces={pieces} layer={layer} here={here} onGo={(k) => go(looked.up(k).at(-1) ?? '', k)} />}
-      {pick && looked.on(on, layer) && <Picked map={map} p={pick} sessions={sessions} linking={linking} onLink={() => setLinking(!linking)} onIn={() => go(on)} onOpen={() => onOpen(on)} onSession={onSession} onNote={() => ink.note(on)} />}
+      {pick && looked.on(on, layer) && <Picked map={map} p={pick} sessions={sessions} linking={linking} onLink={() => { ink.away(); setLinking(!linking); }} onIn={() => go(on)} onOpen={() => onOpen(on)} onSession={onSession} onNote={() => ink.note(on)} />}
       {children}
       {ink.bar}
       <div className="pzoom" data-still>

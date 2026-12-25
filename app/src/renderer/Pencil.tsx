@@ -34,12 +34,12 @@ const PACE = { least: 550, most: 1700, each: 1.7 };
  * A line that draws itself, with the pencil at its end. For what nobody drew by hand here: an agent, or something that was said out loud.
  * It lies there at once for who wants no movement.
  */
-export function DrawnLine({ d, hue, zoom = 1, className }: Held & { d: string; className?: string | undefined }) {
+export function DrawnLine({ d, hue, zoom = 1, className, onDone }: Held & { /** It is drawn. */ onDone?: () => void; d: string; className?: string | undefined }) {
   const line = useRef<SVGPathElement>(null), pencil = useRef<SVGGElement>(null), wide = useRef(zoom), [done, setDone] = useState(still);
   wide.current = zoom;
   useEffect(() => {
     const path = line.current;
-    if (done || !path) return;
+    if (done || !path) { onDone?.(); return; }
     const long = path.getTotalLength(), lasts = Math.min(PACE.most, Math.max(PACE.least, long * PACE.each));
     let frame = 0, began = 0;
     const step = (now: number) => {
@@ -47,7 +47,7 @@ export function DrawnLine({ d, hue, zoom = 1, className }: Held & { d: string; c
       const part = Math.min(1, (now - began) / lasts), far = long * (part < .5 ? 2 * part * part : 1 - 2 * (1 - part) ** 2);
       path.style.strokeDasharray = `${far} ${long + 1}`;
       pencil.current?.setAttribute('transform', lies(path.getPointAtLength(far), wide.current));
-      if (part < 1) frame = requestAnimationFrame(step); else { path.style.strokeDasharray = ''; setDone(true); }
+      if (part < 1) frame = requestAnimationFrame(step); else { path.style.strokeDasharray = ''; setDone(true); onDone?.(); }
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);

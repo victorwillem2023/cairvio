@@ -47,6 +47,11 @@ describe('a line on the map', () => {
     editPart(dir, 'swim', { within: 'town' });
     expect(marksOn(all, lookIn(readPieces(dir).pieces), '')).toEqual([]);
     expect(marksOn(all, lookIn(readPieces(dir).pieces), 'town')).toHaveLength(1);
+    // the points are counted from the first part, so without it they have no place
+    const drawn = { ring: true as const, line: [0, 0, 9, 9] }, { pieces } = readPieces(dir);
+    expect(marksOn([mark({ on: ['gone', 'town'], ...drawn })], lookIn(pieces), '')[0]).toMatchObject({ on: ['town'], ring: true });
+    expect(marksOn([mark({ on: ['gone', 'town'], ...drawn })], lookIn(pieces), '')[0]!.line).toBeUndefined();
+    expect(marksOn([mark({ on: ['town', 'gone'], ...drawn })], lookIn(pieces), '')[0]!.line).toEqual([0, 0, 9, 9]);
   });
 });
 
@@ -59,7 +64,7 @@ describe('calling somebody by role', () => {
     expect(calledIn('Call in the dreamer')).toEqual({ role: 'dreamer', words: '' });
   });
   it('calls nobody when a sentence only begins with such a word', () => {
-    for (const t of ['User needs an account first', 'Sales go up at night', 'Make it calmer', 'The creator of this world is a whale', 'Users can swim', '']) expect(calledIn(t)).toBeNull();
+    for (const t of ['User needs an account first', 'Sales go up at night', 'Make it calmer', 'The creator of this world is a whale', 'Users can swim', 'Sales make no sense', 'Player what a mess', '']) expect(calledIn(t)).toBeNull();
   });
   it('has no name twice', () => { for (const play of [true, false]) { const all = rolesNow(play).flatMap((r) => [r.name, ...r.also]).map((n) => n.toLowerCase()); expect(all.filter((n, i) => all.indexOf(n) !== i && n !== 'player')).toEqual([]); } });
 });
@@ -154,11 +159,19 @@ describe('the marks of a project', () => {
     expect(() => a.call('call', { role: 'user', words: '', on: ['gone'] })).toThrow(/isn’t there/);
     expect(() => a.call('call', { role: 'boss', words: '', on: [] })).toThrow(/that name/);
   });
+  it('hear everybody who was called, one after the other', async () => {
+    const heard: string[] = [];
+    const a = open({ answer: async ({ by, mark: m }) => { heard.push(`${by} ${m.said.length}`); await new Promise((r) => setTimeout(r, 5)); return { said: [{ by, text: 'x' }] }; }, look: () => Promise.resolve([]) }), id = a.call<string>('change', { put: PUT });
+    a.call('ask', [id], 'maker'); a.call('ask', [id], 'doubter'); a.call('ask', [id], 'doubter');
+    await vi.waitFor(() => expect(a.now().marks[0]!.said.map((w) => w.by)).toEqual(['maker', 'doubter']));
+    expect(heard).toEqual(['maker 0', 'doubter 1']);
+    expect(a.now().busy).toEqual({});
+  });
   it('are at most three at the same time', async () => {
     let most = 0, busy = 0;
     const a = open({ answer: async () => { most = Math.max(most, ++busy); await new Promise((r) => setTimeout(r, 5)); busy--; return { said: [{ by: 'maker', text: 'x' }] }; }, look: () => Promise.resolve([]) });
     const ids = Array.from({ length: 6 }, () => a.call<string>('change', { put: PUT }));
-    a.call('ask', ids, 'maker');
+    a.call('ask', ids.slice(0, 2), 'maker'); a.call('ask', ids.slice(2, 4), 'maker'); a.call('ask', ids.slice(4), 'maker');
     await vi.waitFor(() => expect(a.now().marks.every((m) => m.said.length === 1)).toBe(true));
     expect(most).toBe(3);
   });

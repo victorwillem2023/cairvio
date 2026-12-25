@@ -40,7 +40,9 @@ class InkShelf {
   forget(project: string) { const { [project]: gone, ...all } = this.all(); if (gone !== undefined) saveFile(this.file, JSON.stringify(all)); }
 }
 
-interface Now { busy: Record<string, Busy>; failed: Record<string, string>; looking: boolean; stop: AbortController }
+/** Somebody who was called, and the drawing they get to see. */
+interface Turn { id: string; by: Helper; seen: unknown }
+interface Now { /** Who still has to come, the first one first. */ turns: Turn[]; running: number; busy: Record<string, Busy>; failed: Record<string, string>; looking: boolean; stop: AbortController }
 interface Needs { file: string; known: (project: string) => string; kinds: (project: string) => Promise<{ game: boolean; kinds: [string, string][] }>; helpers: MapHelpers; tell: (now: { project: string; ink: MapInk }) => void }
 /** So many answer at the same time; the others wait. */
 const AT_ONCE = 3;
@@ -48,7 +50,7 @@ const AT_ONCE = 3;
 /** What is marked and what is underway, for every project that is open. */
 function inkOf(file: string, tell: Needs['tell']) {
   const shelf = new InkShelf(file), open = new Map<string, Now>();
-  const now = (project: string) => { let n = open.get(project); if (!n) open.set(project, n = { busy: {}, failed: {}, looking: false, stop: new AbortController() }); return n; };
+  const now = (project: string) => { let n = open.get(project); if (!n) open.set(project, n = { turns: [], running: 0, busy: {}, failed: {}, looking: false, stop: new AbortController() }); return n; };
   const ink = (project: string): MapInk => { const { busy, failed, looking } = now(project); return { marks: shelf.of(project), busy: { ...busy }, failed: { ...failed }, looking }; };
   const say = (project: string) => tell({ project, ink: ink(project) });
   const without = <T>(all: Record<string, T>, id: string) => { const { [id]: _, ...rest } = all; return rest; };
@@ -59,7 +61,7 @@ function inkOf(file: string, tell: Needs['tell']) {
     shelf.save(project, [...had, ...fresh]);
     return fresh[0]?.id ?? '';
   };
-  const halt = (project: string) => { const n = open.get(project); if (!n) return; n.stop.abort(); Object.assign(n, { stop: new AbortController(), busy: {}, looking: false }); };
+  const halt = (project: string) => { const n = open.get(project); if (!n) return; n.stop.abort(); Object.assign(n, { stop: new AbortController(), turns: [], running: 0, busy: {}, looking: false }); };
   return { shelf, open, now, ink, say, without, edit, add, halt };
 }
 
@@ -86,23 +88,10 @@ function calledMark(project: string, { role, words, on, layer = '' }: Called): O
   return { on: parts, layer, at: [0, 0], near: [], ...(parts.length ? {} : { whole: true as const }), ...(parts.length > 1 ? { ring: true as const } : {}), said: said ? [{ by: 'you', text: said }] : [] };
 }
 
-/** The marks on the map, and the agents that answer on them. Only a press of the person asks them something. */
-export function handleMapInk(handle: Handle, { file, known, kinds, helpers, tell }: Needs) {
-  const all = inkOf(file, tell), { shelf, open, now, ink, say, without, edit, add, halt } = all;
-
-  handle('map-ink-get', (project: string) => ink(known(project)));
-  handle('map-ink-change', (project: string, c: InkChange): string => {
-    known(project);
-    const id = changed(all, project, c);
-    say(project);
-    return id;
-  });
-
+/** Who answers when. All the asking on a map comes through this one line. */
+function askingOf({ shelf, now, say, without, edit }: ReturnType<typeof inkOf>, { kinds, helpers }: Pick<Needs, 'kinds' | 'helpers'>) {
   async function one(project: string, id: string, by: Helper, seen: unknown, signal: AbortSignal) {
     const n = now(project);
-    if (signal.aborted) return;
-    n.busy = { ...n.busy, [id]: { by, runs: true } };
-    say(project);
     try {
       const marks = shelf.of(project), mark = marks.find((m) => m.id === id);
       if (!mark) return;
@@ -112,21 +101,43 @@ export function handleMapInk(handle: Handle, { file, known, kinds, helpers, tell
       edit(project, id, (m) => ({ ...m, said: [...m.said.slice(0, mark.said.length), ...a.said, ...m.said.slice(mark.said.length)], ...(a.offer ? { offer: { ...a.offer, by } } : {}) }));
     } catch (e) {
       if (!signal.aborted) n.failed = { ...n.failed, [id]: e instanceof Error ? e.message : String(e) };
-    } finally {
-      // after a stop another question may be busy with it already
-      if (!signal.aborted) n.busy = without(n.busy, id);
-      say(project);
     }
   }
   const ask = (project: string, ids: string[], by: Helper, seen?: Record<string, string>) => {
     if (!isHelper(by)) throw Error('Nobody here has that name.');
-    const n = now(project), { signal } = n.stop, there = shelf.of(project), todo = [...new Set(ids)].filter((id) => !n.busy[id] && there.some((m) => m.id === id)).slice(0, MOST_ASKED);
-    n.busy = { ...n.busy, ...Object.fromEntries(todo.map((id) => [id, { by }])) };
+    const n = now(project), there = shelf.of(project), todo = [...new Set(ids)].filter((id) => there.some((m) => m.id === id) && n.busy[id]?.by !== by && !n.turns.some((t) => t.id === id && t.by === by)).slice(0, MOST_ASKED);
+    n.turns.push(...todo.map((id) => ({ id, by, seen: seen?.[id] })));
     n.failed = Object.fromEntries(Object.entries(n.failed).filter(([id]) => !todo.includes(id)));
-    say(project);
-    const next = async (): Promise<void> => { const id = todo.shift(); if (id === undefined) return; await one(project, id, by, seen?.[id], signal); return next(); };
-    for (let i = 0; i < AT_ONCE; i++) void next().catch((e: unknown) => console.warn('Cairvio could not keep an answer:', e));
+    go(project);
   };
+  /** Lets the next ones begin, as far as there is room. On one mark they come one after the other, so each reads what the one before said. */
+  function go(project: string) {
+    const n = now(project), { signal } = n.stop;
+    for (const t of [...n.turns]) {
+      if (n.busy[t.id]?.runs) continue;
+      if (n.running >= AT_ONCE) { n.busy = { ...n.busy, [t.id]: n.busy[t.id] ?? { by: t.by } }; continue; }
+      n.turns.splice(n.turns.indexOf(t), 1);
+      n.running += 1;
+      n.busy = { ...n.busy, [t.id]: { by: t.by, runs: true } };
+      void one(project, t.id, t.by, t.seen, signal).catch((e: unknown) => console.warn('Cairvio could not keep an answer:', e)).finally(() => { if (signal.aborted) return; n.running -= 1; n.busy = without(n.busy, t.id); go(project); });
+    }
+    say(project);
+  }
+  return ask;
+}
+
+/** The marks on the map, and the agents that answer on them. Only a press of the person asks them something. */
+export function handleMapInk(handle: Handle, { file, known, kinds, helpers, tell }: Needs) {
+  const all = inkOf(file, tell), { shelf, open, now, ink, say, add, halt } = all, ask = askingOf(all, { kinds, helpers });
+
+  handle('map-ink-get', (project: string) => ink(known(project)));
+  handle('map-ink-change', (project: string, c: InkChange): string => {
+    known(project);
+    const id = changed(all, project, c);
+    say(project);
+    return id;
+  });
+
   handle('map-ink-ask', (project: string, ids: string[], by: Helper, seen?: Record<string, string>) => ask(known(project), ids, by, seen));
   handle('map-ink-call', (project: string, asked: Called) => { const id = add(known(project), [calledMark(project, asked)]); ask(project, [id], asked.role); return id; });
   handle('map-ink-look', async (project: string) => {

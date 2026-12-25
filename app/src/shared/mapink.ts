@@ -83,7 +83,9 @@ export function markSays(m: MapMark, name: (key: string) => string | undefined):
 export const marksOn = (marks: readonly MapMark[], looked: Looked, layer: string) => marks.flatMap((m): MapMark[] => {
   const on = m.on.filter((k) => looked.of.has(k)), lies = on[0] ? looked.up(on[0]).at(-1) ?? '' : m.layer;
   if ((m.on.length && !on.length) || lies !== layer || (m.layer && !on.length && !looked.of.has(m.layer))) return [];
-  return [on.length === m.on.length ? m : { ...m, on }];
+  // its points are counted from a part that is gone, so what was drawn has no place anymore
+  const { line, ...bare } = m;
+  return [on.length === m.on.length ? m : { ...(on[0] === m.on[0] || !line ? m : bare), on }];
 });
 /** The points of a mark on the map, from where its first part lies now. */
 export const drawnAt = (m: MapMark, spots: Record<string, Spot>) => { const s = m.on[0] ? spots[m.on[0]] : ([0, 0] as Spot); return m.line && s ? pointsOf(m as Pick<Mark, 'line'>, { x: s[0], y: s[1] }) : []; };

@@ -105,6 +105,16 @@ describe('the numbers in the game', () => {
     expect(git('log', '-1', '--format=%s', '--name-only').trim().split('\n').filter(Boolean)).toEqual(['Balance: Storm 60', 'numbers/hard.json']);
     expect(git('status', '--porcelain')).toBe('');
   });
+  test('a big game shows every number, and names what can’t be shown', async () => {
+    game();
+    const big = Object.fromEntries(Array.from({ length: 300 }, (_, i) => ['health', 'speed', 'damage', 'worth'].map((k) => [`foe${i}_${k}`, { name: k, row: `Foe ${i}`, value: 5 }])).flat());
+    put('game/balance.json', JSON.stringify({ _about: 'words', ...big, 'two words': { value: 1 }, gold: 5, text: { value: 'x' } }));
+    const b = await readBalance(dir);
+    expect([b.nums.length, b.nums.at(-2)!.key]).toEqual([1201, 'foe299_worth']);
+    expect(b.odd).toEqual([expect.stringMatching(/^Not shown here from balance\.json: “two words”, “gold”, “text”\./)]);
+    const after = await keepBalance(dir, { foe299_worth: 9 }, b.mark);
+    expect(after.nums.find((n) => n.key === 'foe299_worth')!.value).toBe(9);
+  });
   test('without players the numbers are there, and rounds wait', async () => {
     game();
     put('game/play.gd', HELPER.replace('func players', 'func nobody'));

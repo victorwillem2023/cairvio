@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { around, busiest, differ, differs, endOf, endsIn, fit, middle, MIXED, MOVED, outOf, room, stands, TIMES, wins, WON, type Balance as All, type Job, type Num, type Played } from '../shared/balance';
 import type { Project } from '../shared/types';
 import { Icon } from './Icon';
@@ -40,20 +40,22 @@ function Field({ n, value, label, onChange, onAbout }: { n: Num; value: number; 
 }
 
 /** The numbers under their headings. Those of one thing stand in one row, with a column for each kind. */
-function Table({ nums, draft, onChange, onAbout }: { nums: Num[]; draft: Values; onChange: (key: string, v: number) => void; onAbout: (key: string) => void }) {
+/** Drawn again only when a number changed: a big game has thousands, and every round that ends draws the page. */
+const Table = memo(function Table({ nums, draft, onChange, onAbout }: { nums: Num[]; draft: Values; onChange: (key: string, v: number) => void; onAbout: (key: string) => void }) {
   const heads = [...new Set(nums.map((n) => n.under ?? 'Numbers'))];
   const field = (n: Num) => <Field n={n} value={draft[n.key] ?? n.value} label={[n.row, n.name].filter(Boolean).join(', ')} onChange={(v) => onChange(n.key, v)} onAbout={() => onAbout(n.key)} />;
   return heads.map((head) => {
-    const mine = nums.filter((n) => (n.under ?? 'Numbers') === head), loose = mine.filter((n) => !n.row), rows = [...new Set(mine.flatMap((n) => n.row ?? []))], kinds = [...new Set(mine.flatMap((n) => (n.row ? n.name : [])))];
+    const mine = nums.filter((n) => (n.under ?? 'Numbers') === head), loose = mine.filter((n) => !n.row), rows = new Map<string, Num[]>(), kinds = [...new Set(mine.flatMap((n) => (n.row ? n.name : [])))];
+    for (const n of mine) if (n.row) rows.set(n.row, [...rows.get(n.row) ?? [], n]);
     return (
       <section key={head}><h2>{head}</h2>
         {loose.length > 0 && <div className="b-loose">{loose.map((n) => <div key={n.key}><span>{n.name}</span>{field(n)}</div>)}</div>}
-        {rows.length > 0 && <div className="b-wide"><table><thead><tr><th />{kinds.map((k) => <th key={k} scope="col">{k}</th>)}</tr></thead>
-          <tbody>{rows.map((r) => <tr key={r}><th scope="row">{r}</th>{kinds.map((k) => <td key={k}>{mine.filter((n) => n.row === r && n.name === k).map((n) => <div key={n.key}>{field(n)}</div>)}</td>)}</tr>)}</tbody></table></div>}
+        {rows.size > 0 && <div className="b-wide"><table><thead><tr><th />{kinds.map((k) => <th key={k} scope="col">{k}</th>)}</tr></thead>
+          <tbody>{[...rows].map(([r, its]) => <tr key={r}><th scope="row">{r}</th>{kinds.map((k) => <td key={k}>{its.filter((n) => n.name === k).map((n) => <div key={n.key}>{field(n)}</div>)}</td>)}</tr>)}</tbody></table></div>}
       </section>
     );
   });
-}
+}, (a, b) => a.nums === b.nums && a.draft === b.draft);
 
 /** Where the rounds that weren't won ended, seen from above. */
 function Where({ p, colour }: { p: Played; colour: Colour }) {

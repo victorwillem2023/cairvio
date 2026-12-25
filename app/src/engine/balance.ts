@@ -19,8 +19,8 @@ import { endTree } from './workshop';
 const FILES = { feel: FEEL_FILE, balance: BALANCE_FILE } as const;
 const HELPERS = ['play.gd', 'tests/play.gd', 'tools/play.gd'];
 const open = (files: string[]) => `Your numbers are in your game. ${files.map((f) => basename(f)).join(' and ')} already had changes that weren’t committed, so your numbers there wait for the same commit.`;
-/** How many numbers a table shows at most, and how long a round may last in the game, in seconds. */
-const MOST = 200, LONGEST = 600;
+/** How long a round may last in the game, in seconds. */
+const LONGEST = 600;
 /** play.mjs plays no more than this at once. */
 const MOST_ROUNDS = 1000;
 /** A name that can stand before a = on the command line. */
@@ -52,15 +52,18 @@ function fileIn(project: string, path: string): { is: Buffer; path: string } | n
   return { is: readFileSync(file), path: relative(home, to) };
 }
 
-function numsIn(text: string, file: Num['file']): Num[] {
+/** Every number of the file, however many, and the names of those that can't stand in the table. */
+function numsIn(text: string, file: Num['file']): { nums: Num[]; left: string[] } {
   const all: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
   if (!plain(all)) throw Error('no object');
-  return Object.entries(all).slice(0, MOST).flatMap(([key, v]) => {
+  const left: string[] = [];
+  const nums = Object.entries(all).flatMap(([key, v]) => {
     const k = KEY.test(key) ? knobOf(key, v) : null, row = plain(v) ? line(v.row, 40) : '';
-    if (!k) return [];
+    if (!k) { if (real(v) || (plain(v) && 'value' in v)) left.push(line(key, 40)); return []; }
     const { kept: _, moved: _moved, ...n } = k;
     return [{ ...n, ...(row ? { row } : {}), file }];
   });
+  return { nums, left };
 }
 
 interface Read { balance: Balance; texts: Partial<Record<Num['file'], string>>; paths: Partial<Record<Num['file'], string>> }
@@ -78,7 +81,9 @@ async function read(project: string): Promise<Read> {
       const text = found.is.toString('utf8');
       texts[file] = text;
       paths[file] = found.path;
-      for (const n of numsIn(text, file)) {
+      const { nums: all, left } = numsIn(text, file);
+      if (left.length) odd.push(`Not shown here from ${FILES[file]}: ${left.slice(0, 5).map((k) => `“${k}”`).join(', ')}${left.length > 5 ? ` and ${left.length - 5} more` : ''}. Ask your agent to write them the way the Balance page reads them.`);
+      for (const n of all) {
         if (nums.has(n.key)) odd.push(`“${n.name}” stands in both ${BALANCE_FILE} and ${FEEL_FILE}. Here you change the one in ${BALANCE_FILE}. Ask your agent to take the other one out.`);
         else nums.set(n.key, n);
       }

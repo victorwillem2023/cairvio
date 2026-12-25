@@ -15,6 +15,7 @@ import { fills, goOn, lookable, type Next, type Seen } from './landing';
 import { MENUS, type Where } from './Sidebar';
 import { ratio, said, Sheet } from './Studio';
 import './landing.css';
+import { faceOf } from '../shared/face';
 
 const { cairvio } = window;
 /** The pages behind the project. */
@@ -127,9 +128,8 @@ export function ProjectPage({ project, start, places, linked, whole, sessions, o
   );
 }
 
-const newest = (s: Extract<Seen, { drawing: unknown }>) => s.drawing.rounds.findLast((r) => r.versions.length)!.versions[0]!;
 function Small({ seen, onGone }: { seen: Seen; onGone: () => void }) {
-  return 'drawing' in seen ? <Sheet d={seen.drawing} v={newest(seen)} /> : <Thumb by={seen.by} thing={seen.thing} onGone={onGone} />;
+  return 'drawing' in seen ? <Sheet d={seen.drawing} v={faceOf(seen.drawing)!} /> : <Thumb by={seen.by} thing={seen.thing} onGone={onGone} />;
 }
 
 /** One thing big. It leads to where it was made. */
@@ -137,7 +137,7 @@ function Stage({ seen, onGone, onOpen }: { seen: Seen; onGone: () => void; onOpe
   const [full, setFull] = useState(false);
   return (
     <button className={`hero ${full ? 'full' : ''}`} title={'drawing' in seen ? 'Open it in the Studio' : 'Open the session it was made in'} aria-label={`${seen.name}, big`} onClick={onOpen}>
-      {'drawing' in seen ? <span className="drawn" style={{ aspectRatio: ratio(seen.drawing) }}><Sheet d={seen.drawing} v={newest(seen)} /></span>
+      {'drawing' in seen ? <span className="drawn" style={{ aspectRatio: ratio(seen.drawing) }}><Sheet d={seen.drawing} v={faceOf(seen.drawing)!} /></span>
         : <Thumb by={seen.by} thing={seen.thing} onGone={onGone} onLoad={(e) => setFull(fills(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))} />}
     </button>
   );

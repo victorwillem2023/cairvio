@@ -16,7 +16,7 @@ export function waitElsewhere<S extends Of>(sessions: S[], path: string, linked:
 
 export const waitWords = (n: number) => (n === 1 ? '1 waits for you' : `${n} wait for you`);
 
-const STAGE = { plan: 'Plan approved', build: 'Building', check: 'Checked', commit: 'Committed', push: 'On GitHub' } as const;
+const STAGE = { plan: 'Plan approved', build: 'Building', check: 'Checked', commit: 'Saved', push: 'On GitHub' } as const;
 
 /** The few words under a session in the list. */
 export function note(s: SessionInfo): string {

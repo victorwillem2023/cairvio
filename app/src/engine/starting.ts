@@ -58,6 +58,7 @@ ${fence('about', about)}
 
 - After each piece there is something new that they can see and try themselves. No piece is only preparation.
 - The first piece is the smallest one that makes the first screen work with what it must do first. What someone types in is still there the next day.
+- They fit the big choices. Nothing in them needs an account, storage online or another service from outside, unless a big choice says so; what is kept stays on the owner's own computer or device then.
 - When it says what the app builds on, the first piece that needs one of those uses it, and its "what" says so.
 - When it names a twist, the pieces make that twist something they can try soon, and don't rebuild what the others have.
 - "title" starts with a verb and has at most seven words. "what" is one sentence on what they can do when it is finished. "size" compares the three.`;
@@ -90,7 +91,7 @@ export function thinker(query: OneShot, cwd: string, env?: Record<string, string
       const brief = toBrief(out.brief);
       return { name: words(out.name, 40), ...(brief ? { brief } : {}), wishes: rows(out.wishes).map((r) => ({ label: words(r.label, 60), part: words(r.part, 24), does: words(r.does, 40) })).filter((w) => w.label && w.part).slice(0, 3) };
     },
-    async weigh(about, madeAs, settled) { return toFound(await think(weighPrompt(about, madeAs, settled), WEIGHED)); },
+    async weigh(about, madeAs, settled) { return toFound(await think(weighPrompt(about, madeAs, settled), WEIGHED), about.includes('Anyone who signs up')); },
     async cards(about) {
       return rows((await think(cardsPrompt(about), CARDS)).cards).map((r): FirstCard => ({ title: words(r.title, 80), what: words(r.what, 240), size: r.size === 'Medium' || r.size === 'Large' ? r.size : 'Small' })).filter((c) => c.title).slice(0, 3);
     },
@@ -860,6 +861,8 @@ export class Starts {
     if (s.taste) return;
     const v = chosen(s, this.tools.draw.get(s.drawing));
     if (!v) throw Error('This look isn’t there anymore. Pick another one.');
+    // who goes on with this look doesn't wait for the others
+    if (this.tools.draw.get(s.drawing).state === 'drawing') await this.tools.draw.halt(s.drawing);
     await this.busy(id, 'Planning the first cards', async () => {
       const html = await this.tools.draw.html(s.drawing!, v.id);
       await this.plan(id);

@@ -107,23 +107,32 @@ describe('finished work that is not committed', () => {
     s.say('Where do you need me?');
     (inside.t as unknown as { edits: number }).edits++;
     await expect.poll(() => s.info.state).toBe('needs-you');
-    expect(s.view().question).toMatchObject({ title: 'This work isn’t committed yet', choices: [{ key: 'done', label: 'Done, commit it' }] });
+    expect(s.view().question).toMatchObject({ title: 'This work isn’t saved yet', choices: [{ key: 'done', label: 'Save it' }] });
     // it says so when nobody read the newest code
     inside.t = { ...inside.t, items: [...(inside.t as unknown as { items: object[] }).items, { id: 'r', kind: 'review', rounds: [{ result: 'ready', findings: [] }] }], reviewed: false } as never;
-    expect(s.view().question).toMatchObject({ title: 'This work isn’t committed yet. The newest code isn’t reviewed' });
+    expect(s.view().question).toMatchObject({ title: 'This work isn’t saved yet. The newest code isn’t reviewed' });
     expect(buttons()).toEqual(['done']);
     s.close();
   });
   it('has it when a stop point held the commit for their word, however the agent asks', async () => {
     const { s, say, buttons } = working(['Cairvio wants your word once more before this can go in.'], HELD);
     await say('Yes, but first tell me what it does');
-    expect(s.view().question).toMatchObject({ title: 'This work isn’t committed yet', choices: [{ key: 'done', label: 'Done, commit it' }] });
+    expect(s.view().question).toMatchObject({ title: 'This work isn’t saved yet', choices: [{ key: 'done', label: 'Save it' }] });
     s.close();
     const other = working(['It failed.'], 'Exit code 1');
     await other.say('Go on');
     expect(other.buttons()).toEqual([]);
     other.s.close();
     expect(buttons()).toEqual(['done']);
+  });
+  it('has it when they say yes and ask for something new at once: that saves nothing until they press it', async () => {
+    const words = 'Yes, save it. And make the version again so my friend can play';
+    expect(saidInPrompt(words)).toMatchObject({ commit: false });
+    expect(saidInPrompt('Yes, save it')).toMatchObject({ commit: true });
+    const { s, say, buttons } = working(['I need your word for that.'], HELD);
+    await say(words);
+    expect(buttons()).toEqual(['done']);
+    s.close();
   });
   it('has none before anything was handed over or checked, and none after the commit', async () => {
     const { s, say, buttons, inside } = working(['It draws less light.', DONE, 'It is saved.']);
@@ -146,9 +155,9 @@ describe('finished work that is not committed', () => {
   it('never brings back a question that was answered, only the commit', async () => {
     const { s, say } = working([DONE, 'Shall I also make the buttons bigger?', 'Fine, I leave them as they are.']);
     await say('Make it darker'); await say('Hm');
-    expect(s.view().question).toMatchObject({ choices: [{ key: 'yes' }, { key: 'done', label: 'Commit it as it is' }] });
+    expect(s.view().question).toMatchObject({ choices: [{ key: 'yes' }, { key: 'done', label: 'Save it as it is' }] });
     await say('no');
-    expect(s.view().question).toMatchObject({ title: 'This work isn’t committed yet', choices: [{ key: 'done' }] });
+    expect(s.view().question).toMatchObject({ title: 'This work isn’t saved yet', choices: [{ key: 'done' }] });
     expect(s.info.stands).toBeUndefined();
     s.close();
   });

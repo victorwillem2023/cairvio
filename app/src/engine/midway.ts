@@ -1,5 +1,6 @@
 import type { Doing, Item, Step } from '../shared/types';
 import { lasted, QUIET } from '../shared/lasted';
+import { behindSaid } from './plain-run';
 
 /** Words the person sent while the agent worked, until it has read them. `items`: where they stand on the timeline. */
 export interface Waiting { items: string[]; /** As the person wrote them. */ words: string[]; /** As they go to the agent. */ text: string; /** A yes or a command never cuts in on a step. */ calm: boolean }
@@ -94,7 +95,7 @@ export const asksIfBusy = (text: string): boolean => { const t = text.trim(); re
 
 const SAYS: Record<Step['kind'], string> = { app: '', read: 'Reading', search: 'Looking for', change: 'Working on', run: '', web: 'On the web:', helper: 'A helper is busy:', other: 'Using' };
 /** What a step does now, in plain words. */
-export const doingNow = (s: Pick<Step, 'kind' | 'label'>): string => `${SAYS[s.kind]} ${s.label}`.trim();
+export const doingNow = (s: Pick<Step, 'kind' | 'label'>): string => (s.kind === 'run' ? behindSaid(s.label, '') : `${SAYS[s.kind]} ${s.label}`.trim());
 
 /** What Cairvio answers itself when the person asks whether it still works. */
 export function busyWords(d: Doing, now: number): string {

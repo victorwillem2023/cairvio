@@ -6,7 +6,7 @@ import type { Effect, SessionView } from '../src/shared/types';
 const effect = (code: string, more: Partial<Effect> = {}): Effect => ({ topic: 'walk', code, result: 'tangled', moved: [{ what: 'Very long functions', before: 0, after: 1, where: ['Stage'] }], links: [], parts: ['Web'], usedBy: [], ...more });
 const eyes = { agent: 'claude' as const };
 const view = (more: Record<string, unknown> = {}, code = 'new') => ({
-  id: 's', state: 'needs-you', stages: ['plan', 'build', 'check'], question: { kind: 'reply', id: 'q', title: 'Say "done"?', choices: [{ key: 'done', label: 'Done, commit it' }] },
+  id: 's', state: 'needs-you', stages: ['plan', 'build', 'check'], question: { kind: 'reply', id: 'q', title: 'Say "done"?', choices: [{ key: 'done', label: 'Save it' }] },
   changes: [{ topic: 'walk', tree: 'new', base: 'b', areas: [], map: [] }], items: [{ id: 'e', kind: 'effect', effect: effect(code) }, { id: 'a', kind: 'say', text: 'You can walk again.' }], other: eyes, ...more,
 }) as unknown as SessionView;
 

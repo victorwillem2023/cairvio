@@ -463,6 +463,8 @@ export interface Drawing {
   doing?: string;
   why?: string;
   rounds: Round[];
+  /** The version the person went on with last. */
+  picked?: string;
   notes: Note[];
   /** The first drawing of a new project: its three versions differ in their look. */
   style?: Style; looks?: true;
@@ -681,7 +683,7 @@ export type InsideFact = { name: string; under?: string } & ({ kind: 'number' | 
 export interface Inside { state: InsideFact[]; actions: { nth: number; id: string; name: string; on?: boolean }[]; bad?: string }
 
 /** What came of opening the app. `start`: Cairvio can start it for this session. */
-export type Opened = { ok: true } | { ok: false; start: boolean; why?: string; /** Cairvio put it to sleep, so it starts again without a press. */ asleep?: true };
+export type Opened = { ok: true; /** The person said they use it on a phone. */ phone?: true } | { ok: false; start: boolean; why?: string; /** Cairvio put it to sleep, so it starts again without a press. */ asleep?: true };
 
 export type Item =
   | { id: string; kind: 'you'; text: string; /** What stands there instead, when a button sent words that are for the agent. */ shown?: string; pointed?: Pointed[];
@@ -1386,7 +1388,8 @@ export interface Api {
     /** How far the film is, from 0 to 1. */
     onFilm(cb: (done: number) => void): () => void;
     /** Saves it as a picture, where the person says, the way they see it now. */
-    save(id: string, version: string, how: { phone: boolean; dark: boolean; /** Where a 3D scene is looked at from. */ view?: string }): Promise<boolean>;
+    /** Gives the file and its folder back, or null when nothing was saved. */
+    save(id: string, version: string, how: { phone: boolean; dark: boolean; /** Where a 3D scene is looked at from. */ view?: string }): Promise<string | null>;
     /** Starts a session that builds it. `made`: the film and sound files of a video or music. */
     build(id: string, version: string, made?: { name: string; bytes: Uint8Array }[]): Promise<string>;
     /** Makes the look of a drawing the style of the app, as a session with a plan first. */

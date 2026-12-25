@@ -148,7 +148,7 @@ describe('proof belongs to the code it was about', () => {
     inside.closing = askFrom('It is built. Say "done" and I commit it.', 'q1');
     s.info.heeded = [];
     await ran('npm run gate', 'ok   tests (3.1s)\nFAIL network\n\ngate failed');
-    expect(buttons()).toEqual(['Done, commit it', 'Repair it *']);
+    expect(buttons()).toEqual(['Save it', 'Repair it *']);
     const said: string[] = [];
     s.say = (text) => { said.push(text); };
     await s.answer('q1', ['repair']);
@@ -156,7 +156,7 @@ describe('proof belongs to the code it was about', () => {
     now.tree = 'two';
     looked();
     await ran('npm run gate', 'ok   tests (3.1s)\nok   network\n\ngate passed');
-    expect(buttons()).toEqual(['Done, commit it *']);
+    expect(buttons()).toEqual(['Save it *']);
     s.close();
   });
 

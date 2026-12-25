@@ -9,6 +9,7 @@ import { measure } from '../shared/listen';
 import { Ask, leaveNote, Notes, readPicture, said, type Example } from './Notes';
 import type { Sound } from './reelFile';
 import './reel.css';
+import { waitsFor } from '../shared/face';
 
 const { cairvio } = window;
 /** Where each drawing was, so the same moment of another version plays on when you go to it. */
@@ -127,7 +128,7 @@ export function Timeline({ d, v, drawing, slot, onTrouble, onPick, onSession, on
         <>
           {beside.length > 1 && <div className="switch" role="group" aria-label="Compare">{beside.map(([x, label]) => <button key={x.id} aria-pressed={x.id === v.id} title={x.idea} onClick={() => onPick(x.id)}>{label}</button>)}</div>}
           <button className="button quiet" disabled={!waves || making !== null} onClick={() => void save()}>{d.shape === 'video' ? 'Save as video' : 'Save as sound'}</button>
-          <button className="button main" disabled={!waves || drawing || making !== null || Boolean(notYet)} title="Puts it in your project, with a session" onClick={() => void use()}>{notYet ?? 'Use this one'}</button>
+          <button className="button main" disabled={!waves || waitsFor(d, v.id) || making !== null || Boolean(notYet)} title="Puts it in your project, with a session" onClick={() => void use()}>{notYet ?? 'Use this one'}</button>
         </>, slot)}
       <div className="reel-main">
         <div className={`reel-seen ${reel && !reel.frame ? 'only-sound' : ''}`}><iframe ref={frame} key={v.stamp} src={src} sandbox="allow-scripts" allow="autoplay" title={v.name} tabIndex={-1} /></div>

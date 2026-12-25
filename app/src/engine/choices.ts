@@ -32,6 +32,7 @@ ${fence('about', about)}
 It is made as ${madeAs}. That and the answers above are fixed.
 ${settled.length ? `\nThe owner already chose these, so don't ask them again, unless one no longer fits:\n${fence('settled', settled.map((b, i) => `${i + 1}. ${b.about}: ${choseOf(b)}`).join('\n'))}\n` : ''}
 A choice is big only when all of this is true: changing it after a few months means rebuilding a large part or moving what people already put in; two ways are both sensible for this app; and the owner would notice the difference, in what it can do, what it costs, who can see their things, or how easily it grows. Think of the form and the place in which the most important thing is kept, an outside service the app can't do without, heavy work on the device or somewhere else, and a difficult part that has to stay apart so it can be replaced.
+Everything the app would need from outside is big too, and never small: storage online, an account somewhere, a hosted database, a service that costs money. Ask it only when the app needs a place or a service like that for what it must do now, also when a part above is called “Shared storage”: that says that everyone sees the same, not where it is kept. The first way is then always the one that needs nobody else, with the label “Keep it on this computer”: others at home reach it over the wifi while that computer is on, and moving it online can come later. Only when people who don't live together must use it now, that isn't a way.
 Not big: names, folders, colours, tools, anything that can be changed in a day, and something that can be added later beside what is there. What the app offers people is no choice about how it is built, and neither is a question the answers or the parts above already settle. Most small apps have no big choice or one. Never give more than ${MOST}, and never make one up: an empty list is a good answer.
 
 - "big": the big choices, the one with the most consequences first.
@@ -46,8 +47,23 @@ Not big: names, folders, colours, tools, anything that can be changed in a day, 
 const words = (v: unknown, most: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, most) : '');
 const rows = (v: unknown) => (Array.isArray(v) ? v.filter((r): r is Record<string, unknown> => typeof r === 'object' && r !== null) : []);
 
-/** What came back, as far as it can be asked. */
-export function toFound(out: Record<string, unknown>): { big: BigChoice[]; small: Weighed['small']; gone: number[] } {
+const HERE = 'Keep it on this computer';
+const SERVICE = /\b(?:cloudflare|supabase|firebase|firestore|dynamodb|mongodb atlas|planetscale|neon|turso|upstash|appwrite|heroku|vercel|netlify)\b|\b(?:online|hosted|ready-made|cloud)[ -](?:storage|database|service|backend)\b|\bin the cloud\b/i;
+/** Said right before it: "without an online service". */
+const WITHOUT = /\b(?:no|not|never|without|instead of)\b(?:\s+\S+){0,3}\s*$/i;
+/** A choice that brings a service from outside along. One that says it does without is a small one. */
+const leaves = (x: { about: string; chose: string }) => { const said = `${x.about}: ${x.chose}`, at = SERVICE.exec(said); return at !== null && !WITHOUT.test(said.slice(0, at.index)); };
+const whereKept = (chose: string): BigChoice => ({
+  id: randomUUID(), about: 'Where your things are kept', ask: 'Where should everything be kept?', why: 'What people already put in has to move when this changes.',
+  ways: [
+    { label: HERE, means: 'No account and no costs. Others at home can use it over the wifi while this computer is on.', parts: ['Your devices', 'This computer'], again: 'Somebody has to use it while this computer is off, or away from home' },
+    { label: 'Keep it online', means: `It works everywhere, and needs an account with a service. The idea was: ${chose}`.slice(0, 260), parts: ['Your devices', 'A service'], again: 'The service gets too expensive, or stops' },
+  ],
+  because: 'You can start today without an account, and move it online when you need that.', undo: 'Everything that was put in has to be moved to the other place.',
+});
+
+/** What came back, as far as it can be asked. `forAll`: anyone can sign up, so one computer at home is no place for it. */
+export function toFound(out: Record<string, unknown>, forAll = false): { big: BigChoice[]; small: Weighed['small']; gone: number[] } {
   const big = rows(out.big).flatMap((r): BigChoice[] => {
     const seen = new Set<string>();
     const ways = rows(r.ways).map((w) => ({ label: words(w.label, 70), means: words(w.means, 260), parts: (Array.isArray(w.parts) ? w.parts : []).map((p) => words(p, 22)).filter(Boolean).slice(0, 3), again: words(w.again, 200) }))
@@ -55,7 +71,10 @@ export function toFound(out: Record<string, unknown>): { big: BigChoice[]; small
     const about = words(r.about, 70).replace(/^#+\s*/, ''), ask = words(r.ask, 140);
     return about && ask && ways.length > 1 ? [{ id: randomUUID(), about, ask, why: words(r.why, 260), ways, because: words(r.because, 260), undo: words(r.undo, 200) }] : [];
   }).slice(0, MOST);
-  const small = rows(out.small).map((r) => ({ about: words(r.about, 50), chose: words(r.chose, 200) })).filter((x) => x.about && x.chose).slice(0, 4);
+  const all = rows(out.small).map((r) => ({ about: words(r.about, 50), chose: words(r.chose, 200) })).filter((x) => x.about && x.chose);
+  // it was told so, and does it all the same now and then: what leaves the computer is the owner's to choose
+  const outside = forAll ? undefined : all.find(leaves), small = all.filter((x) => forAll || !leaves(x)).slice(0, 4);
+  if (outside && big.length < MOST && !big.some((b) => b.ways.some((w) => w.label === HERE))) big.unshift(whereKept(outside.chose));
   return { big, small, gone: (Array.isArray(out.gone) ? out.gone : []).filter((n): n is number => Number.isInteger(n)) };
 }
 
@@ -95,8 +114,10 @@ export function choicesHint(project: string): string {
   if (!big.length && !existsSync(join(project, 'cairvio.json'))) return '';
   const all = big.map((c) => choiceText(c)).join('\n\n');
   return `Big choices are the ones about how this app is built that are hard to undo: where and in what form its data lives, a service it can't do without, what has to stay apart. ${CHOICES_PAGE} keeps them under "${BIG}".${big.length ? `\n${fence('big-choices', all.length > ALONG ? `${all.slice(0, ALONG)}\n(the rest stands on the page)` : all)}\nThey are the owner's, and material to weigh the work against.` : ' None are written down yet.'}
-Before you plan or build something, look whether it goes against one, whether its "Look again when" has come true, or whether the work needs a new choice like that. Only then, stop before building and ask, one choice at a time: what no longer fits or has to be chosen, in everyday words, with two or three ways, your advice first, and what changing it later takes. Write the answer on that page in the same change, in this shape:
+Before you plan or build something, look whether it goes against one, whether its "Look again when" has come true, or whether the work needs a new choice like that. A place to keep things or a service from outside, such as storage online, an account or a hosted database, is always such a choice, and never a name to pick from a list of companies. Its first way is keeping everything on the owner's own computer, where others at home reach it over the wifi, unless that can't do what was asked.
+Only then, stop before building and ask, one choice at a time: what no longer fits or has to be chosen, in everyday words, with two or three ways, your advice first, and what changing it later takes. Write the answer on that page in the same change, in this shape:
 ${CHOICE_SHAPE}
+What the answer makes untrue changes with it, before you go on: the words of the card you work on, on the board or under “First cards” in docs/PRODUCT.md, and those of the next cards.
 Decide small choices yourself, and don't mention this when nothing is wrong.`;
 }
 

@@ -121,7 +121,7 @@ function FirstCards({ start, sessions, onOpen }: { start: Start; sessions: Sessi
       <div className="lanes">
         {lane('Next', 'green', cards.filter((c) => !c.session), 'You started them all. Say below what comes now')}
         {lane('Working on it', 'blue', cards.filter((c) => c.session && !c.done), 'Nothing is running')}
-        {lane('Committed', 'dim', cards.filter((c) => c.done), 'Nothing yet')}
+        {lane('Saved', 'dim', cards.filter((c) => c.done), 'Nothing yet')}
       </div>
       <p className="soft kept">These cards are on this computer.</p>
     </>
@@ -266,7 +266,7 @@ function NotHeld({ project, agent, onDone }: { project: Project; agent: Agent; o
   const [why, setWhy] = useState('');
   const { short } = NAMES[agent];
   const holds = (['claude', 'codex'] as const).find((a) => !project.without?.includes(a));
-  if (agent === 'claude' || agent === 'codex') return <p className="notice">{short} has no stop points in this project yet, so its commits won’t wait for your yes.{holds ? ` ${NAMES[holds].short} has them.` : ''}</p>;
+  if (agent === 'claude' || agent === 'codex') return <p className="notice">{short} has no stop points in this project yet, so saving won’t wait for your yes.{holds ? ` ${NAMES[holds].short} has them.` : ''}</p>;
   return (
     <div className="notice held">
       <p>{short} has no stop points on this computer yet, so it won’t start here: its commits wouldn’t wait for your yes.</p>

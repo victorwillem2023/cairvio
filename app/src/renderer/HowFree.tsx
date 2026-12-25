@@ -48,7 +48,7 @@ export function HowFree({ session, project, asks, agent, onChecks }: { session: 
             </ul>
           </section>
         )}
-        <section><h3>Always waits for you</h3><p>Your plan, each commit and each push</p></section>
+        <section><h3>Always waits for you</h3><p>Your plan, each time work is saved and each push</p></section>
       </div>
     </>
   );

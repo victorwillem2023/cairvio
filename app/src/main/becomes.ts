@@ -36,7 +36,7 @@ export function handleBecomes(handle: Handle, { file, notes, awake, infoOf, ours
   handle('becomes-pick', async (id: string, kind: unknown) => {
     const s = await awake(id), to = becomesOf(kind);
     if (!to || all.get(id)?.kind === to.kind) return;
-    if (s.info.stages.includes('commit')) throw Error('This work is committed already. Say what you want to change about it.');
+    if (s.info.stages.includes('commit')) throw Error('This work is saved already. Say what you want to change about it.');
     s.sayFromCard(INSTEAD[to.kind]);
     set(id, { kind: to.kind, by: 'you' });
   });

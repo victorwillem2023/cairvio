@@ -15,7 +15,9 @@ import { Menu } from './Menu';
 import { Others } from './Others';
 import { Timeline } from './Reel';
 import { Sketching } from './Sketching';
+import { useSaved } from './saved';
 import { Stage, viewOf } from './Stage';
+import { faceOf, waitsFor } from '../shared/face';
 
 const { cairvio } = window;
 type Size = { width: number; height: number };
@@ -55,7 +57,7 @@ export function Studio({ project, first = null, kind = null, onSession, onBack }
             <h2>Your drawings</h2>
             <ul>{all.map((d) => (
               <li key={d.id}><button className="tile" onClick={() => setOpenId(d.id)}>
-                <span className="face">{d.rounds.at(-1)?.versions[0] ? <Sheet d={d} v={d.rounds.at(-1)!.versions[0]!} /> : d.state === 'drawing' ? <Sketching /> : <Icon name="studio" size={26} />}</span>
+                <span className="face">{faceOf(d) ? <Sheet d={d} v={faceOf(d)!} /> : d.state === 'drawing' ? <Sketching /> : <Icon name="studio" size={26} />}</span>
                 <span className="name">{d.name}{d.state === 'drawing' ? <small>Drawing</small> : d.state === 'stopped' ? <small className="amber">It stopped</small> : null}</span>
               </button></li>
             ))}</ul>
@@ -145,7 +147,9 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', notYe
   const [busy, setBusy] = useState(false);
   const drawing = d.state === 'drawing';
   const buildable = d.shape === 'screen' || d.shape === 'scene' || d.shape === 'sprite' || d.shape === 'own';
+  const [kept, save] = useSaved(d.id, picked);
   const plays = d.shape === 'video' || d.shape === 'music';
+  const usable = d.shape === 'post' || d.shape === 'story' || d.shape === 'banner';
   /** Where a viewer puts buttons of its own. */
   const [slot, setSlot] = useState<HTMLElement | null>(null);
 
@@ -200,9 +204,9 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', notYe
         )}
         <span className="reel-slot" ref={setSlot} />
         {!plays && <div className="switch" role="group" aria-label="Light">{([['day', 'Day'], ['night', 'Night'], ['sun', 'Full sun']] as const).filter(([x]) => x !== 'sun' || (d.shape !== 'scene' && d.shape !== 'sprite')).map(([x, label]) => <button key={x} aria-pressed={light === x} onClick={() => { setLight(x); onNight?.(x === 'night'); }}>{label}</button>)}</div>}
-        {v && !plays && <button className={`button ${buildable ? 'quiet' : 'main'}`} onClick={() => run(cairvio.studio.save(d.id, v.id, { phone: on === 'phone', dark, ...(d.shape === 'scene' ? { view: viewOf(d, v) } : {}) }))}>Save as picture</button>}
+        {v && !plays && <button className={`button ${buildable || usable ? 'quiet' : 'main'}`} onClick={() => run(save({ phone: on === 'phone', dark, ...(d.shape === 'scene' ? { view: viewOf(d, v) } : {}) }))}>Save as picture</button>}
         {v && !onUse && d.shape === 'screen' && <button className="button quiet" disabled={drawing || busy} title="New screens then start from this look" onClick={() => void begin('taste')}>Make this my style</button>}
-        {v && onUse && !plays ? <button className="button main" disabled={(drawing && !anytime) || !use || busy} onClick={() => void take(v.id)}>{busy ? <span className="spin" /> : null}{use || notYet}</button> : v && buildable && <button className="button main" disabled={drawing || busy} onClick={() => void begin('build')}>{busy ? <span className="spin" /> : null}{d.shape === 'sprite' ? 'Put it in my game' : 'Build this'}</button>}
+        {v && onUse && !plays ? <button className="button main" disabled={(waitsFor(d, v.id) && !anytime) || !use || busy} onClick={() => void take(v.id)}>{busy ? <span className="spin" /> : null}{use || notYet}</button> : v && (buildable || usable) && <button className="button main" disabled={waitsFor(d, v.id) || busy} onClick={() => void begin('build')}>{busy ? <span className="spin" /> : null}{d.shape === 'sprite' ? 'Put it in my game' : usable ? 'Use it in my app' : 'Build this'}</button>}
       </header>
       {v && plays ? <Timeline key={v.id} d={d} v={v} drawing={drawing} slot={slot} onTrouble={setWhy} onPick={setPicked} onSession={onSession} notYet={onUse && !use ? notYet : undefined} onMade={onUse && (async (files) => { await onUse(v.id, files); })} /> : v && d.shape === 'scene' ? <Stage key={v.id} d={d} v={v} dark={dark} drawing={drawing} onTrouble={setWhy} /> : v && d.shape === 'sprite' ? <Pixels key={v.id} d={d} v={v} dark={dark} drawing={drawing} onTrouble={setWhy} /> : v ? <Touch key={v.id} d={d} v={v} dark={dark} sun={light === 'sun'} on={d.shape === 'screen' ? on : 'browser'} drawing={drawing} changing={coming?.from === v.id} onTrouble={setWhy} />
         : (
@@ -218,6 +222,7 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', notYe
         )}
       <footer className="dock"><div className="column">
         {(why || d.state === 'stopped') && <p className="notice" role="status">{why || d.why}</p>}
+        {kept && !why && <p className="notice" role="status">{kept}</p>}
         {near && (near.length > 1 || added || looks.length > 1) && (
           <ol className="rounds near" aria-label="The original and what was made from it">
             {near.map(({ round: r, version: x }, i) => (

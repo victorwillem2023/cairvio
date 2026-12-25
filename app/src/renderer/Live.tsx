@@ -26,6 +26,9 @@ export function Live({ session, turn, page, own = false, asked = false, growing 
   const [starting, setStarting] = useState(false);
   const [app, setApp] = useState<AppState | null>(null);
   const [phone, setPhone] = useState(false);
+  /** They chose the size themselves, so it stays that way. */
+  const sized = useRef(false);
+  useEffect(() => { if (opened?.ok && opened.phone && !sized.current) setPhone(true); }, [opened]);
   const [drawing, setDrawing] = useState(false);
   const [missed, setMissed] = useState(false);
   const [side, setSide] = useState<Side>(null);
@@ -94,7 +97,7 @@ export function Live({ session, turn, page, own = false, asked = false, growing 
   /** The findings come in beside the game while it is played. */
   const letPlay = () => { toSide({ is: 'tester' }); void game.play(); };
   const more = (what: string) => {
-    if (what === 'size') setPhone(!phone);
+    if (what === 'size') { sized.current = true; setPhone(!phone); }
     else if (what === 'phone') { if (!onPhone && side?.is !== 'apk') void goPhone(); }
     else if (what === 'share' || what === 'style' || what === 'inside') toSide({ is: what });
   };

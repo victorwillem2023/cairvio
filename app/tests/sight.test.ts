@@ -76,5 +76,5 @@ it('never says that it makes a plan while it changes files', () => {
   expect(at({ loose: true })).toBe('Building');
   expect(at({ loose: true, stages: ['plan', 'build', 'check', 'commit'] })).toBe('Building');
   expect(at({ loose: true, stages: ['plan', 'build', 'check'] })).toBe('Checked');
-  expect(at({ loose: true, state: 'quiet', stages: ['plan', 'build', 'check', 'commit'] })).toBe('Committed');
+  expect(at({ loose: true, state: 'quiet', stages: ['plan', 'build', 'check', 'commit'] })).toBe('Saved');
 });

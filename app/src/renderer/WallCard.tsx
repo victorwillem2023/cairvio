@@ -4,6 +4,7 @@ import type { Drawing } from '../shared/types';
 import { Icon, type IconName } from './Icon';
 import { Sketching } from './Sketching';
 import { Sheet } from './Studio';
+import { faceOf } from '../shared/face';
 
 /** Your own thoughts, and the three that think along. */
 export const HUES: Record<Mind | 'you' | 'found', string> = { you: '#e5ae52', dreamer: '#b9a0f2', user: '#58c3c0', doubter: '#ea9270', found: '#92929c' };
@@ -35,7 +36,7 @@ export interface Went { tone: string; icon: IconName; says: string; answer?: str
 interface Props { t: Thought; play: boolean; drawing: Drawing | undefined; went: Went | null; state: string; pressed: boolean; fresh: boolean; style: CSSProperties; onKeys: (e: KeyboardEvent) => void; onFocus: (e: FocusEvent<HTMLElement>) => void; onKeep: (on: boolean) => void; onSession: (id: string) => void }
 /** One thought on the wall, on a pin in the colour of who it is from. */
 export function WallCard({ t, play, drawing: d, went, state, pressed, fresh, style, onKeys, onFocus, onKeep, onSession }: Props) {
-  const v = d?.rounds.findLast((r) => r.versions.length)?.versions[0], notes = t.notes ?? [];
+  const v = d && faceOf(d), notes = t.notes ?? [];
   const from = t.find ? FIND_NAMES[t.find] : t.mind ? mindName(t.mind, play) : t.source ? sourceName(t.source) : '';
   return (
     <div data-id={t.id} role="button" tabIndex={0} aria-pressed={pressed} aria-label={[from, [t.text, t.more].filter(Boolean).join(': '), t.kept && 'You keep this', ...notes.map((n) => `${mindName(n.by, play)} says: ${n.text}`), went?.says].filter(Boolean).join('. ')} className={`thought ${t.by === 'you' ? 'own' : ''} ${t.find ? 'found' : ''} ${t.kept ? 'kept' : ''} ${state}`} style={style} onKeyDown={onKeys} onFocus={onFocus}>

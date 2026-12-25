@@ -651,7 +651,7 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
     } else if (/^(?:done|commit the work)/i.test(text)) {
       yield* use('Bash', { command: 'git commit -m "Show five routes in a city"', description: 'Commit the change' }, '1 file changed');
       suggestInPractice(options, 'poster');
-      yield* talk('It is committed.\n\nNeeded from you: say "push" when it may go to GitHub.');
+      yield* talk('It is saved.\n\nNeeded from you: say "push" when it may go to GitHub.');
       yield done();
     } else if (/^push/i.test(text)) {
       yield* use('Bash', { command: 'git push', description: 'Push to GitHub' });

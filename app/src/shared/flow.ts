@@ -119,7 +119,7 @@ function keptFlow(view: SessionView, mine: PromiseRow[]): Flow {
   if (last) return { steps: [...steps, step('pull', view.round?.at && (goesOn(view) || asks) ? 'later' : last.state)], stop: last.stop };
   const yes = q?.choices.find((c) => c.key === 'done'), where = stages.includes('push') ? 'It is on GitHub.' : 'It is kept on this computer.';
   const stop: FlowStop | null = asks ? asking(asks) : goesOn(view) ? null
-    : view.loose ? { tone: 'look', say: 'It changed again after your yes', more: 'That part isn’t committed yet.', ...(yes ? { button: { label: yes.label, act: { do: 'answer', question: q!.id, key: yes.key } } } : {}) }
+    : view.loose ? { tone: 'look', say: 'It changed again after your yes', more: 'That part isn’t saved yet.', ...(yes ? { button: { label: yes.label, act: { do: 'answer', question: q!.id, key: yes.key } } } : {}) }
     : { tone: 'good', say: 'You said yes to this', more: missing ? `${where} ${missing}` : where, ...(missing ? { button: { label: 'Show me', act: { do: 'show', step: 'proof' } } } : {}) };
   return { steps, stop };
 }

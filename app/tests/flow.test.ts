@@ -7,7 +7,7 @@ const test = (name: string, state?: 'good' | 'bad' | 'stuck'): TryTest => ({ nam
 const good: VerdictLine[] = [{ id: 'asked', tone: 'good', say: 'It does what you asked' }, { id: 'checks', tone: 'good', say: 'Every check passes' }, { id: 'review', tone: 'good', say: 'A fresh agent reviewed it' }];
 const verdict = (lines: VerdictLine[]) => ({ state: 'look' as const, look: lines.filter((l) => l.tone === 'look').length, lines });
 const swap = (line: VerdictLine) => verdict([...good.filter((l) => l.id !== line.id), line]);
-const reply = { kind: 'reply' as const, id: 'q1', title: 'Say done', choices: [{ key: 'done', label: 'Done, commit it', main: true }] };
+const reply = { kind: 'reply' as const, id: 'q1', title: 'Say done', choices: [{ key: 'done', label: 'Save it', main: true }] };
 const view = (more: Partial<SessionView> = {}): SessionView => ({
   id: 's', title: 'Night', state: 'quiet', items: [], live: '', stages: ['plan', 'build', 'check'], card: 1, question: reply,
   verdict: verdict(good), promised: { rows: [row('a', 'proven')], open: false }, ...more,

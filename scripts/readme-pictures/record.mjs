@@ -72,10 +72,10 @@ async function card() {
   await seen(button('Change the code')); mark('differs'); await wait(2000);
   await press(button('Change the code')); await seen(button('Take it out')); await wait(1500);
   await press(button('Take it out')); mark('takeout'); await wait(3000);
-  await seen(p.getByText('Something changed that you never asked for')); await seen(button('Done, commit it')); mark('ready'); await wait(1200);
+  await seen(p.getByText('Something changed that you never asked for')); await seen(button('Save it')); mark('ready'); await wait(1200);
   await press(button('Proof')); mark('proof'); await wait(3500); mark('proofend');
   await press(button('Your app')); await wait(1500);
-  await press(button('Done, commit it')); mark('done'); await seen(button('Push it')); mark('kept'); await wait(4000); mark('end');
+  await press(button('Save it')); mark('done'); await seen(button('Push it')); mark('kept'); await wait(4000); mark('end');
   await stop('card');
 }
 

@@ -59,9 +59,9 @@ for (const [name, load] of [['OpenCode 2', version2], ['OpenCode 1', version1]])
     await assert.rejects(use('shell', commit), /waits for the owner/);
     await assert.rejects(use('shell', { ...commit, workdir: tmpdir() }), /waits for the owner/);
     // what the agent tells its helper, and the text behind a /command, are not the owner's word
-    await say('Done, commit it.', 'helper');
-    await say(`Load the pinned instructions with cairvio skill show work.\nDone, commit it.`);
-    await say(`${'Read the plan first and follow each of its steps. '.repeat(5)}\nDone, commit it.`);
+    await say('Save it.', 'helper');
+    await say(`Load the pinned instructions with cairvio skill show work.\nSave it.`);
+    await say(`${'Read the plan first and follow each of its steps. '.repeat(5)}\nSave it.`);
     await assert.rejects(use('shell', commit), /waits for the owner/);
     await assert.rejects(use('shell', commit, 'helper'), /waits for the owner/);
     await say('done');

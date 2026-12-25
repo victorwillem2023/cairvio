@@ -7,7 +7,7 @@ import type { Changes, Check, Drifted, Effect, Heed, Item, Lap, Picture, Point, 
 import { agreed, asksToBuild, plainYes, withoutAsk } from './ask';
 import { stripActions } from './actions';
 import { readDrift, readHeed } from './health';
-import { checksOf, gatePassed, isRemembered, readReview, UNFINISHED } from './report';
+import { checksOf, showsPart, gatePassed, isRemembered, readReview, UNFINISHED } from './report';
 import { openLine, servedAt } from './live';
 import { isAtBar, isPointed, withoutPointed } from './pointed';
 import { isLook, judgedIt, lookedIn } from './seen';
@@ -324,8 +324,8 @@ const mended = (t: Timeline): Timeline => ({ ...t, mended: true, ...(t.afar ? { 
 const unsure = (t: Timeline, output: string) => isRemembered(output) && !t.mended && lastChecks(t).some((c) => c.state === 'failed' && c.name !== UNFINISHED);
 
 /** What a run of the checks said. */
-function gated(t: Timeline, output: string): { t: Timeline; passed: boolean } {
-  const none = unsure(t, output), passed = gatePassed(output) && !none, checks = none ? [] : checksOf(output, lastChecks(t));
+function gated(t: Timeline, output: string, ran = ''): { t: Timeline; passed: boolean } {
+  const none = unsure(t, output), passed = gatePassed(output) && !none, checks = none ? [] : checksOf(output, lastChecks(t), showsPart(ran));
   if (checks.length) t = { ...withChecks(t, checks), drifted: readDrift(output), fresh: passed, mended: false };
   // The last run counts: checks that passed before a new edit prove nothing about it.
   return { t: passed || t.stages.includes('commit') ? t : { ...t, stages: t.stages.filter((s) => s !== 'check') }, passed };
@@ -357,7 +357,7 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean, ru
   if (t.afar && !command?.gate && call.words && looksAt(t.afar, call.words, call.ran)) { const said = outcome(textOf(content)); if (said) t = heardAfar(t, said); }
   if (!command) return t;
   if (!command.gate && changesFiles(call.ran)) t = mended(t);
-  const output = textOf(content), step = stepOf(t, call), afar = command.gate && !/^(?:ok|FAIL|adv|off)\s/m.test(output) && !gatePassed(output) ? [...(t.afar?.names ?? []), ...keptBehind(output)] : [], ran = command.gate ? gated(t, output) : { t, passed: gatePassed(output) && !unsure(t, output) }, { passed } = ran, stage = command.stage === 'check' && !passed ? null : proved(command, call.ran, output, failed);
+  const output = textOf(content), step = stepOf(t, call), afar = command.gate && !/^(?:ok|FAIL|adv|off)\s/m.test(output) && !gatePassed(output) ? [...(t.afar?.names ?? []), ...keptBehind(output)] : [], ran = command.gate ? gated(t, output, call.ran) : { t, passed: gatePassed(output) && !unsure(t, output) }, { passed } = ran, stage = command.stage === 'check' && !passed ? null : proved(command, call.ran, output, failed);
   // what a check or a review found is repaired next, and so is what kept it from a commit
   t = ran.t;
   // nobody saw yet what they found

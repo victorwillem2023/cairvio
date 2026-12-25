@@ -11,6 +11,9 @@ type Say = (text: string, moment: Pointed | null) => void;
 const spanOf = (q: { from: number; to: number }) => `${clock(q.from)} to ${clock(q.to)}`;
 const keyOf = (p: Pick1) => `${p.visit} ${p.what} ${p.n ?? ''}`;
 
+/** What went wrong stands below a long list, so it comes into view once. */
+const intoView = (at: HTMLElement | null) => at?.scrollIntoView({ block: 'nearest' });
+
 /** Where real players stopped, and what they said. `again`: goes up when somebody just played. */
 export function RealPlayers({ session, again, onSeat, onSolve }: { session: string; again: number; onSeat: () => void; onSolve?: Say | undefined }) {
   const [all, setAll] = useState<VisitNow[] | null>(null);
@@ -18,7 +21,7 @@ export function RealPlayers({ session, again, onSeat, onSolve }: { session: stri
   const [open, setOpen] = useState<string | null>(null);
   const [picks, setPicks] = useState<Pick1[]>([]);
   const [busy, setBusy] = useState('');
-  const [why, setWhy] = useState('');
+  const [why, setWhy] = useState(''), [sent, setSent] = useState(false);
   const load = () => cairvio.players.list(session).then((l) => { setAll(l.visits); setSends(l.sends); }, (e: unknown) => { setAll((was) => was ?? []); setWhy(said(e)); });
   useEffect(() => { void load(); }, [session, again]);
   const go = async (what: string, run: () => Promise<unknown>) => { setBusy(what); setWhy(''); try { await run(); await load(); } catch (e) { setWhy(said(e)); } setBusy(''); };
@@ -61,11 +64,11 @@ export function RealPlayers({ session, again, onSeat, onSolve }: { session: stri
         </>}
         {all && <section><h2>Somebody somewhere else</h2>
           {sends ? <><p className="soft">A test version asks the same questions and puts a file on their desktop. Nothing is sent by itself: they send you that file.</p>
-            <button className="button small" disabled={busy !== ''} onClick={() => void go('send', () => cairvio.players.send(session))}>{busy === 'send' ? <><span className="spin" />Godot is making it</> : 'Make a test version'}</button></>
+            <button className="button small" disabled={busy !== ''} onClick={() => void go('send', async () => { setSent(false); await cairvio.players.send(session); setSent(true); })}>{busy === 'send' ? <><span className="spin" />Godot is making it</> : 'Make a test version'}</button>{sent && <p className="soft" role="status">It is ready, and its folder is open.</p>}</>
             : <p className="soft">For now only a Godot game can ask the questions by itself.</p>}
           <button className="button small" disabled={busy !== ''} onClick={() => void take()}>Add a player’s file</button>
         </section>}
-        {why && <p className="amber" role="alert">{why}</p>}
+        {why && <p className="amber" role="alert" ref={intoView}>{why}</p>}
       </div>
       <div className="keeps">{picks.length > 0 && onSolve && <button className="button main" disabled={busy !== ''} onClick={() => void solve()}>{picks.length === 1 ? 'Have it looked at' : `Have ${picks.length} looked at`}</button>}<button className={picks.length ? 'button' : 'button main'} onClick={onSeat}>Let someone play here</button></div>
     </aside>
@@ -96,7 +99,7 @@ function One({ session, v, has, flip, onRemove, onName }: { session: string; v: 
         {(Object.keys(ASKS) as AskId[]).filter((k) => v.says[k]).map((k) => <li key={k}>{tick({ visit: v.id, what: k }, v.says[k]!)}<span><small className="dim">{ASKS[k]}</small>“{v.says[k]}”</span></li>)}
         <li>{tick({ visit: v.id, what: 'stop' }, 'where they stopped')}<button title="See this moment" onClick={() => to(v.ms)}><small className="dim">{clock(v.ms)}</small>Stopped here{v.why ? `: ${THEIR_WHYS[v.why]}` : ''}{v.last.length > 0 && <small className="soft">{v.last.slice(0, 5).map((f) => `${f.name}: ${f.value}`).join(', ')}</small>}</button></li>
       </ul>
-      {v.quiet.length > 0 && <p className="soft">Did nothing from {v.quiet.slice(0, 3).map(spanOf).join(', from ')}{v.quiet.length > 3 ? `, and ${v.quiet.length - 3} more times` : ''}. That can be boredom, reading or a scene to watch.</p>}
+      {v.quiet.length > 0 && <p className="soft">Did nothing from {v.quiet.slice(0, 3).map(spanOf).join(', from ')}{v.quiet.length > 3 ? `, and ${v.quiet.length - 3} more ${v.quiet.length === 4 ? 'time' : 'times'}` : ''}. That can be boredom, reading or a scene to watch.</p>}
       {v.faults.length > 0 && <p className="soft">The game gave {v.faults.length === 1 ? 'an error' : `${v.faults.length} errors`}: {v.faults[0]!.text}</p>}
       <span className="does"><input defaultValue={v.name} maxLength={40} aria-label="Name for this player" onBlur={(e) => { const name = e.target.value.trim(); if (name && name !== v.name) onName(name); }} />
         {sure ? <><small className="soft">What you gave your agent stays in that talk.</small><button className="button small" onClick={onRemove}>Yes, for good</button><button className="button small" onClick={() => setSure(false)}>No</button></> : <button className="button small" onClick={() => setSure(true)}>Throw away</button>}</span>

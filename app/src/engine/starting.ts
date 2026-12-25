@@ -29,6 +29,7 @@ import { TOO_LONG } from './unstarted';
 import { pickBetter } from './pick-better';
 import { keepCovered, type Saved } from './covered';
 import { drawWords } from './draw-words';
+import { lettersIn, lettersLine } from './letters-line';
 
 /** Thinks along at the start of a project: what it could do first, and which cards come first. It reads and writes nothing. */
 export interface Thinker {
@@ -172,14 +173,14 @@ ${piecesOf(s).map((p) => `- ${p.name}: ${p.does}`).join('\n')}
 export const tasteOf = (html: string, look: Pick<Version, 'name' | 'idea'>): Taste => ({ name: look.name, idea: look.idea, colours: coloursOf(html) });
 
 /** `scene`: what the picture of the game was made of, when it came from its engine. */
-export function stylePage(s: Start, t: Taste, date: string, scene = ''): string {
+export function stylePage(s: Start, t: Taste, date: string, scene = '', letters: string[] = []): string {
   return `# ${cell(s.name)}: style
 
 The style every screen follows. Change this page in the same commit as a new colour, size or component.
 
 ## Look
 - **${cell(t.name)}.** ${cell(t.idea)}
-- **The screen it comes from.** docs/design/first-screen.html, picked by the owner. Letters, sizes, corners and spaces are in its style sheet.${scene ? `
+- **The screen it comes from.** docs/design/first-screen.html, picked by the owner. Letters, sizes, corners and spaces are in its style sheet.${lettersLine(letters)}${scene ? `
 - **The world comes from Godot itself.** The picture in that screen was made of ${scene}: Godot's own nodes with their properties, and the names of ready-made models, surfaces and skies. Most are of Poly Haven; a model it doesn't have is of KayKit or the person's own, so ask for it. Build the first scene of the game from it, so that it looks like this picture.` : ''}
 
 ## Colour
@@ -910,7 +911,7 @@ export class Starts {
         beside[`docs/design/a/${name}`] = one.bytes;
         if (one.scene !== null) { scene = `docs/design/a/${name}.scene.json`; beside[scene] = one.scene; }
       }
-      await this.tools.maker.keep(now, { ...beside, 'docs/STYLE.md': stylePage(now, taste, new Date().toISOString().slice(0, 10), scene), 'docs/design/first-screen.html': html, 'docs/PRODUCT.md': productPage(now) }, `The look: ${v.name}`);
+      await this.tools.maker.keep(now, { ...beside, 'docs/STYLE.md': stylePage(now, taste, new Date().toISOString().slice(0, 10), scene, lettersIn(html)), 'docs/design/first-screen.html': html, 'docs/PRODUCT.md': productPage(now) }, `The look: ${v.name}`);
       this.tools.likes?.picked(this.tools.draw.get(s.drawing!), v.id);
       this.did(id, { kind: 'yes', text: '', version: v.id });
       this.set(id, { taste });

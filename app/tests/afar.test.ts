@@ -86,6 +86,20 @@ describe('checks whose outcome goes to a file', () => {
     expect(a.checks()).toEqual(['tests ok']);
   });
 
+  it('keeps the tests that passed when the agent shows only one line of the next run', () => {
+    const a = agent(), out = 'ok   licences (0.0s)\ngate passed in 9.8s, 14 changed files';
+    a.run('cairvio gate', GATE);
+    a.run('cairvio gate 2>&1 | grep -E "licences|^gate|FAIL|fail "', out);
+    expect(a.checks()).toEqual(['tests ok', 'size ok', 'licences ok']);
+    // without such a filter the list is whole, and what isn't on it didn't run
+    a.run('cairvio gate 2>&1', out);
+    expect(a.checks()).toEqual(['licences ok']);
+    a.run('cairvio gate', GATE); a.run('cairvio gate --only a.ts | tail -2', out);
+    expect(a.checks()).toEqual(['licences ok']);
+    a.run('cairvio gate', GATE); a.run('cairvio gate | tail -3', 'FAIL tests (1.0s)\n3 is not 5');
+    expect(a.checks()).toEqual(['tests failed']);
+  });
+
   it('reads the files out of a command', () => {
     expect(filesOf('cairvio gate > a.txt 2>&1')).toEqual(['a.txt']);
     expect(filesOf('cairvio gate 2>&1 | tee "my log.txt"')).toEqual(['my log.txt']);

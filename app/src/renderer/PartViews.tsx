@@ -62,7 +62,7 @@ export function Views({ on, onTurn, onClose, onPlugins, children }: { children?:
   return (
     <section className="viewsheet" aria-label="Add a view" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <header><div><h2>Add a view</h2><p className="soft">Another way to look at the same parts. Turning one off only hides it.</p></div><button className="tool" autoFocus aria-label="Close" onClick={onClose}><Icon name="close" /></button></header>
-      <ul>{VIEWS.map((v) => <li key={v}><svg viewBox="0 0 200 92" aria-hidden="true">{PICTURES[v]}</svg><div><h3>{VIEW_SAYS[v].name}</h3><p className="soft">{VIEW_SAYS[v].says}</p><button className="button small" aria-pressed={on.includes(v)} onClick={() => onTurn(v, !on.includes(v))}>{on.includes(v) ? 'Turn off' : 'Turn on'}</button></div></li>)}</ul>
+      <ul>{VIEWS.map((v) => <li key={v}><svg viewBox="0 0 200 92" aria-hidden="true">{PICTURES[v]}</svg><div><h3>{VIEW_SAYS[v].name}</h3><p className="soft">{VIEW_SAYS[v].says}</p><button className="button small" aria-label={`${on.includes(v) ? 'Turn off' : 'Turn on'}: ${VIEW_SAYS[v].name}`} onClick={() => onTurn(v, !on.includes(v))}>{on.includes(v) ? 'Turn off' : 'Turn on'}</button></div></li>)}</ul>
       {children}
       <p className="soft">Windows such as Story, Characters and Sounds come with a plugin. <button className="link" onClick={onPlugins}>Look at the plugins</button></p>
     </section>

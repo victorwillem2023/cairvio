@@ -1838,7 +1838,7 @@ export class Session {
         kind: 'trouble', id, title: `Your ${short} plan is used up for now`, detail: 'Everything so far is saved.',
         choices: t.resetsAt ? [{ key: 'go-on', label: 'Try now' }, ...hand, { key: 'later', label: `Go on by itself at ${clock(t.resetsAt, this.now())}`, main: true }] : [...hand, { ...go, label: 'Try again' }],
       };
-      case 'signin': return { kind: 'trouble', id, title: `${short} needs you to sign in`, detail: `You sign in on ${short}’s own page. This program never sees your password.`, choices: [...(NEWER.includes(this.info.agent ?? 'claude') ? [{ key: 'go-on', label: 'Try again' }] : []), ...hand, { key: 'sign-in', label: 'Sign in', main: true }] };
+      case 'signin': return { kind: 'trouble', id, title: `${short} needs you to sign in`, detail: `You sign in on ${short}’s own page. This program never sees your password.`, ...((this.info.agent ?? 'claude') === 'claude' ? { account: true as const } : {}), choices: [...(NEWER.includes(this.info.agent ?? 'claude') ? [{ key: 'go-on', label: 'Try again' }] : []), ...hand, { key: 'sign-in', label: 'Sign in', main: true }] };
       case 'hooks': return this.info.agent === 'pi' ? {
         kind: 'trouble', id, title: 'Cairvio’s own part didn’t start in Pi', detail: 'Without it saving would not wait for your yes, so nothing was started.', choices: [...hand, { ...go, label: 'Try again' }],
       } : NEWER.includes(this.info.agent ?? 'claude') ? {

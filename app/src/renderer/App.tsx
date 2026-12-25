@@ -244,7 +244,7 @@ export function App() {
         <h1>What do you want to work on?</h1>
         <p>Pick a project you have, or start one with a few questions.</p>
         <Nearby onOpen={addProject} />
-        <div className="choices"><button className="button" onClick={() => void addProject()}>Choose a folder</button><button className="button" onClick={() => setUnmade(waiting[0]?.id ?? 'new')}>Start a new one</button>{bin.length > 0 && <button className="button quiet" onClick={() => setAsking('bin')}><Icon name="bin" />Bin</button>}</div>
+        <div className="choices"><button className="button" onClick={() => void addProject()}>Choose a folder</button><button className="button" onClick={() => setUnmade(waiting[0]?.id ?? 'new')}>{waiting[0] ? 'Go on with the one you started' : 'Start a new one'}</button>{bin.length > 0 && <button className="button quiet" onClick={() => setAsking('bin')}><Icon name="bin" />Bin</button>}</div>
         {bins}<Opened ready={false} />
       </main>
     );

@@ -346,7 +346,7 @@ export type Question =
   | { kind: 'reach'; id: string; title: string; ask: ReachAsk; choices: Choice[] }
   /** The agent misses a skill or a tool in the middle of its work. */
   | { kind: 'tool'; id: string; title: string; ask: ToolAsk; choices: Choice[] }
-  | { kind: 'trouble'; id: string; title: string; detail: string; choices: Choice[] };
+  | { kind: 'trouble'; id: string; title: string; detail: string; choices: Choice[]; /** Claude's own sign-in, which the window follows until it is done. */ account?: true };
 /** `use`: a plugin that is there, with what it can do; `skill` or `code`: a new one to make. `why`: the agent's own words. `needs`: programs that aren't on this computer. `have`: something from another project, `app`. */
 export interface ToolAsk { what: 'use' | 'skill' | 'code' | 'have'; name: string; app?: string; plugin?: string; print?: string; why: string; gives: string; reach: string[]; needs: string[]; /** Of something from another project: the licence there, null for one Cairvio doesn't know by its words, empty when there is none. */ licence?: string | null; /** Everyone can read the project it would come in. */ open?: true }
 export type SessionState = 'working' | 'needs-you' | 'waiting' | 'quiet';

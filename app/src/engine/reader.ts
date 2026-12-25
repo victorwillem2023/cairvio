@@ -66,6 +66,7 @@ ${DATA}
 - "differs": it does it in another way than was asked, in a way a person would notice.
 - "missing": it was asked, and the code doesn't do it.
 - "extra": the code does something noticeable nobody asked for. Not for a sensible detail that follows from the request.
+- What only stands in the code of the drawing they picked, such as the width at which the page changes, nobody asked for: of a drawing counts what can be seen in it.
 Before you call something differs, missing or extra, open the code and make sure. When you are not sure, leave the point out. When the person changed their mind along the way, their last words count. Requests about how to work, like tests or commits, are not points.
 "asked" says what was asked, "does" what the code does; for "missing" and "extra" the side that has nothing is empty.
 ${PLAIN}

@@ -313,3 +313,12 @@ test('a plan is seen as one when only its buttons ask for the yes, and no button
   const words = `${plan}\n\nNeeded from you: a yes to this plan.`;
   expect(buttons(words, 'Build it?', ...two, { kind: 'ship' }, { kind: 'reply', label: 'Yes, commit it' }).map((c) => c.key)).toEqual(['reply:Yes, in my browser', 'reply:Yes, in a file']);
 });
+
+test('a yes that picks a way gets a button for each way', () => {
+  const plan = '**Which food it starts on:**\n1. **Water (my advice).** Every time the page loads, it starts the same way.\n2. **The food you used last in this sitting.** If you refresh, it is still there.\n\nNeeded from you: ';
+  const q = askFrom(`${plan}say "yes, with 1" or "yes, with 2", or tell me what to change.`, 'q');
+  expect(q).toMatchObject({ kind: 'reply', choices: [{ key: 'reply:yes, with 1', label: 'Yes, with 1', hint: 'Water (my advice)' }, { key: 'reply:yes, with 2', label: 'Yes, with 2', hint: 'The food you used last in this sitting' }] });
+  expect(agreed('yes, with 1', false)).toBe(true);
+  // one way is no choice, and no button ever stands for a push
+  for (const ask of ['say "yes, with 1", or tell me what to change.', 'say "yes, to push" or "yes, to commit"']) expect((askFrom(plan + ask, 'q') as { choices: Choice[] }).choices.filter((c) => c.key.startsWith('reply:'))).toEqual([]);
+});

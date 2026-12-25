@@ -3,6 +3,7 @@ import type { BoardFigure, BoardGroup, BoardLane, Lane } from '../shared/figures
 import { agentSaid } from '../shared/plain';
 import type { ChatBlock, ChatCard, SessionView } from '../shared/types';
 import { Change, Trouble } from './Changes';
+import { Figure } from './Shot';
 import { Icon, type IconName } from './Icon';
 import { said } from './Studio';
 import { Costs, Jobs, Stack, Views } from './Told';
@@ -57,8 +58,8 @@ function Board({ b, view, onSession }: { b: BoardFigure; view: SessionView; onSe
   return <>{b.goal && <p className="for-goal"><span className="soft">Your goal</span><strong>{b.goal}</strong></p>}<div className="fig-lanes">{b.lanes.map((l) => <LaneOf key={l.lane} l={l} view={view} onSession={onSession} />)}</div>{b.together.length > 0 && <div className="looks-of"><h4>These go well together</h4><ul className="lines-of">{b.together.map((t, i) => <li key={i}>{agentSaid(t)}</li>)}</ul></div>}</>;
 }
 
-const ICONS: Partial<Record<ChatBlock['is'], IconName>> = { board: 'board', change: 'fork', trouble: 'alert', views: 'talk', costs: 'scales', stack: 'docs', jobs: 'fork' };
-function Drawing({ b, view, onSession }: { b: ChatBlock; view: SessionView; onSession: (id: string) => void }) {
+const ICONS: Partial<Record<ChatBlock['is'], IconName>> = { board: 'board', change: 'fork', trouble: 'alert', views: 'talk', costs: 'scales', stack: 'docs', jobs: 'fork', picture: 'studio' };
+function Drawing({ b, card, view, onSession }: { b: ChatBlock; card: string; view: SessionView; onSession: (id: string) => void }) {
   switch (b.is) {
     case 'board': return <Board b={b.board} view={view} onSession={onSession} />;
     case 'change': return <Change d={b.change} />;
@@ -67,6 +68,7 @@ function Drawing({ b, view, onSession }: { b: ChatBlock; view: SessionView; onSe
     case 'costs': return <Costs d={b.costs} />;
     case 'stack': return <Stack d={b.stack} />;
     case 'jobs': return <Jobs d={b.jobs} />;
+    case 'picture': return <Figure session={view.id} card={card} b={b} />;
     case 'text': return <p>{agentSaid(b.say)}</p>;
     case 'points': return <ul className="lines-of">{b.points.map((p, i) => <li key={i}>{agentSaid(p)}</li>)}</ul>;
     default: return null;
@@ -80,7 +82,7 @@ export function ShownCard({ view, now, onSession }: { view: SessionView; now: Ch
   return (
     <li className="report chatcard fig">
       <button className="head" aria-expanded={shows} onClick={() => setOpen(!shows)}><span className={main === 'trouble' ? 'amber' : 'blue'}><Icon name={ICONS[main]!} /></span><span className="name">{agentSaid(now.title)}</span><span className={shows ? 'flip' : ''}><Icon name="down" size={14} /></span></button>
-      {shows && <div className="blocks">{now.blocks.map((b, i) => <Drawing key={i} b={b} view={view} onSession={onSession} />)}</div>}
+      {shows && <div className="blocks">{now.blocks.map((b, i) => <Drawing key={i} b={b} card={now.id} view={view} onSession={onSession} />)}</div>}
     </li>
   );
 }

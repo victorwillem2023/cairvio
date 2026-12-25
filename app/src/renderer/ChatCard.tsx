@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ChatBlock, ChatCard, ChatGiven, ChatOption, FindRow, FindsNow, LivesIn, SessionInfo, SessionView } from '../shared/types';
 import { startsWhen } from '../shared/followup';
 import { agentSaid } from '../shared/plain';
@@ -6,6 +6,7 @@ import { ChosenCard } from './Chosen';
 import { ShownCard } from './Figures';
 import { Icon } from './Icon';
 import { Cover, Stage } from './PlayStage';
+import { Figure, Shot } from './Shot';
 import { said } from './Studio';
 import { useUnsent } from './unsent';
 import './chatcard.css';
@@ -13,19 +14,13 @@ import './followup.css';
 
 const { cairvio } = window;
 
-function Shot({ session, card, name, alt }: { session: string; card: string; name: string; alt: string }) {
-  const [src, setSrc] = useState<string | null>();
-  useEffect(() => { let here = true; cairvio.chatCard.picture(session, card, name).then((p) => { if (here) setSrc(p); }, () => { if (here) setSrc(null); }); return () => { here = false; }; }, [session, card, name]);
-  return src ? <img src={src} alt={alt} /> : <span className="noshot">{src === null && 'This picture isn’t there anymore'}</span>;
-}
-
 type Given = ChatGiven;
 /** One of Cairvio's own blocks, with the words of the agent in it. */
 function Block({ b, at, session, card, given, onGive, onTake }: { b: ChatBlock; at: number; session: string; card: string; given: Given; onGive: (g: Given) => void; onTake: (g: Given, more: boolean) => void }) {
   const [stage, setStage] = useState(false);
   if (b.is === 'text') return <p>{agentSaid(b.say)}</p>;
   if (b.is === 'points') return <ul className="lines-of">{b.points.map((p, i) => <li key={i}>{agentSaid(p)}</li>)}</ul>;
-  if (b.is === 'picture') return <figure><Shot session={session} card={card} name={b.picture} alt={b.say} />{b.say && <figcaption className="soft">{agentSaid(b.say)}</figcaption>}</figure>;
+  if (b.is === 'picture') return <Figure session={session} card={card} b={b} />;
   if (b.is === 'ask') return <label><span>{agentSaid(b.say)}</span><input placeholder="Your answer" value={(given[at] ?? '') as string} onChange={(e) => onGive({ ...given, [at]: e.target.value })} /></label>;
   // a drawing has a card of its own
   if (b.is !== 'choose') return null;

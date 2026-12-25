@@ -241,6 +241,8 @@ test('the pages keep a strange name or answer inside its own place', () => {
   const t = tasteOf(`<style>:root{--paper:#fff;--size:16px;--ink: rgb(1, 2, 3)}:root[data-theme="dark"]{--paper:#000}</style>`, { name: 'A', idea: 'B' });
   expect(t.colours).toEqual([{ name: 'paper', day: '#fff', night: '#000' }, { name: 'ink', day: 'rgb(1, 2, 3)' }]);
   expect(stylePage(s, t, '2026-12-23')).toContain('| --paper | #fff | #000 |');
+  expect(stylePage(s, t, '2026-12-23')).not.toContain('Google Fonts');
+  expect(stylePage(s, t, '2026-12-23', '', ['Besley'])).toContain('**Its letters.** Besley, from Google Fonts');
   expect(plainCards(about({ ...ALL, who: 'me' })).map((c) => c.title)).toEqual(['Pick meals', 'Keep a copy of what is in it', 'Use it without internet']);
 });
 

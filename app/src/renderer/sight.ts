@@ -27,5 +27,5 @@ export function note(s: SessionInfo): string {
   // work without a plan, and work that goes on after its commit, changes files without a new stage
   if (s.state === 'working' && s.loose && (!at || at === 'plan' || at === 'commit' || at === 'push')) return STAGE.build;
   if (s.pull && s.landed !== 'main' && s.state !== 'working' && !s.loose) return s.pull.lost ? 'Can’t see it on GitHub' : PULL_NOTE[s.pull.state];
-  return at ? STAGE[at] : s.state === 'working' ? 'Making a plan' : '';
+  return at ? STAGE[at] : s.state === 'working' ? 'At work' : '';
 }

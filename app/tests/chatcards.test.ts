@@ -33,6 +33,15 @@ describe('a card an agent makes for the chat', () => {
     // the same idea twice, or no board to put it on, is nothing to tell
     expect(why(JSON.stringify([HOUSE, HOUSE]))).toEqual([1, 0]);
   });
+  it('shows a picture that asks nothing, also when the button was forgotten', () => {
+    const steps = { title: 'How the page works', show: [{ picture: 'steps.png', says: 'With 2 cups of flour.' }] };
+    for (const c of [steps, { ...steps, button: 'shown' }]) expect(toCard(c, '/n')).toMatchObject({ button: 'shown', blocks: [{ is: 'picture', picture: 'steps.png' }] });
+    expect(toCard({ ...PICK, button: undefined }, '/n')).toMatchObject({ button: 'answer' });
+    // whether something is for the board is never guessed
+    expect(toCard({ ...HOUSE, button: undefined }, '/n')).toBeNull();
+    expect(toCard({ title: 'x', show: [{ text: 'Only words' }], button: 'shown' }, '/n')).toBeNull();
+  });
+
   it('calls nobody and hides nothing on a board that others read', () => {
     const text = cardText(toCard({ ...HOUSE, show: [{ text: 'Ask @someone <!-- about ![x](https://x.example/a.png)' }, { text: 'Depends on: #3' }] }, '/n')!);
     expect(text).not.toMatch(/@\w|(?<!\\)<|(?<!\\)\[|#\d|Depends on:/);

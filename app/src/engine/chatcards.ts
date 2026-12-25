@@ -42,6 +42,7 @@ export const cardsHint = (file: string, board: boolean): string => `You can show
 [{ "title": "Which list do you like?", "show": [{ "text": "Both hold the same routes." }, { "choose": "The list", "from": [{ "name": "With a map", "says": "You see the shape at once.", "picture": "map.png" }, { "name": "Only words", "says": "More routes fit on a phone." }], "advise": "With a map" }, { "choose": "May a fresh reviewer look at it?", "says": "The other one keeps failing.", "from": ["Yes", "No"], "advise": "Yes" }, { "ask": "What is missing?" }], "button": "answer" }]
 - Blocks: "text"; "points" (at most ${MOST_POINTS} short lines); "picture" with "says"; "choose" with 2 to ${MOST_OPTIONS} different options in "from" ("advise" is the one you would take, picked already; "many": true for more than one); "ask" (they type the answer). A picture is a png, jpg or webp that you put in the folder of that file.${tryPiece && piecesHint()}
 - "shape" with "button": "chosen", and "views", "costs", "stack" and "jobs" with "button": "shown", are drawings: only when a skill tells you how to write them.
+- "button": "shown" also goes with a "picture" of your own that only explains something: [{ "title": "How it works", "show": [{ "picture": "steps.png", "says": "From the amount to the answer." }], "button": "shown" }].
 - "button": "answer" sends you what they picked and typed. Use it for two or more questions at once, and for ways that differ. One plain question stays in your text. A yes to a plan, a commit or a push you always ask in your text, after "Needed from you:": an answer on a card never counts for those.${board ? `
 - "button": "board" is for ${OWN_WORK}: answer in a line, don't plan or build it here, and write it down: [{ "title": "Stack the floors into one house", "show": [{ "text": "You see your whole house, and pick a floor to look inside." }], "button": "board", "kind": "feature", "asked": true, "on": "this" }].
   - "asked": true when they asked you to make it. It then goes on their board and gets a talk of its own by itself. Leave it out when they only wondered, or when you doubt whether it belongs here: then they choose.
@@ -103,11 +104,13 @@ export function toCard(raw: unknown, folder: string, no: (why: string) => void =
   // a board on GitHub is read by others
   if (holdsKey(said) || holdsHome(said)) return not('it holds a key or the path of a personal folder');
   const card = { id: createHash('sha256').update(JSON.stringify([title, blocks])).digest('hex').slice(0, 12), title, blocks };
-  if (r.button === 'answer') return blocks.some(answered) && !blocks.some((b) => b.is === 'shape' || isTold(b)) ? { ...card, button: 'answer' } : not('it has nothing to answer, or a "shape", which goes with the button "chosen"');
+  // left out, the blocks tell it
+  const button = r.button ?? (blocks.some(answered) ? 'answer' : blocks.some((b) => isTold(b) || b.is === 'picture') ? 'shown' : undefined);
+  if (button === 'answer') return blocks.some(answered) && !blocks.some((b) => b.is === 'shape' || isTold(b)) ? { ...card, button: 'answer' } : not('it has nothing to answer, or a "shape", which goes with the button "chosen"');
   const shapes = blocks.filter((b) => b.is === 'shape').length;
   if (r.button === 'chosen') return shapes === 1 && blocks.every((b) => b.is === 'shape' || b.is === 'text' || b.is === 'points') ? { ...card, button: 'chosen', fresh: true } : not('a choice you made needs one "shape", and beside it only text and points');
   const told = blocks.some(isTold);
-  if (r.button === 'shown') return told && blocks.every((b) => isTold(b) || b.is === 'text' || b.is === 'points') ? { ...card, button: 'shown', fresh: true } : not(`a card that only shows something needs one of ${TOLD.map((k) => `"${k}"`).join(', ')}, and beside it only text and points`);
+  if (button === 'shown') return (told || blocks.some((b) => b.is === 'picture')) && blocks.every((b) => isTold(b) || b.is === 'picture' || b.is === 'text' || b.is === 'points') ? { ...card, button: 'shown', fresh: true } : not(`a card that only shows something needs a "picture" or one of ${TOLD.map((k) => `"${k}"`).join(', ')}, and beside it only text and points`);
   if (told) return not('a drawing without a question goes with the button "shown"');
   if (r.button !== 'board') return not('its button is not "answer", "board", "chosen" or "shown"');
   if (shapes) return not('a "shape" goes with the button "chosen"');

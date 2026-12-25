@@ -1,5 +1,5 @@
 import type { Asks, Choice, Question } from '../shared/types';
-import { actionsFrom, besides, stripActions } from './actions';
+import { actionsFrom, besides, isYes, stripActions } from './actions';
 export { ACTIONS_HINT, runReplyAction, stripActions } from './actions';
 
 const plain = (s: string) => stripActions(s).replace(/[*_`]/g, '').replace(/^>\s?/gm, '').trim();
@@ -54,9 +54,20 @@ function inWords(clean: string, id: string): Question | null {
     const whole = lines.length === numbered.length + (intro ? 1 : 0) && (!intro || (first === 1 && title === intro)) && !clean.slice(0, at).trim();
     return { kind: 'reply', id, title, choices, ...(whole ? { whole: true as const } : {}) };
   }
-  const each = open || beside ? questionsIn(raw) : [];
+  const each = open || beside ? questionsIn(raw) : [], ways = yes.length || numbered.length ? [] : waysIn(rest, clean.slice(0, at));
+  if (ways.length) return { kind: 'reply', id, title: title[0]!.toUpperCase() + title.slice(1), choices: ways };
   const extra = yes.length || each.length > 1 ? [] : [...archProposal(clean), ...nextSteps(rest)];
   return { kind: 'reply', id, title: open && each.length > 1 && !intro ? `${each.length} things need your answer` : title[0]!.toUpperCase() + title.slice(1), choices: yes.length ? yes : extra, ...(each.length > 1 ? { each } : {}) };
+}
+
+/** 'Say "yes, with 1" or "yes, with 2"': a yes that also picks a way. What the way is stands above it, under that number. */
+function waysIn(rest: string, above: string): Choice[] {
+  const said = [...new Set([...rest.matchAll(/["“](yes,? (?:with|to|for) [^"“”\n]{1,40})["”]/gi)].map((m) => m[1]!.trim()))];
+  if (said.length < 2 || said.length > 4 || said.some((s) => isYes(`reply:${s}`) || BEYOND.test(s.toLowerCase()))) return [];
+  return said.map((s): Choice => {
+    const nr = /\b(\d)$/.exec(s)?.[1], way = nr && new RegExp(`^\\s*${nr}[.)]\\s+([^\\n]+)`, 'm').exec(above)?.[1]?.split(/(?<=[.:])\s/)[0]?.replace(/[.:]$/, '').slice(0, 80);
+    return { key: `reply:${s}`, label: s[0]!.toUpperCase() + s.slice(1), ...(way ? { hint: way } : {}) };
+  });
 }
 
 /** The lines, with numbers that stand deeper joined to the question above them: those are its options, and no questions. */

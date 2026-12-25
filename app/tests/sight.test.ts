@@ -72,7 +72,7 @@ describe('two projects stay apart', () => {
 
 it('never says that it makes a plan while it changes files', () => {
   const at = (more: Partial<SessionInfo>) => note({ ...session('one', '/p/jump', 'working'), ...more });
-  expect(at({})).toBe('Making a plan');
+  expect(at({})).toBe('At work');
   expect(at({ loose: true })).toBe('Building');
   expect(at({ loose: true, stages: ['plan', 'build', 'check', 'commit'] })).toBe('Building');
   expect(at({ loose: true, stages: ['plan', 'build', 'check'] })).toBe('Checked');

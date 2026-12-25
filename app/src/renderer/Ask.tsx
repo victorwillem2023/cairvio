@@ -7,6 +7,7 @@ import { Icon } from './Icon';
 import { Markdown } from './Markdown';
 import { Sides } from './Points';
 import { useUnsent } from './unsent';
+import { SignInButton } from './SignIn';
 import { ToolWish } from './ToolAsk';
 import './chatcard.css';
 import './ask.css';
@@ -79,7 +80,7 @@ function AskOne({ q, onAnswer }: { q: Question; onAnswer: (keys: string[]) => vo
       </div>
       {q.choices.length > 0 && (
         <div className="choices">
-          {q.choices.map((c) => (
+          {q.choices.map((c) => (c.key === 'sign-in' && q.kind === 'trouble' && q.account ? <SignInButton key={c.key} /> :
             <button key={c.key} className={`button ${c.main && !tall ? 'main' : ''}`} aria-pressed={many ? picked.includes(c.key) : undefined} onClick={() => press(c.key)}>
               {rows ? <Named label={agentSaid(c.label)} /> : agentSaid(c.label)}{c.hint && <small>{agentSaid(c.hint)}</small>}
             </button>

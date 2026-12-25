@@ -141,7 +141,7 @@ function Legend({ lit, way, loose }: { lit: boolean; way: boolean; loose: boolea
     <p className="cm-legend dim" data-still>
       {lit ? <><i className="uses" />It uses <i className="used" />Uses it</>
         : way ? <><i className="way" />In the code <i className="told" />Not confirmed in the code</>
-        : <>Each dot is a file. A thicker line is more files that use the other side.{loose && <> <i className="named" />Belongs to it. Cairvio found no code that uses it</>}</>}
+        : <>A thicker line is more files that use the other side.{loose && <> <i className="named" />Belongs to it. Cairvio found no code that uses it</>}</>}
     </p>
   );
 }

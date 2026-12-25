@@ -10,8 +10,9 @@ import { readReel } from '../shared/reel';
 import { heard } from '../shared/sound';
 import { reelPrompt } from './reel';
 import { redrawn, spritePrompt } from './sprite-prompt';
-import { betterPrompt, firstLookPrompt, pageNotes, type Letter } from './first-looks';
+import { NEEDS, betterPrompt, firstLookPrompt, pageNotes, type Letter } from './first-looks';
 import { besideScripts, isLive } from './own-script';
+import { oneGamePrompt } from './one-game';
 import { pressing, type Press } from './press';
 import { WHY } from './why';
 import type { Lettered } from './letters';
@@ -141,6 +142,7 @@ export function drawPrompt(w: Pick<DrawWork, 'shape' | 'own' | 'words' | 'from' 
   if (w.shape === 'sprite') return spritePrompt(w, { fence, shown, like: LIKE });
   if (w.shape === 'video' || w.shape === 'music') return reelPrompt(w);
   if (w.gaps && w.from) return betterPrompt({ ...w, from: w.from, gaps: w.gaps }, fence);
+  if (w.looks && w.engine && w.only) return oneGamePrompt(w.words, w.engine.scenes, fence, NEEDS);
   if (w.looks && !w.engine) return firstLookPrompt({ ...w, looks: w.looks, only: w.only ?? 'A' }, fence);
   const screen = w.shape === 'screen';
   if (w.from && w.from.html.length > MOST_TO_READ) throw Error('This screen is too big to draw again. Change it by hand here, or press “Build this” and say what you want.');

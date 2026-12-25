@@ -52,6 +52,18 @@ test('three agents each draw one look, and one that fails leaves the others', as
   expect(whole.mock.calls.map(([w]) => w.only)).toEqual([undefined, undefined]);
 });
 
+test('a game in an engine also gets one design from the board, in four moments, and three looks without it', async () => {
+  const engine = { scenes: [], picture: async () => { throw Error('no'); } }, seen: (string | undefined)[] = [], draw: Drawer = async (w) => { seen.push(w.only); };
+  const words = drawWords(start({ words: 'a game about a lighthouse', feel: { kinds: ['epic'], ideas: ['The lamp wakes it: rain falls only in your light'] } }));
+  await apart(draw)(work({ engine, words } as never));
+  await apart(draw)(work({ engine, words: 'a game' } as never));
+  expect(seen).toEqual(['A', undefined]);
+  const p = drawPrompt({ shape: 'screen', words, notes: [], three: true, looks: [], only: 'A', engine } as never);
+  for (const s of ['The lamp wakes it', 'four moments', 'made in Godot', 'under letter A', 'addEventListener']) expect(p).toContain(s);
+  expect(p).not.toMatch(/three times, A, B and C|No scripts, no links/);
+  expect(drawPrompt({ shape: 'screen', words: 'a game', notes: [], three: true, looks: [], engine } as never)).toContain('three times, A, B and C');
+});
+
 test('an agent presses its own drawing and hears what went wrong', async () => {
   const press = vi.fn(async () => ({ shot: { data: 'AA', mimeType: 'image/jpeg' }, wrong: ['“Late” is not on the page now.'] }));
   const t = pressing(press, (l) => { if (l !== 'A') throw Error('Use "show" first.'); }, () => {});

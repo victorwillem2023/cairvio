@@ -2,7 +2,7 @@ import { lookApart, ON_BOARD } from '../shared/feel';
 import { isLive } from './own-script';
 
 /** What the window that shows a page can do, and what Cairvio reads from it. */
-const NEEDS = `- One whole HTML page with its own <style> and <script>, for a browser window of 1280 by 800 and a phone of 390 by 844. Taps of at least 44 px on the phone, and nothing that scrolls sideways.
+export const NEEDS = `- One whole HTML page with its own <style> and <script>, for a browser window of 1280 by 800 and a phone of 390 by 844. Taps of at least 44 px on the phone, and nothing that scrolls sideways.
 - All of the first screen stands in the HTML itself, charts too, so the page is whole before the script runs. The script only makes it answer and move. It reaches nothing outside the page and keeps nothing. It listens with addEventListener: an onclick in a tag does nothing here.
 - Google Fonts are fine, with a <link>. Nothing else from elsewhere.
 - The colours, corners and spaces are variables on :root with plain names (--paper, --ink, --go), and the page uses those.

@@ -8,9 +8,10 @@ const LETTERS = ['A', 'B', 'C'] as const;
  * gives each a third of its care, and takes three times as long.
  */
 export const apart = (draw: Drawer): Drawer => async (w) => {
-  if (!w.looks || w.engine || !w.three) return draw(w);
-  // they thought it out on a board: one design, made of what they kept
+  if (!w.looks || !w.three) return draw(w);
+  // they thought it out on a board: one design, made of what they kept, also for a game in an engine
   if (w.words.includes(ON_BOARD)) { w.doing('Bringing together what you kept'); return draw({ ...w, only: 'A' }); }
+  if (w.engine) return draw(w);
   const there = new Set<string>(), done = new Set<string>();
   let failed: unknown;
   const say = () => {

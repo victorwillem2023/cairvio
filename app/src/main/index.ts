@@ -2106,6 +2106,7 @@ const atop = handleAtop(handle, {
   folder: (id) => folderOfApp(sessionOf(id)), mayChange: (id) => { if (demo) throw Error('Practice opens no real programs.'); mayChange(sessionOf(id).info.project); },
   godot: () => new Promise((done, fail) => { runNode([godotScript('play.mjs'), 'where'], { cwd: app.getPath('temp'), maxBuffer: 1 << 20, timeout: 20_000 }, (e, out) => (e ? fail(Error('Godot isn’t on this computer yet. Get it under Settings, Plugins.')) : done(out.trim()))); }),
   env: cleanEnv, plan: planner(query, app.getPath('temp'), cleanEnv()), notes: (id) => join(notes, id),
+  typed: (id) => { sessionOf(id).info.said = ''; store.save(); },
   heard: (id, words, reply, note) => { const { files: _files, ...shown } = note ?? { files: [], id: '', label: '' }; void (async () => { const s = sessionOf(id); await s.load(); s.doneElsewhere(words, reply, note ? shown : undefined); })().catch(() => undefined); },
   told: (id, text) => { void (async () => { const s = sessionOf(id); await s.load(); s.doneElsewhere('', text); })().catch(() => undefined); },
   pass: async (id, how, words, note) => {

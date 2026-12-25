@@ -150,8 +150,12 @@ describe('its buttons', () => {
     s.say('which ways are there?');
     await vi.waitFor(() => expect(s.info.state).toBe('needs-you'));
     const { id } = shown(s)[0]!;
+    s.info.said = 'which ways are there?';
     await expect(press('answer', id, {})).rejects.toThrow('first');
+    expect(s.info.said).toBe('which ways are there?');
     await press('answer', id, { 0: ['Only words'], 2: 'A search' });
+    // they typed on the card, so the older words aren't their last ones
+    expect(s.info.said).toBe('');
     await vi.waitFor(() => expect(sent[1]).toBe('On your card “Which list?” I answered:\n- “The list”: “Only words”\n- “What is missing?”: “A search”'));
     // the same question again is a new card, and it stays beside other words until they put it away
     await vi.waitFor(() => expect(shown(s)).toHaveLength(1));

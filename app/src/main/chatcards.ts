@@ -58,6 +58,8 @@ export function handleChatCards(handle: Handle, { notes, sessionOf, mayChange, l
     const said = cardAnswer(card, given);
     if (!said) throw Error('Pick or type something first.');
     s.sayFromCard(said);
+    // what they typed on it stands between the questions, so it can't be quoted as their last words
+    s.info.said = '';
     s.settleCard(id, { choice: 'yes' });
   });
   handle('chat-card-words', (session: string) => sessionOf(session).askInWords());

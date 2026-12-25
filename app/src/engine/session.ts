@@ -699,8 +699,8 @@ export class Session {
   /** Names that turned out to have no folder: a command can only mention one, or it was finished. */
   private homeless = new Set<string>();
   get topics(): string[] { return this.t.topics; }
-  /** The person goes on with it in a terminal, where nobody sees what changes. */
-  elsewhere() { this.t = { ...this.t, ran: true, places: [...(this.t.places ?? []), UNSURE] }; this.touch(); }
+  /** The person goes on with it in a terminal, where nobody sees what changes or what they say. */
+  elsewhere() { this.info.said = ''; this.t = { ...this.t, ran: true, places: [...(this.t.places ?? []), UNSURE] }; this.touch(); }
   /** Its talk couldn't be read back, so nobody knows what it did. */
   unknown = false;
   get liveUrl(): string | undefined { return this.handedAt?.topic === this.topic ? this.handedAt?.url : undefined; }
@@ -867,6 +867,8 @@ export class Session {
   }
   /** Something they had done in a real program with Cairvio's bar on it. It stands in the talk, and nothing in it is a yes to anything here. */
   doneElsewhere(words: string, reply: string, pointed?: Pointed) {
+    // newer than what they typed here, and a button there says words too
+    if (words) this.info.said = '';
     const { live } = this.t;
     this.t = { ...add(this.t, { id: `w${this.nextId()}`, kind: 'elsewhere', text: words, reply, ...(pointed ? { pointed: [pointed] } : {}) }), live };
     // these have a number of their own, so they never push out what was said here
@@ -935,6 +937,8 @@ export class Session {
     // it would be a yes to a plan the person didn't see drawn
     if (waits && this.info.concepts.plan !== this.work.plan) throw Error('The plan changed after this was drawn. Have it drawn again first.');
     this.info.concepts = { ...this.info.concepts, picked: version };
+    // what they asked for on the drawing goes along
+    this.info.said = '';
     const words = plays ? USE_THIS : waits ? LIKE_THIS : `${LIKE_THIS.slice(5, 6).toUpperCase()}${LIKE_THIS.slice(6)}`;
     this.t = youSaid(this.t, words);
     const musts = waits ? this.vows.musts() : null;
@@ -1750,6 +1754,7 @@ export class Session {
     if (q.kind === 'pick') {
       if (!keys.length) return;
       p.answers[q.title] = keys.join(', ');
+      if (keys.some((k) => !q.choices.some((c) => c.key === k))) this.info.said = '';
       if (q.nth < q.of) { p.question = this.questionFor(p.tool, p.input, false, q.nth); this.touch(); return; }
       this.t = youSaid(this.t, Object.values(p.answers).join('\n'));
       this.info.picked = [...(this.info.picked ?? []), ...Object.entries(p.answers).map(([asked, said]) => ({ asked, said }))].slice(-MOST_PICKED);

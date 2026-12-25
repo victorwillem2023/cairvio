@@ -1,3 +1,4 @@
+import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { expect, it, vi } from 'vitest';
 import { lastWords } from '../src/engine/glance';
 import { markOf } from '../src/engine/offers';
@@ -37,6 +38,29 @@ it('keeps what was typed last with the session, and not what a button said', () 
   expect(s.info.said).toBe('');
   s.say('Look at `__init__.py`', [], false, [], true);
   expect(s.info.said).toBe('Look at __init__.py');
+  s.close();
+});
+
+it('quotes nothing older after they typed somewhere else', async () => {
+  let got: unknown;
+  const query = ({ options }: { options: Options }) => Object.assign((async function* () {
+    got = await options.canUseTool!('AskUserQuestion', { questions: [{ question: 'Which city?', options: [{ label: 'Gent' }] }, { question: 'Which sport?', options: [{ label: 'Run' }] }] }, { signal: new AbortController().signal } as never);
+  })(), { interrupt: async () => {} });
+  const s = new Session({ id: 's', project: '/p', title: 'T', state: 'quiet', stages: [], updated: 0 }, { query: query as never, history: async () => [], signIn: practiceSignIn, changed: () => {} });
+  s.say('Bigger buttons', [], false, [], true);
+  // a reply of Cairvio itself holds no words of theirs
+  s.doneElsewhere('', 'It stands in Godot now.');
+  expect(s.info.said).toBe('Bigger buttons');
+  s.doneElsewhere('Copy the coin', 'There is a second coin.');
+  expect(await lastWords(s.info, s.view().items, async () => [])).not.toHaveProperty('you');
+  s.info.said = 'Bigger buttons';
+  await vi.waitFor(() => expect(s.question?.title).toBe('Which city?'));
+  // a choice they press is a button
+  await s.answer(s.question!.id, ['Gent']);
+  expect(s.info.said).toBe('Bigger buttons');
+  await s.answer(s.question!.id, ['Swimming']);
+  expect(s.info.said).toBe('');
+  await vi.waitFor(() => expect(got).toMatchObject({ updatedInput: { answers: { 'Which sport?': 'Swimming' } } }));
   s.close();
 });
 

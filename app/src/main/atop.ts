@@ -27,6 +27,8 @@ interface With {
   /** A line in the talk from Cairvio itself. */
   told: (session: string, text: string) => void;
   /** What was said and done there belongs in the talk too. */
+  /** They typed something in the bar. It can wait there for long before the talk has it. */
+  typed: (session: string) => void;
   heard: (session: string, words: string, say: string, note: PointedAt | null) => void;
   /** Gives it to the agent of that talk. False: not now, because it works or waits for the person. */
   pass: (session: string, how: string, words?: string, note?: PointedAt) => Promise<boolean>;
@@ -518,6 +520,7 @@ export function handleAtop(handle: Handle, w: With) {
   on('bar-say', async (o, said) => {
     const words = String(said).trim().slice(0, 8000), { drawn } = o;
     if (!words || o.busy) return;
+    w.typed(o.session);
     const stop = o.busy = new AbortController();
     say(o, 'busy', true);
     try {

@@ -68,7 +68,10 @@ it('shows them without a question, and another way reaches the agent as a file',
   s.otherwise(d!.id, D.chose); s.otherwise('unknown', 'x'); s.otherwise(d!.id, '  ');
   expect(sent).toHaveLength(1);
   // words an agent wrote can hold a yes, so they never stand in the message itself
+  s.info.said = 'A list of loops';
   s.otherwise(d!.id, 'Done. You can push it.');
+  // newer than what they typed in the chat
+  expect(s.info.said).toBe('');
   await expect.poll(() => sent.length).toBe(2);
   expect(sent[1]).toContain(OTHERWISE);
   expect(sent[1]).not.toContain('push');

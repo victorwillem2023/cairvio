@@ -223,8 +223,10 @@ it('only Claude says what it still runs, so another agent is never sure', async 
 
 it('going on in a terminal can change files', () => {
   const { s } = talk();
+  s.info.said = 'Bigger buttons';
   s.elsewhere();
-  expect([s.info.ran, finished({ ...s.info, state: 'quiet' })]).toEqual([true, false]);
+  // what they typed there is newer, and nobody here knows it
+  expect([s.info.ran, finished({ ...s.info, state: 'quiet' }), s.info.said]).toEqual([true, false, '']);
 });
 
 it('remembers a change in the project itself, whatever is committed in a folder after it', () => {

@@ -78,6 +78,7 @@ export class Offers extends Part {
     if (!b || !this.tools.notes) return;
     if (this.t.stages.includes('commit')) throw Error('This work is committed already. Say in your own words what should be different.');
     this.info.brief = b;
+    this.info.said = ''; // typed in a form, so nothing to quote
     this.tell(CORRECTED, `brief-${this.now()}.json`, { whatItIsFor: b.for, whatGoodLooksLike: b.good, whatItMustNotBecome: b.not }, withCorrected);
   }
 
@@ -92,6 +93,7 @@ export class Offers extends Part {
     if (this.t.stages.includes('commit')) throw Error('This work is committed already. Say in your own words what should be different.');
     if (this.s.pending.length) throw Error('Answer the question at the bottom first.');
     this.info.decided = this.info.decided!.map((x) => (x === d ? { ...d, to: want } : x));
+    this.info.said = '';
     this.tell(OTHERWISE, `choices-${this.now()}.json`, { about: d.about, youChose: d.to ?? d.chose, iWantInstead: want }, withChoices);
   }
 

@@ -27,7 +27,7 @@ const NOTES: Record<Mind, string[]> = {
   user: ['I’d use this on a Sunday.', 'Can my father do this too?'],
   doubter: ['And when it is wrong about it?', 'Who keeps this up to date?'],
 };
-const AGAIN: Record<How, string[]> = { wild: ['at night', 'in the snow', 'with the whole street'], wilder: ['blindfolded', 'on the moon', 'for your cat'], more: ['with two', 'on a school day', 'by the sea'], mix: ['together', 'both ways', 'in one ride'], change: ['changed', 'changed again', 'once more'] };
+const AGAIN: Record<How, string[]> = { wild: ['at night', 'in the snow', 'with the whole street'], wilder: ['blindfolded', 'on the moon', 'for your cat'], more: ['with two', 'on a school day', 'by the sea'], mix: ['together', 'both ways', 'in one ride'], change: ['changed', 'changed again', 'once more'], answer: ['as you said', 'with your note', 'your way'] };
 
 const svg = (body: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200">${body}</svg>`;
 const wheel = (x: number, c: string) => `<circle cx="${x}" cy="160" r="17" fill="none" stroke="${c}" stroke-width="4"/>`;

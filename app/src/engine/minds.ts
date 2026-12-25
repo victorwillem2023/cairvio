@@ -12,7 +12,7 @@ import type { AppNow } from './storm';
  */
 export interface Asked {
   mind: Mind; how: How; count: number;
-  from: Pick<Thought, 'text' | 'more'>[];
+  from: Pick<Thought, 'text' | 'more' | 'art'>[];
   /** What should be different, in the person's words. */
   words?: string;
   /** Everything on the board, with what was said about it. */
@@ -22,6 +22,10 @@ export interface Asked {
   /** Missing: there is no project yet. */
   app?: AppNow;
   play: boolean;
+  /** Names of ideas the person connected. */
+  ties?: [string, string][];
+  /** The picture shows these ideas with what the person drew on them. */
+  drawn?: true;
   /** The picture it is about. */
   jpg?: Uint8Array;
   topic?: Topic;
@@ -51,31 +55,38 @@ const LOOKS: Record<Mind, string> = {
 const LOOK_RULES = `This is about the design. Each idea is ONE thing in the look or the movement, that can go together with ideas of the others: never a whole screen, and never the app dressed up as an object. Draw it as a detail of a finished, professional product seen close by, with real content of this app in it. Leave out what everybody has seen before.`;
 const ASKS: Record<How, string> = {
   wild: 'This was just thrown in. Answer it.',
-  more: 'The person likes this one. Stay close to what makes it good, and change one thing about it each time.',
+  more: 'The person likes this one and wants variations of it. Keep what makes it good, so everybody still sees that it is the same idea, and change one other thing each time: how it looks, how it works, or how far it goes. Draw each anew.',
   wilder: 'The person wants this one further out. Break a rule that everything like it follows.',
-  mix: 'The person laid two ideas on each other. Your answer needs both: leave one out and it falls apart.',
+  mix: 'The person laid these ideas together. Your answer needs all of them: leave one out and it falls apart.',
   change: 'The person wants something different in this idea. Give the same idea back with that change, and draw it again.',
+  answer: 'The person stuck a note on this idea, and it is for you. Answer the note itself in SAY, as you would to somebody at the table. Then give one idea that does what the note asks.',
 };
+const SHARED = 'The person took these ideas together, because they like what they have in common. Decide for yourself what that is, and go on in that direction with something new.';
+const DRAWN = 'Read picture.jpg first: it is the only file you need. It shows the idea as it hangs on the board, with what the person drew on it by hand in amber. Work out what they mean: a circle points at a part, a cross takes something out, an arrow moves it or leads somewhere, a shape is something they want there. Do that, and never copy the hand-drawn line itself. Words in it are what the person wrote on it.';
+/** The drawing goes along when they go on from one idea, or they would draw something else. */
+const drawing = ({ from, how }: Pick<Asked, 'from' | 'how'>) => { const art = from.length === 1 && how !== 'wild' ? from[0]!.art : ''; return art?.startsWith('<svg') && art.length < 16_000 ? fence('drawing', art) : ''; };
 const said = (t: Pick<Thought, 'text' | 'more'>) => [t.text, t.more].filter(Boolean).join(': ');
 const about = (app: AppNow) => [app.about, app.does.length ? `What it does now:\n${app.does.map((d) => `- ${d.name}: ${d.idea}`).join('\n')}` : '', app.cards.length ? `Planned already:\n${app.cards.map((c) => `- ${c}`).join('\n')}` : ''].filter(Boolean).join('\n\n') || 'Nothing is written about it yet.';
 
-export const mindPrompt = ({ mind, how, count, from, words: change, there, gone, app, play, jpg, topic, asks }: Asked) => { const doing = topic ? LOOKS : play ? PLAY : ROLE; return `You brainstorm with two others and one person who has an idea for an app or a game. On this board you are ${mindName(mind, play, topic).toLowerCase()}. ${doing[mind]}${topic ? `\n${LOOK_RULES}` : ''}
-This is play: nothing is built yet, so don't be careful. ${DATA}${jpg ? ` It is about a picture the person brought along. ${LOOK}` : ' Everything you need stands here: open no files.'}
+export const mindPrompt = ({ mind, how, count, from, words: change, there, gone, app, play, jpg, topic, asks, ties, drawn }: Asked) => { const doing = topic ? LOOKS : play ? PLAY : ROLE; return `You brainstorm with two others and one person who has an idea for an app or a game. On this board you are ${mindName(mind, play, topic).toLowerCase()}. ${doing[mind]}${topic ? `\n${LOOK_RULES}` : ''}
+This is play: nothing is built yet, so don't be careful. ${DATA}${drawn ? ` ${DRAWN}` : jpg ? ` It is about a picture the person brought along. ${LOOK}` : ' Everything you need stands here: open no files.'}
 Write in the language the person uses, in plain words, without jargon. No name of a technique, no "smart", "AI" or "platform".
 
-${from.length ? ASKS[how] : 'Nothing was thrown in. Surprise the owner with things their app could be or do that they never thought of.'}
+${from.length ? (how === 'more' && from.length > 1 ? SHARED : how === 'change' && !change ? `${ASKS.change} What should be different is what they drew.` : ASKS[how]) : 'Nothing was thrown in. Surprise the owner with things their app could be or do that they never thought of.'}
 
 ${[
   from.length ? fence('thought', from.map(said).join('\n\n')) : '',
-  change ? fence('change', change) : '',
+  drawing({ from, how }),
+  change ? fence(how === 'answer' ? 'note' : 'change', change) : '',
   app ? fence('app', about(app)) : '',
-  fence('board', there.map((t) => `- ${said(t)}${t.kept ? ' (the person keeps this)' : t.by === 'you' ? ' (from the person)' : ''}${t.asks ? ` (a question, the person ${t.asks.given ? `answered: ${t.asks.given}` : 'has not answered'})` : ''}${(t.notes ?? []).map((n) => ` [${mindName(n.by, play, topic)}: ${n.text}]`).join('')}`).join('\n') || 'Empty.'),
+  fence('board', there.map((t) => `- ${said(t)}${t.kept ? ' (the person keeps this)' : t.by === 'you' ? ' (from the person)' : ''}${t.asks ? ` (a question, the person ${t.asks.given ? `answered: ${t.asks.given}` : 'has not answered'})` : ''}${(t.notes ?? []).map((n) => ` [${n.by === 'you' ? 'The person' : mindName(n.by, play, topic)}: ${n.text}]`).join('')}`).join('\n') || 'Empty.'),
+  ties?.length ? fence('connected', ties.map(([a, b]) => `- ${a} + ${b}`).join('\n')) : '',
   gone.length ? fence('dropped', gone.map((g) => `- ${g}`).join('\n')) : '',
 ].filter(Boolean).join('\n\n')}
 ${gone.length ? 'The person didn’t want what was dropped, so nothing like it.\n' : ''}
 Answer in exactly this form, with nothing before or after it and no markdown:
 ON: the exact name of one idea on the board that you react to, one of the others' if you can. Write ME when there is none.
-SAY: at most 10 words. It is a note you stick on that idea: a doubt, a wish or a push further.${asks ? '\nASK: the one question to the person whose answer changes the most here, not on the board yet | a short answer | another | a third, if there is one' : ''}
+SAY: ${how === 'answer' ? 'at most 14 words, your answer to the note of the person.' : 'at most 10 words. It is a note you stick on that idea: a doubt, a wish or a push further.'}${asks ? '\nASK: the one question to the person whose answer changes the most here, not on the board yet | a short answer | another | a third, if there is one' : ''}
 Then ${count === 1 ? 'one idea' : `${count} ideas that are clearly different from each other`}, not on the board yet${app ? ' and not something the app does already' : ''}, each like this:
 IDEA: a name of 2 to 6 words that makes you see it
 WHAT: one sentence of at most 20 words: what somebody sees or does
@@ -141,7 +152,7 @@ export const minds = (query: OneShot, env?: Record<string, string | undefined>):
 export function whoFor(how: How, from: Pick<Thought, 'mind'>[], off: Mind[]): Mind[] {
   const on = MINDS.filter((m) => !off.includes(m));
   if (!on.length) return [];
-  if (how === 'wild') return on;
+  if (how === 'wild' || (how === 'more' && from.length > 1)) return on;
   if (how === 'mix') return [on.find((m) => !from.some((t) => t.mind === m)) ?? on[0]!];
   return [from[0]?.mind ?? on[0]!];
 }

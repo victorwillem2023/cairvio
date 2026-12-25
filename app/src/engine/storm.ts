@@ -2,7 +2,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { boxOf, isFindKind, isLoose, MINDS, triedBox, WIDE, type Goes, type Given, type LooseBoard, type Asks, type Mind, type Remark, type Source, type Spot, type Thought } from '../shared/storm';
+import { boxOf, isFindKind, isLoose, MINDS, MOST_NOTES, MOST_TOGETHER, NOTE_WORDS, triedBox, WIDE, type Goes, type Given, type LooseBoard, type Asks, type Mind, type Remark, type Source, type Spot, type Thought } from '../shared/storm';
+import type { Mark } from '../shared/ink';
+import { marksOf, tiesOf, type Tie } from './ink';
 import { words } from './reader';
 import { readKept, saveFile, setAside } from './save';
 
@@ -22,7 +24,7 @@ export async function aboutApp(project: string): Promise<string> {
 /** A concept as it is kept, with the page itself. */
 export interface KeptConcept { of: string[]; at: number; name: string; say: string; html: string }
 /** `gone`: what the person dropped, so it isn't thought up again. */
-export interface Kept { thoughts: Thought[]; spots: Record<string, Spot>; off?: Mind[]; gone?: string[]; concept?: KeptConcept }
+export interface Kept { thoughts: Thought[]; spots: Record<string, Spot>; off?: Mind[]; gone?: string[]; concept?: KeptConcept; marks?: Mark[]; ties?: Tie[] }
 const GOES: Goes[] = ['try', 'real', 'keep'];
 const near = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e6;
 export const spotOf = (v: unknown): Spot | null => { const s = v as Partial<Spot> | null; return s && near(s.x) && near(s.y) ? { x: Math.round(s.x), y: Math.round(s.y) } : null; };
@@ -33,7 +35,7 @@ export const ART = 600_000;
 export const isPhoto = (v: unknown): v is string => typeof v === 'string' && v.length < ART && /^data:image\/jpeg;base64,[\w+/=]+$/.test(v);
 const isArt = (v: unknown): v is string => isPhoto(v) || (typeof v === 'string' && v.length < ART && v.startsWith('<svg'));
 const texts = (v: unknown, most: number, n = 60) => (Array.isArray(v) ? v : []).flatMap((x) => { const t = words(x, most); return t ? [t] : []; }).slice(-n);
-const remarks = (v: unknown): Remark[] => (Array.isArray(v) ? v : []).flatMap((n: unknown) => { const x = (n ?? {}) as Partial<Record<keyof Remark, unknown>>, by = mindOf(x.by), text = words(x.text, 140); return by && text ? [{ by, text }] : []; }).slice(-3);
+const remarks = (v: unknown): Remark[] => (Array.isArray(v) ? v : []).flatMap((n: unknown) => { const x = (n ?? {}) as Partial<Record<keyof Remark, unknown>>, by = x.by === 'you' ? 'you' as const : mindOf(x.by), text = words(x.text, by === 'you' ? NOTE_WORDS : 140); return by && text ? [{ by, text }] : []; }).slice(-MOST_NOTES);
 const conceptOf = (v: unknown): KeptConcept | undefined => {
   const c = (v ?? {}) as Partial<Record<keyof KeptConcept, unknown>>, name = words(c.name, 80);
   return name && typeof c.html === 'string' && c.html && typeof c.at === 'number' ? { of: texts(c.of, 60, MOST), at: c.at, name, say: words(c.say), html: c.html } : undefined;
@@ -50,7 +52,7 @@ function sourceOf(v: unknown): Pick<Thought, 'source'> {
   return name && /^https:\/\/(?:store\.steampowered|steamcommunity)\.com\/app\/\d+\//.test(link) ? { source: { name, link, side: s.side === 'complaint' ? 'complaint' : 'praise', said: many(s.said), of: many(s.of) } } : {};
 }
 export function toKept(raw: unknown): Kept {
-  const all = (raw ?? {}) as { thoughts?: unknown; spots?: unknown; off?: unknown; gone?: unknown; concept?: unknown };
+  const all = (raw ?? {}) as { thoughts?: unknown; spots?: unknown; off?: unknown; gone?: unknown; concept?: unknown; marks?: unknown; ties?: unknown };
   const ids = new Set<string>();
   const looks = (t: Partial<Record<keyof Thought, unknown>>): Partial<Thought> => {
     const mind = mindOf(t.mind), notes = remarks(t.notes), colours = texts(t.colours, 7, 6).filter((c) => HEX.test(c));
@@ -62,13 +64,13 @@ export function toKept(raw: unknown): Kept {
     ids.add(id);
     const went = (t.went ?? {}) as { as?: unknown; session?: unknown }, as = GOES.find((g) => g === went.as);
     return [{
-      id, text: said, by: t.by === 'claude' ? 'claude' : 'you', from: Array.isArray(t.from) ? t.from.filter((f): f is string => typeof f === 'string').slice(0, 4) : [], ...at, at: typeof t.at === 'number' ? t.at : 0,
+      id, text: said, by: t.by === 'claude' ? 'claude' : 'you', from: Array.isArray(t.from) ? t.from.filter((f): f is string => typeof f === 'string').slice(0, MOST_TOGETHER) : [], ...at, at: typeof t.at === 'number' ? t.at : 0,
       ...(words(t.more) ? { more: words(t.more) } : {}), ...looks(t), ...(typeof t.drawing === 'string' ? { drawing: t.drawing } : {}), ...(as && typeof went.session === 'string' ? { went: { as, session: went.session } } : {}),
     }];
   });
   const spots = Object.entries(typeof all.spots === 'object' && all.spots ? all.spots : {}).flatMap(([k, v]) => { const at = spotOf(v); return at ? [[k, at] as const] : []; });
-  const off = (Array.isArray(all.off) ? all.off : []).flatMap((m) => mindOf(m) ?? []), gone = texts(all.gone, WORDS), concept = conceptOf(all.concept);
-  return { thoughts, spots: Object.fromEntries(spots), ...(off.length ? { off } : {}), ...(gone.length ? { gone } : {}), ...(concept ? { concept } : {}) };
+  const off = (Array.isArray(all.off) ? all.off : []).flatMap((m) => mindOf(m) ?? []), gone = texts(all.gone, WORDS), concept = conceptOf(all.concept), marks = marksOf(all.marks), ties = tiesOf(all.ties);
+  return { thoughts, spots: Object.fromEntries(spots), ...(off.length ? { off } : {}), ...(gone.length ? { gone } : {}), ...(concept ? { concept } : {}), ...(marks.length ? { marks } : {}), ...(ties.length ? { ties } : {}) };
 }
 
 /** The ideas board of each project, in a file of its own beside the app's other notes. */
@@ -98,10 +100,12 @@ export const thoughtOf = (said: string, at: Spot, more: Partial<Thought> = {}): 
 
 /** What the new project takes along: everything the person threw in, kept and dropped, and the concept. A picture they brought counts as kept: they put it there because they like it. */
 export function givenBy(key: string, k: Kept): Given {
-  const own = k.thoughts.filter((t) => t.by === 'you' && !t.kept && !isPhoto(t.art)).sort((a, b) => a.at - b.at), concept = k.concept;
+  const own = k.thoughts.filter((t) => t.by === 'you' && !t.kept && !isPhoto(t.art)).sort((a, b) => a.at - b.at), concept = k.concept, name = (id: string) => k.thoughts.find((t) => t.id === id)?.text;
+  const ties = (k.ties ?? []).flatMap(([a, b]): Tie[] => { const [x, y] = [name(a), name(b)]; return x && y ? [[x, y]] : []; });
   return {
     key, said: [...own.map((t) => t.text), ...k.thoughts.flatMap((t) => (t.asks?.given ? [`${t.text} ${t.asks.given}`] : []))], gone: k.gone ?? [],
     kept: k.thoughts.filter((t) => t.kept || isPhoto(t.art)).map((t) => ({ text: t.text, more: t.more ?? (isPhoto(t.art) ? 'A picture I like.' : ''), ...(t.art ? { art: t.art } : {}), ...(t.source ? { source: { name: t.source.name, link: t.source.link, side: t.source.side } } : {}) })),
+    ...(ties.length ? { ties } : {}),
     ...(concept ? { concept: { name: concept.name, say: concept.say, html: concept.html } } : {}),
   };
 }
@@ -112,7 +116,9 @@ function together(there: Kept, comes: Kept): { both: Kept; over: number } {
   const taken = [...there.thoughts.map(boxOf), ...Object.values(there.spots).map(triedBox)];
   const over = taken.length && fresh.length ? Math.max(...taken.map((b) => b.x)) + WIDE + 120 - Math.min(...fresh.map((t) => t.x)) : 0;
   const gone = [...new Set([...(there.gone ?? []), ...(comes.gone ?? [])])], concept = there.concept ?? comes.concept, off = there.off ?? comes.off;
-  return { over, both: { thoughts: [...there.thoughts, ...fresh.map((t) => ({ ...t, x: t.x + over }))], spots: there.spots, ...(off ? { off } : {}), ...(gone.length ? { gone } : {}), ...(concept ? { concept } : {}) } };
+  // a line on a card goes where the card goes, the others move along here
+  const marks = [...(there.marks ?? []), ...(comes.marks ?? []).map((m) => (m.on ? m : { ...m, line: m.line.map((n, i) => (i % 2 ? n : n + over)) }))], ties = [...(there.ties ?? []), ...(comes.ties ?? [])];
+  return { over, both: { thoughts: [...there.thoughts, ...fresh.map((t) => ({ ...t, x: t.x + over }))], spots: there.spots, ...(off ? { off } : {}), ...(gone.length ? { gone } : {}), ...(concept ? { concept } : {}), ...(marks.length ? { marks } : {}), ...(ties.length ? { ties } : {}) } };
 }
 
 interface Loose { key: string; at: number; /** The new project it went into. */ start?: string }

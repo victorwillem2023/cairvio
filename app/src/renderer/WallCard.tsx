@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react';
-import { FIND_NAMES, mindName, sourceName, type Mind, type Part, type Remark, type Spot, type Thought, type Topic } from '../shared/storm';
+import { FIND_NAMES, mindName, noteFrom, sourceName, type Mind, type Part, type Remark, type Spot, type Thought, type Topic } from '../shared/storm';
 import type { Drawing } from '../shared/types';
 import { Icon, type IconName } from './Icon';
 import { Sketching } from './Sketching';
@@ -30,7 +30,7 @@ const Dots = () => <span className="art thinks" aria-hidden="true"><i /><i /><i 
 
 /** What the others stuck on it. */
 const Notes = ({ notes, play, topic, low }: { notes: Remark[]; play: boolean; topic: Topic | undefined; low: boolean }) => (
-  <ul className={low ? 'stickers low' : 'stickers'}>{notes.map((n, i) => <li key={`${n.by} ${n.text}`} style={{ '--hue': HUES[n.by], rotate: `${[1.6, -1.4, 1][i % 3]}deg` } as CSSProperties}><b>{mindName(n.by, play, topic)}</b>{n.text}</li>)}</ul>
+  <ul className={low ? 'stickers low' : 'stickers'}>{notes.map((n, i) => <li key={`${n.by} ${n.text}`} style={{ '--hue': HUES[n.by], rotate: `${[1.6, -1.4, 1][i % 3]}deg` } as CSSProperties}><b>{noteFrom(n.by, play, topic)}</b>{n.text}</li>)}</ul>
 );
 
 export interface Went { tone: string; icon: IconName; says: string; answer?: string | undefined }
@@ -40,7 +40,7 @@ export function WallCard({ t, play, drawing: d, went, state, pressed, fresh, sty
   const v = d && faceOf(d), notes = t.notes ?? [];
   const from = t.find ? FIND_NAMES[t.find] : t.mind ? `${mindName(t.mind, play, t.topic)}${t.asks ? ' asks' : ''}` : t.source ? sourceName(t.source) : '';
   return (
-    <div data-id={t.id} role="button" tabIndex={0} aria-pressed={pressed} aria-label={[from, [t.text, t.more].filter(Boolean).join(': '), t.kept && 'You keep this', ...notes.map((n) => `${mindName(n.by, play, t.topic)} says: ${n.text}`), went?.says].filter(Boolean).join('. ')} className={`thought ${t.by === 'you' ? 'own' : ''} ${t.find ? 'found' : ''} ${t.kept ? 'kept' : ''} ${t.asks ? 'asking' : ''} ${state}`} style={style} onKeyDown={onKeys} onFocus={onFocus}>
+    <div data-id={t.id} role="button" tabIndex={0} aria-pressed={pressed} aria-label={[from, [t.text, t.more].filter(Boolean).join(': '), t.kept && 'You keep this', ...notes.map((n) => `${noteFrom(n.by, play, t.topic)} ${n.by === 'you' ? 'wrote' : 'says'}: ${n.text}`), went?.says].filter(Boolean).join('. ')} className={`thought ${t.by === 'you' ? 'own' : ''} ${t.find ? 'found' : ''} ${t.kept ? 'kept' : ''} ${t.asks ? 'asking' : ''} ${state}`} style={style} onKeyDown={onKeys} onFocus={onFocus}>
       <span className="pin" />
       <div className={fresh ? 'in born' : 'in'}>
         {d ? <span className="sketch">{v ? <Sheet d={d} v={v} /> : d.state === 'drawing' ? <><Sketching /><small>{d.doing ?? 'Drawing it'}</small></> : <small className="amber">The sketch stopped. Try it again.</small>}</span> : t.art && <Art art={t.art} />}

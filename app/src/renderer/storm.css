@@ -60,3 +60,9 @@
 .thought .answers { display: grid; gap: 6px; margin-top: 10px; }
 .thought .answers .button { justify-content: flex-start; text-align: left; white-space: normal; height: auto; min-height: 34px; }
 .thought .answers .button[aria-pressed='true'] { border-color: var(--hue); background: var(--hue); color: #0c0d10; }
+
+/* what the person draws on the board */
+.storm .surface.drawing, .storm .surface.drawing .thought { cursor: crosshair; }
+.storm .world > svg.pen { z-index: 4; } .storm .world .pen path { stroke: #e5ae52; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.tip.pen { background: #e5ae52; color: #241a08; max-width: calc(100% - 28px); }
+.tools.corner .button[aria-pressed='true'] { background: #e5ae52; color: #241a08; }

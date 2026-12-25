@@ -224,7 +224,9 @@ function standsAt(command, cwd, worktrees, standalone) {
 const AGY_ALLOW = { decision: 'allow' };
 const agyReply = (obj) => { process.stdout.write(`${JSON.stringify(obj)}\n`); process.exit(0); };
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+// started through a link to its folder it has another name, and it has to hold there too
+const realOf = (path) => { try { return realpathSync(path); } catch { return resolve(path); } };
+if (process.argv[1] && [resolve(process.argv[1]), realOf(process.argv[1])].includes(fileURLToPath(import.meta.url))) {
   const mode = process.argv[2];
   let input = {};
   try { input = mode === '--status' ? {} : JSON.parse(readFileSync(0, 'utf8') || '{}'); } catch { /* no input: nothing to hold */ }

@@ -16,7 +16,7 @@
       "when": {
         "says": "A Godot game has rounds you can win or lose, and you want to know how hard it is.",
         "words": ["balance", "balancing", "difficulty", "too hard", "too easy", "tower defense", "roguelike", "enemies", "moeilijkheid", "te moeilijk", "te makkelijk", "vijand*"],
-        "files": ["project.godot"],
+        "notFiles": ["ProjectSettings/ProjectVersion.txt", "*.uproject"],
         "not": ["work-life balance", "bank balance", "balance sheet", "account balance"],
         "game": true
       }

@@ -25,6 +25,11 @@ export const EXAMPLES: Example[] = [
   { name: 'a dialog in an app', moment: 'card', text: 'A dialog that asks before you delete', about: 'A planner', not: 'all' },
   { name: 'a plot that is a chart', moment: 'start', text: 'An app that makes a plot of my running times', not: 'all' },
   { name: 'a game that says it has none', moment: 'start', text: 'Een spelletje zonder verhaal, alleen blokjes stapelen', not: ['story'] },
+  // Balance
+  { name: 'a game that is too hard', moment: 'card', text: 'The last waves are too hard, make them easier', about: 'A tower game', files: GODOT, game: true, must: 'balance' },
+  { name: 'a menu in a Godot game', moment: 'card', text: 'A menu with a start button', about: 'A sailing game', files: GODOT, game: true, not: ['balance', 'characters', 'story'] },
+  { name: 'a game made in Unity that is too easy', moment: 'card', text: 'It is too easy to win', about: 'A racing game', files: UNITY, game: true, not: ['balance'] },
+  { name: 'the balance on an account', moment: 'card', text: 'Show the account balance on top', about: 'A budget app', not: 'all' },
   // Music and sounds
   { name: 'a game that is still silent', moment: 'card', text: 'Add music and sound effects', about: 'A jumping game', game: true, must: 'music' },
   { name: 'Dutch sounds', moment: 'card', text: 'Geluiden bij het springen', about: 'Een springspel', game: true, must: 'music' },

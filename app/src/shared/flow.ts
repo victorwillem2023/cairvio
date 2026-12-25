@@ -170,7 +170,7 @@ export function flowOf(view: SessionView): Flow | null {
     if (asks) return asking(asks);
     if (held) return stops[held.id as Told]!;
     if (going) return going;
-    if (told.some((s) => s.state === 'busy')) { const run = lines.checks.find((l) => l.tone === 'busy'); return { tone: 'busy', say: run?.say ?? 'Still looking at it', ...(run?.more ? { more: `${run.more}.` } : {}) }; }
+    if (told.some((s) => s.state === 'busy')) { const run = lines.checks.find((l) => l.tone === 'busy'); return { tone: 'busy', say: run?.say ?? 'Still looking at it', more: `${run?.more ? `${run.more}. ` : ''}The button to save it comes after this.` }; }
     // nothing holds it up, but there is more to see before a yes
     if (left.length) return { tone: 'open', say: `${many(left.length, 'thing has', 'things have')} not been tried in your app yet`, more: 'Cairvio can do that while you watch.', button: { label: tests.length === left.length ? 'Try everything' : 'Try the rest', act: { do: 'try', tests: left } } };
     const more = unshown ? `Cairvio has no proof yet for ${many(unshown, 'promise', 'promises')}, so look at ${unshown === 1 ? 'that one' : 'those'} yourself.` : mine.some((r) => r.stage === 'settled') ? 'Everything it promised was shown, or settled by you.' : 'Everything it promised was shown.';

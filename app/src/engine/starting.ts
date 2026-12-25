@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { askOther, canCompare, madeWith, otherWay, wayOf } from '../shared/ways';
-import { answerOf, chosen, firstOf, folderFor, nextQuestion, piecesOf, QUESTIONS, said, UNSURE } from '../shared/starting';
+import { answerOf, chosen, firstOf, folderFor, keepsNothing, nextQuestion, piecesOf, QUESTIONS, said, UNSURE } from '../shared/starting';
 import { choseOf, nextBig } from '../shared/choices';
 import { toChoose } from '../shared/again';
 import { againPart, ownFits } from './again';
@@ -106,11 +106,11 @@ export function thinker(query: OneShot, cwd: string, env?: Record<string, string
 /** The first cards without anyone to think along: what must come first, then what the answers ask for. */
 export function plainCards(s: Start): FirstCard[] {
   const first = firstOf(s) ?? 'The first screen';
-  const next = s.wishes?.find((w) => w.label !== first);
+  const next = s.wishes?.find((w) => w.label !== first), keeps = !keepsNothing(s);
   return [
     { title: first, what: 'The first screen works with what you put in it.', size: 'Medium' },
-    answerOf(s, 'who') === 'me' ? { title: 'Keep a copy of what is in it', what: 'You can save everything to a file and put it back.', size: 'Small' } : { title: 'Share it with the others', what: 'Someone else opens it and sees the same as you.', size: 'Medium' },
-    ...(answerOf(s, 'offline') === 'yes' ? [{ title: 'Use it without internet', what: 'It opens without a connection and catches up later.', size: 'Medium' as const }] : next ? [{ title: next.label, what: `The app also has a ${next.part.toLowerCase()}.`, size: 'Medium' as const }] : []),
+    ...(!keeps ? [] : [answerOf(s, 'who') === 'me' ? { title: 'Keep a copy of what is in it', what: 'You can save everything to a file and put it back.', size: 'Small' as const } : { title: 'Share it with the others', what: 'Someone else opens it and sees the same as you.', size: 'Medium' as const }]),
+    ...(answerOf(s, 'offline') === 'yes' ? [{ title: 'Use it without internet', what: `It opens without a connection${keeps ? ' and catches up later' : ''}.`, size: 'Medium' as const }] : next ? [{ title: next.label, what: `The app also has a ${next.part.toLowerCase()}.`, size: 'Medium' as const }] : []),
   ];
 }
 

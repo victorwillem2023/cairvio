@@ -6,14 +6,14 @@ import { beforeAll, expect, test, vi } from 'vitest';
 import { drawPrompt } from '../src/engine/draw';
 import { practiceDrawer } from '../src/engine/practice';
 import { LOOKS, practiceMaker, practiceThinker } from '../src/engine/practice-start';
-import { commit, maker, plainCards, productPage, Starts, stylePage, tasteOf, type Maker, type Thinker } from '../src/engine/starting';
+import { architecturePage, commit, maker, plainCards, productPage, Starts, stylePage, tasteOf, type Maker, type Thinker } from '../src/engine/starting';
 import { LooseBoards, StormShelf } from '../src/engine/storm';
 import { Studio } from '../src/engine/studio';
 import { stormBoard } from '../src/main/storm-board';
 import { handleLoose } from '../src/main/storm-loose';
 import { around, comesUp, openedOn, originOf, roundWith } from '../src/renderer/easel';
 import { answersChanged, storyOf, wordsOf } from '../src/shared/story';
-import { answerOf, changesOf, chosen, folderFor, isGodotIdea, nextQuestion, piecesOf } from '../src/shared/starting';
+import { answerOf, changesOf, chosen, folderFor, isGodotIdea, keepsNothing, nextQuestion, piecesOf } from '../src/shared/starting';
 import type { CodePlace, Drawing, Start } from '../src/shared/types';
 
 const temp = () => mkdtempSync(join(tmpdir(), 'cairvio-start-'));
@@ -54,6 +54,16 @@ test('the picture grows with the answers, and only draws lines between parts tha
   expect(['An app that keeps score of our card game', 'A game-night planner', 'Track the results of every football game', 'Plan our dinners'].map(unsure)).toEqual(['house', 'house', 'house', 'house']);
   expect(['A 3D game in Godot', 'a Godot game', 'a website that lists Godot plugins', 'An app with Godot plugins'].map(isGodotIdea)).toEqual([true, true, false, false]);
   expect(piecesOf(about({ first: 'Something of my own' }))[0]!.name).toBe('The rules');
+});
+
+test('an app that keeps nothing gets no place that keeps things', () => {
+  const says = (words: string) => keepsNothing({ words });
+  expect(['Turn cups into grams. It keeps nothing.', 'Nothing is saved.', 'It doesn’t save anything', 'It does not store any data.', 'A converter that works without saving anything'].filter((w) => !says(w))).toEqual([]);
+  expect(['Plan our dinners', 'It saves nothing to a server', 'It must never lose anything', 'Keep things simple', 'It doesn’t save anything online'].filter(says)).toEqual([]);
+  const words = 'A kitchen converter. It keeps nothing.';
+  for (const who of ['me', 'house', 'unsure']) expect(piecesOf({ ...about({ ...ALL, who }), words }).map((p) => [p.id, p.uses])).toEqual([['screens', ['rules']], ['rules', []]]);
+  expect(architecturePage({ ...about({ ...ALL, who: 'me' }), words })).not.toContain('keeps what you put in');
+  expect(JSON.stringify(plainCards({ ...about({ ...ALL, who: 'me' }), words }))).not.toMatch(/copy of|catches up/);
 });
 
 test('where the code goes is said once the project is there, and a wrong address leaves the project and its looks', async () => {

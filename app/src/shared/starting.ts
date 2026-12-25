@@ -20,6 +20,8 @@ export const isGodotIdea = (words: string) => /\b(?:in|with|using) godot\b(?! (?
 export const isGameIdea = (words: string) => isGodotIdea(words) || (/\b(?:game|platformer|roguelike|shooter|spelletje)\b/i.test(words) && !/\b(?:apps?|website|site|tracker|planner|tracks?|keeps? score|scores? of|results|game[ -](?:nights?|shop|store|library|club|collection))\b/i.test(words));
 // a game is played alone unless somebody says otherwise, and needs no code for the house
 export const answerOf = (s: Start, q: 'who' | 'where' | 'offline') => { const a = s.answers[q]; return a !== UNSURE ? a : q === 'who' && isGameIdea(s.words) ? 'me' : TAKEN[q]; };
+/** Whether the person says that the app itself keeps nothing. “It saves nothing to a server” says only where. */
+export const keepsNothing = (s: Pick<Start, 'words'>) => /\b(?:(?:keep|save|store|remember)s? nothing|nothing (?:is|gets|has to be|needs to be) (?:kept|saved|stored|remembered)|(?:does ?n[o’']t|do ?n[o’']t|does not|do not|never|without|no need to) (?:keep|sav|stor|remember)(?:e|ing)? (?:anything|any data))\b(?! (?:on|to|in|at|online|about|from|except|but)\b)/i.test(s.words);
 export const firstOf = (s: Start) => { const a = s.answers.first; return a === UNSURE ? s.wishes?.[0]?.label ?? 'The first screen' : a; };
 export const nextQuestion = (s: Start) => QUESTIONS.find((q) => s.answers[q.id] === undefined);
 export function said(s: Start, q: About): string {
@@ -37,15 +39,17 @@ export function piecesOf(s: Start): Piece[] {
   const wish = s.wishes?.find((w) => w.label === first);
   const alone = who === 'me';
   // a game keeps its own things on each device, but what somebody writes down on one is wanted on the other
+  // then there is no place where things stay, and nobody has to say who they are for it
+  const keeps = !keepsNothing(s);
   const onDevice = alone && (where !== 'both' || isGameIdea(s.words));
   const all: (Piece | false | undefined | '')[] = [
     where && { id: 'screens', name: { phone: 'Phone screens', computer: 'Computer screens', both: 'Phone and computer' }[where]!, does: 'what you see', uses: ['rules', 'copy'] },
     first && { id: 'rules', name: wish?.part ?? 'The rules', does: wish?.does ?? 'what the app decides', uses: ['data'] },
     // whether something also comes from or goes to another program isn't known here, so it isn't promised either
-    who && { id: 'data', name: !alone ? 'Shared storage' : onDevice ? 'On your device' : 'Your own storage', does: !alone ? 'the same for everyone' : onDevice ? 'keeps what you put in' : 'the same on both', uses: [] },
-    who && !alone && { id: 'people', name: who === 'anyone' ? 'Accounts' : 'House code', does: 'who is who', uses: ['data'] },
+    who && keeps && { id: 'data', name: !alone ? 'Shared storage' : onDevice ? 'On your device' : 'Your own storage', does: !alone ? 'the same for everyone' : onDevice ? 'keeps what you put in' : 'the same on both', uses: [] },
+    who && !alone && (keeps || who === 'anyone') && { id: 'people', name: who === 'anyone' ? 'Accounts' : 'House code', does: 'who is who', uses: ['data'] },
     // what is kept on the device already works without internet
-    answerOf(s, 'offline') === 'yes' && !onDevice && { id: 'copy', name: 'Offline copy', does: 'catches up later', uses: ['data'] },
+    answerOf(s, 'offline') === 'yes' && !onDevice && keeps && { id: 'copy', name: 'Offline copy', does: 'catches up later', uses: ['data'] },
   ];
   const here = all.filter((p): p is Piece => !!p);
   return here.map((p) => ({ ...p, uses: p.uses.filter((u) => here.some((x) => x.id === u)) }));

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { Linked, Project, SessionInfo, Start } from '../shared/types';
 import { worthALook } from '../shared/drift';
 import type { CodeFile } from '../shared/partcode';
@@ -16,12 +16,13 @@ import { HabitCard } from './Habits';
 import { Small, Stage, useSeen } from './Hero';
 import { Icon } from './Icon';
 import { Panes } from './Panes';
-import { PartIdeas, ideasOf } from './PartIdeas';
+import { ideasOf, MapOffer, PartIdeas } from './PartIdeas';
 import { PartMap, type Lies } from './PartMap';
 import { NextView } from './PartNext';
 import { PartPage } from './PartPage';
 import { TogetherView } from './PartTogether';
 import { AllDays, ByStage, NewPart, Thoughts, Views } from './PartViews';
+import { GameMap } from './lazy';
 import { toLines, useAct, usePath } from './Path';
 import { useLooks } from './PartFace';
 import { usePartMap } from './usePartMap';
@@ -123,7 +124,7 @@ export function ProjectPage(props: Props) {
   const lines = useRef<HTMLDivElement>(null), toTheLines = () => { go({ look: 'about', open: '' }); setSent((n) => n + 1); requestAnimationFrame(() => lines.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })); };
   const now = useNext(props, onOpen, toTheLines), { news, can } = useBehind(project, props.places);
   // a view that was turned off, or a part that is gone, leads back to the map
-  const look = !any ? 'about' : at.look === 'map' || at.look === 'about' || map.kept.on.includes(at.look) ? at.look : 'map', open = any && map.looked.of.has(at.open) ? at.open : '';
+  const drawn = !any && map.kept.on.includes('systems'), look = !any ? (drawn && at.look === 'systems' ? 'systems' : 'about') : at.look === 'map' || at.look === 'about' || map.kept.on.includes(at.look) ? at.look : 'map', open = any && map.looked.of.has(at.open) ? at.open : '';
   const lies = { layer: map.looked.of.has(at.layer) ? at.layer : '', on: map.looked.of.has(at.on) ? at.on : '' };
   const openPart = (key: string) => { setSheet(''); go({ open: key }); };
   const turn = (view: ViewKey, on: boolean) => { void map.keep({ on: on ? [...map.kept.on, view] : map.kept.on.filter((v) => v !== view) }); if (on) { go({ look: view, open: '' }); setSheet(''); } else map.tell(`“${VIEW_SAYS[view].name}” is hidden. Nothing in it is lost.`, () => void map.keep({ on: [...map.kept.on, view] })); };
@@ -134,8 +135,8 @@ export function ProjectPage(props: Props) {
       <header className="top">
         {open && <button className="tool" aria-label="Back" onClick={() => go({ open: '' })}><Icon name="back" /></button>}
         <h1>{project.name}</h1>
-        {any && !open && <div className="switch" role="group" aria-label="Show">{(['map', ...map.kept.on, 'about'] as const).map((v) => <button key={v} aria-pressed={look === v} onClick={() => go({ look: v })}>{v === 'map' ? 'Map' : v === 'about' ? 'About' : VIEW_SAYS[v].name}</button>)}</div>}
-        {any && !open && look !== 'about' && map.pieces.length >= NEEDS.search && <label className="find"><Icon name="search" size={14} /><input type="search" value={find} placeholder="Search in everything" aria-label="Search in everything" onChange={(e) => setFind(e.target.value)} /></label>}
+        {(any || drawn) && !open && <div className="switch" role="group" aria-label="Show">{(any ? ['map', ...map.kept.on, 'about'] as const : ['about', 'systems'] as const).map((v) => <button key={v} aria-pressed={look === v} onClick={() => go({ look: v })}>{v === 'map' ? 'Map' : v === 'about' ? 'About' : VIEW_SAYS[v].name}</button>)}</div>}
+        {any && !open && look !== 'about' && look !== 'systems' && map.pieces.length >= NEEDS.search && <label className="find"><Icon name="search" size={14} /><input type="search" value={find} placeholder="Search in everything" aria-label="Search in everything" onChange={(e) => setFind(e.target.value)} /></label>}
         <span className="grow" />
         {any && !open && <><button className="button quiet" onClick={() => setSheet(sheet === 'views' ? '' : 'views')}>Add a view</button><button className="button" onClick={() => setSheet(sheet === 'new' ? '' : 'new')}><Icon name="plus" size={14} />New part</button></>}
         {!any && start?.done && <button className="button quiet" onClick={() => onPlace('start')}>How it began</button>}
@@ -147,8 +148,9 @@ export function ProjectPage(props: Props) {
         {!map.now && !map.why ? <p className="thinking soft hollow"><span className="spin" />Opening your project</p>
           : open ? <PartPage key={open} map={map} id={open} sessions={sessions} look={looks[open]} onOpen={openPart} onGone={() => go({ open: '' })} onCode={props.onCode} onSession={onOpen} onStarted={onOpen} />
           : look === 'map' ? <PartMap map={map} name={project.name} sessions={sessions} looks={looks} lies={lies} onLies={go} onOpen={openPart} onSession={onOpen} find={find} whole={at.whole} onWhole={(all) => go({ whole: all })}><PartIdeas map={map} ideas={ideas} busy={now.busy} /></PartMap>
+          : look === 'systems' ? <Suspense fallback={null}><GameMap map={map} onStarted={onOpen} /></Suspense>
           : look === 'next' ? <NextView map={map} find={find} onOpen={openPart} /> : look === 'pairs' ? <TogetherView map={map} find={find} sessions={sessions} looks={looks} onOpen={openPart} onStarted={onOpen} /> : look === 'stages' ? <ByStage map={map} find={find} onOpen={openPart} /> : look === 'days' ? <AllDays map={map} find={find} onOpen={openPart} />
-          : <About {...props} onOpen={onOpen} now={now} news={news} can={can} sent={sent} lines={lines} first={!any && map.now ? <div className="firstpart"><NewPart map={map} within="" first onMade={() => go({ ...START })} /><Thoughts map={map} onKept={() => go({ ...START })} /></div> : null} />}
+          : <About {...props} onOpen={onOpen} now={now} news={news} can={can} sent={sent} lines={lines} first={!any && map.now ? <><MapOffer map={map} onTurn={() => turn('systems', true)} /><div className="firstpart"><NewPart map={map} within="" first onMade={() => go({ ...START })} /><Thoughts map={map} onKept={() => go({ ...START })} /></div></> : null} />}
         {any && look === 'map' && !open && <Thoughts only map={map} onKept={() => undefined} />}
         {sheet === 'new' && <div className="pm-sheet"><NewPart map={map} within={look === 'map' ? lies.layer : ''} onClose={() => setSheet('')} onMade={(key) => { setSheet(''); go({ look: 'map', on: key }); }} /></div>}
         {sheet === 'views' && <div className="pm-sheet"><Views on={map.kept.on} onTurn={turn} onClose={() => setSheet('')} onPlugins={props.onPlugins}><GamePages project={project} places={props.places} can={can} onPlace={onPlace} onOpen={onOpen} onPlugins={props.onPlugins} /></Views></div>}

@@ -12,6 +12,7 @@ The Balance page of Cairvio shows the numbers of a Godot game in a table and has
 - `feel.json` holds how the game moves, such as speed and steering. `balance.json` beside it holds how hard it is and what things cost. Both stand next to `project.godot`. Never put one number in both, and leave one that stands in `feel.json` there.
 - One entry for each number: `{ "crow_hits": { "name": "Breaks", "row": "Storm crow", "under": "Dangers", "value": 3, "min": 0, "max": 12, "step": 1, "unit": "planks" } }`. `under` is the heading in the table. Numbers with the same `row` stand beside each other, so use the same `name` for the same kind of number in every row. Leave `row` out for one that belongs to nothing.
 - The key has small letters, digits and `_`, starts with the fixed name of the thing, and never changes. `name`, `row` and `under` are short everyday words, in the language of the game.
+- A number the game already keeps in a data file stays there. Never copy it: write `at` and leave `value` out. `"at": "data/enemies.json wolf.hp"` is one number, and `"at": "data/enemies.json *.hp"` gives every enemy in that file its own row, also one that is added later. A star can stand for a file too: `"at": "enemies/*.tres hp"`. In a list, a step is the `id` or `item` of an entry, as in `data/shops.json *.stock.*.price`. It reads JSON and Godot resources. The key that `turn` gets is then `enemy_hp.wolf`, or `price.village.potion`: change the copy of the data that the game holds in its memory, not the file.
 - Take only numbers that decide something in a round. Their values stay what they are. `min` and `max` are clearly too little and too much, and nothing breaks there.
 - The game reads `value` at the moment it needs it. A copy in a constant makes the table do nothing.
 
@@ -52,6 +53,8 @@ func by(game: Node, how: String) -> Array:
 - Give each one `randf()` of its own in reacting, aiming and noticing, without `randomize()`. Players that never miss all play the same round.
 - `turn` works for the numbers of both files. When something was built from a number at the start, build it again there.
 - `by` also presses what starts the round.
+- What else `state` gives as a number, such as `"gold"`, `"level"` or `"fights"`, stands on the page for each player, at most eight. In a game with money, loot, quests or levels give those: a player who wins with a full purse says that the shop has nothing left to want.
+- In such a game a round is one stretch of it, with the fights, the shop and the quests on the way, because trouble starts where they meet. It lasts at most ten minutes of the game. Let the players buy, sell and go back for more too, as people do.
 - Look at one round of each player in pictures (`play.mjs look <game> by:new:10`) before you trust a count. One that circles around something or gets stuck says nothing about the game.
 
 Then `play.mjs runs <game> --by new,careful,bold,practised --times 20`. Don't tune the players until the outcome looks nice: how well they play is a guess, so differences between two sets of numbers say more than the count itself. Tell the person that, and that the rounds say nothing about fun.

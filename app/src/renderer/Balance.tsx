@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { around, busiest, differ, differs, endOf, endsIn, fit, middle, MIXED, MOVED, outOf, room, stands, TIMES, wins, WON, type Balance as All, type Job, type Num, type Played } from '../shared/balance';
+import { around, busiest, differ, differs, endOf, endsIn, fit, hadBy, middle, MIXED, MOVED, outOf, room, stands, TIMES, wins, WON, type Balance as All, type Job, type Num, type Played } from '../shared/balance';
 import type { Project } from '../shared/types';
 import { Icon } from './Icon';
 import { said } from './Studio';
@@ -79,6 +79,15 @@ const Bar = ({ p, by, ends, colour }: { p: Played; by: string; ends: string[]; c
   return <span className="b-bar" aria-hidden="true">{ends.map((e) => { const many = mine.filter((r) => endOf(r) === e).length; return many > 0 && <i key={e} className={colour(e)} style={{ flexGrow: many }} title={`${text(e)}: ${many}`} />; })}</span>;
 };
 
+/** Money, level and the like at the end of a round: where one system of the game runs into another. */
+function Had({ p }: { p: Played }) {
+  const all = useMemo(() => hadBy(p), [p]);
+  return all.length > 0 && <section><h3>What they had at the end</h3>
+    <div className="b-wide"><table className="b-around"><thead><tr><th />{p.players.map((x) => <th key={x.key} scope="col">{x.name}</th>)}</tr></thead>
+      <tbody>{all.map((h) => <tr key={h.name}><th scope="row">{text(h.name)}</th>{h.each.map((v, i) => <td key={p.players[i]!.key}>{v ?? ''}</td>)}</tr>)}</tbody></table></div>
+    <p className="soft">The middle of their rounds, won and lost.</p></section>;
+}
+
 /** What the rounds say. `before`: the rounds before these, to see what a change did. */
 function Outcome({ project, p, before, nums }: { project: string; p: Played; before: Played | null; nums: Num[] }) {
   const ends = useMemo(() => endsIn(p.rounds), [p]), says = useMemo(() => stands(p), [p]), colour = colours(project, ends), can = wins(p.rounds) > 0 || (before && wins(before.rounds) > 0);
@@ -96,6 +105,7 @@ function Outcome({ project, p, before, nums }: { project: string; p: Played; bef
       {moved.length > 0 && <p className="soft">Changed since the rounds before: {moved.map((n) => `${[n.row, n.name.toLowerCase()].filter(Boolean).join(' ')} from ${before!.all[n.key]!} to ${withUnit(p.all[n.key]!, n.unit)}`).join(', ')}.</p>}
     </section>
     {says.length > 0 && <section><h3>What stands out</h3><ul className="b-says">{says.map((s) => <li key={s.title}><strong>{s.title}</strong><span>{s.text}</span></li>)}</ul></section>}
+    <Had p={p} />
     <Where p={p} colour={colour} />
     <p className="soft">How well each player plays is a guess. What changes between two sets of numbers says more than the count itself, and no round says whether it is fun.</p>
   </>;

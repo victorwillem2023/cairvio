@@ -1,6 +1,7 @@
 /**
  * How hard a game is: its numbers in a table, and AI players that play whole rounds with them. The numbers have their home in the game:
  * feel.json (how it moves) and balance.json beside it (how hard it is and what things cost), in the same shape. No number stands in both.
+ * A number that the game has in a file of its own stays there, and balance.json only says where.
  */
 export const BALANCE_FILE = 'balance.json';
 export interface Num { key: string; name: string; /** The thing it belongs to: numbers of one row stand beside each other. */ row?: string; under?: string; unit?: string; value: number; min: number; max: number; step: number; file: 'feel' | 'balance' }
@@ -8,7 +9,7 @@ export interface Player { key: string; name: string }
 /** Something that stands in the game, to draw on the map. `r`: how large. */
 export interface Thing { x: number; y: number; r: number; name: string }
 /** One round that was played. `end`: how it ended, empty when the time was over first. `at`: where. */
-export interface Round { by: string; end: string; seconds: number; at?: [number, number]; values: Record<string, number> }
+export interface Round { by: string; end: string; seconds: number; at?: [number, number]; /** What the player had when it was over, such as money and level. */ had?: Record<string, number>; values: Record<string, number> }
 /** `values`: other numbers than the game has. `vary`: one number, played at each of these. `times`: rounds for each player. */
 export interface Job { values: Record<string, number>; times: number; vary?: { key: string; at: number[] } }
 /** Rounds that were played, with the job they were played for. `all`: every number as it was then. */
@@ -86,6 +87,11 @@ export function fit(n: Pick<Num, 'min' | 'max' | 'step'>, v: number): number {
 export function around(n: Pick<Num, 'min' | 'max' | 'step'>, value: number): number[] {
   const far = Math.max(n.step, Math.round((Math.abs(value) || (n.max - n.min)) / 4 / n.step) * n.step);
   return [...new Set([value - far, value, value + far].map((v) => fit(n, v)))];
+}
+
+/** What each player had at the end, the middle of their rounds. Only what differs says something. */
+export function hadBy(p: Pick<Played, 'players' | 'rounds'>): { name: string; each: (number | null)[] }[] {
+  return [...new Set(p.rounds.flatMap((r) => Object.keys(r.had ?? {})))].map((name) => ({ name, each: p.players.map((x) => { const l = p.rounds.flatMap((r) => (r.by === x.key && r.had?.[name] !== undefined ? [r.had[name]] : [])); return l.length ? Math.round(middle(l) * 10) / 10 : null; }) }));
 }
 
 export interface Stand { title: string; text: string }

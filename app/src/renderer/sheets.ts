@@ -58,4 +58,5 @@ import './balance.css';
 import './gamepages.css';
 import './players-real.css';
 import './signin.css';
+import './gamemap.css';
 import './styles.css';

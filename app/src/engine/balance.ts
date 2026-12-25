@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { isUtf8 } from 'node:buffer';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { BALANCE_FILE, fit, MOVED, TIMES, type Balance, type Job, type Num, type Player, type Round, type Thing } from '../shared/balance';
@@ -13,6 +13,7 @@ import { unlink } from './pages';
 import { withBrief } from './pointed';
 import { saveFile } from './save';
 import { blocked } from './settings';
+import { resourceName, spotsIn, withSpot } from './spots';
 import { commit } from './starting';
 import { endTree } from './workshop';
 
@@ -52,25 +53,73 @@ function fileIn(project: string, path: string): { is: Buffer; path: string } | n
   return { is: readFileSync(file), path: relative(home, to) };
 }
 
-/** Every number of the file, however many, and the names of those that can't stand in the table. */
-function numsIn(text: string, file: Num['file']): { nums: Num[]; left: string[] } {
+/** Where a number stands when the game keeps it in a file of its own. `nth`: which of the numbers that `way` names. */
+interface Home { path: string; file: string; way: string; nth: number }
+/** The files that a way such as "data/foes/*.tres" names. A star stands for a file, never for a folder. */
+function filesOf(project: string, game: string, asked: string): string[] {
+  const folder = dirname(asked), name = basename(asked);
+  if (!name.includes('*')) return [asked];
+  const [before = '', after = ''] = name.split('*');
+  // the folder itself can be a link out of the project; each file is looked at when it is read
+  return existsSync(join(project, game, folder)) ? readdirSync(join(project, game, folder)).filter((f) => f.length >= before.length + after.length && f.startsWith(before) && f.endsWith(after)).sort().map((f) => `${folder}/${f}`) : [];
+}
+/** Every number of the file, however many, and the names of those that can't stand in the table. `look`: reads another file of the game. */
+function numsIn(text: string, file: Num['file'], look: (asked: string) => { file: string; text: string; path: string }[]): { nums: Num[]; left: string[]; lost: string[]; homes: Map<string, Home> } {
   const all: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
   if (!plain(all)) throw Error('no object');
-  const left: string[] = [];
-  const nums = Object.entries(all).flatMap(([key, v]) => {
-    const k = KEY.test(key) ? knobOf(key, v) : null, row = plain(v) ? line(v.row, 40) : '';
-    if (!k) { if (real(v) || (plain(v) && 'value' in v)) left.push(line(key, 40)); return []; }
-    const { kept: _, moved: _moved, ...n } = k;
-    return [{ ...n, ...(row ? { row } : {}), file }];
+  const left: string[] = [], lost: string[] = [], homes = new Map<string, Home>(), broken = new Set<string>();
+  const every = Object.entries(all).flatMap(([key, v]): Num[] => {
+    const one = (k: string, value: unknown, row: string): Num[] => {
+      const knob = KEY.test(k) ? knobOf(k, value) : null;
+      if (!knob) return [];
+      const { kept: _, moved: _moved, ...n } = knob;
+      return [{ ...n, ...(row ? { row } : {}), file }];
+    };
+    const at = file === 'balance' && plain(v) && typeof v.at === 'string' ? /^(\S.*?)\s+(\S+)$/.exec(v.at.trim()) : null;
+    if (at && plain(v)) {
+      const [, asked = '', way = ''] = at, many = asked.includes('*'), files = look(asked), found = files.flatMap((f) => { try { return spotsIn(f.text, f.file, way).map((s, nth) => ({ ...s, ...f, nth })); } catch { broken.add(f.file); return []; } });
+      const its = found.flatMap((s) => {
+        const names = [...(many ? [basename(s.file).replace(/\.[^.]+$/, '')] : []), ...s.names], row = [...(many ? [resourceName(s.text, s.file)] : []), ...s.row].join(', ');
+        const k = [key, ...names.map((n) => n.replace(/[\s=,]+/g, '_'))].join('.'), n = one(k, { ...v, value: s.value }, line(row, 40) || line(v.row, 40));
+        if (n.length) homes.set(k, { path: s.path, file: s.file, way, nth: s.nth });
+        return n;
+      });
+      if (!its.length && !files.some((f) => broken.has(f.file))) lost.push(`“${line(v.name, 40) || line(key, 40)}” is said to stand in ${line(v.at, 80)}, and no number is there. Ask your agent to look.`);
+      return its;
+    }
+    const n = one(key, v, plain(v) ? line(v.row, 40) : '');
+    if (!n.length && (real(v) || (plain(v) && 'value' in v))) left.push(line(key, 40));
+    return n;
   });
-  return { nums, left };
+  for (const f of broken) lost.push(`${f} can’t be read, so its numbers aren’t here. Ask your agent to repair it.`);
+  // two things with one name: a change to one of them could land on the other, so neither can be changed here
+  const times = new Map<string, number>();
+  for (const n of every) times.set(n.key, (times.get(n.key) ?? 0) + 1);
+  const twice = [...times].filter(([, n]) => n > 1).map(([k]) => k);
+  for (const k of twice) homes.delete(k);
+  if (twice.length) lost.push(`Left out, because more than one thing has that name: ${twice.slice(0, 3).map((k) => `“${k}”`).join(', ')}${twice.length > 3 ? ` and ${twice.length - 3} more` : ''}. Ask your agent to give each its own id.`);
+  return { nums: every.filter((n) => times.get(n.key) === 1), left, lost, homes };
 }
 
-interface Read { balance: Balance; texts: Partial<Record<Num['file'], string>>; paths: Partial<Record<Num['file'], string>> }
+interface Read { balance: Balance; texts: Partial<Record<Num['file'], string>>; paths: Partial<Record<Num['file'], string>>; homes: Map<string, Home>; /** The other files of the game with numbers in them. */ others: Map<string, string> }
 async function read(project: string): Promise<Read> {
-  const game = await gameIn(project), odd: string[] = [], texts: Read['texts'] = {}, paths: Read['paths'] = {};
-  if (game === null) return { balance: { game, nums: [], ready: false, mark: '' }, texts, paths };
+  const game = await gameIn(project), odd: string[] = [], texts: Read['texts'] = {}, paths: Read['paths'] = {}, homes: Read['homes'] = new Map(), others: Read['others'] = new Map();
+  if (game === null) return { balance: { game, nums: [], ready: false, mark: '' }, texts, paths, homes, others };
   const nums = new Map<string, Num>();
+  // a file with many numbers is read once
+  const seen = new Map<string, { file: string; text: string; path: string } | null>();
+  const look = (asked: string) => filesOf(project, game, asked).flatMap((file) => {
+    let f = seen.get(file);
+    if (f === undefined) {
+      let found: ReturnType<typeof fileIn> = null;
+      try { found = fileIn(project, join(game, file)); } catch (e) { odd.push((e as NodeJS.ErrnoException).code ? `${file} can’t be read, so its numbers aren’t here.` : (e as Error).message); }
+      if (found && !isUtf8(found.is)) { odd.push(`${file} isn’t saved as UTF-8, so its accents would break here. Save it as UTF-8 in your editor, or ask your agent.`); found = null; }
+      f = found && { file, text: found.is.toString('utf8'), path: found.path };
+      seen.set(file, f);
+      if (f) others.set(f.path, f.text);
+    }
+    return f ? [f] : [];
+  });
   for (const file of ['balance', 'feel'] as const) {
     const path = join(game, FILES[file]);
     try {
@@ -81,7 +130,9 @@ async function read(project: string): Promise<Read> {
       const text = found.is.toString('utf8');
       texts[file] = text;
       paths[file] = found.path;
-      const { nums: all, left } = numsIn(text, file);
+      const { nums: all, left, lost, homes: its } = numsIn(text, file, look);
+      odd.push(...lost.slice(0, 5));
+      its.forEach((h, k) => homes.set(k, h));
       if (left.length) odd.push(`Not shown here from ${FILES[file]}: ${left.slice(0, 5).map((k) => `“${k}”`).join(', ')}${left.length > 5 ? ` and ${left.length - 5} more` : ''}. Ask your agent to write them the way the Balance page reads them.`);
       for (const n of all) {
         if (nums.has(n.key)) odd.push(`“${n.name}” stands in both ${BALANCE_FILE} and ${FEEL_FILE}. Here you change the one in ${BALANCE_FILE}. Ask your agent to take the other one out.`);
@@ -91,8 +142,8 @@ async function read(project: string): Promise<Read> {
   }
   const helper = HELPERS.map((h) => { try { return fileIn(project, join(game, h))?.is.toString('utf8') ?? null; } catch { return null; } }).find((t) => t !== null) ?? '';
   const ready = ['state', 'turn', 'by', 'players'].every((f) => new RegExp(`^func ${f}\\(`, 'm').test(helper));
-  const mark = createHash('sha256').update(JSON.stringify([game, texts])).digest('hex');
-  return { balance: { game, nums: [...nums.values()], ready, mark, ...(odd.length ? { odd } : {}) }, texts, paths };
+  const mark = createHash('sha256').update(JSON.stringify([game, texts, ...others.size ? [[...others].sort()] : []])).digest('hex');
+  return { balance: { game, nums: [...nums.values()], ready, mark, ...(odd.length ? { odd } : {}) }, texts, paths, homes, others };
 }
 export const readBalance = async (project: string): Promise<Balance> => (await read(project)).balance;
 
@@ -111,19 +162,27 @@ export function jobFor(nums: Num[], job: Job): Job {
 
 /** Writes only the numbers that differ, and commits those files, as long as the project folder is on main. A file with other changes in it that wait to be committed is left at that: those are somebody's work. */
 export async function keepBalance(project: string, values: Record<string, number>, mark: string): Promise<Balance> {
-  const { balance: b, texts, paths } = await read(project);
+  const { balance: b, texts, paths, homes, others } = await read(project);
   if (b.game === null || b.mark !== mark) throw Error(MOVED);
   const now = valuesFor(b.nums, values), changed = b.nums.filter((n) => now[n.key] !== undefined && now[n.key] !== n.value);
   const put = (['feel', 'balance'] as const).flatMap((file) => {
-    const mine = changed.filter((n) => n.file === file);
+    const mine = changed.filter((n) => n.file === file && !homes.has(n.key));
     return mine.length ? [{ path: paths[file]!, text: withValues(texts[file]!, Object.fromEntries(mine.map((n) => [n.key, now[n.key]!]))) }] : [];
   });
+  const away = new Map<string, string>();
+  for (const n of changed) {
+    const h = homes.get(n.key);
+    if (!h) continue;
+    const text = away.get(h.path) ?? others.get(h.path)!;
+    away.set(h.path, withSpot(text, h.file, spotsIn(text, h.file, h.way)[h.nth]!, now[n.key]!));
+  }
+  put.push(...[...away].map(([path, text]) => ({ path, text })));
   const files = put.map((p) => p.path.replaceAll('\\', '/')), commits = put.length > 0 && Boolean(await git(project, ['rev-parse', '--git-dir']).catch(() => '')) && !(await blocked(project));
   const waits: string[] = [];
   if (commits) for (const f of files) if ((await git(project, ['status', '--porcelain', '--', f])).trim()) waits.push(f);
   if ((await readBalance(project)).mark !== mark) throw Error(MOVED); // git took a moment
   for (const { path, text } of put) { unlink(project, `${path}.next`); saveFile(join(project, path), text); }
-  if (commits) await commit(project, files.filter((f) => !waits.includes(f)), `Balance: ${changed.length === 1 ? `${changed[0]!.name} ${now[changed[0]!.key]!}` : `${changed.length} numbers`}`);
+  if (commits) await commit(project, files.filter((f) => !waits.includes(f)), `Balance: ${changed.length === 1 ? `${changed[0]!.row && homes.has(changed[0]!.key) ? `${changed[0]!.row}, ${changed[0]!.name.toLowerCase()}` : changed[0]!.name} ${now[changed[0]!.key]!}` : `${changed.length} numbers`}`);
   return { ...await readBalance(project), ...(waits.length ? { note: open(waits) } : {}) };
 }
 
@@ -143,12 +202,15 @@ export function whoFrom(from: unknown): { players: Player[]; things: Thing[] } {
     things: map.slice(0, 500).flatMap((t) => (plain(t) && real(t.x) && real(t.y) ? [{ x: t.x, y: t.y, r: real(t.r) && t.r > 0 ? t.r : 0, name: line(t.name, 40) }] : [])),
   };
 }
+/** So many things that somebody ends with fit on the page. */
+const MOST_HAD = 8;
 export function roundFrom(text: string): Round | null {
   let v: unknown;
   try { v = JSON.parse(text); } catch { return null; }
   if (!plain(v) || typeof v.by !== 'string' || !real(v.seconds)) return null;
-  const at = plain(v.state) && Array.isArray(v.state.at) ? v.state.at as unknown[] : [];
-  return { by: v.by, end: line(v.end, 40).toLowerCase(), seconds: v.seconds, ...(real(at[0]) && real(at[1]) ? { at: [at[0], at[1]] as [number, number] } : {}), values: plain(v.turns) ? Object.fromEntries(Object.entries(v.turns).filter((e): e is [string, number] => real(e[1]))) : {} };
+  const state = plain(v.state) ? v.state : {}, at = Array.isArray(state.at) ? state.at as unknown[] : [];
+  const had = Object.entries(state).filter((e): e is [string, number] => real(e[1])).slice(0, MOST_HAD).map(([k, n]): [string, number] => [line(k.replaceAll('_', ' '), 24), n]);
+  return { by: v.by, end: line(v.end, 40).toLowerCase(), seconds: v.seconds, ...(real(at[0]) && real(at[1]) ? { at: [at[0], at[1]] as [number, number] } : {}), ...(had.length ? { had: Object.fromEntries(had) } : {}), values: plain(v.turns) ? Object.fromEntries(Object.entries(v.turns).filter((e): e is [string, number] => real(e[1]))) : {} };
 }
 
 export const gameRounds = (script: string, env: () => NodeJS.ProcessEnv): Rounds => {

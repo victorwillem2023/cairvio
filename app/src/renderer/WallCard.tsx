@@ -1,9 +1,10 @@
 import { useEffect, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react';
-import { FIND_NAMES, mindName, noteFrom, sourceName, type Mind, type Part, type Remark, type Spot, type Thought, type Topic } from '../shared/storm';
+import { FIND_NAMES, mindName, noteFrom, sourceName, WIDE, type Mind, type Part, type Remark, type Spot, type Thought, type Topic } from '../shared/storm';
 import type { Drawing } from '../shared/types';
 import { Icon, type IconName } from './Icon';
 import { Sketching } from './Sketching';
 import { Sheet } from './Studio';
+import { SketchPencil } from './SketchPencil';
 import { faceOf } from '../shared/face';
 
 /** Your own thoughts, and the three that think along. */
@@ -62,12 +63,13 @@ export function WallCard({ t, play, drawing: d, went, state, pressed, fresh, sty
 }
 
 /** One that is on its way, with what there is of it so far. */
-export function ComingCard({ mind, about, part, play, topic, style }: { topic: Topic | undefined; mind: Mind | undefined; about?: 'players' | undefined; part: Part | undefined; play: boolean; style: CSSProperties }) {
+export function ComingCard({ mind, about, part, draws, play, topic, zoom, style }: { /** This is the one that is being drawn now. */ draws: boolean; /** How far the board is zoomed. */ zoom: number; topic: Topic | undefined; mind: Mind | undefined; about?: 'players' | undefined; part: Part | undefined; play: boolean; style: CSSProperties }) {
   const name = mind ? mindName(mind, play, topic) : '';
   return (
     <div className="thought coming" style={{ ...style, '--hue': mind ? HUES[mind] : HUES.found } as CSSProperties}>
       <span className="pin" />
       <div className="in">{part?.art ? <Art art={part.art} /> : <Dots />}<div className="says"><small>{mind ? `${name} is ${part ? 'sketching' : 'thinking'}` : about ? 'Reading what players say' : 'Looking at your picture'}</small>{part && <><strong>{part.text}</strong>{part.more && <p>{part.more}</p>}</>}</div></div>
+      {mind && draws && part?.art && <SketchPencil art={part.art} hue={HUES[mind]} zoom={zoom * WIDE / 320} />}
     </div>
   );
 }

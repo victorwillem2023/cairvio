@@ -302,7 +302,7 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing,
             {thoughts.flatMap((t) => t.from.flatMap((f) => { const from = of.get(f); return from && f !== first ? [<Thread key={`${f} ${t.id}`} a={atOf(f, from)} b={atOf(t.id, t)} wide={WIDE} />] : []; }))}
             {coming.flatMap((c) => c.spots.flatMap((s, i) => c.from.flatMap((f) => { const from = of.get(f); return from && f !== first ? [<Thread key={`${c.key} ${f} ${i}`} a={atOf(f, from)} b={s} wide={WIDE} busy />] : []; })))}
           </svg>
-          {coming.flatMap((c) => c.spots.map((s, i) => <ComingCard key={`${c.key} ${i}`} mind={c.mind} about={c.about} part={live[c.key]?.[i]} play={play} topic={c.from.map((f) => of.get(f)?.topic).find(Boolean)} style={style('', s)} />))}
+          {coming.flatMap((c) => c.spots.map((s, i) => <ComingCard key={`${c.key} ${i}`} zoom={view.k} mind={c.mind} about={c.about} part={live[c.key]?.[i]} draws={live[c.key]?.length === i + 1} play={play} topic={c.from.map((f) => of.get(f)?.topic).find(Boolean)} style={style('', s)} />))}
           {thoughts.map((t) => (
             <WallCard
               key={t.id} t={t} play={play} drawing={t.drawing ? drawings.find((x) => x.id === t.drawing) : undefined} went={wentOf(t)} pressed={picked === t.id} fresh={t.at > opened.current}

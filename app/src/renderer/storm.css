@@ -4,7 +4,7 @@
 .storm .world { position: absolute; top: 0; left: 0; width: 0; height: 0; transform-origin: 0 0; }
 .storm .world.glide { transition: transform 380ms cubic-bezier(.3, .8, .3, 1); }
 .storm .world > svg { position: absolute; overflow: visible; pointer-events: none; }
-.storm .world path:where(:not(.pencil path)) { fill: none; stroke: #6c6c78; stroke-width: 2; } .storm .world .busy { stroke-dasharray: 5 7; opacity: .6; }
+.storm .world path:not(:where(.pencil path)) { fill: none; stroke: #6c6c78; stroke-width: 2; } .storm .world .busy { stroke-dasharray: 5 7; opacity: .6; }
 
 .thought { --hue: var(--edge); position: absolute; top: 0; left: 0; cursor: pointer; outline: none; user-select: none; }
 .thought .in { position: relative; border: 1px solid var(--edge); border-radius: var(--r); background: var(--card); overflow: hidden; transition: scale 160ms, border-color 160ms; } .thought .in.born { animation: born 420ms cubic-bezier(.2, 1.3, .4, 1) backwards; }
@@ -66,3 +66,5 @@
 .storm .world > svg.pen { z-index: 4; overflow: visible; } .storm .world .pen > path { stroke: #e5ae52; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
 .tip.pen { background: #e5ae52; color: #241a08; max-width: calc(100% - 28px); }
 .tools.corner .button[aria-pressed='true'] { background: #e5ae52; color: #241a08; }
+/* the pencil of an agent on the sketch it is making */
+.sketch-pencil { position: absolute; z-index: 3; top: 0; left: 0; width: 100%; aspect-ratio: 8 / 5; overflow: visible; pointer-events: none; }

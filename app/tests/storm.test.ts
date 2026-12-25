@@ -24,6 +24,7 @@ import { conceptPage, handleConcept, handleLoose } from '../src/main/storm-loose
 import { handleWall } from '../src/main/storm-wall';
 import { boxOf, freeSpot, givenText, hits, isLoose, makeIt, settle, spread, TALL, tallOf, WIDE, type Given, type How, type Live, type Spot, type Storm } from '../src/shared/storm';
 import type { Start } from '../src/shared/types';
+import { outlineOf } from '../src/shared/outline';
 import { meant, toLine, type Lying } from '../src/shared/ink';
 
 const folder = () => mkdtempSync(join(tmpdir(), 'cairvio-storm-'));
@@ -110,7 +111,9 @@ describe('the ideas board', () => {
     expect(order).toEqual(['dreamer 1', 'user 1', 'doubter 5']);
     expect(thoughts.flatMap((t) => t.notes ?? []).map((n) => n.by).sort()).toEqual(['doubter', 'dreamer', 'user']);
     expect(thoughts.find((t) => t.notes?.some((n) => n.by === 'doubter'))).toMatchObject({ by: 'claude', mind: expect.not.stringMatching('doubter') });
-    expect(b.live.length).toBe(3);
+    // each of the three shows its sketches while they grow
+    expect(new Set(b.live.map((l) => l.key)).size).toBe(3);
+    expect(b.live.at(-1)!.parts.at(-1)!.art).toContain('</svg>');
     // the first round brings two of each, and after that one is enough
     await b.wild('wild', await b.add('Rain'));
     expect((await b.now()).thoughts.filter((t) => t.by === 'claude')).toHaveLength(9);
@@ -672,5 +675,15 @@ describe('what the person draws on the board', () => {
     await b.call('storm-wild', P, 'change', [two!.id], undefined, 'data:image/jpeg;base64,/9j/4AAQ');
     expect(asked.at(-1)).toMatchObject({ drawn: true, how: 'change' });
     expect(mindPrompt(asked.at(-1)!)).toMatch(/with what the person drew on it by hand/);
+  });
+
+  it('knows the outline of each shape an agent draws, for the pencil that follows it', () => {
+    const of = (name: string, traits: Record<string, string>) => outlineOf(name, (t) => traits[t] ?? null);
+    expect(of('path', { d: 'M0 0h9' })).toBe('M0 0h9');
+    expect(of('rect', { width: '100%', height: '100%' })).toBe('M0 0h320v200h-320z');
+    expect(of('circle', { cx: '10', cy: '20', r: '5' })).toBe('M5 20a5 5 0 1 1 10 0a5 5 0 1 1 -10 0');
+    expect(of('polygon', { points: '0,0 10,0 10,10' })).toBe('M0 0 10 0 10 10z');
+    expect(of('text', { x: '100', y: '50', 'font-size': '20', 'text-anchor': 'middle' })).toBe('M76 50h48');
+    expect([of('circle', { r: '0' }), of('stop', {}), of('rect', {})]).toEqual(['', '', '']);
   });
 });

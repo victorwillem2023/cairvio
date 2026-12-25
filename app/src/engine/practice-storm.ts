@@ -43,12 +43,22 @@ const SKETCHES: Record<Sketch, string> = {
 
 const wait = (ms: number, signal: AbortSignal) => new Promise<void>((done, stop) => { const t = setTimeout(done, ms); signal.addEventListener('abort', () => { clearTimeout(t); stop(Error('Stopped')); }); });
 
+/** The sketches come in shape by shape, one after the other, as they do from a real Claude. */
+async function sketched(parts: Part[], lasts: number, onPart: (parts: Part[]) => void, signal: AbortSignal) {
+  const all = parts.map((p) => (p.art ?? '').split(/(?<=>)/)), steps = all.reduce((n, a) => n + a.length, 0);
+  for (const [i, shapes] of all.entries()) for (let n = 1; n <= shapes.length; n++) {
+    await wait(lasts / steps, signal);
+    onPart([...parts.slice(0, i), { ...parts[i]!, art: shapes.slice(0, n).join('') }]);
+  }
+}
+
 /** For the practice window and the tests. The ideas are examples: nobody reads what was thrown in. */
 export const practiceMinds = (pace = 2200): Minds => async ({ mind, how, count, there, topic, asks }, onPart, signal) => {
   const had = new Set(there.map((t) => t.text)), takes = LOOK_TAKES[mind], [ask, ...answers] = takes.asks;
   if (topic === 'look') {
-    await wait(pace, signal);
     const left = takes.ideas.filter(([name]) => !had.has(name)), parts = (left.length ? left : takes.ideas.map(([name, ...more]): typeof takes.ideas[number] => [`${name}, ${AGAIN[how][there.length % 3]}`, ...more])).slice(0, count).map(([text, more, art]): Part => ({ text, more, art }));
+    await wait(pace * 0.4, signal);
+    await sketched(parts, pace * 0.6, onPart, signal);
     return { parts, on: 'ME', says: '', ...(asks ? { question: { text: ask, asks: { answers } } } : {}) };
   }
   const all = TAKES[mind], free = all.filter(([name]) => !had.has(name));
@@ -56,7 +66,7 @@ export const practiceMinds = (pace = 2200): Minds => async ({ mind, how, count, 
   const parts = [...(how === 'wild' ? free : []), ...twists, ...all].slice(0, count).map(([text, more, sketch]): Part => ({ text, more, art: SKETCHES[sketch] }));
   await wait(pace * 0.4, signal);
   onPart(parts.map(({ text, more }) => ({ text, more })));
-  await wait(pace * 0.6, signal);
+  await sketched(parts, pace * 0.6, onPart, signal);
   const other = there.filter((t) => t.by === 'claude' && !TAKES[mind].some(([name]) => t.text.startsWith(name))).at(-1);
   return { parts, on: other?.text ?? 'ME', says: NOTES[mind][there.length % 2]! };
 };

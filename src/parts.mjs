@@ -7,9 +7,11 @@
 // copies remembers what was taken, and a file that changed since is never overwritten.
 // A system is a larger part with "system" in its part.json: a whole way something is set up (a world maker, how 3D models are built), with or
 // without code. Its guide says how it works, and its slots say what a project can add. What is added stands outside the copy, so a newer version still fits.
+// An effect or a material is for a game in Godot: a scene or a material as text, with its pictures. It holds only what is seen, and no script.
 import { createHash, randomUUID } from 'node:crypto';
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { wrongWith } from '../templates/plugins/godot/skills/godot/data.mjs';
 import { renamed } from './renamed.mjs';
 
 const NAME = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/, VERSION = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;
@@ -24,7 +26,9 @@ const MOST = { files: 40, file: 300_000, all: 12_000_000, deep: 3, picture: 400_
 /** A system can hold models and textures as well. */
 const MOST_SYSTEM = { files: 200, file: 10_000_000, all: 40_000_000, deep: 6, guide: 40_000, slots: 24 };
 /** What a part can be when it is no piece of an app: a job to run, or pictures, models or sound. */
-const KINDS = ['script', 'media'];
+const KINDS = ['script', 'media', 'effect', 'material'];
+/** These are made for Godot, and their preview comes from Godot too. */
+export const isSeen = (kind) => kind === 'effect' || kind === 'material';
 const PARTS = join('com.cairvio', 'parts'), MINE = 'my-parts';
 /** Beside a part, and not copied into an app. */
 const PICTURES = ['picture.png', 'picture.jpg', 'example.html'];
@@ -67,7 +71,7 @@ export function readPart(folder) {
   if (!license) no('it does not say under which licence it may be used');
   if (p.system !== undefined && (!p.system || typeof p.system !== 'object' || Array.isArray(p.system))) no('what it says about its system is damaged');
   if (p.kind !== undefined && (p.system || !KINDS.includes(p.kind))) no('what it says about its kind is not known');
-  const most = p.system || p.kind === 'media' ? MOST_SYSTEM : MOST;
+  const most = p.system || (p.kind && p.kind !== 'script') ? MOST_SYSTEM : MOST;
   const files = list(p.files).map((f) => (typeof f === 'string' ? f : f?.path));
   if (!files.length || files.length > most.files || new Set(files.map((f) => String(f).toLowerCase())).size !== files.length) no(`it needs 1 to ${most.files} different files`);
   let all = 0;
@@ -78,6 +82,8 @@ export function readPart(folder) {
     if (steps.some((s) => !s || s.isSymbolicLink()) || !steps.at(-1).isFile() || steps.at(-1).size > most.file) no(`${f} is missing, a link, or too large`);
     if ((all += steps.at(-1).size) > most.all) no('its files are too large together');
   }
+  const wrong = isSeen(p.kind) && wrongWith(folder, files, p.main, p.kind);
+  if (wrong) no(wrong);
   const needs = list(p.registryDependencies);
   if (!needs.every(isName) || needs.includes(p.name)) no('the parts it needs are not named well');
   const packages = list(p.dependencies);
@@ -85,8 +91,9 @@ export function readPart(folder) {
   const look = Object.entries(p.look && typeof p.look === 'object' && !Array.isArray(p.look) ? p.look : {});
   if (!look.every(([n, v]) => LOOK.test(n) && typeof v === 'string' && VALUE.test(v) && even(v))) no('its look holds a name or a value that is not allowed');
   const system = p.system && systemIn(folder, p.system, files, no);
-  const picture = PICTURES.find((f) => { const s = here(join(folder, f)); return s?.isFile() && s.size <= MOST.picture; });
-  return { name: p.name, title, description, version: p.version, license, from: line(p.from, 80), files, needs, packages, look: Object.fromEntries(look), ...(p.kind ? { kind: p.kind } : {}), ...(system ? { system } : {}), ...(picture ? { picture } : {}) };
+  // a picture that somebody drew can look better than what the game shows, so an effect has none
+  const picture = !isSeen(p.kind) && PICTURES.find((f) => { const s = here(join(folder, f)); return s?.isFile() && s.size <= MOST.picture; });
+  return { name: p.name, title, description, version: p.version, license, from: line(p.from, 80), files, needs, packages, look: Object.fromEntries(look), ...(p.kind ? { kind: p.kind } : {}), ...(isSeen(p.kind) ? { main: p.main } : {}), ...(system ? { system } : {}), ...(picture ? { picture } : {}) };
 }
 
 const folders = (dir) => { try { return readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.')).map((d) => d.name).sort(); } catch { return []; } };
@@ -136,7 +143,7 @@ export function keepPart(home, folder, seen = () => {}) {
     for (const f of [...part.files, ...(part.picture ? [part.picture] : [])]) { mkdirSync(dirname(join(making, f)), { recursive: true }); cpSync(join(folder, f), join(making, f)); }
     writeFileSync(join(making, 'part.json'), `${JSON.stringify({
       name: part.name, type: part.system ? 'registry:block' : part.kind ? 'registry:file' : 'registry:component', title: part.title, description: part.description, version, license: part.license, ...(part.from ? { from: part.from } : {}),
-      files: part.files.map((path) => ({ path, type: part.system || part.kind ? 'registry:file' : 'registry:component', target: `${part.name}/${path}` })), registryDependencies: part.needs, dependencies: part.packages, look: part.look, ...(part.kind ? { kind: part.kind } : {}), ...(part.system ? { system: part.system } : {}),
+      files: part.files.map((path) => ({ path, type: part.system || part.kind ? 'registry:file' : 'registry:component', target: `${part.name}/${path}` })), registryDependencies: part.needs, dependencies: part.packages, look: part.look, ...(part.kind ? { kind: part.kind } : {}), ...(part.main ? { main: part.main } : {}), ...(part.system ? { system: part.system } : {}),
     }, null, 2)}\n`);
     readPart(making);
     seen(part, making);
@@ -157,35 +164,50 @@ export function takenAt(project, dir) {
     return { dir, parts: Object.assign(Object.create(null), Object.fromEntries(Object.entries(all.parts ?? {}).filter(([n, t]) => isName(n) && VERSION.test(t?.version) && t.files && typeof t.files === 'object'))) };
   } catch { return null; }
 }
-/** The folder where a project keeps its copies, or null when it took none yet. */
-export function takenIn(project) {
+/** The folders where a project keeps its copies. A game keeps its effects apart when its other parts stand outside the folder of the game. */
+function takenAll(project) {
+  const all = [];
   let level = [''];
   for (let deep = 0; deep < 6 && level.length; deep++) {
-    for (const dir of level) { const taken = takenAt(project, dir); if (taken && Object.keys(taken.parts).length) return taken; }
+    for (const dir of level) { const taken = takenAt(project, dir); if (taken && Object.keys(taken.parts).length) all.push(taken); }
     level = level.flatMap((dir) => folders(join(project, dir)).filter((n) => !SKIP.has(n)).map((n) => (dir ? `${dir}/${n}` : n))).slice(0, 2000);
   }
-  return null;
+  return all;
 }
+/** The first of them, or null when it took none yet. */
+export const takenIn = (project) => takenAll(project)[0] ?? null;
 
 /** The guides of the systems a project took, by name. Whoever goes on with one reads its guide first. */
 export function guidesIn(project) {
-  const taken = takenIn(project);
-  return Object.entries(taken?.parts ?? {}).filter(([, t]) => typeof t.guide === 'string' && FILE.test(t.guide)).map(([name, t]) => ({ name, guide: [taken.dir, name, t.guide].filter(Boolean).join('/') })).filter((g) => here(join(project, g.guide))?.isFile());
+  return takenAll(project).flatMap((taken) => Object.entries(taken.parts).filter(([, t]) => typeof t.guide === 'string' && FILE.test(t.guide)).map(([name, t]) => ({ name, guide: [taken.dir, name, t.guide].filter(Boolean).join('/') }))).filter((g) => here(join(project, g.guide))?.isFile());
 }
 
 /** The parts of a project that have a newer version on the shelf. */
 export function newsFor(home, project) {
-  const taken = takenIn(project)?.parts ?? {};
+  const taken = Object.assign({}, ...takenAll(project).reverse().map((t) => t.parts));
   return shelfOf(home).filter((p) => taken[p.name] && newer(p.version, taken[p.name].version)).map((p) => ({ name: p.name, title: p.title, has: taken[p.name].version, version: p.version }));
+}
+
+/** The folder of the Godot game in this project, or null. The window looks in the same places (app/src/engine/engine.ts). */
+const godotIn = (project) => { const folder = ['game', '.'].find((d) => existsSync(join(project, d, 'project.godot'))); return folder ? { folder } : null; };
+/** Godot finds nothing outside the folder of its game. */
+const inside = (game, dir) => game.folder === '.' || dir === game.folder || dir.startsWith(`${game.folder}/`);
+/** Where a copy goes: the folder with the ones this project has. An effect has to stand in the game, and doesn't decide where other parts go. */
+function placeFor(project, kind, to) {
+  const game = isSeen(kind) ? godotIn(project) : null;
+  if (isSeen(kind) && !game) throw Error('This is made for Godot, and there is no Godot game in this project.');
+  const was = takenAll(project).find((t) => (game ? inside(game, t.dir) : Object.values(t.parts).some((p) => !isSeen(p.kind))));
+  const start = game ? `${game.folder === '.' ? '' : `${game.folder}/`}effects` : 'src/parts';
+  return { was, game, dir: was?.dir ?? (to ?? start).replaceAll('\\', '/').replace(/\/+$/, '') };
 }
 
 /** Copies a part and what it needs into a project. Everything is looked at first, so it is all or nothing. */
 export function takePart(home, project, name, to) {
-  const shelf = new Map(shelfOf(home).map((p) => [p.name, p])), was = takenIn(project);
-  const dir = was?.dir ?? (to ?? 'src/parts').replaceAll('\\', '/').replace(/\/+$/, '');
+  const shelf = new Map(shelfOf(home).map((p) => [p.name, p])), { was, dir, game } = placeFor(project, shelf.get(name)?.kind, to);
   if (was && to && resolve(project, to) !== resolve(project, was.dir)) throw Error(`This project keeps its parts in ${was.dir || 'its main folder'}. Take it without --to.`);
   const root = resolve(project, dir), out = relative(resolve(project), root);
   if (isAbsolute(dir) || out === '..' || out.startsWith(`..${sep}`) || isAbsolute(out)) throw Error('--to must be a folder in this project.');
+  if (game && !inside(game, out.replaceAll('\\', '/'))) throw Error(`--to must be a folder in the game: ${game.folder}.`);
   // the folder, or one above it, can be a link to somewhere else
   let real = root;
   while (!existsSync(real)) real = dirname(real);
@@ -204,7 +226,7 @@ export function takePart(home, project, name, to) {
     order.push(p);
   };
   want(name);
-  const result = { dir: dir || '.', took: [], left: [], look: [], packages: [...new Set(order.flatMap((p) => p.packages))] }, parts = Object.assign(Object.create(null), was?.parts), writes = [];
+  const result = { dir: dir || '.', took: [], left: [], look: [], packages: [...new Set(order.flatMap((p) => p.packages))] }, parts = Object.assign(Object.create(null), takenAt(project, dir)?.parts), writes = [];
   // a link below the folder could lead out of the project, and a file where a folder has to come would stop it halfway
   const free = (path) => {
     const steps = relative(root, path).split(sep);
@@ -220,10 +242,11 @@ export function takePart(home, project, name, to) {
     // a part this app has already, in the same version or a newer one, stays
     if (had && (newer(had.version, p.version) || (had.version === p.version && files.every(({ path }) => here(path))))) continue;
     writes.push(...files);
-    parts[p.name] = { version: p.version, license: p.license, ...(p.from ? { from: p.from } : {}), ...(p.system ? { guide: p.system.guide } : {}), files: Object.fromEntries(files.map(({ f, text }) => [f, mark(text)])) };
+    parts[p.name] = { version: p.version, license: p.license, ...(p.from ? { from: p.from } : {}), ...(isSeen(p.kind) ? { kind: p.kind } : {}), ...(p.system ? { guide: p.system.guide } : {}), files: Object.fromEntries(files.map(({ f, text }) => [f, mark(text)])) };
     result.took.push({ name: p.name, version: p.version, ...(had ? { was: had.version } : {}) });
   }
   for (const { path, text } of writes) { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); }
+  result.mains = order.filter((p) => p.main).map((p) => [dir, p.name, p.main].filter(Boolean).join('/'));
   result.guides = order.filter((p) => p.system).map((p) => [dir, p.name, p.system.guide].filter(Boolean).join('/'));
   if (!result.took.length) return result;
   // the one place where an app says how its parts look; what stands there already is never touched
@@ -243,7 +266,7 @@ export function runPartsCli(args, context) {
     const all = shelfOf(context.home);
     if (what) return say(JSON.stringify(all, null, 2));
     if (!all.length) return say('There are no parts on the shelf yet. The Cairvio window can keep one from an app.');
-    for (const p of all.filter((x) => !x.system)) say(`${p.name} ${p.version}: ${p.description}`);
+    for (const p of all.filter((x) => !x.system)) say(`${p.name} ${p.version}: ${isSeen(p.kind) ? `${p.kind} for Godot. ` : ''}${p.description}`);
     const systems = all.filter((x) => x.system);
     if (systems.length) say(`${systems.length < all.length ? '\n' : ''}Systems, with what a project can add to them:`);
     for (const p of systems) say([`${p.name} ${p.version}: ${p.description}${p.system.madeFor ? ` Made for ${p.system.madeFor}.` : ''}`, ...p.system.slots.map((s) => `  + ${s.title}: ${s.adds}`), `  guide: ${join(p.folder, p.system.guide)}`].join('\n'));
@@ -259,6 +282,7 @@ export function runPartsCli(args, context) {
   for (const t of r.took) say(`${t.name} ${t.version} is in ${r.dir}/${t.name}${t.was ? ` (was ${t.was})` : ''}`);
   for (const l of r.left) say(`${l.name} stays as it is, because this project changed ${l.files.join(', ')}. Bring in what is new by hand.`);
   if (!r.took.length && !r.left.length) say('This project has it already.');
+  if (r.mains.length && r.took.length) say(`Put this in the game: ${r.mains.join(', ')}`);
   if (r.guides.length) say(`Read first how it works: ${r.guides.join(', ')}\nWhat this project adds goes in files of its own, outside ${r.dir}, so a newer version still fits.`);
   if (r.look.length) say(`Set these in ${r.dir}/look.css to this app's own colours and sizes: ${r.look.map((n) => `--part-${n}`).join(', ')}`);
   if (r.packages.length && r.took.length) say(`It needs: ${r.packages.join(', ')}`);

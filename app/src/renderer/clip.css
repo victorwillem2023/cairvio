@@ -1,0 +1,13 @@
+/* A film that a game engine made. */
+.clip { width: 100%; background-repeat: no-repeat; }
+.clip.turns { cursor: grab; touch-action: pan-y; }
+.clip.turns:active { cursor: grabbing; }
+/* An effect or a material on the shelf. */
+.parts .film { position: relative; display: grid; place-items: center; width: 100%; height: 100%; overflow: hidden; background: #10142a; }
+.parts .film > p { max-width: 34ch; margin: 0; padding: 12px; text-align: center; color: #cfd5e6; }
+.parts .film > .new { position: absolute; right: 8px; bottom: 8px; padding: 2px 9px; border-radius: 9px; background: rgb(14 14 16 / .85); color: #f1f1f3; font-size: 13px; }
+.parts .face:has(.film) { height: auto; aspect-ratio: 480 / 300; }
+.part .made-by { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.laid .seen { flex: 0 0 260px; min-width: 0; }
+.laid .seen .made-by { margin-top: 8px; }
+@media (max-width: 760px) { .laid .seen { flex: none; } }

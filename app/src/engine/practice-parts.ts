@@ -1,6 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { keepPart, shelfOf } from '../../../src/parts.mjs';
+import { practiceEffects } from './practice-effects';
 
 const page = (css: string, body: string) => `<!doctype html><meta charset="utf-8"><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:14px system-ui;background:#f3f4f1;color:#20241f}${css}</style>${body}`;
 const PARTS = {
@@ -51,6 +52,7 @@ export function practiceShelf(home: string) {
   const making = join(home, 'practice-parts');
   for (const name of ['menu', 'message'] as const) { lay(making, name); keepPart(home, join(making, name)); }
   rmSync(making, { recursive: true, force: true });
+  practiceEffects(home);
 }
 /** What the practice agent lays ready. */
 export const layPracticePart = (folder: string) => lay(folder, 'route-card');

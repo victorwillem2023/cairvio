@@ -21,6 +21,7 @@ import { ACCEPTED, LISTED, NEW_SERVICE, OUTSIDE } from './practice-allow';
 import { LOOPS_FILE, LOOPS_NOW, LOOPS_PUT_BACK, LOOPS_WAS } from './practice-behave';
 import { CLEAR_TILES, CLOSED, CLOSED_KEPT, CLOSED_STEPS, PLACES } from './practice-scripts';
 import { takePart } from '../../../src/parts.mjs';
+import { layPracticeEffect } from './practice-effects';
 import { layPracticePart, layPracticeSystem } from './practice-parts';
 import { becomesInPractice, briefInPractice, choiceInPractice, decidedInPractice, followInPractice, gameIdeaInPractice, offerInPractice, piecesInPractice, POSTERS, suggestInPractice, waysInPractice } from './practice-wanted';
 import { MISSES, missesTool } from './practice-tool';
@@ -599,6 +600,10 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
     } else if (/^Make a window on a part/.test(text)) {
       // the window itself is laid down before this starts
       yield* talk('The window is ready. It stands on the page of your project, under Windows. Your app stays as it is.');
+      yield done();
+    } else if (/^Make (?:a new effect|a loose copy of an effect) or/.test(text)) {
+      layPracticeEffect(/It stands in (.+)\.$/m.exec(text)![1]!);
+      yield* talk('The green flame is ready, with stars and a little smoke. It waits under Collection, All my apps, where you look at it and decide.');
       yield done();
     } else if (/^Make a loose copy of a part/.test(text)) {
       yield* use('Read', { file_path: 'src/web/list.ts' });

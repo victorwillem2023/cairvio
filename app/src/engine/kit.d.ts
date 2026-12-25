@@ -15,8 +15,9 @@ declare module '*/free-tools.mjs' {
 }
 
 declare module '*/parts.mjs' {
-  export interface KitPart { name: string; title: string; description: string; version: string; license: string; from: string; files: string[]; needs: string[]; packages: string[]; look: Record<string, string>; picture?: string; kind?: 'script' | 'media'; system?: { guide: string; madeFor: string; slots: { title: string; adds: string; example?: string }[] } }
+  export interface KitPart { name: string; title: string; description: string; version: string; license: string; from: string; files: string[]; needs: string[]; packages: string[]; look: Record<string, string>; picture?: string; kind?: 'script' | 'media' | 'effect' | 'material'; /** Of an effect or a material: the file that is it. */ main?: string; system?: { guide: string; madeFor: string; slots: { title: string; adds: string; example?: string }[] } }
   export interface KeptPart extends KitPart { folder: string; mine?: true; plugin?: string }
+  export const isSeen: (kind: unknown) => kind is 'effect' | 'material';
   export function readPart(folder: string): KitPart;
   export function shelfOf(home: string): KeptPart[];
   export function keepPart(home: string, folder: string, seen?: (part: KitPart, copy: string) => void): KitPart;

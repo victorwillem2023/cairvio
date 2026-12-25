@@ -2,6 +2,7 @@ import type { Pull, WorkWay } from './pull-types';
 /** What the window shows. The engine makes these; the window only draws them. */
 import type { PaneOpen, PanesNow } from './pane';
 import type { Used } from './using';
+import type { ClipHow, ClipNow } from './clip';
 import type { Becomes, BecomesNow } from './becomes';
 import type { FirstCommit } from './first';
 import type { Found, From } from './found';
@@ -1040,14 +1041,14 @@ export interface ShelfPart {
   shows?: { picture: string } | { page: string };
   /** It is a whole system or a way of working: how it works, what it was made for, and where a project can add something of its own. */
   system?: { guide: string; madeFor: string; slots: { title: string; adds: string }[] };
-  /** It is a script, or pictures, models or sound. Left out: a piece of an app. */
-  kind?: 'script' | 'media';
+  /** It is a script, or pictures, models or sound, or an effect or a material for a game in Godot. Left out: a piece of an app. */
+  kind?: 'script' | 'media' | 'effect' | 'material';
   /** The apps on this computer that have it, and in which version. `old`: the one on the shelf is newer. */
   apps: { project: string; name: string; version: string; old?: true }[];
 }
 /** A copy an agent laid ready. `print`: what the person saw, which their yes is for; `why`: it can't go on the shelf like this. */
 export interface LaidPart { id: string; session: string; print: string; why?: string; part?: Omit<ShelfPart, 'apps' | 'plugin'>; /** The version it follows on the shelf. */ after?: string }
-export interface PartsNow { shelf: ShelfPart[]; laid: LaidPart[] }
+export interface PartsNow { shelf: ShelfPart[]; laid: LaidPart[]; /** This project is a game in Godot. */ godot?: true }
 
 export type FindKind = 'part' | 'system' | 'script' | 'media';
 /** Something in a project that could be of use in another one. Cairvio found it, and the person didn't choose it yet. `used`: where it is used there; `from`: the file that says what a script did, when it isn't in the project itself; `into`: the session that makes a loose copy of it, after a press on Save. */
@@ -1462,6 +1463,10 @@ export interface Api {
     use(project: string, name: string, where: string): Promise<string>;
     /** Starts a session that makes a loose copy of a part of this app, or of a whole system. */
     make(project: string, words: string, system?: boolean): Promise<string>;
+    /** Starts a session that takes an effect or a material out of this game, or makes a new one (`fresh`). */
+    effect(project: string, words: string, fresh: boolean): Promise<string>;
+    /** What Godot shows of an effect or a material: on the shelf by its name, or one that waits by its id. */
+    clip(project: string, of: { name: string } | { id: string }, how: ClipHow): Promise<ClipNow>;
     /** These give everything as it is after it. */
     keep(project: string, id: string, print: string): Promise<PartsNow>;
     no(project: string, id: string): Promise<PartsNow>;

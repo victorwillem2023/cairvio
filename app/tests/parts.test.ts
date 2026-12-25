@@ -355,7 +355,7 @@ describe('practice', () => {
   it('fills only the home it was given, and once', () => {
     const before = inside(real), all = fresh(), home = join(all, 'home');
     practiceShelf(home); practiceShelf(home);
-    expect(shelfOf(home).map((p) => [p.name, p.version])).toEqual([['menu', '1.0.0'], ['message', '1.0.0']]);
+    expect(shelfOf(home).map((p) => [p.name, p.version])).toEqual([['lantern-fire', '1.0.0'], ['menu', '1.0.0'], ['message', '1.0.0'], ['wet-stone', '1.0.0']]);
     expect([readdirSync(all), readdirSync(home)]).toEqual([['home'], ['plugins']]);
     expect(inside(real)).toBe(before);
   });
@@ -366,7 +366,7 @@ describe('practice', () => {
     const { laid: [one] } = await ask('parts', a);
     expect(one!.why).toBeUndefined();
     await ask('part-keep', a, one!.id, one!.print);
-    expect(names(home)).toEqual(['menu', 'message', 'route-card']);
+    expect(names(home)).toEqual(['lantern-fire', 'menu', 'message', 'route-card', 'wet-stone']);
   });
   it('fills no shelf outside practice', () => { expect(names(page().home)).toEqual([]); });
 });

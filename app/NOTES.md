@@ -141,6 +141,8 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   the first time a scene uses them, by name only, and then stay on this computer. All of it is CC0: free to use, change and sell. "Build this" hands the session the scene, two pictures and the code that made its things and its light.
 - **A model of your own** (from Blender, for example) is a `.glb` in `~/.cairvio/models`. `src/engine/models.ts` finds it by its file name, and refuses
   one that is over 30 MB or has files beside it.
+- **Effects and materials** (`src/engine/effects.ts`, `src/engine/clips.ts`) stand on the shelf of parts as kinds of their own, for games in Godot. Their preview is always a film by Godot, never a drawing: `film.mjs` of the
+  Godot tool makes it in an empty game, `Clips` keeps it by what is in the files, the version of Godot and the way the game draws, and gives the older one, marked, while a new one is made. `data.mjs` refuses anything that could run.
 - **Your shelf** (`src/engine/keep.ts`) keeps things and materials from scenes, in the program's own folder and for all projects.
   Each is a small scene of its own, so it is checked and shown the same way.
 - **A sprite is a drawing too.** Its file (`src/shared/sprite.ts`) holds each picture as rows of letters, one for each pixel, so an agent can

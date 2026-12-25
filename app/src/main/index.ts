@@ -88,6 +88,8 @@ import { guard, stopGuards } from '../engine/guards';
 import { replay, sweep } from '../engine/replay';
 import { practiceCaser } from '../engine/practice-behave';
 import { keeper } from '../engine/reuse';
+import { Clips } from '../engine/clips';
+import { filmer } from '../engine/effects';
 import { partsHint, systemsHint } from '../engine/parts';
 import { practiceKeeper } from '../engine/practice-scripts';
 import { screensOf } from '../engine/alike';
@@ -987,7 +989,7 @@ panes = handlePanes(handle, {
   sessions: () => store.sessions, finds: (project) => worthShelf.of(project).finds,
   start: (project, words, title, send) => start(project, words, null, title, send), tell: (project) => win?.webContents.send('panes', project),
 });
-handleParts(handle, { making: () => worth!.making(), settled: (session, kept, name) => { const of = worth!.copyOf(session), needed = of !== undefined && starts.copied(`find:${of}`, kept ? name : null); worth!.settled(session, kept, needed); }, home, notes, demo, known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send) });
+handleParts(handle, { making: () => worth!.making(), settled: (session, kept, name) => { const of = worth!.copyOf(session), needed = of !== undefined && starts.copied(`find:${of}`, kept ? name : null); worth!.settled(session, kept, needed); }, home, notes, demo, known, mayChange, films: { ...filmer(godotScript('film.mjs')), clips: new Clips(join(app.getPath('userData'), 'clips')), script: godotScript('film.mjs') }, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send) });
 handle('docs', (project: string) => listDocs(known(project)));
 const markOf = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 handle('doc', async (project: string, path: string) => {

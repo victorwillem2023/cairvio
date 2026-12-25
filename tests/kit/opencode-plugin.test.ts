@@ -28,7 +28,7 @@ async function plugin(): Promise<{ StopPoints(o: { directory: string }): Hooks; 
     ? resolve(import.meta.dirname, '..')
     : resolve(import.meta.dirname, '../../payload/workflow');
   // the hook script and what it imports (a missing one makes it fail to start, and every refusal turns into a pass)
-  for (const f of ['stop-points.mjs', 'owner-words.mjs', 'stop-shell.mjs', 'stop-files.mjs', 'shell-words.mjs', 'notes.mjs']) copyFileSync(resolve(wf, 'scripts', f), join(dir, 'workflow', 'scripts', f));
+  for (const f of ['stop-points.mjs', 'owner-words.mjs', 'stop-shell.mjs', 'stop-files.mjs', 'shell-words.mjs', 'push-target.mjs', 'notes.mjs']) copyFileSync(resolve(wf, 'scripts', f), join(dir, 'workflow', 'scripts', f));
   mkdirSync(join(dir, 'workflow', 'tools', 'lib'), { recursive: true }); // what it imports first: no console windows
   copyFileSync(resolve(wf, 'tools/lib/nowindow.mjs'), join(dir, 'workflow', 'tools', 'lib', 'nowindow.mjs'));
   mkdirSync(join(dir, '.opencode', 'plugins'), { recursive: true });

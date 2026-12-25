@@ -215,7 +215,7 @@ describe('commands that get around the plain spelling', () => {
   });
 
   it('a push onto main itself waits for the merge where work goes through a pull request', () => {
-    const now = Date.now(), said = { commit: now, push: now }, why = (c: string, on = false) => verdict(c, said, now, { pulls: true, onMain: () => on }).why ?? '';
+    const now = Date.now(), said = { commit: now, push: now }, why = (c: string, on = false) => verdict(c, said, now, { pulls: true, where: { onMain: () => on } }).why ?? '';
     for (const c of ['git push origin HEAD:main', 'git push origin tiles:refs/heads/main', 'git push origin main', 'git -C ../app push -u origin main', 'git checkout main && git merge tiles && git push origin HEAD', 'git switch main && git merge tiles && git push', 'git push --all origin', 'gh api -X PATCH repos/a/b/git/refs/heads/main -f sha=abc', 'git push origin "tiles:main"']) assert.match(why(c), /merge it/, c);
     for (const c of ['git push', 'git push -u origin tiles', 'git push origin HEAD', 'git push origin tiles:tiles', 'git push origin main:tiles', 'git push origin maintenance', 'git push -u origin tiles 2>&1', 'git checkout main && git pull && git checkout tiles && git push', 'gh pr create --fill']) assert.equal(why(c), '', c);
     assert.match(why('git push', true), /merge it/);
@@ -225,6 +225,25 @@ describe('commands that get around the plain spelling', () => {
     assert.equal(verdict('git push origin main', said, now).ok, true);
     assert.equal(needsWord('gh api -X PATCH repos/a/b/git/refs/heads/main -f sha=abc'), 'push');
     assert.equal(needsWord('gh api repos/a/b/git/refs/heads/main'), null);
+  });
+
+  it('a push is judged where it runs, and what can\'t be read counts as main', () => {
+    const now = Date.now(), said = { commit: now, push: now };
+    // the main folder is "app", the session stands in "app-tiles"
+    const where = { at: 'app-tiles', to: (at: string, folder: string) => (folder.startsWith('../') ? folder.slice(3) : at), onMain: (dir: string) => dir === 'app', isBranch: (_dir: string, name: string) => name === 'tiles' };
+    const asks = (c: string) => /merge it/.test(verdict(c, said, now, { pulls: true, where }).why ?? '');
+    for (const c of ['cd ../app && git merge tiles && git push && cd ../app-tiles', 'cd ../app && git push; cd -', 'git -C ../app push && git -C ../app-tiles status', '(cd ../app && git push)', 'bash -c "git push origin main"', 'cd ../app && bash -c "git push"',
+      'cd ../app && git checkout README.md && git push', 'cd ../app && git checkout -- tiles && git push', 'git push origin HEAD:heads/main', 'cd ../app && git push origin "$(git branch --show-current)"', 'git push origin "$b"', 'git push origin :', 'git push origin "refs/heads/*:refs/heads/*"', 'git switch - && git push', 'git checkout -B main && git push', 'if ($?) { git push origin main }']) assert.equal(asks(c), true, c);
+    for (const c of ['git push', 'cd ../app && git status && cd ../app-tiles && git push', '(cd ../app && git pull); git push', 'git push origin "$(git branch --show-current)"', 'git push -u origin HEAD 2>&1 | tail -3', 'cd ../app && git checkout tiles && git push', 'cd ../app && git checkout -b other && git push', 'git push origin :old', 'git push --tags', 'git push origin v1.2']) assert.equal(asks(c), false, c);
+  });
+
+  it('a yes is taken back in the words it was given in, and a merge is only about the pull request', () => {
+    for (const t of ["don't save it yet, the button is still wrong", 'the button is still wrong, don\'t save it yet', 'nee wacht, nog niet', 'wacht even', 'nee', 'niet opslaan', "don't keep it", 'please wait', 'cancel that']) assert.equal(saidInPrompt(t).clear, true, t);
+    for (const t of ["don't save the password", 'the cancel button is red', 'cancel button in blue', 'a list of what is not done']) assert.equal(saidInPrompt(t).clear, false, t);
+    assert.equal(saidInPrompt('cancel the merge').noMerge, true);
+    for (const t of ['merge them and sort by name', 'merge that, and make the title bigger', 'nog niet: merge it', 'merge this, then sort by date', 'yes, merge it: one list instead of two', 'put it on main - top left', 'put this on the main', 'merge it and make the title bigger']) assert.equal(saidInPrompt(t).merge, undefined, t);
+    for (const t of ['yes, save it and merge it', 'save it and merge it', 'push and merge it', 'commit, push and merge', 'merge it, thanks', 'merge it and start the next card', 'no, merge it']) assert.equal(saidInPrompt(t).merge, true, t);
+    for (const t of ['you can', 'do that', 'both', 'all of them', 'yes, keep everything as it is']) assert.deepEqual(allows(t), { commit: false, push: false }, t);
   });
 
   it('knows more ways to say yes to a merge', () => {

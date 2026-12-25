@@ -5,15 +5,15 @@ import { createHash } from 'node:crypto';
 // good" and "done, push it" count; "done reading the plan", "done with lunch" and "a commit button" do not. Quoted text never counts.
 const QUESTION = /^(?:what|how|why|is|are|was|does|do|did|can|could|should|would|will|when|where|which|who|have|has)\b/;
 const CONDITION = /\b(?:if|when|whenever|once|after|before|until|unless|as soon as)\b/;
-const NOT = /\b(?:not|don'?t|do not|never|no|isn'?t|aren'?t|wait|hold on|stop)\b/;
+const NOT = /\b(?:not|niet|don'?t|do not|never|no|isn'?t|aren'?t|wait|hold on|stop)\b/;
 const YES = /^(?:y|yes|yep|yeah|ok|okay|sure|go|go ahead|do it|please do|sounds good|lgtm|approved|yes please|ok go)(?:\s*,?\s*(?:please|thanks|thank you|go ahead|do it|commit(?: it)?))?$/;
 // "yes, looks good", "yes save it", "yep, all good, go for it": more than one word, and each of them approves. With anything else in
 // it ("yes, but smaller", "yes and make it blue") it is no yes, and praise without a yes ("looks good", "nice, thanks") isn't one either.
 // "Save it" is a yes only this way: an app saves things too, so "trim the name, save it" is a feature.
-const SAYS_YES = /^(?:y|yes|yep|yup|yeah|ja|ok|okay|sure(?: thing)?|alright|absolutely|definitely|of course|go for it|go ahead|do it|do that|please do|lgtm|approved|sounds good|you (?:can|may)|save (?:it|this|that|them|everything|(?:the|my|this) (?:work|changes?)))$/;
-const AGREES = /^(?:please|thanks|thank you|now|then|perfect|great|nice|good|fine|cool|correct|right|exactly|awesome|(?:(?:it|this|that|everything|it all|all)(?:'s| is)? )?(?:all )?(?:looks?|works?|good|great|perfect|fine|right|correct)(?: (?:really |very |so )?(?:good|great|perfect|fine|nice|right|well))?(?: (?:now|to me))?|(?:and )?(?:save|commit|finish|keep|push)(?: (?:it|this|that|them|everything|the (?:work|change|changes)))?|done|finished|ship it|to main|on main|as it is|(?:great|good|nice) (?:work|job)|(?:to )?(?:both|all|all of (?:it|them)|everything))$/;
-/** Whether the whole message is made of yes and approval, with a yes in it. */
-function approves(text) {
+const SAYS_YES = /^(?:y|yes|yep|yup|yeah|ja|ok|okay|sure(?: thing)?|alright|absolutely|definitely|of course|go for it|go ahead|do it|please do|lgtm|approved|sounds good|save (?:it|this|that|them|everything|(?:the|my|this) (?:work|changes?)))$/;
+const AGREES = /^(?:please|thanks|thank you|now|then|you (?:can|may)|do that|perfect|great|nice|good|fine|cool|correct|right|exactly|awesome|(?:(?:it|this|that|everything|it all|all)(?:'s| is)? )?(?:all )?(?:looks?|works?|good|great|perfect|fine|right|correct)(?: (?:really |very |so )?(?:good|great|perfect|fine|nice|right|well))?(?: (?:now|to me))?|(?:and )?(?:save|commit|finish|keep|push)(?: (?:it|this|that|them|everything|the (?:work|change|changes)))?|done|finished|ship it|(?:and )?merge(?: (?:it|this|the (?:pull request|pr)))?|to main|on main|(?:great|good|nice) (?:work|job)|to (?:both|all|all of (?:it|them)|everything))$/;
+/** Whether the whole text is made of yes and approval, with a yes in it. With `any` the approval is enough. */
+function approves(text, any = false) {
   const words = text.replace(/[,.!;\s–-]+/g, ' ').trim().split(' ');
   if (words.length > 20 || words[0] === '') return false;
   // which phrases it can be read as, from each word on: whether that way holds a yes
@@ -24,14 +24,19 @@ function approves(text) {
     if (SAYS_YES.test(phrase)) ways[i + n].add(true);
     else if (AGREES.test(phrase)) ways[i + n].add(yes);
   }
-  return ways[words.length].has(true);
+  return any ? ways[words.length].size > 0 : ways[words.length].has(true);
 }
 const DONE = /\b(?:done|finish(?:ed)? (?:it|all|#\d+)|commit(?: it| this| that| them| the change| the work)?|ship it|land it|merge it)\b/;
 // a pull request goes on main on a word of its own: "done" and "push" only open it
-const MERGE = /\b(?:merge(?:$| (?:(?:the |this |that )?(?:pull request|pr)(?: ?#?\d+)?\b|#\d+|it|this|that|them))|(?:put|land) (?:it|this|that) on (?:the )?main(?: branch)?)\b/;
-const MERGE_ENDS = /^\s*(?:(?:now|then|please|too|as well|on github|(?:in|on)?to main)\b[\s,]*)*(?:$|[,!:)–-]|and\b)/;
+const MERGE = /\b(?:merge(?:$| (?:(?:the |this |that )?(?:pull request|pr)(?: ?#?\d+)?\b|#\d+|it|this))|(?:put|land) (?:it|this|that) on (?:main|the main branch)(?: branch)?)\b/;
+const MERGE_SMALL = /^\s*(?:(?:now|then|please|too|as well|on github|(?:in|on)?to main)\b[\s,]*)*/;
+// after it only more approval, or the next card: "merge this, then sort by date" is about something in the app
+const MERGE_ENDS = { test: (after) => { const rest = after.replace(MERGE_SMALL, '').replace(/^[\s,!)–-]+/, ''); return !rest || (/^\s*:[^.!?]*\b(?:pull request|github)\b/.test(after) || (!/^\s*[:–-]/.test(after) && (approves(rest, true) || /^(?:and |then )*(?:go on|continue|(?:start|take|do|build|make) the next (?:one|card|step))\b/.test(rest)))); } };
 // "please don't merge it yet", "wait with the merge": wherever it stands, and whatever else they say yes to
-const NO_MERGE = /\b(?:don'?t|do not|not|never|wait|stop|hold (?:on|off))\b[^.!?;,\n]*\b(?:merg(?:e|ed|ing)|on (?:the )?main)\b/;
+const NO_MERGE = /\b(?:don'?t|do not|not|never|niet|wait|wacht|stop|cancel|undo|hold (?:on|off))\b[^.!?;,\n]*\b(?:merg(?:e|ed|ing)|on (?:the )?main)\b/;
+// what takes an earlier yes back, in both languages the owner may say it in: at the start of the message, or as "don't save it yet" anywhere
+const BACK = /^(?:(?:please|oh|sorry|actually|hm+|hey|yes|ja|ok|okay)[\s,.!]+)*(?:wait|stop|hold (?:on|off)|not (?:yet|done|now)|no\b|nee\b|wacht|nog niet|niet (?:doen|nu|opslaan|bewaren|committen|pushen|mergen)|cancel(?: (?:it|that|the (?:save|commit|push|merge)))?(?=\s*(?:$|[,.!;]))|undo (?:it|that)\b)/;
+const DONT = /\b(?:don'?t|do not) (?:save|keep|finish|commit|push|merge)(?: (?:it|this|that|them|anything|the (?:work|changes?)))?(?: (?:yet|now|please))*(?=\s*(?:$|[,.!;:]))|\b(?:(?:bewaar|commit|push|merge) (?:het|dit|dat) (?:nog )?niet|sla (?:het|dit|dat) (?:nog )?niet op)\b/;
 const PUSH = /\bpush(?:ed)?\b/;
 // what may follow the word: nothing, a comma or a stop, small words, or "and" with the next stop point or other work ("finish it
 // and make a card"); work that must come first ("and fix the header first", "and ... before you commit") takes it back (saidAt)
@@ -44,7 +49,7 @@ const sentences = (text) => text.split(/(?<=[.!?;\n])/).map((s) => s.trim()).fil
 // what may stand before the word in its part of the sentence: nothing, or a short approving lead-in ("ok,", "yes", "it's",
 // "that's all", "we're", "looks", "go ahead and", "please"). A description has more in front ("mark a ride as done", "rides
 // that are done", "rename the button to commit"), and that is a feature, not the owner's word.
-const LEAD = /^\s*(?:(?:ok|okay|yes|yeah|yep|great|good|perfect|nice|cool|thanks|thank you|lgtm|it works|works|looks good)\b[\s,!.]*)*(?:(?:it|that|this|we|i|everything|all|the change|the feature)(?:'s|'re|'m| is| are| am)?\s+)?(?:(?:all|looks|seems|really|now|finally|totally|so)\s+)?(?:(?:please|now|then|go ahead and|you can|you may|feel free to)\s+)?(?:(?:commit|done|finish it|ship it|merge it|squash)\s+(?:and|then|and then)\s+)?$/;
+const LEAD = /^\s*(?:(?:ok|okay|yes|yeah|yep|great|good|perfect|nice|cool|thanks|thank you|lgtm|it works|works|looks good)\b[\s,!.]*)*(?:(?:it|that|this|we|i|everything|all|the change|the feature)(?:'s|'re|'m| is| are| am)?\s+)?(?:(?:all|looks|seems|really|now|finally|totally|so)\s+)?(?:(?:please|now|then|go ahead and|you can|you may|feel free to)\s+)?(?:(?:commit(?: it)?|done|finish it|ship it|merge it|squash|push(?: it)?)\s+(?:and|then|and then)\s+)?$/;
 
 function saidIn(sentence, word, ends) {
   const plain = sentence.replace(/[.!;\s]+$/, '');
@@ -79,8 +84,8 @@ export function saidInPrompt(prompt) {
   const agreed = approves(text), forPush = PUSH.test(text) && !/\b(?:save|commit|finish|done)\b/.test(text);
   const commit = YES.test(text.replace(/[.!\s]+$/, '')) || (agreed && !forPush) || parts.some((s) => saidIn(s, DONE, ENDS));
   const push = parts.some((s) => saidIn(s, PUSH, PUSH_ENDS)) || (agreed && PUSH.test(text));
-  const noMerge = NO_MERGE.test(unquoted(text)), merge = !noMerge && parts.some((s) => saidIn(s, MERGE, MERGE_ENDS));
-  const clear = !commit && !push && !merge && /^(?:wait|stop|hold on|not yet|not done|no\b|don'?t (?:commit|push|merge)|do not (?:commit|push|merge))/.test(text);
+  const noMerge = NO_MERGE.test(unquoted(text)), merge = !noMerge && (parts.some((s) => saidIn(s, MERGE, MERGE_ENDS)) || (agreed && /\bmerge\b/.test(text)));
+  const clear = !commit && !push && !merge && (BACK.test(text) || DONT.test(unquoted(text)));
   return { commit, push, clear, ...(merge ? { merge } : {}), ...(noMerge ? { noMerge } : {}) };
 }
 

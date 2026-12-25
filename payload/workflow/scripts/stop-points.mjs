@@ -17,7 +17,7 @@
 import '../tools/lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
 import { execFileSync } from 'node:child_process';
 import { saidInPrompt, typedPrint, notedFromTranscript } from './owner-words.mjs';
-import { GUARD_PATHS, homeGuards, finishes, needsWords, pushesMain, ownersOnly, pluginFolder, deniedShell, siblingShell } from './stop-shell.mjs';
+import { GUARD_PATHS, homeGuards, finishes, needsWords, ownersOnly, pluginFolder, deniedShell, siblingShell } from './stop-shell.mjs';
 export { saidInPrompt, typedPrint, notedFromTranscript, typedText } from './owner-words.mjs';
 export { needsWord, ownersOnly, deniedShell, siblingShell } from './stop-shell.mjs';
 import { cdTo } from './shell-words.mjs';
@@ -25,6 +25,7 @@ import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, writeF
 import { basename, dirname, isAbsolute, join, parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NOTE } from './notes.mjs';
+import { pushesMain, whereOf } from './push-target.mjs';
 
 /** How long the owner's word holds: a "done" said this morning does not commit tonight's next feature. */
 export const HOLDS_MS = 3 * 60 * 60 * 1000;
@@ -41,7 +42,7 @@ export function verdict(command, noted, now = Date.now(), ctx = {}) {
   if (sib) return { ok: false, why: `Refused: ${sib}. (${by})` };
   const asked = needsWords(command);
   // where work goes through a pull request, a push onto main is the merge itself
-  const words = ctx.pulls && asked.includes('push') && pushesMain(command, ctx.mains, ctx.onMain) ? [...new Set(['merge', ...asked])] : asked;
+  const words = ctx.pulls && asked.includes('push') && pushesMain(command, ctx.where) ? [...new Set(['merge', ...asked])] : asked;
   if (!words.length) return { ok: true };
   // with pull requests a finish also puts the work on GitHub, so it waits for both words
   const word = [...words, ...(ctx.pulls && finishes(command) ? ['push'] : [])].find((w) => !(noted?.[w] && now - noted[w] <= HOLDS_MS));
@@ -194,22 +195,24 @@ function worksWithPulls(root) {
   return false;
 }
 
-/** What the main branch can be called here. */
-function mainsOf(root) {
-  try { const named = JSON.parse(readFileSync(join(root, 'cairvio.json'), 'utf8')).git?.main; if (named) return [named, 'main', 'master']; } catch { /* the usual names */ }
-  return ['main', 'master'];
-}
-/** The folder a command's git works in, as far as the command says. */
-function standsIn(command, cwd) {
-  const to = [...command.matchAll(/(?:\b(?:cd|chdir|pushd|set-location|sl)(?:\s+(?:\/d|-(?:Literal)?Path))?|\bgit(?:\.exe)?\s+-C)\s+("[^"]+"|'[^']+'|[^\s;&|]+)/gi)].at(-1)?.[1];
-  return to ? followPath(cwd, to.replace(/^["']|["']$/g, '')) : cwd;
-}
-/** The branch a folder is on, '' when git doesn't say. */
-const branchAt = (dir) => { try { return execFileSync('git', ['-C', dir, 'branch', '--show-current'], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
-
 /** The main folders of the other projects a command goes to first (cd, --project). */
 const elsewhere = (command, cwd) => [...command.matchAll(/(?:\b(?:cd|chdir|pushd|set-location|sl)(?:\s+(?:\/d|-(?:Literal)?Path))?\s+|--project[\s=]+)("[^"]+"|'[^']+'|[^\s;&|]+)/gi)]
   .flatMap(([, to]) => { const at = followPath(cwd, to.replace(/^["']|["']$/g, '')); return existsSync(at) ? [worktreesOf([at])[0] ?? at] : []; });
+
+/** Where a command stands: the project's folders, the session's own one, and whether its work goes through pull requests. */
+function standsAt(command, cwd, worktrees, standalone) {
+  const plainly = (p) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+  const wts = worktrees.map(realExisting), here = realExisting(cwd), hereN = plainly(here), root = wts[0] ?? cwd;
+  // the session's own folder: the one the agent was opened in, else the one its shell stands in, which it may have walked to
+  const from = process.env.CLAUDE_PROJECT_DIR ? plainly(realExisting(process.env.CLAUDE_PROJECT_DIR)) : '';
+  const opened = wts.slice(1).find((w) => plainly(w) === from);
+  const worktree = opened ?? wts.find((w) => hereN === plainly(w) || hereN.startsWith(`${plainly(w)}/`)) ?? '';
+  const c = command ?? '', publishes = finishes(c) || /\bpush\b|git\/refs\//i.test(c) || /\bcode\b/.test(c);
+  return {
+    main: wts[0] ?? '', worktree, worktrees: wts, cwd: here, sure: Boolean(opened), real: (p) => followPath(cwd, p), standalone,
+    where: whereOf(cwd, root, followPath), pulls: publishes && [root, ...elsewhere(c, cwd)].some(worksWithPulls),
+  };
+}
 
 // Antigravity's PreToolUse must answer with a decision: {} is taken as a refusal. "allow" still leaves its own approval rules in force
 const AGY_ALLOW = { decision: 'allow' };
@@ -289,13 +292,7 @@ export function runHook(mode, input, strict = false, asked = null) {
       const cd = cdTo(resolve(cwd, args.Cwd));
       if (!command.startsWith(cd)) command = cd + command;
     }
-    const wts = (known?.worktrees ?? worktreesOf([cwd])).map(realExisting);
-    const cwdN = realExisting(cwd).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
-    const plainly = (p) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
-    // the session's own folder: the one the agent was opened in, else the one its shell stands in, which it may have walked to
-    const from = process.env.CLAUDE_PROJECT_DIR ? plainly(realExisting(process.env.CLAUDE_PROJECT_DIR)) : '';
-    const opened = wts.slice(1).find((w) => plainly(w) === from), curWt = opened ?? wts.find((w) => { const n = plainly(w); return cwdN === n || cwdN.startsWith(`${n}/`); }) ?? '';
-    const v = verdict(command, transcript != null ? notedFromTranscript(transcript, typed) : all[key], Date.now(), { main: wts[0] ?? '', worktree: curWt, worktrees: wts, cwd: realExisting(cwd), sure: Boolean(opened), real: (p) => followPath(cwd, p), standalone: strict, mains: mainsOf(wts[0] ?? cwd), onMain: () => mainsOf(wts[0] ?? cwd).includes(branchAt(standsIn(command, cwd))), pulls: (finishes(command ?? '') || /\bpush\b|git\/refs\//i.test(command ?? '') || /\bcode\b/.test(command ?? '')) && [wts[0] ?? cwd, ...elsewhere(command, cwd)].some(worksWithPulls) });
+    const v = verdict(command, transcript != null ? notedFromTranscript(transcript, typed) : all[key], Date.now(), standsAt(command, cwd, known?.worktrees ?? worktreesOf([cwd]), strict));
     if (agy) agyReply(v.ok ? AGY_ALLOW : { decision: 'deny', reason: v.why });
     if (!v.ok) { process.stderr.write(`${v.why}\n`); process.exit(2); }
     process.exit(0);

@@ -433,9 +433,10 @@ describe('the look that starts by itself', () => {
   });
 
   it('gives the person the mistakes back when their repair was broken off', async () => {
-    const at = { code: 0, tests: 0 };
+    // the practice agent repairs within milliseconds, also while Stop is on its way, so here its change is never seen
+    const nothing: Partial<Tools> = { look: async (...a) => { const c = await readChanges(...a); return c && { ...c, code: 'same', tree: 'same' }; } };
     let stopped: Promise<void> | undefined;
-    const { s } = await handedOver([[bad('a')]], { ...by(at), changed: () => { if (last?.info.second?.sent && !stopped) stopped = Promise.resolve().then(() => { expect(last!.info.second!.repair).toBe('busy'); return last!.stop(); }); } }, false);
+    const { s } = await handedOver([[bad('a')]], { ...nothing, changed: () => { if (last?.info.second?.sent && !stopped) stopped = Promise.resolve().then(() => { expect(last!.info.second!.repair).toBe('busy'); return last!.stop(); }); } }, false);
     await vi.waitFor(() => { expect(stopped).toBeDefined(); }, { timeout: 30_000 });
     await stopped;
     await vi.waitFor(() => { expect(s.info.state).not.toBe('working'); }, { timeout: 30_000 });
@@ -443,6 +444,14 @@ describe('the look that starts by itself', () => {
     expect(s.info.second!.sent).toBeUndefined();
     expect(s.info.second!.repair).toBeUndefined();
     expect((s.view().items.findLast((it) => it.kind === 'second') as { sent?: number[] }).sent).toBeUndefined();
+    s.close();
+  });
+
+  it('says that nobody looked at a repair that did change something before Stop', async () => {
+    let stopped: Promise<void> | undefined;
+    const { s } = await handedOver([[bad('a')]], { ...by({ code: 0, tests: 0 }), changed: () => { if (last?.info.second?.sent && !stopped) stopped = Promise.resolve().then(() => last!.stop()); } }, false);
+    await vi.waitFor(() => { expect(second(s)).toMatchObject({ tone: 'look', say: 'Codex found 1 mistake, and nobody looked at the repair yet' }); }, { timeout: 30_000 });
+    expect(s.info.second!.sent).toEqual([0]);
     s.close();
   });
 

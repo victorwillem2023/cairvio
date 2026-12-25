@@ -12,6 +12,7 @@ import { readConfig } from '../tools/lib/config.mjs';
 import { MAIN } from '../tools/lib/branch.mjs';
 import { orcaNote } from './session-adopt.mjs';
 import { heldMessage, removeFolder } from './session-stop.mjs';
+import { refuseOpenGame } from './session-game.mjs';
 import { inMode } from '../tools/lib/standalone.mjs';
 import { shareProof } from '../tools/lib/proof.mjs';
 

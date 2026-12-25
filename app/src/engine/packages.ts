@@ -98,7 +98,8 @@ async function readProject(project: string): Promise<Read | null> {
   const away = elsewhere([...npmrc, env('npm_config_registry') ? `registry=${env('npm_config_registry')}` : ''].join('\n'), yarnrc.join('\n'), bunfig.join('\n'), locks.join('\n'));
   const pkg = parse(text), locked = lockedIn(parse(lockText)), top = new Map(locked.filter((l) => l.top).map((l) => [l.name, l]));
   // packages of this very repo, that it uses by their names
-  const own = new Set([...(await git(project, ['grep', '-h', '-E', '^\\s*"name"\\s*:', main, '--', ':(glob)**/package.json']).catch(() => '')).matchAll(/"name"\s*:\s*"([^"]+)"/g)].map((m) => m[1]!));
+  // git on a Mac doesn't know \s, and a name that isn't found here is asked for at npm
+  const own = new Set([...(await git(project, ['grep', '-h', '-E', '^[[:space:]]*"name"[[:space:]]*:', main, '--', ':(glob)**/package.json']).catch(() => '')).matchAll(/"name"\s*:\s*"([^"]+)"/g)].map((m) => m[1]!));
   const direct = new Map<string, Direct>(), inside = new Map<string, Set<string>>();
   for (const [name, range] of Object.entries({ ...object(pkg.devDependencies), ...object(pkg.optionalDependencies), ...object(pkg.dependencies) })) {
     // a folder, a repo or a workspace isn't npm's

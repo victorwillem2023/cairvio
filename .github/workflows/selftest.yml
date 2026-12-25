@@ -1,4 +1,4 @@
-# Cairvio self-test: runs once on Linux and once on Windows on every push and pull request.
+# Cairvio self-test: runs once on Linux, once on Windows and once on a Mac on every push and pull request.
 # Covers all unit & integration tests (including TypeScript & Python starters), kit & module tests,
 # slow skill tests, typecheck across all 9 modules, packed tarball dry-run, and text-size budgets.
 # The app in app/ has a job of its own with its typecheck, tests and build.
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     name: selftest (${{ matrix.os }})
     steps:
@@ -44,7 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     name: app (${{ matrix.os }})
     timeout-minutes: 45

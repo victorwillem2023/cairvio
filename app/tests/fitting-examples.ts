@@ -62,6 +62,12 @@ export const EXAMPLES: Example[] = [
   { name: 'a trailer behind a bicycle', moment: 'card', text: 'Say whether a trailer for the dog fits on the path', about: 'A cycling route planner', not: ['shorts'], reads: true },
   { name: 'an app that shows ads', moment: 'card', text: 'Show an ad below the list', about: 'A planner', not: 'all' },
   { name: 'something that is short', moment: 'card', text: 'A shorter text on the start screen', about: 'A planner', not: 'all' },
+  // Steam
+  { name: 'a game to sell', moment: 'card', text: 'Release the game on Steam', about: 'A 3D sailing game', files: GODOT, game: true, must: 'steam' },
+  { name: 'a Dutch store page', moment: 'card', text: 'Een pagina op Steam met plaatjes', about: 'Een springspel', game: true, must: 'steam' },
+  { name: 'an app that reads a Steam library', moment: 'card', text: 'Show how long I played my games on Steam', about: 'An app for my hobbies', not: ['steam'] },
+  { name: 'a game with a steam train', moment: 'card', text: 'A steam train that you drive to the harbour', about: 'A 3D game', files: GODOT, game: true, not: ['steam'] },
+  { name: 'steam that rises', moment: 'card', text: 'Steam comes out of the kettle', about: 'A cooking game', game: true, not: ['steam'] },
   // Words that only look right
   { name: 'a kitchen blender', moment: 'card', text: 'A recipe for the blender', about: 'A recipe app', not: 'all' },
   { name: 'how hard it is', moment: 'card', text: 'Difficulty levels: easy and hard', about: 'A puzzle game', game: true, not: ['levels'] },

@@ -304,7 +304,7 @@ test('the free tools can all be used as they are, and say what they need', () =>
   for (const t of freeTools({ copyOf: () => join(tmpdir(), 'cairvio-nothing-here'), oursOf: () => false })) {
     const p = readPlugin(freeFolder(t.name));
     assert.deepEqual([p.name, p.problems, p.unused], [t.name, [], []]);
-    assert.ok(p.skills.length === 1 && t.title && t.use && t.by, t.name);
+    assert.ok(p.skills.length >= 1 && t.title && t.use && t.by, t.name);
     // the app shows this before a yes, so it has to be about exactly what is added
     assert.deepEqual([t.print, t.when, p.when !== null], [p.print, p.when, true], t.name);
     // what is fetched when it starts could change by itself, and be something else than the owner said yes to

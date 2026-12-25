@@ -8,7 +8,7 @@ import { runtimeRoot } from './project.mjs';
 
 const FOLDER = join(runtimeRoot, 'templates', 'plugins');
 /** The order in which they are shown. */
-const NAMES = ['blender', 'godot', 'unity', 'unreal', 'scans', 'levels', 'music', 'story', 'characters', 'balance', 'shorts'];
+const NAMES = ['blender', 'godot', 'unity', 'unreal', 'scans', 'levels', 'music', 'story', 'characters', 'balance', 'shorts', 'steam'];
 
 // a program from the Store or a package of Windows stands in WindowsApps as a link that Windows alone can follow
 const isFile = f => { try { return statSync(f).isFile(); } catch { if (basename(dirname(f)) !== 'WindowsApps') return false; } try { return Boolean(lstatSync(f)); } catch { return false; } };

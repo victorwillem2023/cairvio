@@ -131,6 +131,33 @@ Add **Balance** under Settings, Plugins. A project with a Godot game then has a 
 
 How well the players play is a guess, so trust what changes between two sets of numbers more than the count itself. The rounds don't say whether your game is fun.
 
+## Get it ready for players
+
+These things cost little on the first day and much when a game is almost done. With the free tool `godot` on, your agent knows how to build them in, and has a script that checks each one. There is no page for it: ask in the talk, for example "Check my game with a controller".
+
+| What | What the check does |
+| --- | --- |
+| Saves | Keeps a save of each version, opens all of them in the game of today, and says what a player would lose. It also tries a damaged save. |
+| Other languages | Finds text a translator can't reach and mistakes in the table. Then it opens the screens in each language, and says what is cut off or runs off the screen. |
+| Controller and own keys | Names what has no button on a controller, keys no player can change, and buttons a controller can't get to. |
+| Colour-blind players | Shows a picture of your game as they see it, and measures whether two things in it look alike. |
+| Speed over time | Plays the same route in your earlier versions and in the game of today, and says which version got slower. |
+| Rough 3D levels | Walks and jumps from the start to the exit through a level of grey blocks. It names what can't be reached and where a player gets stuck, and draws that in two pictures. |
+
+- This works for games made in Godot. The one for colours takes a picture from any program, and a rough level can come from Blender.
+- The controller is not a real one. Play a minute with yours before you give the game to others.
+- A saved moment nobody kept can't be checked, so keep some with much in them.
+
+## Sell your game on Steam
+
+Turn on the free tool `steam`, and tell your agent when you want your game to come out. It works for any engine.
+
+1. It gives you the last day for each step. From nothing, a release takes at least a month and a half.
+2. It checks the finished game, the pictures and the texts of the store page, and says what is missing. Steam also asks what was made with AI, and shows that to players. Read that text yourself.
+3. It writes the files for Steam's own upload program, with one to try first that sends nothing.
+
+These stay yours: the account, your papers, the $100 for each game, signing in, and the button that releases it. The upload hasn't been tried with a real Steam account yet.
+
 ## Work with the real programs
 
 ![Settings, Plugins: free tools, each with an Add button.](assets/app-tools.webp)
@@ -147,6 +174,7 @@ For levels, models and animation you use the real program, and your agent works 
 | `levels` | 2D maps for [Tiled](https://www.mapeditor.org) | Yes |
 | `music` | Music and sounds as WAV files | Yes, but nobody has judged the sound |
 | `characters` | How everyone in the game looks, from every side | On Linux, with a 3D model in a small Godot game |
+| `steam` | Your game ready for sale on Steam | Its checks, without a Steam account |
 | `story` | The story of a game on a storyboard, for [Ink](https://www.inklestudios.com/ink/) | On Linux, with the dialogue in a small Godot game |
 | `balance` | How hard a Godot game is, with AI players that play rounds | On Linux, with one small Godot game |
 

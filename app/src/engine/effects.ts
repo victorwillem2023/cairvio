@@ -16,7 +16,7 @@ const film = (script: string, web: boolean) => `\`cairvio turn --for "Filming an
 const LAST = (folder: string, script: string, web: boolean) => `- Beside it comes part.json: ${ABOUT}. For a material "kind" is "material" and "main" its .tres. Name every file in it. No picture and no example page: Cairvio has Godot film it, so I see what the game shows.
 - Look at it before you say it is ready: ${film(script, web)} puts dark.webp and day.webp in a folder "film" beside it, each with 36 pictures of 3 seconds in rows of 6. Read both, and repair what isn't right. When Godot isn't on this computer, say that nobody has seen it yet.
 - You don't put it on the shelf. End with one sentence that it waits under Collection, All my apps, where I look at it and decide. It stands in ${join(folder, 'part')}.`;
-const SEEN = 'It holds only what is seen: particles, lights, shapes, pictures, materials, shaders and an AnimationPlayer. No scripts, no signals, and no shader with while or do.';
+const SEEN = 'It holds only what is seen: particles, lights, shapes, pictures, materials, shaders and an AnimationPlayer. No scripts, no signals, no groups, no metadata, no %names, an AnimationPlayer only below the first node, and no shader with while or do. A picture is .png, .jpg, .webp, .exr or .hdr, a 3D model a .glb with its pictures in it, and a VisualShader is first turned into shader code.';
 
 /** What the agent has to know to take an effect or a material out of a game. */
 export const keepEffectHow = (folder: string, script: string, web: boolean) => `- Change nothing in this game, and commit nothing. The copy is all there is to make, so it needs no plan and no card.

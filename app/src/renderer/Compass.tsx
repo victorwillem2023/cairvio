@@ -4,6 +4,7 @@ import type { Brief } from '../shared/types';
 import { BriefLines } from './Brief';
 import { Icon } from './Icon';
 import { said } from './Notes';
+import { useUnsent } from './unsent';
 import './wanted.css';
 
 const { cairvio } = window;
@@ -13,8 +14,8 @@ const EMPTY: Brief = { for: '', good: '', not: '' };
 export function CompassCard({ project }: { project: string }) {
   const [now, setNow] = useState<Compass | null>(null);
   /** Lines that aren't kept yet: a proposal, or what the person types themselves. */
-  const [draft, setDraft] = useState<Brief | null>(null);
-  const [open, setOpen] = useState(false);
+  const [draft, setDraft, clear] = useUnsent<Brief | null>(`compass ${project}`, () => null);
+  const [open, setOpen] = useState(Boolean(draft));
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState('');
   useEffect(() => {
@@ -23,9 +24,10 @@ export function CompassCard({ project }: { project: string }) {
     return () => { here = false; };
   }, [project]);
   if (!now) return null;
+  const drop = () => { setDraft(null); clear(); };
   const run = async (what: () => Promise<void>) => { setBusy(true); setWhy(''); try { await what(); } catch (e) { setWhy(said(e)); } setBusy(false); };
   const save = (to: Brief) => run(async () => {
-    try { setNow(await cairvio.compass.save(project, to, now.lines)); setDraft(null); } catch (e) {
+    try { setNow(await cairvio.compass.save(project, to, now.lines)); drop(); } catch (e) {
       const fresh = await cairvio.compass.get(project);
       // what they typed stays, and the other lines are the ones that stand there now
       const typed = (['for', 'good', 'not'] as const).filter((k) => to[k] !== (now.lines?.[k] ?? ''));
@@ -45,7 +47,7 @@ export function CompassCard({ project }: { project: string }) {
         <p className="soft">{mine ? 'Press a line to change it. Nothing is kept until you save it.' : 'Your agents hold every new idea against these lines, and tell you once when one doesn’t fit. You still decide.'}</p>
         {why && <p className="red" role="alert">{why}</p>}
         <span className="keep-or">{mine
-          ? <>{draft && <button className="button small quiet" disabled={busy} onClick={() => { setDraft(null); setWhy(''); }}>Not now</button>}<button className="button small main-one" disabled={busy || !whole(mine)} onClick={() => void save(mine)}>Save</button></>
+          ? <>{draft && <button className="button small quiet" disabled={busy} onClick={() => { drop(); setWhy(''); }}>Not now</button>}<button className="button small main-one" disabled={busy || !whole(mine)} onClick={() => void save(mine)}>Save</button></>
           : !lines && <><button className="button small quiet" disabled={busy} onClick={() => setDraft(EMPTY)}>Write them myself</button>{now.ready && <button className="button small" disabled={busy} title="It uses a little of your Claude plan" onClick={() => void run(async () => setDraft(await cairvio.compass.guess(project)))}>{busy && <span className="spin" />}{busy ? 'Reading your project' : 'Propose three lines'}</button>}</>}</span>
       </div>}
     </section>

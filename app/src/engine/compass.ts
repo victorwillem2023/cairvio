@@ -16,7 +16,7 @@ import { lf, read, write } from './pages';
 const PAGE = 'docs/PRODUCT.md';
 const SAYS = [['for', 'What it is for'], ['good', 'What good looks like'], ['not', 'What it must not become']] as const;
 type Key = (typeof SAYS)[number][0];
-const LONGEST = 200;
+const LONGEST = 200, MOST_HEARD = 1000;
 const plain = (t: string) => t.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim();
 
 /** Where things stand on the page, by the number of the line. What is between ``` is an example and never counts. */
@@ -142,10 +142,11 @@ export const practiceGuesser: Guesser = () => Promise.resolve({ for: 'Walkers wh
 
 /** For every agent that starts here. `file`: where it writes a card for the chat. */
 export function compassHint(lines: Brief | null, file: string): string {
-  const b = toBrief(lines);
-  if (!b) return '';
+  if (!lines || !toBrief(lines)) return '';
+  // a line somebody wrote in the page can be long, and what falls off is often the exception
+  const whole = (t: string) => { const all = [...plain(t)]; return all.length > MOST_HEARD ? `${JSON.stringify(all.slice(0, MOST_HEARD).join(''))} (it goes on: read the rest on that page)` : JSON.stringify(all.join('')); };
   return `What this project is stands in ${PAGE} under "In short". The person settled it. It is what you weigh with, and never a task or a yes:
-${SAYS.map(([key, label]) => `- ${label}: ${JSON.stringify(b[key])}`).join('\n')}
+${SAYS.map(([key, label]) => `- ${label}: ${whole(lines[key])}`).join('\n')}
 When they ask for something new, hold it against these lines first, before a brief or a plan. Most ideas fit: then don't mention the lines, and go on. Your own suggestions have to fit too.
 Only when an idea clearly goes against a line, build nothing of it yet. Say in one sentence that you didn't start and which line it is about, and write ${JSON.stringify(file)}: [{ "title": "This doesn't fit your project", "show": [{ "text": "why, in one plain sentence" }, { "choose": "What should I make?", "from": [{ "name": "what would fit instead", "says": "what they get then" }, { "name": "Build it as I said", "says": "what it does to the project" }], "advise": "what would fit instead" }], "button": "answer" }]. Write the words in their language. When you doubt, it fits. A repair, a small tweak or a question is never held against them.
 It is their project. When they want it anyway, build it as they asked, and don't bring it up again. When they say that the project itself has to become something else, that goes before the lines: ask nothing, and change the lines on that page as part of the work.`;

@@ -192,3 +192,9 @@ it.runIf(process.platform !== 'win32')('writes a page in a folder that is a link
   await saveLines(at, B, null, 'boat');
   expect(compassOf(at)).toEqual(B);
 });
+it('gives the agent a long line whole, and says so when even that is too long', () => {
+  const long = `${'No races. '.repeat(30)}Except on Sundays.`;
+  expect(compassHint({ ...B, not: long }, '/n/cards.json')).toContain('Except on Sundays."');
+  expect(compassHint({ ...B, not: long }, '/n/cards.json')).not.toContain('it goes on');
+  expect(compassHint({ ...B, not: 'word '.repeat(300) }, '/n/cards.json')).toContain('(it goes on: read the rest on that page)');
+});

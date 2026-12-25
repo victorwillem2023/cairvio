@@ -21,17 +21,28 @@ function Row({ session, d, open }: { session: string; d: Decided; open: boolean 
   );
 }
 
-/** The choices the agent made by itself. The small ones stand folded, because nothing waits for them, and are away while it works. What isn't small stands open, always. `done`: the work is committed. */
-export function DecidedCard({ session, all, done, busy }: { session: string; all: Decided[]; done: boolean; busy: boolean }) {
+/**
+ * The choices the agent made by itself. The small ones stand folded, because nothing waits for them, and are away while it works. What isn't
+ * small is always in sight. `done`: the work is committed. `folded`: another question goes first, so what isn't small is one line until then.
+ */
+export function DecidedCard({ session, all, done, busy, folded = false }: { session: string; all: Decided[]; done: boolean; busy: boolean; folded?: boolean }) {
   const heavy = all.filter(isHeavy), small = all.filter((d) => !isHeavy(d));
   return (
     <>
-      {heavy.length > 0 && <li className="report decided bad">
-        <div className="head"><span className="amber"><Icon name="alert" /></span><span className="name">It chose this without asking you</span></div>
-        <ul>{heavy.map((d) => <Row key={d.id} session={session} d={d} open={!done && !busy} />)}</ul>
-      </li>}
+      {heavy.length > 0 && <Heavy key={String(folded)} session={session} all={heavy} open={!done && !busy} folded={folded} />}
       {small.length > 0 && !busy && <Small session={session} all={small} done={done} />}
     </>
+  );
+}
+
+function Heavy({ session, all, open, folded }: { session: string; all: Decided[]; open: boolean; folded: boolean }) {
+  const [shown, setShown] = useState(!folded);
+  const name = <><span className="amber"><Icon name="alert" /></span><span className="name">It chose this without asking you</span></>;
+  return (
+    <li className="report decided bad">
+      <div className="head">{folded ? <button className="fold" aria-expanded={shown} onClick={() => setShown(!shown)}>{name}<span className="soft cut">{shown ? '' : all.map((d) => `${d.about}: ${d.to ?? d.chose}`).join(' · ')}</span><span className={shown ? 'flip' : ''}><Icon name="down" size={14} /></span></button> : name}</div>
+      {shown && <ul>{all.map((d) => <Row key={d.id} session={session} d={d} open={open} />)}</ul>}
+    </li>
   );
 }
 

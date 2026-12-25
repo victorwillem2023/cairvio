@@ -46,6 +46,17 @@ export function quietOf({ decided, handy }: Pick<SessionView, 'decided' | 'handy
   ];
 }
 
+/** The one line at the end: how much was shown to work goes first, and who can still look at it last. */
+export function moreOf(view: Parameters<typeof quietOf>[0], calm: Pick<Effect, 'result'>[], { asked, other, worse = false, idea = '' }: { asked?: { done: number; of: number } | null; other?: string; worse?: boolean; idea?: string }): string[] {
+  return [...(asked ? [`${asked.done} of ${asked.of} shown to work`] : []), ...quietOf(view, calm, worse, idea), ...(other ? [`${other} can check it`] : [])];
+}
+
+/**
+ * How a choice that isn't small stands there. It is never out of sight. Only while another question waits for an answer it is one line,
+ * so there is one thing to decide at a time.
+ */
+export const heavyFolds = ({ question: q }: Pick<SessionView, 'question'>): boolean => Boolean(q && q.kind !== 'reply');
+
 /** An idea of the agent that the person hasn't answered. It has no hurry, so it never takes the place of something else. */
 export const ideaOf = ({ chatCards }: Pick<SessionView, 'chatCards'>): ChatCard | undefined => chatCards?.find((c) => c.idea && !c.choice);
 

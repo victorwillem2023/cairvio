@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { askedOf, endingOf, gotWorse, ideaOf, meaning, offerNow, quietOf, warnsOnTop } from '../src/shared/ending';
+import { askedOf, endingOf, gotWorse, heavyFolds, ideaOf, meaning, moreOf, offerNow, quietOf, warnsOnTop } from '../src/shared/ending';
 import { flowOf, simplerOf } from '../src/shared/flow';
 import type { Effect, SessionView } from '../src/shared/types';
 
@@ -84,4 +84,16 @@ it('offers nothing new while the pull request needs a press, and the next card w
   for (const state of ['busy', 'waits', 'draft', 'held', 'closed']) expect(offerNow(done(state), { next: true }), state).toBe('next');
   expect(offerNow(done('merged', { landed: 'main' }), { next: true })).toBe('next');
   expect(offerNow(done('ready'), { keep: true, next: true })).toBe('keep');
+});
+
+it('keeps all but the result and the question behind one line, with how much was shown to work first', () => {
+  const small = { decided: [{}] } as unknown as SessionView;
+  expect(moreOf(small, [{ result: 'simpler' }], { asked: { done: 2, of: 5 }, other: 'Codex' })).toEqual(['2 of 5 shown to work', 'Your code got simpler', '1 small choice made for you', 'Codex can check it']);
+  expect(moreOf({}, [], {})).toEqual([]);
+});
+
+it('folds a choice that isn’t small only while another question goes first', () => {
+  expect(heavyFolds(view())).toBe(false);
+  expect(heavyFolds(view({ question: null }))).toBe(false);
+  expect(heavyFolds(view({ question: { kind: 'differs' } }))).toBe(true);
 });

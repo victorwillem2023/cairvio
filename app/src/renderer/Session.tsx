@@ -42,7 +42,7 @@ import { VerdictCard } from './Verdict';
 import { BriefCard } from './Brief';
 import { DecidedCard } from './Decided';
 import { Ending } from './Ending';
-import { ideaOf, offerNow } from '../shared/ending';
+import { heavyFolds, ideaOf, offerNow } from '../shared/ending';
 import { ChatCardRow, keptOf, KeepSystem, LostCard } from './ChatCard';
 import { useFinds } from './Worth';
 import { WantedCard } from './Wanted';
@@ -143,11 +143,11 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
 
   const drawing = useDrawing(view.project, view.concepts?.drawing);
   const [version, setVersion] = useState<string | null>(null);
-  // It also gets longer without news: a picture comes in, or the app opens beside it and leaves less room.
+  // It also gets longer without news: a picture comes in, or the app or a question opens beside it and leaves less room.
   // A drawing takes its place, so what comes back after it is watched again.
   useEffect(() => {
     const watch = new ResizeObserver(toEnd);
-    if (list.current) watch.observe(list.current);
+    for (const el of [list.current, end.current?.parentElement]) if (el) watch.observe(el);
     return () => watch.disconnect();
   }, [version]);
   const plan = view.items.findLast((it) => it.kind === 'plan' && it.state !== 'older');
@@ -200,6 +200,8 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
         if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) follow.current = true;
         else if (el.scrollTop < top.current - 2) follow.current = false;
         top.current = el.scrollTop;
+        // at the end the browser must not hold on to a card that moves up: that looks like the person scrolling up
+        el.style.overflowAnchor = follow.current ? 'none' : '';
       }}>
         {live && !view.items.length && <div className="column soft"><p>Your app is open here. Say what you want to change, or press Point and click it.</p><p>What the agent changes shows here a moment later, and it sees what you see.</p></div>}
         <ol className="column timeline" ref={list} onClick={(e) => {
@@ -214,7 +216,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
           {busy && view.handy && <HandyCard session={view.id} now={view.handy} />}
           {!flow && view.verdict && <VerdictCard verdict={view.verdict} waits={Boolean(q) || busy} behind={ran && lit('ran') ? { ran } : {}}>{ran && !lit('ran') && ran}{trying}</VerdictCard>}
           {!flow && !view.spike && Boolean(view.changes?.length) && !busy && ((view.verdict && !(view.verdict.state === 'busy' && view.verdict.lines.some((l) => l.tone === 'busy' && l.id !== 'guards'))) || view.stages.includes('commit')) && <li><ProofLine session={view.id} /></li>}
-          {heavy.length > 0 && <DecidedCard session={view.id} all={heavy} done={view.stages.includes('commit')} busy={busy} />}
+          {heavy.length > 0 && <DecidedCard session={view.id} all={heavy} done={view.stages.includes('commit')} busy={busy} folded={heavyFolds(view)} />}
           {view.chatCards?.filter((c) => c !== idea).map((c) => <ChatCardRow key={c.id} view={view} now={c} sessions={sessions} onSession={onSession} />)}
           {view.cardLost && !busy && <LostCard session={view.id} />}
           {system && !busy && (system.find.into || offer === 'keep') && <KeepSystem key={system.card.id} card={system.card} find={system.find} onNow={setFinds} onSession={onSession} />}

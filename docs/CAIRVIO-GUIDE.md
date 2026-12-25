@@ -17,7 +17,7 @@ You need Git and Node.js **24 or newer**. Run this in the folder of the Cairvio 
 
 ```sh
 npm run pack:cairvio
-npm install --global ./dist-cairvio/cairvio-6.8.0.tgz
+npm install --global ./dist-cairvio/cairvio-6.9.0.tgz
 cairvio setup
 ```
 
@@ -26,7 +26,7 @@ cairvio setup
 Each project names the version it uses. If you don't have that one, get its package and run:
 
 ```sh
-cairvio setup --version 6.8.0 --from /path/to/cairvio-6.8.0.tgz
+cairvio setup --version 6.9.0 --from /path/to/cairvio-6.9.0.tgz
 ```
 
 ## Add it to a project

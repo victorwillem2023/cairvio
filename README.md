@@ -86,7 +86,7 @@ You need [Claude Code](https://claude.com/claude-code) or [Codex](https://openai
 
    ```sh
    npm run pack:cairvio
-   npm install --global ./dist-cairvio/cairvio-6.8.0.tgz
+   npm install --global ./dist-cairvio/cairvio-6.9.0.tgz
    cairvio setup
    ```
 
@@ -110,7 +110,7 @@ Cairvio is mostly used and tested on Windows, so expect rough edges on Mac and L
   ▗██████▓▓▓▓▓▓▓▓▓▖   Scripts check. The AI judges. You decide.
    ▝▀▀▀▀▀▀▀▀▀▀▀▀▀▘
 
-  Cairvio v6.8.0
+  Cairvio v6.9.0
   ✓ Installation complete
 
   Where to next?

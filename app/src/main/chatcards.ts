@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { cardAnswer, cardPicture, cardText, pieceOf } from '../engine/chatcards';
+import { cardAnswer, cardSaid, cardPicture, cardText, pieceOf } from '../engine/chatcards';
 import type { Session } from '../engine/session';
 import { keepHere } from '../engine/followup';
 import { alikeName } from '../engine/wanted';
@@ -57,7 +57,7 @@ export function handleChatCards(handle: Handle, { notes, sessionOf, mayChange, l
     if (card?.button !== 'answer' || card.choice) return;
     const said = cardAnswer(card, given);
     if (!said) throw Error('Pick or type something first.');
-    s.sayFromCard(said);
+    s.sayFromCard(said, cardSaid(card, given).map((x) => ({ asked: x.asked, said: x.words ?? (x.names ?? []).join(', ') })));
     // what they typed on it stands between the questions, so it can't be quoted as their last words
     s.info.said = '';
     s.settleCard(id, { choice: 'yes' });

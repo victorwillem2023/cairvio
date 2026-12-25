@@ -1,7 +1,8 @@
 # Cairvio self-test: runs once on Linux, once on Windows and once on a Mac on every push and pull request.
 # Covers all unit & integration tests (including TypeScript & Python starters), kit & module tests,
 # slow skill tests, typecheck across all 9 modules, packed tarball dry-run, and text-size budgets.
-# The app in app/ has a job of its own with its typecheck, tests and build.
+# The app in app/ has a job of its own with its typecheck, tests and build, and it is opened once.
+# "ready for main" is the one answer of all of them. GitHub can refuse whatever hasn't got it: .github/main-ruleset.json.
 name: selftest
 on:
   push:
@@ -15,10 +16,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     name: selftest (${{ matrix.os }})
-    steps:
+    steps: &selftest
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -44,14 +45,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     name: app (${{ matrix.os }})
     timeout-minutes: 45
     defaults:
       run:
         working-directory: app
-    steps:
+    steps: &app
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -62,3 +63,40 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # tests can all pass while the program stops at its start
+      - name: Open it
+        shell: bash
+        run: if [ "$RUNNER_OS" = Linux ]; then OPENS_FLAGS=--no-sandbox xvfb-run -a npm run opens; else npm run opens; fi
+  # The same on a Mac. Apart, because GitHub often has no Mac free for a long time, and main doesn't wait for that.
+  selftest-mac:
+    strategy:
+      matrix:
+        os: [macos-latest]
+    runs-on: ${{ matrix.os }}
+    name: selftest (${{ matrix.os }})
+    steps: *selftest
+  app-mac:
+    strategy:
+      matrix:
+        os: [macos-latest]
+    runs-on: ${{ matrix.os }}
+    name: app (${{ matrix.os }})
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    steps: *app
+  # A job that was skipped counts as passed on GitHub, so this one always runs and asks for a real pass of each.
+  ready:
+    name: ready for main
+    needs: [selftest, app]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every check passed on Linux and Windows
+        env:
+          SELFTEST: ${{ needs.selftest.result }}
+          APP: ${{ needs.app.result }}
+        run: |
+          echo "selftest: $SELFTEST, app: $APP"
+          [ "$SELFTEST" = success ] && [ "$APP" = success ]

@@ -60,7 +60,9 @@ export class Pulls extends Part {
   named(q: Question): Question {
     if (q.kind !== 'reply' || !this.through) return q;
     const label = this.info.pull && this.info.pull.state !== 'merged' && this.info.pull.state !== 'closed' ? 'Done, put it in the pull request' : 'Done, open a pull request';
-    return { ...q, choices: q.choices.map((c) => (c.key === 'done' || c.key === 'commit-push' ? { ...c, label } : c)) };
+    // the pull request is the push, and pushing alone would leave out what isn't committed yet
+    const opens = q.choices.some((c) => c.key === 'done' || c.key === 'commit-push');
+    return { ...q, choices: q.choices.filter((c) => !(opens && c.key === 'push')).map((c) => (c.key === 'done' || c.key === 'commit-push' ? { ...c, label } : c)) };
   }
   /** What that button says. */
   yes(key: string): string | null { return (key === 'done' || key === 'commit-push') && this.through ? PULL_IT : null; }

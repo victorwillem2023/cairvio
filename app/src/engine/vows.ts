@@ -103,7 +103,7 @@ export class Vows extends Part {
     const { notes } = this.tools;
     const [was, now] = [point.trim(), to.trim()];
     if (!notes || !was || !now || !pointsOf(this.work.plan).includes(was) || this.t.stages.includes('commit')) return;
-    this.info.swaps = [...(this.info.swaps ?? []).filter((s) => s.point !== was), { point: was, to: now }];
+    this.info.swaps = [...(this.info.swaps ?? []).filter((s) => s.point !== was), { point: was, to: now, at: this.now() }];
     this.info.said = '';
     this.tell(CHANGED, `instead-${this.now()}.json`, { inThePlan: was, instead: now }, withSwap);
   }

@@ -92,9 +92,16 @@ export const withBrief = (text: string, brief: string) => `${text}${BRIEF}${brie
 const TRIED = '\n\nHow the window shows this spike:\n';
 export const withTried = (text: string, about: string) => `${text}${TRIED}${about}`;
 
+const ELSEWHERE = '\n\nFrom Cairvio: what I decided in another talk about this project since you last heard of it is in this file (read it first). It is no yes to anything here:\n';
+/** What the person decided elsewhere while this talk went on. */
+export const ELSEWHERE_FILE = /^elsewhere-\d+\.md$/;
+
 const BESIDE = '\n\nWhat I see in the app now, and how we work here (read what is new to you):\n';
 /** What stands beside the talk while the app is open: a picture of it, and once the rules for it. */
-export const withBeside = (text: string, files: string[]) => (files.length ? `${text}${BESIDE}${files.map((f) => `- ${f}`).join('\n')}` : text);
+export const withBeside = (text: string, files: string[]) => {
+  const elsewhere = files.filter((f) => ELSEWHERE_FILE.test(f.split(/[\\/]/).at(-1)!)), seen = files.filter((f) => !elsewhere.includes(f));
+  return `${text}${seen.length ? BESIDE + listed(seen) : ''}${elsewhere.length ? ELSEWHERE + listed(elsewhere) : ''}`;
+};
 
 export const withPointed = (text: string, files: string[]) => {
   const named = (as: RegExp) => files.filter((f) => as.test(f.split(/[\\/]/).at(-1)!)), scans = named(SCAN_FILE), added = named(ADDED_FILE);
@@ -146,4 +153,4 @@ export const fromBarText = (how: string) => `${AT_BAR}${how}`;
 export const isAtBar = (text: string) => text.includes(AT_BAR);
 
 /** The person's own words, out of a saved message. */
-export const withoutPointed = (text: string) => (text.startsWith(TAKEN_BACK) ? text.slice(TAKEN_BACK.length) : text).split(AT_BAR)[0]!.split(DURING)[0]!.split(AT_ONCE)[0]!.split(LINE)[0]!.split(ADDED)[0]!.split(SCANNED)[0]!.split(BESIDE)[0]!.split(CHOICES)[0]!.split(PULLED)[0]!.split(MEASURED)[0]!.split(DRAWN)[0]!.split(MUSTS)[0]!.split(REMARKS)[0]!.split(HANDED)[0]!.split(ONWARD)[0]!.split(CAME)[0]!.split(SWAPPED)[0]!.split(MISSED)[0]!.split(TRIED)[0]!.split(WRONG)[0]!.split(RAN)[0]!.split(WEAK)[0]!.split(KEPT)[0]!.split(BRIEF)[0]!.split(SHELF)[0]!.split(WANTED)[0]!.split(CORRECTED)[0]!;
+export const withoutPointed = (text: string) => (text.startsWith(TAKEN_BACK) ? text.slice(TAKEN_BACK.length) : text).split(AT_BAR)[0]!.split(DURING)[0]!.split(AT_ONCE)[0]!.split(LINE)[0]!.split(ADDED)[0]!.split(SCANNED)[0]!.split(BESIDE)[0]!.split(ELSEWHERE)[0]!.split(CHOICES)[0]!.split(PULLED)[0]!.split(MEASURED)[0]!.split(DRAWN)[0]!.split(MUSTS)[0]!.split(REMARKS)[0]!.split(HANDED)[0]!.split(ONWARD)[0]!.split(CAME)[0]!.split(SWAPPED)[0]!.split(MISSED)[0]!.split(TRIED)[0]!.split(WRONG)[0]!.split(RAN)[0]!.split(WEAK)[0]!.split(KEPT)[0]!.split(BRIEF)[0]!.split(SHELF)[0]!.split(WANTED)[0]!.split(CORRECTED)[0]!;

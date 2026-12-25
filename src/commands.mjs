@@ -12,7 +12,7 @@ export const COMMANDS = new Map([
   ['turn', { summary: 'Take a turn on this computer, so heavy work and test windows of all projects wait for each other', usage: 'turn [--json] | turn --for "WHAT" [--screen | --all] [--quiet] [--wait MINUTES] -- COMMAND', outsideGit: true, status: 'ready' }],
 
   // Active standalone commands
-  ['status', { summary: 'Show project and worktree status', usage: 'status [--commands]', status: 'ready' }],
+  ['status', { summary: 'Where the project and this work stand now: plan, files, checks, decisions', usage: 'status [--commands]', status: 'ready' }],
   ['doctor', { summary: 'Verify project config, pin, levels and hooks', usage: 'doctor', status: 'ready' }],
   ['board', { summary: 'Manage the cards: the own board or GitHub (--next, --search, --triage, ...)', usage: 'board --next [N] | --labels | --search TEXT | ...', status: 'ready', tool: 'board' }],
   ['gate', { summary: 'Preview affected tests or run the project gate', usage: 'gate --list | [--all] [--fresh] [--ship] [--base REF] [--update-baseline] [--allow-growth REASON] [--take PARTS] [--unrecorded] [--stops] [--ok-loosened]', status: 'ready' }],

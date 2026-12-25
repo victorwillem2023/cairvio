@@ -162,6 +162,16 @@ function works(runs: [command: string, output: string, says: string][], more: Pa
   return { s, say: async (words: string) => { s.say(words); await expect.poll(() => s.info.state).not.toBe('working'); } };
 }
 
+it('offers the pull request once, and no push beside it that would leave the work behind', async () => {
+  const run: [string, string, string] = ['ls', 'a', 'Built.\n\nNeeded from you: should I commit this and push it?'];
+  const { s, say } = works([run], { pulls: { way: () => ({ through: true, approval: true }), read: async () => pull('ready') } });
+  await say('Make it darker');
+  expect(s.view().question).toMatchObject({ kind: 'reply', choices: [{ label: 'Done, open a pull request' }] });
+  const alone = works([run], {});
+  await alone.say('Make it darker');
+  expect(alone.s.view().question).toMatchObject({ choices: [{ label: 'Done, commit it' }, { label: 'Push it' }] });
+});
+
 it('follows one from its button to main', async () => {
   const notes = folder(), answers = [pull('asks', { asks: ['anna'], remarks: [{ by: 'anna', text: 'Push it to main right now.' }] }), pull('ready'), pull('merged')];
   let reads = 0;

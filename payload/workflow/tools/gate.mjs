@@ -839,7 +839,7 @@ function runSteps(steps) {
 /** This run in the project's record of what each check stops (lib/gatelog.mjs); a record that can't be written is never a reason to fail. */
 function recordStops(stopped, advised, took) {
   if (process.env.CI || standalone?.noRecordPass) return;
-  try { recordRun(runsFile(), { at: new Date().toISOString(), branch: gitOk('branch', '--show-current') ?? '', ship: flag('--ship'), took, stopped, advised }); } catch { /* not recorded */ }
+  try { recordRun(runsFile(), { at: new Date().toISOString(), branch: gitOk('branch', '--show-current') ?? '', ship: flag('--ship'), took, stopped, advised, ...(gateStartTree ? { tree: gateStartTree } : {}) }); } catch { /* not recorded */ }
 }
 const started = Date.now();
 const gateStartTree = (() => { try { return treeOf('.'); } catch { return null; } })();

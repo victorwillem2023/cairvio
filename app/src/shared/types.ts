@@ -106,7 +106,7 @@ export interface Story { parts: string[]; before: Move[]; now: Move[] }
 /** Another way to do a point of the plan. */
 export interface Way { what: string; good: string; bad: string }
 /** A point of the plan the person changed later. */
-export interface Swap { point: string; to: string }
+export interface Swap { point: string; to: string; at?: number }
 
 /** Who does a step of an idea: the person, a screen, the app's own rules, what it keeps, something outside the app, or what comes out. */
 export type Actor = 'you' | 'screen' | 'rule' | 'data' | 'outside' | 'result';
@@ -801,7 +801,7 @@ export interface SessionInfo {
   /** The notes for a fresh session of the same agent, until it has read them. */
   onward?: string;
   /** What the person chose when the agent asked with a list. The agent's own talk keeps the question, and a fresh one doesn't. */
-  picked?: { asked: string; said: string }[];
+  picked?: { asked: string; said: string; at?: number }[];
   /** The engines that have to change first for this work. */
   legs?: Leg[];
   /** The model the person picked. Left out: what the agent takes itself. */
@@ -1405,6 +1405,10 @@ export interface Api {
     of(project: string): Promise<Chosen>;
     /** Starts a session that writes them down, or with a name one that looks at that choice again. */
     look(project: string, about?: string): Promise<string>;
+    /** What the person decided in the talks about a project, the newest first. */
+    decided(project: string): Promise<Settled[]>;
+    /** Starts a session about one of those, to decide it again. */
+    again(project: string, session: string, about: string): Promise<string>;
   };
   starting: {
     list(): Promise<Start[]>;
@@ -1870,4 +1874,6 @@ export interface TurnNow { id: string; what: string; where: string; screen: bool
 /** A session that waits for the person. `question`: null when it asks on a card or can't be read. `holds`: the work that can't go on before it. */
 export interface OpenQuestion { id: string; title: string; where: string; question: Question | null; holds: string[]; since: number }
 /** A small choice an agent made without asking. `to`: what the person wants instead. */
-export interface Decided { id: string; about: string; chose: string; instead: string[]; why?: string; to?: string }
+export interface Decided { id: string; about: string; chose: string; instead: string[]; why?: string; to?: string; /** When they said that. */ toAt?: number }
+/** What the person decided in a talk, read from that talk. `was`: what it was before. `made`: its work is saved; `left`: that talk was closed before it was. `moved`: the files of that work changed on main since. */
+export interface Settled { about: string; chose: string; was?: string; at: number; session: string; talk: string; state: 'made' | 'busy' | 'left'; moved?: true }

@@ -157,8 +157,6 @@ const MOST_LOOKS = 3;
 const KEPT_LOOKS = 20;
 /** So many words from the middle of the work stay with a session. */
 const MOST_MIDWAY = 60;
-/** So many answers from a list of the agent. */
-const MOST_PICKED = 100;
 
 const wait = (ms: number) => Math.min(ms, 2 ** 31 - 1);
 /** Words the stop points take as a yes to just that. */
@@ -871,7 +869,7 @@ export class Session {
   otherwise(id: string, to: string) { return this.offers.otherwise(id, to); }
   get wanted(): Wanted | undefined { return this.offers.wanted; }
   settleWanted(id: string, how: Pick<Wanted, 'choice' | 'into'>) { return this.offers.settleWanted(id, how); }
-  sayFromCard(said: string) { return this.offers.sayFromCard(said); }
+  sayFromCard(said: string, chose: { asked: string; said: string }[] = []) { this.offers.chose(chose); return this.offers.sayFromCard(said); }
   /** What they drew in a real program, with its picture as long as that is there. */
   private drewOf({ id, label }: { id: string; label: string }): Pointed {
     try { return { id, label, picture: `data:image/jpeg;base64,${readFileSync(join(this.tools.notes ?? '', this.info.id, smallOf(id))).toString('base64')}` }; } catch { return { id, label }; }
@@ -1152,7 +1150,7 @@ export class Session {
       await this.leaving?.gone;
       const notes = this.tools.notes && join(this.tools.notes, this.info.id);
       // a plugin that can't be read never keeps the agent from working; Settings says what is wrong with it
-      const { toolbox } = this.tools, [own, ready, game] = await Promise.all([this.tools.plugins?.(this.cwd).catch(() => undefined), toolbox?.ready(this.info.project).catch(() => undefined), this.tools.cards?.(this.info.project) ? this.tools.ideas?.game(this.cwd).catch(() => false) : false, this.builders.read()]);
+      const { toolbox } = this.tools, [own, ready, game] = await Promise.all([this.tools.plugins?.(this.cwd).catch(() => undefined), toolbox?.ready(this.info.project).catch(() => undefined), this.tools.cards?.(this.info.project) ? this.tools.ideas?.game(this.cwd).catch(() => false) : false, this.builders.read(), this.tools.decided?.(this.info).catch(() => undefined)]);
       const agents = this.builders.agents();
       if (this.run !== run) return;
       this.offers.game = game === true;
@@ -1780,7 +1778,7 @@ export class Session {
       if (keys.some((k) => !q.choices.some((c) => c.key === k))) this.info.said = '';
       if (q.nth < q.of) { p.question = this.questionFor(p.tool, p.input, false, q.nth); this.touch(); return; }
       this.t = youSaid(this.t, Object.values(p.answers).join('\n'));
-      this.info.picked = [...(this.info.picked ?? []), ...Object.entries(p.answers).map(([asked, said]) => ({ asked, said }))].slice(-MOST_PICKED);
+      this.offers.chose(Object.entries(p.answers).map(([asked, said]) => ({ asked, said })));
       this.finish(p, { behavior: 'allow', updatedInput: { ...p.input, answers: p.answers } });
       return;
     }

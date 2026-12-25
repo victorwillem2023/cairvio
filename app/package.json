@@ -14,6 +14,7 @@
     "demo": "electron-vite build && electron-vite preview -- --demo",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
+    "opens": "node beside/opens.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "exe": "electron-vite build && electron-builder --win"

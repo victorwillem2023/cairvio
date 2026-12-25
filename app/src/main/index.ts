@@ -123,7 +123,8 @@ import { clearAway, isOver, letGoOf } from '../engine/finished';
 import { forPhone, ownersHint } from '../engine/owners';
 import { handleExported } from './exported';
 import { isPicture, USE_PICTURE, workNow } from '../engine/use-picture';
-import { choicesHint, chosenIn, LOOK_AGAIN, WRITE_DOWN } from '../engine/choices';
+import { choicesHint } from '../engine/choices';
+import { handleDecisions } from './decisions';
 import { NO_OTHERS } from '../shared/starting';
 import { shortName } from '../shared/short';
 import { shippedLately, takeBack } from '../engine/shipped';
@@ -384,7 +385,8 @@ const tools: Tools = {
   env: cleanEnv(),
   asks: () => store.asks,
   held: (file) => atop.held(file),
-  tookBack: (id) => atop.tookBack(id),
+  tookBack: (id) => [atop.tookBack(id), decisions.meanwhile(id)].filter(Boolean).join('\n\n') || null,
+  decided: (info) => decisions.ready(info),
   heard: (id, m) => programs.heard(id, m),
   listed: () => demo || hasOwnList(rolesFile),
   who: (project) => (demo ? Promise.resolve(practiceAnswers.who) : who(project, program)),
@@ -415,7 +417,7 @@ const tools: Tools = {
   // where nobody said yet which board it uses, there is nothing to add to
   ideas: { game: (folder) => (demo ? Promise.resolve(true) : isForGame(folder)), refused: (project) => wantedShelf.unwantedIdeas(project) },
   cards: (project) => demo || ownBoard(project) || Boolean(boardRepo(project)),
-  wanted: ((w) => ({ ...w, hint: (project, file) => [habits?.hint(project), sessionIn(file)?.spike ? '' : compassHint(compassOf(project), join(dirname(file), CARDS_FILE)), becomes?.hint(file), w.hint(project, file)].filter(Boolean).join('\n\n') }) satisfies typeof w)(wantedTools(wantedShelf, home, (project, w) => worth?.suggested(project, w))),
+  wanted: ((w) => ({ ...w, hint: (project, file) => [habits?.hint(project), sessionIn(file)?.spike ? '' : compassHint(compassOf(project), join(dirname(file), CARDS_FILE)), decisions.hint(file), becomes?.hint(file), w.hint(project, file)].filter(Boolean).join('\n\n') }) satisfies typeof w)(wantedTools(wantedShelf, home, (project, w) => worth?.suggested(project, w))),
   likes: ((l) => ({ ...l, heard: (info, typed, folder) => { l.heard(info, typed, folder); void habits?.heard(info, typed); } }) satisfies typeof l)(likesTools(likes)),
   second: { by: (project, built) => reviewers.of(project, built), look: async (project, c, asked, by, { promises, still, known, since, signal }) => {
     const work = { ...await workOf(project, c, asked, promises), still, known, signal };
@@ -573,7 +575,7 @@ function sendNews() {
   sendSoon = null;
   for (const s of news) { const v = s.view(); writes.delete(v.id); // it is in there already
     win?.webContents.send('view', v); proofs.seen(v); }
-  news.clear();
+  decisions.changed([...news]); news.clear();
   win?.webContents.send('sessions', store.sessions);
   store.save();
 }
@@ -1331,13 +1333,7 @@ handle('promise-code', async (id: string, where: string) => {
 });
 handle('promise-missed', (id: string, promise: string) => sessionOf(id).missed(String(promise)));
 handle('promise-mine', (id: string, promise: unknown) => sessionOf(id).looked(String(promise)));
-handle('choices', (project: string) => chosenIn(known(project)));
-handle('choices-look', (project: string, about?: string) => {
-  if (about === undefined) return start(project, WRITE_DOWN, null, 'Write down the big choices');
-  const one = chosenIn(known(project)).big.find((c) => c.about === about);
-  if (!one) throw Error('This choice isn’t on the page anymore.');
-  return startAbout(project, LOOK_AGAIN, `Look again: ${one.about}`, one);
-});
+const decisions = handleDecisions(handle, { sessions: () => store.sessions, known, notes, start: (project, words, title) => start(project, words, null, title), startAbout });
 handle('starting', () => starts.list());
 handle('starting-begin', (words: string, board?: string) => fromBoard(board, (given) => starts.begin(words, given)));
 handle('starting-board', (id: string, words: string) => { const key = starts.get(id).board?.key; if (key) fromBoard(key, (given) => { starts.board(id, words, given!); return id; }); });
@@ -1704,7 +1700,7 @@ async function say(id: string, text: string, found: PointedAt[], typed = false) 
   await shutting.get(id);
   unshut(id);
   const s = sessionOf(id);
-  const files = [...(s.info.beside ? await beside.filesFor(id).catch(() => []) : []), ...atop.filesFor(id)];
+  const files = [...(s.info.beside ? await beside.filesFor(id).catch(() => []) : []), ...atop.filesFor(id), ...decisions.filesFor(id, text)];
   if (s.info.title === UNNAMED && text.trim()) s.info.title = shortName(text.trim().split('\n')[0]!, 80);
   // a command is theirs too; a draft that Cairvio wrote is not, and neither is what they said before it still the last
   s.info.said = typed ? inShort(text, YOU) : '';

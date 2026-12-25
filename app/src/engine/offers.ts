@@ -23,6 +23,8 @@ const OFTEN = 3;
 const few = (id: string) => `few ${id}`;
 
 const MOST_KEPT_CARDS = 30;
+/** So many answers to questions with a list stay with a session. */
+const MOST_PICKED = 100;
 
 /** What the agent leaves for the person in files beside its talk: a brief, cards and suggestions. And the scripts it made that can be of use again. */
 export class Offers extends Part {
@@ -92,7 +94,7 @@ export class Offers extends Part {
     if (!d || !want || want === (d.to ?? d.chose) || !this.tools.notes) return;
     if (this.t.stages.includes('commit')) throw Error('This work is saved already. Say in your own words what should be different.');
     if (this.s.pending.length) throw Error('Answer the question at the bottom first.');
-    this.info.decided = this.info.decided!.map((x) => (x === d ? { ...d, to: want } : x));
+    this.info.decided = this.info.decided!.map((x) => (x === d ? { ...d, to: want, toAt: this.now() } : x));
     this.info.said = '';
     this.tell(OTHERWISE, `choices-${this.now()}.json`, { about: d.about, youChose: d.to ?? d.chose, iWantInstead: want }, withChoices);
   }
@@ -155,6 +157,9 @@ export class Offers extends Part {
   addWanted(w: Wanted) { this.info.missing = [...(this.info.missing ?? []), w]; this.touch(); }
   /** One the person said yes to somewhere else. */
   askCard(card: ChatCard) { this.info.cards = [...(this.info.cards ?? []), card].slice(-MOST_KEPT_CARDS); this.touch(); }
+  /** Keeps what the person picked when the agent asked, on a card or with a list. */
+  chose(all: { asked: string; said: string }[]) { this.info.picked = [...(this.info.picked ?? []), ...all.map((x) => ({ ...x, at: this.now() }))].slice(-MOST_PICKED); }
+
   settleCard(id: string, how: Partial<Pick<ChatCard, 'choice' | 'number' | 'into' | 'made' | 'kept' | 'asked' | 'waits'>>) {
     this.info.cards = (this.info.cards ?? []).map((c) => (c.id === id ? { ...c, ...how, ...(how.choice === 'yes' && c.button === 'board' ? { fresh: true as const } : {}) } : c));
     // it waited for this card alone

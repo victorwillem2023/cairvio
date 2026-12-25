@@ -15,7 +15,7 @@ Want help? Ask your agent: "Run `cairvio skill show setup` and follow it with me
 Run this in the folder with `cairvio.json`:
 
 ```sh
-cairvio status                        # version, phase and folder
+cairvio status                        # where the project and this work stand now
 cairvio doctor                        # is everything in place?
 cairvio config show --scope project   # the project's settings
 ```

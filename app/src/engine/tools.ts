@@ -92,6 +92,8 @@ export interface Tools<S> {
   /** Ideas of the agent itself, only in a game. */
   ideas?: { game: (folder: string) => Promise<boolean>; refused: (project: string) => string[] };
   wanted?: { hint: (project: string, file: string) => string; take: (project: string, file: string) => Wanted | null };
+  /** Looks up what the person decided in other talks, before this one starts. */
+  decided?: (info: SessionInfo) => Promise<void>;
   /** What the person likes: lays what matters for this work in the folder of the session and gives a line about it, and keeps what they said about it there. */
   likes?: { hint: (info: SessionInfo, words: string, folder: string) => string; heard: (info: SessionInfo, typed: string[], folder: string) => void };
   /** Measures what the change did to the shape of the code; null when it touched none of the app. */

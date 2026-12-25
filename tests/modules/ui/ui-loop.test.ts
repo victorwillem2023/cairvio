@@ -4,7 +4,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, realpathSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -312,7 +312,7 @@ describe('live UI loop', () => {
 
   it('auto-creates and reuses a ui-loop worktree when launched on main with session.mjs', () => {
     const dir = makeTempRepo('main');
-    const wtDir = join(dir, '..', `ui-wt-${Date.now()}`);
+    const wtDir = join(realpathSync(dir), '..', `ui-wt-${Date.now()}`); // git says the real name of a folder
     try {
       // Without session.mjs, stays on main without failing
       const noSess = ensureUiWorktree(dir);

@@ -18,6 +18,7 @@ import { Sketching } from './Sketching';
 import { Listen } from './Listen';
 import { useSaved } from './saved';
 import { Stage, viewOf } from './Stage';
+import { Trouble } from './SignIn';
 import { faceOf, waitsFor } from '../shared/face';
 
 const { cairvio } = window;
@@ -227,7 +228,7 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', notYe
           </div></div>
         )}
       <footer className="dock"><div className="column">
-        {(why || d.state === 'stopped') && <p className="notice" role="status">{why || d.why}</p>}
+        {(why || d.state === 'stopped') && <Trouble role="status" why={why || d.why || ''} onAgain={why ? undefined : () => void run(cairvio.studio.redo(d.id))} />}
         {kept && !why && <p className="notice" role="status">{kept}</p>}
         {near && (near.length > 1 || added || looks.length > 1) && (
           <ol className="rounds near" aria-label="The original and what was made from it">

@@ -116,7 +116,7 @@ export interface Chosen { big: { about: string; chose: string; why: string; inst
 export interface Did {
   id: string;
   at: number;
-  kind: 'words' | 'answer' | 'brief' | 'choice' | 'unfit' | 'asked' | 'others' | 'picked' | 'yes';
+  kind: 'words' | 'answer' | 'brief' | 'choice' | 'unfit' | 'asked' | 'question' | 'others' | 'picked' | 'yes';
   text: string;
   /** The question, the big choice or the line of the brief it changed, and what stood there. */
   about?: string;
@@ -127,6 +127,8 @@ export interface Did {
   look?: true;
   /** It was asked again together with what came next. */
   joined?: true;
+  /** What came back on a question. Nothing yet: it is being looked at. */
+  answer?: string;
 }
 /** Something of another project that fits a new one. `app`: where it comes from; `why`: what it would do here; `licence`: only when it has one of someone's. */
 export interface Again { key: string; name: string; app: string; does: string; why: string; kind: FindKind; licence?: string; use?: boolean; /** It hangs on much of its project, so an agent makes a loose copy first. */ loose?: true; /** The session that makes that copy, until the person kept it or not. */ into?: string; /** `yours`: it asks something, or the copy waits for a yes; `stopped`: nothing comes of it anymore. */ making?: 'working' | 'yours' | 'stopped' }

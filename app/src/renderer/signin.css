@@ -1,0 +1,4 @@
+.notice.signs { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; } .notice.signs p { margin: 0; flex: 1 1 300px; } .notice.over.signs { top: 20px; bottom: auto; flex-wrap: nowrap; width: max-content; max-width: min(640px, calc(100vw - 32px)); }
+.sign-in { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; } .sign-in .thinking { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
+.begin > .notice.signs { margin: 0; }
+.asked-for > .answered { align-self: stretch; margin: 6px 0 0 44px; max-width: 62ch; text-align: left; } .asked-for > .answered + .sign-in { align-self: flex-start; margin: 4px 0 0 44px; }

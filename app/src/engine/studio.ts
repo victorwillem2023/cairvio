@@ -196,6 +196,20 @@ export class Studio {
     if (waitsFor(this.get(id), version)) throw Error('Your change is still being drawn. Wait for it, or stop it first.');
     await this.halt(id);
   }
+  /** How the last round went in that stopped halfway, to draw it again. */
+  private readonly cut = new Map<string, Parameters<Studio['round']>>();
+  async redo(id: string): Promise<void> {
+    this.get(id);
+    const was = this.cut.get(id);
+    if (this.busy.has(id)) return;
+    if (!was) throw Error('Say again what you want to see.');
+    const [, asked, three, from, notes, version, , more] = was, stop = new AbortController();
+    this.busy.set(id, stop);
+    let html: string | undefined;
+    // by hand something can have changed in it meanwhile
+    try { html = version && await this.html(id, version); } catch (e) { this.busy.delete(id); throw e; }
+    this.run(id, asked, three, from && { ...from, html: html ?? from.html }, notes, version, stop, more);
+  }
   /** Stops the round that is being drawn, and comes back when it is over. What was drawn of it stays. */
   async halt(id: string) { this.stop(id); await this.ends.get(id); }
   /** Comes back when nothing is being drawn, and says whether it came to its own end: nobody stopped it. */
@@ -203,6 +217,7 @@ export class Studio {
 
   private async round(id: string, asked: string, three: boolean, from?: Sheet, notes: Note[] = [], version?: string, stop = new AbortController(), more?: { called: string; request?: string; said: Asked[]; better?: true }) {
     this.busy.set(id, stop);
+    this.cut.delete(id);
     const looks = this.get(id).looks && three && !from ? this.get(id).rounds.flatMap((r) => (r.three ? r.versions.map((v) => v.name) : [])) : undefined;
     const round: Round = { id: randomUUID(), at: Date.now(), asked: looks ? (looks.length ? 'Three other looks' : 'Three looks') : more?.called || asked || (notes.length ? notes.map((n) => n.text).join(' · ') : 'Three more versions'), three, ...(more?.request ? { request: more.request } : {}), ...(more?.better ? { better: true } : {}), ...(version ? { from: version, said: more?.said ?? [...notes.map((n) => ({ text: n.text, part: n.part, ...(n.like ? { shown: [n.like.take.join(', '), n.like.measured].filter(Boolean).join(': ') } : {}) })), ...(asked ? [{ text: asked }] : [])] satisfies Asked[] } : {}), versions: [] };
     const { why: _why, ...now } = this.get(id);
@@ -234,6 +249,7 @@ export class Studio {
       end = stop.signal.aborted ? { state: 'ready' } : { state: 'stopped', why: e instanceof Error ? e.message : 'It stopped halfway.' };
     }
     if (cant) end = { state: 'stopped', why: cant };
+    if (end.state === 'stopped') this.cut.set(id, [id, asked, three, from, notes, version, undefined, more]);
     this.busy.delete(id);
     const d = this.all.get(id);
     if (!d) return;

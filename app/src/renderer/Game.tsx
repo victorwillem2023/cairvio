@@ -3,6 +3,7 @@ import { clock, frameAt, KINDS, type Feel, type Found, type GameNow, type Knob, 
 import type { Pointed } from '../shared/types';
 import { MAKE_FEEL } from '../engine/feel-words';
 import { Icon } from './Icon';
+import { Trouble } from './SignIn';
 import './game.css';
 
 const { cairvio } = window;
@@ -255,7 +256,7 @@ export function TesterPanel({ game, onSolve, onPlay }: { game: Game; onSolve?: S
           {all.length > 0 && <ol>{all.map(row)}</ol>}
           {tester?.busy && !all.length && <p className="soft">It plays like someone who never saw your game. What it notices comes here.</p>}
           {!tester?.busy && !all.length && !tester?.why && !game.why && <p className="soft">It noticed nothing.</p>}
-          {(tester?.why || game.why) && <p className="amber" role="status">{tester?.why || game.why}</p>}
+          {(tester?.why || game.why) && <Trouble className="amber" role="status" why={(tester?.why || game.why)!} onAgain={onPlay} />}
         </section>
         {!tester?.busy && all.length > 0 && <p className="dim">An AI played this from the screen, without sound. Whether it is fun is a guess: you decide.</p>}
       </div>

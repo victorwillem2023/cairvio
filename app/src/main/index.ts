@@ -40,7 +40,7 @@ import { Shelf } from '../engine/made';
 import { noticeFor } from '../engine/notice';
 import { moveTo, practiceWay } from '../engine/scandesk';
 import { POINTED_FOLDER, withChoices, withMeasured, withSwap, withRemarks, withShelf } from '../engine/pointed';
-import { practice, practiceAnswers, practiceApp, practiceBoard, practiceCard, practiceUncard, practiceDrawer, practiceEngineCards, practiceGuard, practiceKit, practiceLocal, practiceNearby, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays, practiceSturdy } from '../engine/practice';
+import { practice, practiceAnswers, practiceApp, practiceBoard, practiceCard, practiceUncard, practiceDrawer, practiceEngineCards, practiceGuard, practiceKit, practiceLocal, practiceNearby, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceTeller, practiceTester, practiceWays, practiceSturdy } from '../engine/practice';
 import { codeAt, ideaReader, IdeaShelf } from '../engine/ideas';
 import { BrandShelf, designer } from '../engine/brand';
 import { checker } from '../engine/names';
@@ -102,6 +102,9 @@ import { isForGame, isGame } from '../engine/menus';
 import { lookOf as seenIn, startsQuietly } from '../engine/seen';
 import { connected, listens as portListens, whose } from '../engine/whose';
 import { playtester } from '../engine/playtest';
+import { Account, claudeKnows } from '../engine/account';
+import { practiceAccount, practiceAnswerer, refusing } from '../engine/practice-account';
+import { answerer } from '../engine/starting-ask';
 import { practiceGame, practicePlaytester } from '../engine/practice-game';
 import { leftIn } from '../engine/shipout';
 import { paceOf } from '../engine/pace';
@@ -279,7 +282,10 @@ function lettersOf(project: string): Promise<Fonts> {
   return fonts;
 }
 /** Claude for everything in this window. In the exe the SDK looks for its program inside the archive, where it can't be started. */
-const query: typeof askClaude = (p) => askClaude(app.isPackaged ? { ...p, options: { pathToClaudeCodeExecutable: claudeProgram(), ...p.options } } : p);
+const inSession: typeof askClaude = (p) => askClaude(app.isPackaged ? { ...p, options: { pathToClaudeCodeExecutable: claudeProgram(), ...p.options } } : p);
+const account = new Account(demo ? practiceAccount : claudeKnows(claudeProgram, cleanEnv), (now) => win?.webContents.send('account', now), () => { for (const s of open.values()) if ((s.info.agent ?? 'claude') === 'claude') s.signedIn(); });
+/** Claude for everything beside a session. What it refuses because nobody is signed in is said the same everywhere. */
+const query = account.watch(inSession);
 const godotScript = (name: string) => join(dirname(dirname(program)), 'templates', 'plugins', 'godot', 'skills', 'godot', name);
 /** The shelf with ready-made models for 3D scenes. */
 const models = new Models(join(app.getAppPath(), 'models'), join(app.getPath('userData'), 'models'), (url, how) => net.fetch(String(url), how), join(home, 'models'));
@@ -287,7 +293,7 @@ const models = new Models(join(app.getAppPath(), 'models'), join(app.getPath('us
 const kept = new Keep(join(app.getPath('userData'), 'kept'));
 /** What the person likes, over all their projects. */
 const likes = new LikesShelf(join(app.getPath('userData'), 'likes.json'));
-const studio = new Studio(join(app.getPath('userData'), 'studio'), demo ? practiceDrawer() : improving(drawer(query, cleanEnv(), models, kept), critic(query, app.getPath('temp'), cleanEnv())), shotsOf, (d) => win?.webContents.send('drawing', d), async (project) => (await lettersOf(project)).families, (d, words) => likes.forWork({ about: likeKind(d.shape), project: d.project, words }), async () => {
+const studio = new Studio(join(app.getPath('userData'), 'studio'), demo ? refusing(account, practiceDrawer()) : improving(drawer(query, cleanEnv(), models, kept), critic(query, app.getPath('temp'), cleanEnv())), shotsOf, (d) => win?.webContents.send('drawing', d), async (project) => (await lettersOf(project)).families, (d, words) => likes.forWork({ about: likeKind(d.shape), project: d.project, words }), async () => {
   const script = godotScript('play.mjs');
   // without Godot the looks of a game are drawn, like those of any app
   return !demo && await hasGodot(script) ? { make: godotEngine(script, (name, what) => models.placeOf(name, what)), jpeg: (png) => nativeImage.createFromBuffer(png).toJPEG(90) } : null;
@@ -308,12 +314,6 @@ function cleanEnv() {
   for (const k of ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_CHILD_SESSION']) delete env[k];
   return env;
 }
-
-const signIn = () => new Promise<boolean>((done) => {
-  const p = spawn(claudeProgram(), ['auth', 'login'], { env: cleanEnv(), windowsHide: true, stdio: 'ignore' });
-  p.on('error', () => done(false));
-  p.on('exit', (code) => done(code === 0));
-});
 
 /** The reader is started from the same program, but shares nothing with the session it checks. */
 const testsFor = demo ? practiceTester() : tester(query, cleanEnv());
@@ -365,9 +365,9 @@ let chatCards: ReturnType<typeof handleChatCards> | undefined;
 let follows: ReturnType<typeof followUps> | undefined;
 const wantedShelf = new WantedShelf(join(app.getPath('userData'), 'kinds.json'));
 const tools: Tools = {
-  query: demo ? practice(undefined, (project, folder) => addPlugin(askPlugins(program), project, folder)) : query,
+  query: demo ? practice(undefined, (project, folder) => addPlugin(askPlugins(program), project, folder)) : inSession,
   history: demo ? async () => [] : async (id, dir) => (await getSessionMessages(id, { dir })).flatMap((m) => (m.type === 'system' ? [] : [{ ...m, type: m.type }])),
-  signIn: demo ? practiceSignIn : signIn,
+  signIn: () => account.signIn(),
   pulls: demo ? practicePulls : wayTools(),
   env: cleanEnv(),
   asks: () => store.asks,
@@ -716,6 +716,8 @@ function handle<A extends unknown[], R>(name: string, run: (...args: A) => R) {
   });
 }
 
+handle('account', () => account.look());
+handle('account-sign-in', () => account.signIn());
 handle('projects', () => store.projects);
 const turns = handleTurns(handle, { projects: () => store.projects, tell: (all) => win?.webContents.send('turns', all) });
 const thrownAway = handleBin(handle, {
@@ -1759,7 +1761,7 @@ function run(): Promise<void> {
       again,
       scout: demo ? practiceScout() : scout(query, notes, cleanEnv()),
       learn: demo ? practiceLearner() : learner(query, notes, steamReviews(), cleanEnv()),
-      think: demo ? practiceThinker() : thinker(query, notes, cleanEnv()),
+      think: demo ? practiceThinker() : thinker(query, notes, cleanEnv()), answer: demo ? refusing(account, practiceAnswerer) : answerer(query, notes, cleanEnv()),
       maker: keepingLines(demo ? practiceMaker() : maker(ownCairvio, always, ownPackages)),
       draw: { make: (project, words) => studio.make(project, 'screen', words, 'The first screen'), others: (id, words) => studio.others(id, words), change: (id, version, words) => studio.again(id, version, words, false), halt: (id) => studio.halt(id), better: (id, version, words) => studio.better(id, version, words), rest: (id) => studio.rest(id), get: (id) => studio.get(id), html: (id, version) => studio.html(id, version), beside: async (id, name) => ({ bytes: (await studio.kept(id, name)).bytes, scene: studio.sceneOf(id, name) }) },
       likes: { picked: took, turnedDown: (d, why) => likes.turnedDown(d, why) },

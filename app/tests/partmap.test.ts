@@ -88,7 +88,7 @@ describe('what is on and where it lies', () => {
     writeFileSync(join(dir, 'a.txt'), 'a'); git('add', '-A'); git('commit', '-qm', 'Begin');
     const run = new Map<string, (...a: unknown[]) => unknown>();
     const kept = mkdtempSync(join(tmpdir(), 'cairvio kept '));
-    handlePartMap((name, f) => { run.set(name, f as never); }, { file: join(kept, 'map.json'), written: join(kept, 'written.json'), known: (p) => p, mayChange: (p) => p, words: () => 'A game about the sea', game: () => Promise.reject(new Error('no')), think: () => Promise.resolve([]) });
+    handlePartMap((name, f) => { run.set(name, f as never); }, { file: join(kept, 'map.json'), written: join(kept, 'written.json'), known: (p) => p, mayChange: (p) => p, words: () => 'A game about the sea', game: () => Promise.reject(new Error('no')), think: () => Promise.resolve([]), family: (path) => Promise.resolve([{ name: 'app', path, root: true }]) });
     writeFileSync(join(dir, 'theirs.txt'), 'x');
     await run.get('map-make')!(dir, { kind: 'mechanic', name: 'Swim' });
     expect(await run.get('map')!(dir) as MapNow).toMatchObject({ game: true, pieces: [{ key: 'swim' }] });
@@ -134,7 +134,9 @@ describe('what comes when', () => {
     expect(offerOf(many(8).map((p) => ({ ...p, step: 'try' })), kept())).toBeNull();
     expect(offerOf(many(8), kept())).toMatchObject({ view: 'stages', title: 'See your 8 parts by stage' });
     expect(offerOf(many(8), kept({ on: ['stages'] }))).toBeNull();
-    expect(offerOf(many(80), kept({ later: { 'view stages': '8' } }))).toBeNull();
+    expect(offerOf(many(80), kept({ later: { 'view stages': '8', 'view next': '8' } }))).toBeNull();
+    expect(offerOf(many(12).map((p) => ({ ...p, step: 'dream' })), kept())).toMatchObject({ view: 'next' });
+    expect(offerOf(['a', 'b', 'c'].map((k) => piece(k, 'good')), kept())).toMatchObject({ view: 'next', why: expect.stringContaining('3 parts are made') });
     expect(offerOf(['a', 'b', 'c'].map((k) => piece(k, 'try', { rounds: [back, again] })), kept())).toMatchObject({ view: 'days' });
   });
   it('is one suggestion on the first day, and never an offer before the work', () => {
@@ -142,7 +144,7 @@ describe('what comes when', () => {
     const ideas = (pieces: Piece[], n: Next | null, k = kept()) => ideasOf({ pieces, kept: k, game: true } as unknown as PartMapNow, { next: n, onNext: none, onNextLater: none, onNextDone: none, onPart: none, onTurn: none });
     expect(ideas([piece('a', 'dream')], next).map((i) => i.id)).toEqual(['next']);
     expect(ideas([piece('a', 'dream')], null).map((i) => i.id)).toEqual(['a/dream']);
-    expect(ideas(many(9), waits).map((i) => i.id)).toEqual(['next', 'p0/dream', 'view stages']);
+    expect(ideas(many(9), waits).map((i) => i.id)).toEqual(['next', 'p0/dream', 'view next']);
     expect(ideas(many(9), waits)[0]).not.toHaveProperty('later');
     const leaned = [piece('tide', 'try'), piece('sail', 'good', { uses: ['tide'] })];
     expect(ideas(leaned, next)[0]!.id).toBe('tide/first');

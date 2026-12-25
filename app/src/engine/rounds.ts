@@ -5,7 +5,7 @@ import { at, calm, lf, loud, pageOf, part, partsOf, put, read, write } from './p
 // Each part of a project is one page, so agents that work beside each other don't write in the same file. A character has a page already.
 
 const WORLD = 'world', PEOPLE = 'characters', KEY = /^[a-z][a-z0-9_]{0,59}$/, FENCE = /^```ya?ml[ \t]*\n([\s\S]*?)^```[ \t]*$/m;
-const OWN = ['kind', 'step', 'in', 'uses', 'tested'] as const, HEADS = ['Rounds', 'What it is', 'Must not become', 'Open questions', 'Made of', 'Versions', 'Needs', 'Tests'];
+const OWN = ['kind', 'step', 'in', 'uses', 'code', 'tested', 'seen'] as const, HEADS = ['Rounds', 'What it is', 'Must not become', 'Open questions', 'Made of', 'Versions', 'Needs', 'Tests'];
 export const flat = (t: string) => t.replace(/\s+/g, ' ').trim();
 /** Any short word will do, as long as a line can hold it. */
 const isStep = (v: unknown): v is PartStep => typeof v === 'string' && /^[\p{L}\p{N}][^:#\n"']{0,39}$/u.test(v) && v === v.trim();
@@ -20,12 +20,12 @@ const keyOf = (path: string) => path.slice(path.lastIndexOf('/') + 1, -3);
 const valueOf = (yaml: string, key: string) => (new RegExp(`^${key}[ \\t]*:[ \\t]*(.*)$`, 'm').exec(yaml)?.[1] ?? '').replace(/\s+#.*$/, '').trim().replace(/^(["'])(.*)\1$/, '$2');
 
 function pieceOf(path: string, page: string): Piece {
-  const parts = partsOf(page), top = parts[0]!.body, yaml = FENCE.exec(top)?.[1] ?? '', step = valueOf(yaml, 'step'), tested = valueOf(yaml, 'tested'), within = valueOf(yaml, 'in');
+  const parts = partsOf(page), top = parts[0]!.body, yaml = FENCE.exec(top)?.[1] ?? '', step = valueOf(yaml, 'step'), tested = valueOf(yaml, 'tested'), within = valueOf(yaml, 'in'), code = valueOf(yaml, 'code').replace(/^\[|\]$/g, ''), seen = valueOf(yaml, 'seen');
   const own = Object.fromEntries([...yaml.matchAll(/^([A-Za-z_][\w-]*)[ \t]*:/gm)].map((m) => m[1]!).filter((k) => !(OWN as readonly string[]).includes(k)).map((k) => [k, valueOf(yaml, k)]));
   const rounds = part(parts, 'Rounds').split('\n').flatMap((l): Round[] => { const [, when, to, why] = ROUND.exec(l) ?? []; return when && isStep(to!) ? [{ at: when, step: to, why: why!.trim() }] : []; });
   return {
     key: keyOf(path), name: /^#\s+(.+?)\s*$/m.exec(top)?.[1] ?? keyOf(path), kind: valueOf(yaml, 'kind') || (path.startsWith(PEOPLE) ? 'character' : 'other'),
-    ...(isStep(step) ? { step } : {}), uses: valueOf(yaml, 'uses').replace(/^\[|\]$/g, '').split(',').map((u) => u.trim()).filter(Boolean), ...(KEY.test(within) ? { within } : {}), own, ...(tested ? { tested } : {}), rounds,
+    ...(isStep(step) ? { step } : {}), uses: valueOf(yaml, 'uses').replace(/^\[|\]$/g, '').split(',').map((u) => u.trim()).filter(Boolean), ...(KEY.test(within) ? { within } : {}), ...(code ? { code } : {}), ...(seen ? { seen } : {}), own, ...(tested ? { tested } : {}), rounds,
   };
 }
 
@@ -44,7 +44,7 @@ export function readPieces(project: string): Pieces {
 /** The page with other fields on top. Every other line stays, also a field that Cairvio doesn't know. */
 export function pageWith(page: string, p: Piece): string {
   const parts = partsOf(page), top = parts[0]!, found = FENCE.exec(top.body);
-  const now = { kind: p.kind, step: p.step ?? '', in: p.within ?? '', uses: p.uses.join(', '), tested: p.tested ?? '' };
+  const now = { kind: p.kind, step: p.step ?? '', in: p.within ?? '', uses: p.uses.join(', '), code: p.code ?? '', tested: p.tested ?? '', seen: p.seen ?? '' };
   const out = (found?.[1] ?? '').split('\n').filter((l) => l.trim()).flatMap((l) => { const key = OWN.find((k) => new RegExp(`^${k}[ \\t]*:`).test(l)); return !key ? [l] : now[key] ? [`${key}: ${now[key]}`] : []; });
   for (const k of OWN) if (now[k] && !out.some((l) => l.startsWith(`${k}:`))) out.push(`${k}: ${now[k]}`);
   const yaml = `\`\`\`yaml\n${out.join('\n')}\n\`\`\``;
@@ -124,25 +124,38 @@ export function readMore(project: string, key: string): PieceMore {
   };
 }
 
-const NEXT = 'docs/NEXT_VERSION.md';
+export const NEXT = 'docs/NEXT_VERSION.md';
+const EARLIER = 'Earlier versions';
 /** The one version that is worked towards now. Null: nobody chose what goes in it. */
 export function readNext(project: string): NextVersion | null {
   const page = lf(read(project, NEXT));
   if (!page.trim()) return null;
   const parts = partsOf(page), top = parts[0]!.body;
-  return {
-    name: /^#\s+(.+?)\s*$/m.exec(top)?.[1] ?? 'The next version', why: flat(top.replace(/^#\s+.+$/m, '')),
+  const now = {
+    name: /^#\s+(.+?)\s*$/m.exec(top)?.[1] ?? '', why: loud(flat(top.replace(/^#\s+.+$/m, ''))),
     parts: itemsIn(part(parts, 'Parts')).flatMap((t) => { const [key, step] = cut(t); return KEY.test(key) && isStep(step) ? [{ key, step }] : []; }),
   };
+  if (now.name === UNNAMED) now.name = '';
+  return now.name || now.why || now.parts.length ? now : null;
 }
-export function saveNext(project: string, { name, why, parts: all }: NextVersion): NextVersion {
+const UNNAMED = 'The next version';
+export function saveNext(project: string, { name, why, parts: all }: NextVersion) {
   const bad = all.find((p) => !KEY.test(p.key) || !isStep(p.step));
   if (bad) throw Error(`“${bad.key}” can’t be in a version like this.`);
   const parts = partsOf(lf(read(project, NEXT)));
-  parts[0]!.body = [`# ${flat(name) || 'The next version'}`, flat(why)].filter(Boolean).join('\n\n');
+  parts[0]!.body = [`# ${flat(name).slice(0, 80) || UNNAMED}`, calm(flat(why).slice(0, 400))].filter(Boolean).join('\n\n');
   // its own words may be empty, and then the heading stays for the next time
   const list = parts.find((p) => p.head.toLowerCase() === 'parts'), body = [...new Map(all.map((p) => [p.key, `- ${p.key}: ${p.step}`])).values()].join('\n');
   if (list) list.body = body; else parts.push({ head: 'Parts', body });
   write(project, NEXT, pageOf(parts));
-  return readNext(project)!;
+}
+/** It is behind them: one line stays, and the choice is open again. */
+export function finishNext(project: string, day: string) {
+  const now = readNext(project);
+  if (!now) return;
+  const line = `- ${day}, ${now.name || UNNAMED}: ${now.parts.map((p) => p.key).join(', ')}`;
+  saveNext(project, { name: '', why: '', parts: [] });
+  const parts = partsOf(lf(read(project, NEXT)));
+  put(parts, EARLIER, [line, part(parts, EARLIER)].filter(Boolean).join('\n'));
+  write(project, NEXT, pageOf(parts));
 }

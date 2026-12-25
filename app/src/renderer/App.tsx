@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
+import type { CodeFile } from '../shared/partcode';
 import type { Linked, Project, SessionInfo, SessionView, Start as Started, Binned } from '../shared/types';
 import logo from './brand/logo.svg';
 import { Allow } from './Allow';
@@ -57,7 +58,7 @@ export function App() {
   const last = useRef<Record<string, Where>>({});
   useEffect(() => { if (path) last.current = wasOn(last.current, path, place); }, [path, place]);
   /** The page to open the docs on. */
-  const [page, setPage] = useState<string | null>(null);
+  const [page, setPage] = useState<string | null>(null), [spot, setSpot] = useState<CodeFile | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [view, setView] = useState<SessionView | null>(null);
 
@@ -273,7 +274,7 @@ export function App() {
   const open = start && !start.done ? start : undefined;
   // right after a switch these can still be the repos of the project before
   const family = !unmade && linked.some((l) => l.path === path) ? linked : [];
-  const visitPlace = (p: Where) => { setOpenId(null); setPage(null); setDrawn(null); setDrawnIn(null); setKind(null); setSettingsAt('general'); setPlace(p); setVisit((n) => n + 1); };
+  const visitPlace = (p: Where) => { setOpenId(null); setPage(null); setSpot(null); setDrawn(null); setDrawnIn(null); setKind(null); setSettingsAt('general'); setPlace(p); setVisit((n) => n + 1); };
   const says = !openId && !unmade && SAYS.includes(place) && !(open && isPlaying(open));
   /** Opens a page of the docs of a project, also of a part that was never opened here. */
   const openPage = (at: string, p: string) => { const to = (all = projects) => { arrive(at, all); visitPlace('docs'); setOf(at); setPage(p); }; if (projects.some((x) => x.path === at)) to(); else void cairvio.projects().then((l) => { setProjects(l); to(l); }); };
@@ -307,9 +308,9 @@ export function App() {
           : place === 'story' ? <Tale key={project.path} project={project} sounds={pages.includes('sounds')} onBack={toProject} onBoard={() => visitPlace('board')} />
           : place === 'sounds' ? <Sounds key={project.path} project={project} onBack={toProject} onStory={pages.includes('story') ? () => visitPlace('story') : undefined} />
           : place === 'balance' ? <Balance key={project.path} project={project} onBack={toProject} onSession={setOpenId} />
-          : place === 'ideas' ? <Ideas key={`${project.path} ${visit}`} project={project} onBack={toProject} onSession={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} />
+          : place === 'ideas' ? <Ideas key={`${project.path} ${visit}`} project={project} {...(spot ? { from: spot } : {})} onBack={toProject} onSession={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} />
           : place === 'architecture' ? <Architecture key={`${project.path} ${visit}`} project={project} start={start} linked={family} onLinked={openLinked} onSession={setOpenId} onBack={toProject} />
-          : place === 'project' ? <ProjectPage key={`${project.path} ${visit}`} project={named(project)} start={start} places={placesIn(project, open, pages)} linked={!project.path || looked === project.path || family.length ? family : null} whole={all} sessions={family.length ? inSight(sessions, project.path, family) : here} onPlace={visitPlace} onPlugins={toPlugins} onOpen={setOpenId} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} />
+          : place === 'project' ? <ProjectPage key={`${project.path} ${visit}`} project={named(project)} start={start} places={placesIn(project, open, pages)} linked={!project.path || looked === project.path || family.length ? family : null} whole={all} sessions={family.length ? inSight(sessions, project.path, family) : here} onPlace={visitPlace} onPlugins={toPlugins} onCode={(at) => { visitPlace('ideas'); setSpot(at); }} onOpen={setOpenId} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} />
           : place === 'collection' ? <Collection key={`${project.path} ${visit}`} project={project} onSession={show} onPage={(p) => { setPage(p); setPlace('docs'); }} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} onArchitecture={() => visitPlace('architecture')} onIdeas={() => visitPlace('storm')} onBack={toProject} />
           : place === 'goes' ? <Goes key={`${project.path} ${visit}`} project={project} onSwitched={switched} onSession={setOpenId} onBack={toProject} />
           : place === 'storm' ? <Storm key={project.path} project={project} sessions={here} onBack={() => visitPlace('board')} onSession={show} onPage={(p) => { setPage(p); setPlace('docs'); }} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} />

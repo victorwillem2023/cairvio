@@ -1,8 +1,10 @@
 import { copyFileSync } from 'node:fs';
-import { editPart, keepParts, makePart, partBack, partNow, removePart, wroteParts, type PartFinder } from '../engine/partpages';
-import { readPieces } from '../engine/rounds';
+import { codeOfParts } from '../engine/partcode';
+import { doneNext, editPart, isLook, keepNext, keepParts, makePart, partBack, partNow, removePart, wroteParts, type PartFinder } from '../engine/partpages';
+import { pageOfPiece, readNext, readPieces } from '../engine/rounds';
 import { readKept, saveFile } from '../engine/save';
 import { isGameIdea } from '../shared/starting';
+import type { NextVersion } from '../shared/rounds';
 import { kindsOf, NOTHING_KEPT, VIEWS, type Block, type Edit, type KeptChange, type MapKept, type MapNow, type NewPart, type Spot, type ViewKey } from '../shared/partmap';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
@@ -52,19 +54,30 @@ export class MapShelf {
 }
 
 /** `mayChange`: refuses where nothing may be written. `words`: the idea it began with. `game`: whether its files are those of a game, which gives the groups their names. */
-interface Needs { file: string; written: string; known: (project: string) => string; mayChange: (project: string) => string; words: (project: string) => string | undefined; game: (project: string) => Promise<boolean>; think: PartFinder }
+interface Needs { file: string; written: string; known: (project: string) => string; mayChange: (project: string) => string; words: (project: string) => string | undefined; /** The project with the repos it is built on. */ family: (project: string) => Promise<Parameters<typeof codeOfParts>[1]>; game: (project: string) => Promise<boolean>; think: PartFinder }
 
 /** The map of a project and the pages of its parts. */
-export function handlePartMap(handle: Handle, { file, written, known, mayChange, words, game: files, think }: Needs): MapShelf {
-  const game = async (project: string) => isGameIdea(words(project) ?? '') || files(project).catch(() => false);
+export function handlePartMap(handle: Handle, { file, written, known, mayChange, words, game: files, think, family }: Needs): MapShelf {
+  // the parts say it best: a game doesn't turn into an app when it gets more files
+  const byParts = (project: string) => { const kinds = new Set(readPieces(project).pieces.map((p) => p.kind)); return ['mechanic', 'place', 'quest'].some((k) => kinds.has(k)) || (['action', 'page'].some((k) => kinds.has(k)) ? false : null); };
+  const game = async (project: string) => byParts(project) ?? (isGameIdea(words(project) ?? '') || files(project).catch(() => false));
   const shelf = new MapShelf(file);
   wroteParts.in(written);
   /** The same question twice at once is one question: it costs some of the person's plan. */
   const asked = new Map<string, ReturnType<PartFinder>>();
-  handle('map', async (project: string): Promise<MapNow> => ({ ...readPieces(known(project)), game: await game(project), kept: shelf.of(project) }));
+  handle('map', async (project: string): Promise<MapNow> => ({ ...readPieces(known(project)), game: await game(project), kept: shelf.of(project), next: readNext(project) }));
+  const codeNow = async (project: string) => codeOfParts(readPieces(project).pieces, await family(project));
+  handle('map-code', (project: string) => codeNow(known(project)));
+  handle('map-next', (project: string, to: NextVersion, was: NextVersion | null) => keepNext(mayChange(project), to, was));
+  handle('map-finish', (project: string, was: NextVersion) => doneNext(mayChange(project), was));
   handle('map-part', (project: string, key: string) => partNow(known(project), key));
   handle('map-make', (project: string, part: NewPart) => makePart(mayChange(project), part));
-  handle('map-edit', (project: string, key: string, edit: Edit) => editPart(mayChange(project), key, edit));
+  handle('map-edit', async (project: string, key: string, edit: Edit) => {
+    mayChange(project);
+    // without git, or with code that can't be read, the step still moves: then nothing is said about the code
+    const seen = isLook(edit) && pageOfPiece(project, key).piece.code !== 'none' ? (await codeNow(project).catch(() => undefined))?.[key]?.print : undefined;
+    return editPart(project, key, edit, seen);
+  });
   handle('map-back', (project: string, key: string) => partBack(mayChange(project), key));
   handle('map-remove', (project: string, key: string) => removePart(mayChange(project), key));
   handle('map-keep', (project: string, change: KeptChange) => shelf.change(known(project), isObject(change) ? change : {}));

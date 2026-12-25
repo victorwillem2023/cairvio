@@ -170,7 +170,6 @@ import { practiceRounds } from '../engine/practice-balance';
 import { handleGame } from './game';
 import { handleStyle } from './style';
 import { practiceStyles, styleMaker, StyleShelf } from '../engine/style-words';
-import { handleCodeMap } from './code-map';
 import { handleIdeas } from './ideas';
 import { handleStorm } from './storm';
 import { stormBoard } from './storm-board';
@@ -949,7 +948,6 @@ handle('shipped-back', async (project: string, id: string, later: boolean) => {
 });
 const ideaShelf = new IdeaShelf(join(app.getPath('userData'), 'ideas'));
 const minds = demo ? practiceMinds() : ideaReader(query, cleanEnv());
-handleCodeMap(handle, async (project) => { const all = await family(project); return all.length ? all : [{ name: basename(known(project)), path: known(project), root: true }]; });
 handleIdeas(handle, ideaShelf, minds, known, (project, words, title, about) => start(project, words, null, title, (id) => {
   const folder = join(notes, id);
   mkdirSync(folder, { recursive: true });
@@ -982,7 +980,7 @@ handleBrand(handle, {
   }),
 });
 const projectPage = handleProjectPage(handle, {
-  data: app.getPath('userData'), known, mayChange, game: isForGame, show: (file) => shell.showItemInFolder(file), start: (project) => starts.list().find((s) => s.path === project), think: demo ? practicePartFinder : partFinder(query, cleanEnv()),
+  data: app.getPath('userData'), known, mayChange, game: isForGame, show: (file) => shell.showItemInFolder(file), start: (project) => starts.list().find((s) => s.path === project), family: async (project) => { const all = await family(project); return all.length ? all : [{ name: basename(known(project)), path: known(project), root: true }]; }, think: demo ? practicePartFinder : partFinder(query, cleanEnv()),
   about: async (project) => ({ cairvio: projectAt(project).cairvio, pages: await pagesOn(project).catch(() => []), ideas: stormShelf.get(project).thoughts.length, sessions: store.sessions, drawings: studio.list(project) }),
 });
 handleCompass(handle, { guess: demo ? practiceGuesser : guesser(query, cleanEnv()), known, mayChange });

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { readCast } from '../src/engine/cast';
-import { linkPiece, makePiece, movePiece, nestPiece, readMore, readNext, readPieces, saveNext } from '../src/engine/rounds';
+import { linkPiece, makePiece, movePiece, nestPiece, readMore, finishNext, readNext, readPieces, saveNext } from '../src/engine/rounds';
 import { readTale, saveTale } from '../src/engine/tale';
 import { adviceOf, changedBelow, inside, leaning, type Piece } from '../src/shared/rounds';
 
@@ -141,10 +141,18 @@ Salt.
 test('the next version has a page of its own, and what else stands on it stays', () => {
   expect(readNext(dir)).toBeNull();
   const v = { name: 'First evening', why: 'One friend can play it to the end.', parts: [{ key: 'swim', step: 'good' as const }, { key: 'pier', step: 'shape' as const }] };
-  expect(saveNext(dir, v)).toEqual(v);
+  saveNext(dir, v);
+  expect(readNext(dir)).toEqual(v);
   put('docs/NEXT_VERSION.md', `${text('docs/NEXT_VERSION.md')}\n## Notes\n\nMine.\n`);
-  expect(saveNext(dir, { ...v, parts: [] })).toEqual({ ...v, parts: [] });
+  saveNext(dir, { ...v, parts: [] });
+  expect(readNext(dir)).toEqual({ ...v, parts: [] });
   expect(text('docs/NEXT_VERSION.md')).toBe('# First evening\n\nOne friend can play it to the end.\n\n## Parts\n\n## Notes\n\nMine.\n');
+  saveNext(dir, v);
+  finishNext(dir, '2026-12-25');
+  expect(readNext(dir)).toBeNull();
+  saveNext(dir, { ...v, name: 'Second' });
+  expect(text('docs/NEXT_VERSION.md')).toContain('- 2026-12-25, First evening: swim, pier');
+  expect(text('docs/NEXT_VERSION.md')).toContain('Mine.');
   expect(() => saveNext(dir, { ...v, parts: [{ key: '../x', step: 'good' }] })).toThrow(/can’t be/);
 });
 

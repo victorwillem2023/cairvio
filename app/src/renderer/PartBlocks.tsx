@@ -1,16 +1,17 @@
 import { useState, type ReactNode } from 'react';
 import { STEP_NAMES, stepName, type Block, type BlockKey, type PartNow } from '../shared/partmap';
-import { isBack, usedBy, type Piece } from '../shared/rounds';
+import { codeMoved, isBack, usedBy, usesOf, type Piece } from '../shared/rounds';
+import type { CodeFile } from '../shared/partcode';
 import { StepDot } from './PartFace';
 import { AddLine, Words } from './PartWords';
 import type { PartMapNow } from './usePartMap';
 
-export interface BlockProps { map: PartMapNow; now: PartNow; onOpen: (key: string) => void }
+export interface BlockProps { map: PartMapNow; now: PartNow; onOpen: (key: string) => void; /** To this place on the map of the code. */ onCode: (at: CodeFile) => void }
 const day = (at: string) => { const d = new Date(at.replace(' ', 'T')); return Number.isNaN(+d) ? at : d.toLocaleDateString([], { day: 'numeric', month: 'short', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) }); };
-export const BLOCK_NAMES: Record<BlockKey, string> = { is: 'What it is', inside: 'Inside it', asks: 'Still open', needs: 'What it needs', versions: 'Versions', tests: 'Who tried it', days: 'What happened', near: 'What it touches' };
+export const BLOCK_NAMES: Record<BlockKey, string> = { is: 'What it is', inside: 'Inside it', asks: 'Still open', needs: 'What it needs', versions: 'Versions', tests: 'Who tried it', days: 'What happened', near: 'What it touches', code: 'Its code' };
 export const blockName = (b: Block) => (b.b.startsWith('own:') ? b.b.slice(4) : BLOCK_NAMES[b.b as BlockKey] ?? b.b);
 
-const Chip = ({ p, onOpen }: { p: Piece; onOpen: (key: string) => void }) => <button className="pm-chip" onClick={() => onOpen(p.key)}><StepDot p={p} />{p.name}{p.step && !Object.hasOwn(STEP_NAMES, p.step) && <small>{p.step}</small>}</button>;
+export const Chip = ({ p, onOpen, only }: { p: Piece; onOpen: (key: string) => void; /** Somebody wrote it down, and the code doesn't show it. */ only?: boolean }) => <button className="pm-chip" onClick={() => onOpen(p.key)}><StepDot p={p} />{p.name}{p.step && !Object.hasOwn(STEP_NAMES, p.step) && <small>{p.step}</small>}{only && <small title="The page says so. In the code Cairvio sees no way from one to the other">Only written down</small>}</button>;
 
 const SHOW: Record<BlockKey, (props: BlockProps) => ReactNode> = {
   is: ({ map, now: { piece: { key }, more } }) => (
@@ -39,13 +40,34 @@ const SHOW: Record<BlockKey, (props: BlockProps) => ReactNode> = {
   versions: ({ now: { more } }) => (more.versions.length ? <ul className="pm-tries">{more.versions.map((v) => <li key={v.name} className={v.chosen ? 'chosen' : ''}><strong>{v.name}</strong>{v.chosen && <small className="green">This one</small>}<p className="soft">{v.why}</p></li>)}</ul>
     : <p className="soft">When your agent makes a few versions to compare, they stand here with the one you chose.</p>),
   tests: (props) => <Tests {...props} />,
+  code: (props) => <Code {...props} />,
   days: ({ now: { piece } }) => (piece.rounds.length ? <ol className="pm-days">{piece.rounds.map((r, i) => <li key={`${r.at} ${i}`}><time>{day(r.at)}</time><div><strong>{stepName(r.step)}</strong>{i > 0 && isBack(piece.rounds[i - 1]!.step, r.step) && <small className="amber">Opened again</small>}{r.why && <p className="soft">{r.why}</p>}</div></li>).reverse()}</ol>
     : <p className="soft">Every time it moves to another stage, the day and the reason stay here.</p>),
   near: ({ map, now: { piece }, onOpen }) => {
-    const uses = piece.uses.flatMap((k) => map.looked.of.get(k) ?? []), by = usedBy(map.pieces, piece.key);
-    return <div className="pm-touches"><section><h3>It uses</h3><div className="pm-chips">{uses.map((p) => <Chip key={p.key} p={p} onOpen={onOpen} />)}{!uses.length && <p className="soft">Nothing.</p>}</div></section><section><h3>{by.length === 1 ? 'One part uses it' : by.length ? `${by.length} parts use it` : 'What uses it'}</h3><div className="pm-chips">{by.slice(0, 40).map((p) => <Chip key={p.key} p={p} onOpen={onOpen} />)}{by.length > 40 && <span className="dim">and {by.length - 40} more</span>}{!by.length && <p className="soft">Nothing yet.</p>}</div></section></div>;
+    const uses = usesOf(piece).flatMap((k) => map.looked.of.get(k) ?? []), by = usedBy(map.pieces, piece.key);
+    return <div className="pm-touches"><section><h3>It uses</h3><div className="pm-chips">{uses.map((p) => <Chip key={p.key} p={p} onOpen={onOpen} only={isOnlySaid(piece, p)} />)}{!uses.length && <p className="soft">Nothing.</p>}</div></section><section><h3>{by.length === 1 ? 'One part uses it' : by.length ? `${by.length} parts use it` : 'What uses it'}</h3><div className="pm-chips">{by.slice(0, 40).map((p) => <Chip key={p.key} p={p} onOpen={onOpen} only={isOnlySaid(p, piece)} />)}{by.length > 40 && <span className="dim">and {by.length - 40} more</span>}{!by.length && <p className="soft">Nothing yet.</p>}</div></section></div>;
   },
 };
+
+/** Both have code, and Cairvio sees no way from the one to the other. */
+export const isOnlySaid = (from: Piece, to: Piece) => Boolean(from.real?.files.length && to.real?.files.length && !from.real.uses.includes(to.key));
+
+const FILES = 8;
+function Code({ map, now: { piece }, onCode }: BlockProps) {
+  const [all, setAll] = useState(false), real = piece.real, files = real?.files ?? [], several = new Set(files.map((f) => f.folder)).size > 1;
+  const not = () => void map.edit(piece.key, { code: 'none' }, 'These files don’t count for this part anymore.');
+  if (piece.code === 'none') return <><p className="soft">You said that the files with this name are something else, so Cairvio can’t follow its code.</p><button className="button small" onClick={() => void map.edit(piece.key, { code: '' })}>Look for it again</button></>;
+  if (!files.length && !real?.gone.length) return <p className="soft">Cairvio found no code for this part. It finds it by itself when a file or folder has the name of the part, or when your agent wrote on its page which files it made.</p>;
+  return (
+    <>
+      {codeMoved(piece) && <p className="amber">It changed after somebody last looked at this part.</p>}
+      {real!.gone.length > 0 && <p className="amber">{real!.gone.join(', ')} {real!.gone.length === 1 ? 'isn’t' : 'aren’t'} in the project anymore.</p>}
+      <ul className="pm-files">{(all ? files : files.slice(0, FILES)).map((f) => <li key={`${f.folder} ${f.path}`}><button className="link" title="Show it on the map of the code" onClick={() => onCode(f)}>{several && `${f.folder.split(/[\\/]/).at(-1)}/`}{f.path}</button></li>)}</ul>
+      {!all && files.length > FILES && <button className="link" onClick={() => setAll(true)}>{files.length - FILES} more</button>}
+      {real!.how === 'name' && <p className="dim">Found by its name. <button className="link" onClick={not}>This isn’t it</button></p>}
+    </>
+  );
+}
 
 function Tests({ map, now: { piece: { key }, more } }: BlockProps) {
   const [people, setPeople] = useState(1);

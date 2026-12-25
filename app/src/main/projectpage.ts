@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import type { PartFinder } from '../engine/partpages';
+import { handleCodeMap } from './code-map';
 import { handlePartMap } from './partmap';
 import { handlePath, type About } from './path';
 
@@ -10,13 +11,16 @@ interface Needs {
   /** The folder where Cairvio keeps its own data. */
   data: string; known: (project: string) => string; mayChange: (project: string) => string;
   show: (file: string) => void; think: PartFinder; game: (project: string) => Promise<boolean>;
+  /** The project with the repos it is built on. */
+  family: Parameters<typeof handleCodeMap>[1];
   /** The idea a project began with. */
   start: (project: string) => About['start']; about: (project: string) => Promise<Omit<About, 'start'>>;
 }
 
-/** All that the page of a project asks: its parts, and what could help now. */
-export function handleProjectPage(handle: Needs['handle'], { data, known, mayChange, show, think, game, start, about }: Omit<Needs, 'handle'>) {
-  const map = handlePartMap(handle, { file: join(data, 'map.json'), written: join(data, 'parts-written.json'), known, mayChange, think, game, words: (project) => start(project)?.words });
+/** All that the page of a project asks: its parts, the code they are made of, and what could help now. */
+export function handleProjectPage(handle: Needs['handle'], { data, known, mayChange, show, think, game, start, about, family }: Omit<Needs, 'handle'>) {
+  handleCodeMap(handle, family);
+  const map = handlePartMap(handle, { family, file: join(data, 'map.json'), written: join(data, 'parts-written.json'), known, mayChange, think, game, words: (project) => start(project)?.words });
   const path = handlePath(handle, { file: join(data, 'path.json'), known, show, about: async (project) => ({ ...await about(project), start: start(project) }) });
   return { /** The project is gone from Cairvio. */ forget(project: string) { try { map.forget(project); } finally { path.forget(project); } } };
 }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { Linked, Project, SessionInfo, Start } from '../shared/types';
 import { worthALook } from '../shared/drift';
+import type { CodeFile } from '../shared/partcode';
 import { NEEDS, VIEW_SAYS, type ViewKey } from '../shared/partmap';
 import { groupOf, layBoard, only, openCards } from './board';
 import { Refused } from './FirstCommit';
@@ -14,6 +15,7 @@ import { Icon } from './Icon';
 import { Panes } from './Panes';
 import { PartIdeas, ideasOf } from './PartIdeas';
 import { PartMap, type Lies } from './PartMap';
+import { NextView } from './PartNext';
 import { PartPage } from './PartPage';
 import { AllDays, ByStage, NewPart, Thoughts, Views } from './PartViews';
 import { toLines, useAct, usePath } from './Path';
@@ -43,6 +45,8 @@ interface Props {
   onPlace: (to: Where) => void;
   /** To the plugins in Settings. */
   onPlugins: () => void;
+  /** To this place on the map of the code. */
+  onCode: (at: CodeFile) => void;
   onOpen: (id: string) => void;
   onDrawing: (id: string) => void;
 }
@@ -64,9 +68,9 @@ function useBehind(project: Project, places: Where[]) {
 }
 
 /** Where each project was left, for as long as the program is open. */
-interface At extends Lies { look: 'map' | 'about' | ViewKey; open: string }
+interface At extends Lies { look: 'map' | 'about' | ViewKey; open: string; /** Also what can wait stands in front. */ whole: boolean }
 const lastAt = new Map<string, At>();
-const START: At = { layer: '', on: '', look: 'map', open: '' };
+const START: At = { layer: '', on: '', look: 'map', open: '', whole: false };
 
 /** What there is to go on with, and what its button does. */
 function useNext({ project, start, places, linked, whole, sessions, onPlace }: Props, onOpen: (id: string) => void, onLines: () => void) {
@@ -137,9 +141,9 @@ export function ProjectPage(props: Props) {
       {map.now && map.now.odd.length > 0 && <p className="notice over-all">{map.now.odd.slice(0, 3).join(' ')}{map.now.odd.length > 3 && ` And ${map.now.odd.length - 3} more.`}</p>}
       <div className="lookat">
         {!map.now && !map.why ? <p className="thinking soft hollow"><span className="spin" />Opening your project</p>
-          : open ? <PartPage key={open} map={map} id={open} sessions={sessions} look={looks[open]} onOpen={openPart} onGone={() => go({ open: '' })} onSession={onOpen} onStarted={onOpen} />
-          : look === 'map' ? <PartMap map={map} name={project.name} sessions={sessions} looks={looks} lies={lies} onLies={go} onOpen={openPart} onSession={onOpen} find={find}><PartIdeas map={map} ideas={ideas} busy={now.busy} /></PartMap>
-          : look === 'stages' ? <ByStage map={map} find={find} onOpen={openPart} /> : look === 'days' ? <AllDays map={map} find={find} onOpen={openPart} />
+          : open ? <PartPage key={open} map={map} id={open} sessions={sessions} look={looks[open]} onOpen={openPart} onGone={() => go({ open: '' })} onCode={props.onCode} onSession={onOpen} onStarted={onOpen} />
+          : look === 'map' ? <PartMap map={map} name={project.name} sessions={sessions} looks={looks} lies={lies} onLies={go} onOpen={openPart} onSession={onOpen} find={find} whole={at.whole} onWhole={(all) => go({ whole: all })}><PartIdeas map={map} ideas={ideas} busy={now.busy} /></PartMap>
+          : look === 'next' ? <NextView map={map} find={find} onOpen={openPart} /> : look === 'stages' ? <ByStage map={map} find={find} onOpen={openPart} /> : look === 'days' ? <AllDays map={map} find={find} onOpen={openPart} />
           : <About {...props} onOpen={onOpen} now={now} news={news} sent={sent} lines={lines} first={!any && map.now ? <div className="firstpart"><NewPart map={map} within="" first onMade={() => go({ ...START })} /><Thoughts map={map} onKept={() => go({ ...START })} /></div> : null} />}
         {any && look === 'map' && !open && <Thoughts only map={map} onKept={() => undefined} />}
         {sheet === 'new' && <div className="pm-sheet"><NewPart map={map} within={look === 'map' ? lies.layer : ''} onClose={() => setSheet('')} onMade={(key) => { setSheet(''); go({ look: 'map', on: key }); }} /></div>}

@@ -1,12 +1,13 @@
 // The map of a project: every part a card that lies where the person put it, with smaller parts inside. A project begins with one part, and
 // the rest stays out of sight until the person turns it on, or until something in the project is a reason to offer it.
-import { changedBelow, inside, isBack, usedBy, type Piece, type PieceMore, type Pieces, type PartStep } from './rounds';
+import type { PartCode } from './partcode';
+import { changedBelow, codeMoved, inside, isBack, stageOf, usedBy, usesOf, type NextVersion, type Piece, type PieceMore, type Pieces, type PartStep } from './rounds';
 
 /** Views beside the map, which is always there. Only what is really built stands here. */
-export const VIEWS = ['stages', 'days'] as const;
+export const VIEWS = ['next', 'stages', 'days'] as const;
 export type ViewKey = (typeof VIEWS)[number];
 /** What can stand on the page of a part. Any other name is a heading of the person's own. */
-export const BLOCKS = ['is', 'inside', 'asks', 'needs', 'tests', 'days', 'near', 'versions'] as const;
+export const BLOCKS = ['is', 'inside', 'asks', 'needs', 'tests', 'days', 'near', 'versions', 'code'] as const;
 export type BlockKey = (typeof BLOCKS)[number];
 /** `b`: a block Cairvio knows, or `own:` with the heading on the page. */
 export interface Block { b: string; wide?: true; /** Taken off: it stands in the list so it doesn't come back by itself. */ off?: true }
@@ -26,7 +27,7 @@ export interface MapKept {
   quiet?: true;
 }
 export const NOTHING_KEPT: MapKept = { at: {}, blocks: {}, on: [], later: {}, groups: [], work: {} };
-export interface MapNow extends Pieces { game: boolean; kept: MapKept }
+export interface MapNow extends Pieces { game: boolean; kept: MapKept; /** Null: nobody chose what goes in it. */ next: NextVersion | null }
 export interface PartNow { piece: Piece; more: PieceMore; /** What was there before the last change can still come back. */ back: boolean }
 /** A part that Claude thought of. It is nothing yet, until the person keeps it. */
 export interface Thought { kind: string; name: string; is: string }
@@ -35,6 +36,8 @@ export interface NewPart { kind: string; name: string; is?: string; not?: string
 export type Edit =
   | { step: PartStep; from: PartStep | undefined } | { why: string } | { still: true } | { uses: string[] } | { within: string | null }
   | { line: 'What it is' | 'Must not become'; text: string; was: string } | { head: string; text: string; was: string }
+  /** "none": what has its name isn't it. Empty: found by the name again. */
+  | { code: 'none' | '' }
   | { ask: string } | { answer: string; to: string } | { made: string; done: boolean } | { grow: string } | { tried: string; people: number };
 /** `only` what is given changes; a spot or a list of null is forgotten. */
 export type KeptChange = { at?: Record<string, Spot | null>; blocks?: Record<string, Block[] | null>; on?: ViewKey[]; later?: Record<string, string>; group?: { key: string; name: string }; work?: { key: string; session: string }; quiet?: boolean };
@@ -47,6 +50,12 @@ export interface MapApi {
   back(project: string, key: string): Promise<void>;
   remove(project: string, key: string): Promise<void>;
   keep(project: string, change: KeptChange): Promise<MapKept>;
+  /** What the code says about every part. It takes longer than the pages, so it comes after them. */
+  code(project: string): Promise<Record<string, PartCode>>;
+  /** `was`: how the person saw it. */
+  next(project: string, to: NextVersion, was: NextVersion | null): Promise<NextVersion | null>;
+  /** The version went to somebody: its name and its parts stay on the page, and the next one can be chosen. */
+  finish(project: string, was: NextVersion): Promise<null>;
   /** A few parts to begin with, out of what the project says about itself. */
   think(project: string): Promise<Thought[]>;
   /** The person leaves the page: what they changed is committed. */
@@ -85,7 +94,7 @@ export function lookIn(pieces: readonly Piece[]) {
 export type Looked = ReturnType<typeof lookIn>;
 
 // the numbers at which something is worth an offer are guesses, so they stand together
-const LIMITS = { stages: 8, steps: 3, days: 3, more: 7 };
+const LIMITS = { stages: 8, steps: 3, days: 3, more: 7, made: 3, all: 12 };
 /** So many suggestions at once: one as long as there is little, so the first day isn't a list. */
 export const mostIdeas = (parts: number) => (parts > LIMITS.more ? 3 : 1);
 /** Search and "Show all" come when there is something to search in. */
@@ -94,6 +103,7 @@ export const isAgain = (p: Piece) => p.rounds.some((r, i) => i > 0 && isBack(p.r
 
 export interface Offer { view: ViewKey; title: string; why: string }
 export const VIEW_SAYS: Record<ViewKey, { name: string; says: string }> = {
+  next: { name: 'Next version', says: 'The few parts that have to be ready together, and what can wait.' },
   stages: { name: 'By stage', says: 'All parts in a row, from dream to good for now.' },
   days: { name: 'What happened', says: 'When a part moved, and why it was opened again.' },
 };
@@ -102,6 +112,8 @@ export const offerName = (view: ViewKey) => `view ${view}`;
 export function offerOf(pieces: readonly Piece[], kept: MapKept): Offer | null {
   const free = (v: ViewKey) => !kept.on.includes(v) && kept.later[offerName(v)] === undefined;
   const steps = new Set(pieces.flatMap((p) => (p.step ? [p.step] : []))).size, again = pieces.filter(isAgain).length;
+  const made = pieces.filter((p) => stageOf(p.step) >= 3).length;
+  if (free('next') && (made >= LIMITS.made || pieces.length >= LIMITS.all)) return { view: 'next', title: 'Choose what goes in the next version', why: made >= LIMITS.made ? `${made} parts are made. Which few have to be ready together, so somebody can try it?` : `You have ${pieces.length} parts. Nobody can finish all of them at once, so choose the few that come first.` };
   if (free('stages') && pieces.length >= LIMITS.stages && steps >= LIMITS.steps) return { view: 'stages', title: `See your ${pieces.length} parts by stage`, why: `They are on ${steps} different stages by now. In a row you see which ones are still a dream.` };
   if (free('days') && again >= LIMITS.days) return { view: 'days', title: 'Keep the reasons together', why: `${again} parts were opened again. This shows when, and why.` };
   return null;
@@ -112,10 +124,10 @@ export function blocksOf(p: Piece, more: PieceMore, all: readonly Piece[], kept:
   const own = more.others.map((o): Block => ({ b: `own:${o.head}` }));
   const full: Record<BlockKey, boolean> = {
     is: true, inside: more.made.length > 0 || inside(all, p.key).length > 0, asks: more.questions.length > 0, needs: more.needs.length > 0, versions: more.versions.length > 0,
-    tests: more.tests.length > 0, days: p.rounds.some((r) => r.why), near: p.uses.some((u) => all.some((x) => x.key === u)) || usedBy(all, p.key).length > 0,
+    tests: more.tests.length > 0, days: p.rounds.some((r) => r.why), code: Boolean(p.real?.files.length || p.real?.gone.length), near: usesOf(p).some((u) => all.some((x) => x.key === u)) || usedBy(all, p.key).length > 0,
   };
   const now: Block[] = [...BLOCKS.filter((b) => full[b]).map((b): Block => (b === 'near' || b === 'needs' ? { b, wide: true } : { b })), ...own];
   // what an agent added meanwhile comes behind, and a heading that is gone from the page falls off
   return kept ? [...kept.filter((k) => !k.b.startsWith('own:') || own.some((o) => o.b === k.b)), ...now.filter((n) => !kept.some((k) => k.b === n.b))] : now;
 }
-export const isOld = (all: readonly Piece[], p: Piece) => changedBelow(all, p).length > 0;
+export const isOld = (all: readonly Piece[], p: Piece) => codeMoved(p) || changedBelow(all, p).length > 0;

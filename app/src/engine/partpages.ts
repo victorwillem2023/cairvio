@@ -1,9 +1,9 @@
 import { rmSync } from 'node:fs';
 import type { Edit, NewPart, PartNow, Thought } from '../shared/partmap';
-import type { Piece } from '../shared/rounds';
+import type { NextVersion, Piece } from '../shared/rounds';
 import { DATA, fence, list, readOnce, rows, type OneShot } from './reader';
 import { at, calm, lf, loud, pageOf, part, partsOf, put, read, write } from './pages';
-import { flat, linkPiece, makePiece, movePiece, nestPiece, pageOfPiece, pageWith, readMore, readPieces, stamp } from './rounds';
+import { finishNext, flat, linkPiece, makePiece, movePiece, NEXT, nestPiece, pageOfPiece, pageWith, readMore, readNext, readPieces, saveNext, stamp } from './rounds';
 import { aboutApp } from './storm';
 import { Wrote } from './wrote';
 
@@ -50,6 +50,7 @@ function change(project: string, key: string, e: Edit) {
     put(parts, 'Rounds', all.join('\n'));
     write(project, path, pageOf(parts));
   } else if ('still' in e) write(project, path, pageWith(page, { ...piece, tested: now }));
+  else if ('code' in e) { const { code: _, seen: _s, ...rest } = piece; write(project, path, pageWith(page, { ...rest, ...(e.code ? { code: e.code } : {}) })); }
   else if ('uses' in e) linkPiece(project, key, e.uses);
   else if ('within' in e) nestPiece(project, key, e.within);
   else if ('line' in e) {
@@ -71,11 +72,16 @@ function change(project: string, key: string, e: Edit) {
   } else throw Error('That can’t be changed here.');
 }
 
-/** One change, with the way back kept. When it goes wrong halfway, the page stays as it was. */
-export function editPart(project: string, key: string, e: Edit): PartNow {
+/** The person looked at the part itself, so what its code holds now is what they saw. */
+export const isLook = (e: Edit) => 'step' in e || 'still' in e || 'tried' in e;
+/** One change, with the way back kept. When it goes wrong halfway, the page stays as it was. `seen`: what the code of the part holds now. */
+export function editPart(project: string, key: string, e: Edit, seen?: string): PartNow {
   const { path, piece } = pageOfPiece(project, key), was = read(project, path)!;
   if ('grow' in e) return grow(project, key, e.grow, piece);
-  try { change(project, key, e); } catch (x) { if (read(project, path) !== was) write(project, path, lf(was)); throw x; }
+  try {
+    change(project, key, e);
+    if (isLook(e)) { const now = pageOfPiece(project, key), { seen: _, ...bare } = now.piece; write(project, path, pageWith(now.page, seen ? { ...bare, seen } : bare)); }
+  } catch (x) { if (read(project, path) !== was) write(project, path, lf(was)); throw x; }
   const after = read(project, path);
   // the reason comes right behind the step, and goes back with it
   if (after !== was) before.set(nameOf(project, key), { path, was: 'why' in e && canStep(project, key, was) ? before.get(nameOf(project, key))!.was : was, after });
@@ -113,6 +119,15 @@ export function partBack(project: string, key: string) {
   before.delete(nameOf(project, key));
   wroteParts.add(project, [b.path]);
 }
+/** The choice of the next version, on top of the one the person saw. */
+function onNext<T>(project: string, was: NextVersion | null, how: () => T): T {
+  if (JSON.stringify(readNext(project)) !== JSON.stringify(was)) throw Error('The next version was changed somewhere else just now. It stands here as it is now.');
+  const out = how();
+  wroteParts.add(project, [NEXT]);
+  return out;
+}
+export const keepNext = (project: string, to: NextVersion, was: NextVersion | null) => onNext(project, was, () => { saveNext(project, to); return readNext(project); });
+export const doneNext = (project: string, was: NextVersion) => onNext(project, was, () => { finishNext(project, stamp(new Date()).slice(0, 10)); return null; });
 export const keepParts = (project: string) => wroteParts.commit(project, 'The parts of this project');
 
 const text = { type: 'string' } as const, THOUGHTS = list({ kind: text, name: text, is: text }, ['kind', 'name', 'is']);

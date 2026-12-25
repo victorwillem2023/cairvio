@@ -1,15 +1,13 @@
 import { posix } from 'node:path';
 import { parseAllDocuments } from 'yaml';
 import { words } from './changes';
+import { sectionsOf } from './godotfile';
+import { FileRef, plain, type Plain } from './gamevalues';
 
 // Reads what stands in the data files of a game, whatever engine it is for: JSON, YAML, tables, Godot resources and Unity assets.
 
 /** One thing as its file has it. `sort`: what stands together with it. */
 export interface Row { sort: string; path: string; key: string; name: string; file: string; value: Record<string, unknown> }
-/** Another file of the game that this one names. */
-export class FileRef { constructor(readonly to: string) {} }
-type Plain = Record<string, unknown>;
-export const plain = (v: unknown): v is Plain => typeof v === 'object' && v !== null && !Array.isArray(v) && !(v instanceof FileRef);
 
 const ID = ['id', 'slug', 'key', 'uid', 'name', 'name english'];
 /** What others name it by: its id before its name. */
@@ -57,52 +55,10 @@ function csv(text: string, by: string): Plain[] {
   return rest.map((l) => Object.fromEntries(head.map((h, i) => { const c = (l[i] ?? '').trim(); return [h.trim(), /^-?\d+(?:\.\d+)?$/.test(c) ? Number(c) : /[|;]|\w,\w/.test(c) ? c.split(/[|;,]/).map((x) => x.trim()) : c]; })));
 }
 
-const NUMBER = /-?(?:\d+\.?\d*(?:e[-+]?\d+)?|\.\d+)|nan|inf|-inf/iy, WORD = /[A-Za-z_]\w*/y;
-/** One value as Godot writes it, from `at` on. Another file it names comes back as such. */
-class GodotText {
-  constructor(private readonly t: string, private readonly named: (id: string, own: boolean) => unknown, public at = 0) {}
-  private skip() { while (/\s/.test(this.t[this.at] ?? '')) this.at++; }
-  private take(re: RegExp) { re.lastIndex = this.at; const m = re.exec(this.t); if (m) this.at = re.lastIndex; return m?.[0]; }
-  private all(end: string, one: () => void) { this.at++; for (;;) { this.skip(); if (this.t[this.at] === end) { this.at++; return; } if (this.at >= this.t.length) throw Error('open'); one(); this.skip(); if (this.t[this.at] === ',') this.at++; } }
-  value(): unknown {
-    this.skip();
-    const ch = this.t[this.at];
-    if (ch === '&' || ch === '^') { this.at++; return this.value(); }
-    if (ch === '"') { const from = ++this.at; while (this.at < this.t.length && this.t[this.at] !== '"') this.at += this.t[this.at] === '\\' ? 2 : 1; return this.t.slice(from, this.at++).replace(/\\(.)/g, '$1'); }
-    if (ch === '[') { const l: unknown[] = []; this.all(']', () => l.push(this.value())); return l; }
-    if (ch === '{') { const o: Plain = {}; this.all('}', () => { const k = this.value(); this.skip(); if (this.t[this.at] === ':') this.at++; const v = this.value(); if (k instanceof FileRef) o[`file:${k.to}`] = v; else o[String(k)] = v; }); return o; }
-    const n = this.take(NUMBER);
-    if (n !== undefined) return Number(n);
-    const w = this.take(WORD);
-    if (!w) throw Error('unknown');
-    if (this.t[this.at] === '[') this.value(); // Array[Item](…)
-    if (this.t[this.at] !== '(') return w === 'true' ? true : w === 'false' ? false : null;
-    const args: unknown[] = [];
-    this.all(')', () => args.push(this.value()));
-    return w === 'ExtResource' || w === 'SubResource' ? this.named(String(args[0]), w === 'SubResource') : args.length === 1 ? args[0] : args;
-  }
-}
 /** A Godot resource with a script of the game: an item, a quest, an enemy. One that is only a look or a sound holds nothing here. */
 function godot(text: string, file: string, home: string): Row[] {
   if (!/^\[gd_resource\b/.test(text)) return [];
-  const at = (p: string) => posix.normalize(posix.join(home, p.replace(/^res:\/\//, ''))), files = new Map<string, string>(), subs = new Map<string, Plain>();
-  let now: Plain | null = null, main: Plain | null = null;
-  const lines = /^(?:\[(\w+)([^\n]*)\]|([\w/]+) = )/gm;
-  for (let m = lines.exec(text); m; m = lines.exec(text)) {
-    if (m[1]) {
-      const its = Object.fromEntries([...m[2]!.matchAll(/(\w+)="([^"]*)"/g)].map((x) => [x[1]!, x[2]!]));
-      now = null;
-      if (m[1] === 'ext_resource' && its.id && its.path) files.set(its.id, at(its.path));
-      else if (m[1] === 'sub_resource' && its.id) subs.set(its.id, now = {});
-      else if (m[1] === 'resource') main = now = {};
-      continue;
-    }
-    const read = new GodotText(text, (id, own) => (own ? subs.get(id) : files.has(id) ? new FileRef(files.get(id)!) : null), lines.lastIndex);
-    const v = read.value();
-    if (now) now[m[3]!] = v;
-    lines.lastIndex = read.at;
-  }
-  const script = main?.script;
+  const main = sectionsOf(text, home).find((s) => s.tag === 'resource')?.values, script = main?.script;
   if (!main || !(script instanceof FileRef)) return [];
   delete main.script;
   return [{ sort: titled(base(script.to)), path: posix.dirname(file), key: file, name: nameIn(main, base(file)), file, value: main }];

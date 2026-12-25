@@ -1,5 +1,6 @@
 import { copyFileSync } from 'node:fs';
 import { contentOf } from '../engine/content';
+import { groundOf, picturesOf } from '../engine/ground';
 import { codeOfParts } from '../engine/partcode';
 import { doneNext, editPart, isLook, keepNext, keepParts, makePart, partBack, partNow, removePart, wroteParts, type PartFinder } from '../engine/partpages';
 import { pageOfPiece, readNext, readPieces } from '../engine/rounds';
@@ -71,6 +72,8 @@ export function handlePartMap(handle: Handle, { file, written, known, mayChange,
   const codeNow = async (project: string) => codeOfParts(readPieces(project).pieces, await family(project));
   handle('map-code', (project: string) => codeNow(known(project)));
   handle('map-content', async (project: string, mark: string) => { const now = await contentOf(known(project)); return now.mark === mark ? null : now; });
+  handle('map-ground', (project: string, file: string, part?: string) => groundOf(known(project), String(file), part));
+  handle('map-pictures', (project: string, files: string[]) => picturesOf(known(project), Array.isArray(files) ? files.map(String) : []));
   handle('map-next', (project: string, to: NextVersion, was: NextVersion | null) => keepNext(mayChange(project), to, was));
   handle('map-finish', (project: string, was: NextVersion) => doneNext(mayChange(project), was));
   handle('map-part', (project: string, key: string) => partNow(known(project), key));

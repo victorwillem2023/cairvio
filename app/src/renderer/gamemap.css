@@ -1,0 +1,22 @@
+/* the game map: the drawing fills the page, and a panel lies over its left side */
+.gamemap { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #090b0e; font-variant-numeric: tabular-nums; }
+.gamemap > canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; } .gamemap > canvas:active { cursor: grabbing; } .gamemap > canvas.on { cursor: pointer; }
+.gamemap > aside { position: absolute; top: 14px; bottom: 14px; left: 14px; z-index: 2; display: flex; flex-direction: column; width: 326px; overflow: hidden; border: 1px solid #262b33; border-radius: 12px; background: rgb(16 19 24 / 95%); }
+.gm-shapes { display: flex; border-bottom: 1px solid #262b33; } .gm-shapes button { flex: 1; min-height: 42px; border: 0; background: none; color: var(--soft); } .gm-shapes [aria-pressed='true'] { color: var(--text); font-weight: 600; box-shadow: inset 0 -2px var(--teal); }
+.gamemap .find { flex: none; width: auto; max-width: none; margin: 14px 16px 0; } .gamemap .find input { width: 100%; }
+.gm-in { flex: 1; display: flex; flex-direction: column; gap: 18px; min-height: 0; overflow: hidden auto; padding: 18px 16px 22px; } .gm-in > * { flex: none; min-width: 0; }
+.gm-in h2 { margin: 0 0 6px; font-size: 18px; font-weight: 600; line-height: 1.25; text-wrap: balance; } .gm-in h3 { display: flex; gap: 8px; margin: 0 0 6px; font-size: 13px; font-weight: 600; } .gm-in h3 small { color: var(--dim); font-size: 13px; font-weight: 400; }
+.gm-in dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 16px; margin: 0; } .gm-in dt { color: var(--soft); overflow-wrap: anywhere; } .gm-in dd { margin: 0; text-align: right; }
+.gm-in .link { margin: 0; }
+.gm-looks { display: grid; } .gm-looks button, .gm-kinds button { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 4px; border: 0; border-top: 1px solid #262b33; background: none; text-align: left; } .gm-looks button:last-child { border-bottom: 1px solid #262b33; }
+.gm-looks span, .gm-kinds span { margin-left: auto; color: var(--soft); font-weight: 400; } .gm-looks button:hover, .gm-kinds button:hover, .gm-rows > button:hover { background: rgb(255 255 255 / 4%); } .gm-looks [aria-pressed='true'] { color: #8be0d2; font-weight: 600; }
+.gm-kinds { display: grid; } .gm-kinds [aria-pressed='false'] { color: var(--dim); } .gm-kinds [aria-pressed='false'] .gm-mark { opacity: .35; } .gm-kinds + .dim { margin-top: 8px; }
+.gm-rows { display: grid; } .gm-rows > button:not(.link) { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 44px; padding: 5px 4px; border: 0; border-top: 1px solid #262b33; background: none; text-align: left; overflow-wrap: anywhere; }
+.gm-rows small { display: block; color: var(--soft); font-size: 13px; } .gm-rows i, .gm-head i { display: grid; place-items: center; } .gm-rows .link { justify-self: start; margin-top: 8px; }
+.gm-face { display: block; background-repeat: no-repeat; image-rendering: pixelated; }
+.gm-in > .gm-back { align-self: flex-start; padding: 0; } .gm-head { display: flex; align-items: center; gap: 14px; } .gm-head h2 { margin: 0; overflow-wrap: anywhere; } .gm-head i { flex: none; width: 64px; height: 64px; border: 1px solid #262b33; border-radius: 10px; background: #0a0c0f; }
+.gm-away { width: 100%; min-height: 36px; padding: 6px 0; border: 0; background: none; text-align: left; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 4px; }
+.gm-find { padding: 10px 0; border-top: 1px solid #262b33; } .gm-find strong { font-weight: 600; } .gm-find div { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; } .gm-find .link { padding: 4px 0; }
+.mapoffer { margin-bottom: 18px; padding: 20px 22px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); } .mapoffer div { display: flex; gap: 10px; }
+.gm-file { overflow-wrap: anywhere; font-size: 12px; } .gm-none { max-width: 460px; } .gm-none p + p { margin-top: 10px; }
+@media (max-width: 760px) { .gamemap > aside { top: auto; right: 0; bottom: 0; left: 0; width: auto; height: 46%; border-width: 1px 0 0; border-radius: 14px 14px 0 0; } .gamemap .pzoom { top: 14px; bottom: auto; } }

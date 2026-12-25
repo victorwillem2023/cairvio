@@ -1,6 +1,8 @@
 // The map of a project: every part a card that lies where the person put it, with smaller parts inside. A project begins with one part, and
 // the rest stays out of sight until the person turns it on, or until something in the project is a reason to offer it.
-import { ENOUGH_SHELVES, list, meeting, NOTHING, type Content } from './content';
+import { list, NOTHING, type Content } from './content';
+import { grownOf, sizeOf } from './gamemap';
+import type { Ground } from './world';
 import type { PartCode } from './partcode';
 import { changedBelow, codeMoved, inside, isBack, names, stageOf, usedBy, usesOf, type How, type NextVersion, type Piece, type PieceMore, type Pieces, type PartStep } from './rounds';
 import { worthAsking } from './together';
@@ -60,6 +62,10 @@ export interface MapApi {
   code(project: string): Promise<Record<string, PartCode>>;
   /** What the game's own files hold. `mark`: what the window has already; null when that is still so. */
   content(project: string, mark: string): Promise<Content | null>;
+  /** The tiles of one level. Null when it can't be drawn. */
+  ground(project: string, file: string, part?: string): Promise<Ground | null>;
+  /** Pictures of the game, by their file. */
+  pictures(project: string, files: string[]): Promise<Record<string, string>>;
   /** `was`: how the person saw it. */
   next(project: string, to: NextVersion, was: NextVersion | null): Promise<NextVersion | null>;
   /** The version went to somebody: its name and its parts stay on the page, and the next one can be chosen. */
@@ -113,7 +119,7 @@ export interface Offer { view: ViewKey; title: string; why: string }
 export const VIEW_SAYS: Record<ViewKey, { name: string; says: string }> = {
   next: { name: 'Next version', says: 'The few parts that have to be ready together, and what can wait.' },
   pairs: { name: 'Together', says: 'Which parts meet, where, and what happens then.' },
-  systems: { name: 'Systems', says: 'Items, enemies, shops and quests beside each other, read from the files of your game.' },
+  systems: { name: 'Game map', says: 'Your places, enemies, items and shops in the shape of your game. It grows along with it.' },
   stages: { name: 'By stage', says: 'All parts in a row, from dream to good for now.' },
   days: { name: 'What happened', says: 'When a part moved, and why it was opened again.' },
 };
@@ -126,8 +132,8 @@ export function offerOf(pieces: readonly Piece[], kept: MapKept, next: NextVersi
   if (free('next') && (made >= LIMITS.made || pieces.length >= LIMITS.all)) return { view: 'next', title: 'Choose what goes in the next version', why: made >= LIMITS.made ? `${made} parts are made. Which few have to be ready together, so somebody can try it?` : `You have ${pieces.length} parts. Nobody can finish all of them at once, so choose the few that come first.` };
   const ask = free('pairs') ? worthAsking(pieces, next) : undefined;
   if (ask) return { view: 'pairs', title: 'See how your parts work together', why: `“${ask.a.name}” and “${ask.b.name}” meet in ${names(ask.via)}. Nobody said yet what happens then.` };
-  const { meet } = free('systems') ? meeting(content) : { meet: [] };
-  if (meet.length >= ENOUGH_SHELVES) return { view: 'systems', title: 'See your game’s systems beside each other', why: `Your files hold ${list(meet.slice(0, 3).map((i) => `${content.shelves[i]!.many} in ${content.shelves[i]!.name}`))}. This shows what ties them together.` };
+  const no = kept.later[offerName('systems')], grown = !kept.on.includes('systems') && (no === undefined || sizeOf(content) >= Number(no) * 2) ? grownOf(content) : null;
+  if (grown) return { view: 'systems', title: 'Your game is big enough for a map', why: grown };
   if (free('stages') && pieces.length >= LIMITS.stages && steps >= LIMITS.steps) return { view: 'stages', title: `See your ${pieces.length} parts by stage`, why: `They are on ${steps} different stages by now. In a row you see which ones are still a dream.` };
   if (free('days') && again >= LIMITS.days) return { view: 'days', title: 'Keep the reasons together', why: `${again} parts were opened again. This shows when, and why.` };
   return null;

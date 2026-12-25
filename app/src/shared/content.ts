@@ -1,5 +1,6 @@
 // What a game is filled with: items, enemies, quests, shops. A script reads it from the game's own data files each time, with what names what,
 // so the systems can stand beside each other. Nothing here is written down by Cairvio, and no agent is asked.
+import { NOWHERE, type World } from './world';
 
 /** How one thing names another. `names`: the file doesn't say what for. */
 export const TIES = ['gives', 'sells', 'needs', 'names'] as const;
@@ -14,12 +15,14 @@ export interface Thing {
   price?: number;
   /** The code or a level names it too. Left out for a bare number: that stands everywhere. */
   elsewhere?: boolean;
+  /** A picture of the game that is made for it. */
+  picture?: string;
 }
-export interface Tie { from: number; to: number; how: TieHow; /** What the file calls it. */ field: string; many?: number; price?: number; /** From 0 to 1, or in hundreds: as the file has it. */ chance?: number }
+export interface Tie { from: number; to: number; how: TieHow; /** What the file calls it. */ field: string; many?: number; price?: number; /** From 0 to 1, or in hundreds: as the file has it. */ chance?: number; /** How strong it is there. */ level?: number }
 /** A name in a file that nothing has. `like`: where the others of that sort stand. */
 export interface Gone { from: number; field: string; value: string; like: number }
-export interface Content { shelves: Shelf[]; things: Thing[]; ties: Tie[]; gone: Gone[]; /** What couldn't be read, in words. */ odd: string[]; /** What it was read from. */ mark: string }
-export const NOTHING: Content = { shelves: [], things: [], ties: [], gone: [], odd: [], mark: '' };
+export interface Content { shelves: Shelf[]; things: Thing[]; ties: Tie[]; gone: Gone[]; /** What couldn't be read, in words. */ odd: string[]; /** Where they stand. */ world: World; /** What it was read from. */ mark: string }
+export const NOTHING: Content = { shelves: [], things: [], ties: [], gone: [], odd: [], world: NOWHERE, mark: '' };
 
 /** The ties of each thing, looked up once. */
 export interface Tied { out: Tie[][]; in: Tie[][] }
@@ -44,14 +47,12 @@ export function meeting(c: Content): { meet: number[]; alone: number[] } {
   return { meet: all.filter((i) => n[i]).sort((a, b) => n[b]! - n[a]!), alone: all.filter((i) => !n[i]) };
 }
 
-/** So many shelves that meet, and it helps to see them beside each other. A guess. */
-export const ENOUGH_SHELVES = 3;
 /** Names it the same when the files are read again, and the numbers inside have moved. */
 export const markOf = (t: Pick<Thing, 'file' | 'key'>) => `${t.file}\n${t.key}`;
 /** What two things do, said about the one that stands in the list. `out`: that one names the other. */
 export function tieWords(t: Tie, out: boolean): string {
   const many = t.many !== undefined && t.many !== 1 ? ` ${t.many}` : '', price = t.price !== undefined ? ` for ${t.price}` : '';
-  if (t.how === 'names') return out ? `names it under “${t.field}”` : `is its “${t.field}”`;
+  if (t.how === 'names') { const field = t.field.split(', ').at(-1)!; return out ? `names it under “${field}”` : `is its “${field}”`; }
   return out ? { gives: `gives${many || ' it'}`, sells: `sells it${price}`, needs: `needs${many || ' it'}` }[t.how] : { gives: `comes from it${many && `,${many} at a time`}`, sells: `is sold there${price}`, needs: `is needed for it${many && `,${many} of them`}` }[t.how];
 }
 
@@ -102,7 +103,7 @@ function countedIn(c: Content, tied: Tied): Omit<Find, 'id' | 'print'>[] {
     const prices = [...new Set([...(t.price ? [t.price] : []), ...tied.in[t.id]!.flatMap((x) => (x.how === 'sells' && x.price) || [])])].sort((a, b) => a - b);
     if (prices.length > 1 && prices.at(-1)! >= prices[0]! * APART) apart.push({ id: t.id, says: `${t.name}: ${list(prices.map(String))}` });
   }
-  if (apart.length) out.push({ kind: 'prices', of: apart.map((x) => x.id), title: apart.length > 1 ? `${apart.length} things have prices far apart` : `${name(apart[0]!.id)} has prices far apart`, why: `${few(apart.map((x) => x.says))}. When somebody can buy one for the low price and sell it for the high one, that is free money.` });
+  if (apart.length) out.push({ kind: 'prices', of: apart.map((x) => x.id), title: apart.length > 1 ? `${apart.length} things have prices far apart` : `${name(apart[0]!.id)} has prices far apart`, why: `${few(apart.map((x) => x.says))}. If somebody can reach both, buying low and selling high is free money.` });
   const { meet } = meeting(c);
   c.shelves.forEach((s, i) => {
     if (!meet.includes(i)) return;

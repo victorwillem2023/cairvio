@@ -7,6 +7,7 @@ import { contentOf } from '../src/engine/content';
 import { codeOfParts } from '../src/engine/partcode';
 import { readPieces } from '../src/engine/rounds';
 import { findsOf, nearOf, tiedOf, tieWords, type Content } from '../src/shared/content';
+import { sizeOf } from '../src/shared/gamemap';
 import { NOTHING_KEPT, offerName, offerOf } from '../src/shared/partmap';
 
 let dir = '';
@@ -111,7 +112,7 @@ describe('the offer to see the systems beside each other', () => {
     village();
     const content = await contentOf(dir), offer = offerOf([], NOTHING_KEPT, null, content);
     expect(offer).toMatchObject({ view: 'systems' });
-    expect(offerOf([], { ...NOTHING_KEPT, later: { [offerName('systems')]: '' } }, null, content)).toBeNull();
+    expect(offerOf([], { ...NOTHING_KEPT, later: { [offerName('systems')]: `${sizeOf(content)}` } }, null, content)).toBeNull();
     expect(offerOf([], { ...NOTHING_KEPT, on: ['systems'] }, null, content)).toBeNull();
     expect(offerOf([], NOTHING_KEPT)).toBeNull();
   });

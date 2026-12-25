@@ -1,8 +1,12 @@
 import { posix } from 'node:path';
 import { NOTHING, type Content, type Gone, type Shelf, type Thing, type Tie, type TieHow } from '../shared/content';
+import { NOWHERE } from '../shared/world';
 import { git, treeOf } from './changes';
-import { DATA, FileRef, plain, rowsOf, titled, type Row } from './gamefiles';
+import { DATA, rowsOf, titled, type Row } from './gamefiles';
+import { FileRef, plain } from './gamevalues';
+import { LEVEL as LEVELS, levelsOf, type Level } from './levels';
 import { filesAt } from './shape';
+import { worldOf } from './world';
 
 // Ties the things in a game's data files together: which item a quest needs, what a shop asks for it, who drops it.
 
@@ -12,7 +16,7 @@ const NOT = /(?:^|\/)(?:\.[^/]+|node_modules|addons|plugins?|dist|build|out|docs
 const TOOLS = /(?:^|\/)(?:package(?:-lock)?|tsconfig[^/]*|jsconfig|cairvio|balance|feel|composer|manifest|[^/]*\.config|export_presets|launch|settings|example|template|docker-compose[^/]*|pnpm-lock|mkdocs)\.(?:json|ya?ml)$/i;
 const isData = (f: string) => DATA.test(f) && !NOT.test(`${f}`) && !TOOLS.test(f);
 /** Where a thing can be named too: code, levels and conversations. */
-const isRest = (f: string) => /\.(?:gd|cs|ts|tsx|js|mjs|py|lua|cpp|h|tscn|tmx|tmj|ldtk|ink|yarn|dtl|unity|prefab|json|ya?ml|tres|asset|txt)$/i.test(f) && !/(?:^|\/)(?:node_modules|addons|dist|build|tests?)\//i.test(f);
+const isRest = (f: string) => /\.(?:gd|cs|ts|tsx|js|mjs|py|lua|cpp|h|tscn|tmx|tmj|ldtk|world|tsj|ink|yarn|dtl|unity|prefab|json|ya?ml|tres|asset|txt)$/i.test(f) && !/(?:^|\/)(?:node_modules|addons|dist|build|tests?)\//i.test(f);
 /** A bigger file is no list that somebody keeps by hand. */
 const BIG = 3 << 20;
 
@@ -37,7 +41,22 @@ const real = (v: unknown): v is number => typeof v === 'number' && Number.isFini
 const numberOf = (v: Record<string, unknown>, re: RegExp) => { const at = Object.entries(v).find(([k, x]) => re.test(k.replace(/^_/, '')) && real(x)); return at?.[1] as number | undefined; };
 /** What somebody pays. "cost" beside "price" is what the shop itself pays, so the clearest word goes first. */
 const PRICES = [/^(?:buy_?)?price$/i, /^gold_?cost$/i, /^cost$/i, /^value$/i], priceOf = (v: Record<string, unknown>) => { for (const re of PRICES) { const n = numberOf(v, re); if (n !== undefined) return n; } return undefined; };
-const MANY = /^(?:amount|count|quantity|qty|number|nr|many)$/i, CHANCE = /(?:chance|rate|probability|weight|odds)$/i;
+const MANY = /^(?:amount|count|quantity|qty|number|nr|many)$/i, CHANCE = /(?:chance|rate|probability|weight|odds)$/i, LEVEL = /^(?:level|lvl|level_?range|min_?level)$/i;
+/** One level, or the middle of two. */
+const levelOf = (v: Record<string, unknown>) => { const at = Object.entries(v).find(([k]) => LEVEL.test(k))?.[1], l = (Array.isArray(at) ? at : [at]).filter(real); return l.length ? Math.round(l.reduce((a, b) => a + b, 0) / l.length) : undefined; };
+const IMAGE = /\.(?:png|webp|jpe?g)$/i, FACE = /icon|sprite|texture|image|portrait|picture|thumb/i;
+/** Which picture of the game shows a thing: the one its file names, or one with its own name. */
+function facesOf(files: ReadonlySet<string>): (r: Row) => string | undefined {
+  const by = new Map<string, string>(), plainly = (f: string) => posix.basename(f).replace(/\.\w+$/, '').toLowerCase();
+  // the shortest way wins, so a picture beside the game's own goes before a copy deeper down
+  for (const f of [...files].filter((x) => IMAGE.test(x)).sort((a, b) => b.length - a.length || (a < b ? 1 : -1))) by.set(plainly(f), f);
+  return (r) => {
+    const said = Object.entries(r.value).filter(([k]) => FACE.test(k)).flatMap(([, v]) => (v instanceof FileRef ? [v.to] : typeof v === 'string' ? [v] : []));
+    for (const s of said) { const at = files.has(s) && IMAGE.test(s) ? s : by.get(plainly(s)); if (at) return at; }
+    const key = plainly(r.key);
+    return key.length < 3 ? undefined : ['', '_icon', '-icon', '_sprite', '-sheet', '_sheet', '_front', '-front'].map((x) => by.get(key + x)).find(Boolean);
+  };
+}
 
 /** Every name in a thing, with the way to it. `beside`: what stands next to it. */
 interface Said { path: string[]; value: string; file?: true; bare?: true; beside: Record<string, unknown>; many?: number }
@@ -74,14 +93,14 @@ function sorted(rows: Row[]): Row[][] {
 
 /** Works out what names what. `words`: every word in the code and the levels. */
 export function tieRows(rows: Row[], words: ReadonlySet<string>, files: ReadonlySet<string>, odd: string[] = []): Content {
-  const shelves: Shelf[] = [], things: Thing[] = [], its: Row[] = [];
+  const shelves: Shelf[] = [], things: Thing[] = [], its: Row[] = [], face = facesOf(files);
   for (const l of sorted(rows)) {
     if (l.length < 2) continue;
     const common = l.map((r) => r.path.split('/')).reduce((a, b) => { const i = a.findIndex((x, n) => x !== b[n]); return i < 0 ? a : a.slice(0, i); });
     shelves.push({ name: l[0]!.sort, path: common.join('/'), many: l.length });
     for (const r of l) {
-      const bare = /^\d+$/.test(r.key), price = priceOf(r.value), byFile = r.key === r.file;
-      things.push({ id: things.length, shelf: shelves.length - 1, key: r.key, name: r.name, file: r.file, nums: Object.entries(r.value).flatMap(([k, v]): [string, number][] => (real(v) && !/(?:^|[_ ])(?:id|order)$/i.test(k) ? [[k.replace(/^_/, '').replaceAll('_', ' '), v]] : [])).slice(0, 12), ...(price !== undefined ? { price } : {}), ...(bare ? {} : { elsewhere: words.has(byFile ? posix.basename(r.file) : r.key) || words.has(r.key) }) });
+      const bare = /^\d+$/.test(r.key), price = priceOf(r.value), byFile = r.key === r.file, picture = bare ? undefined : face(r);
+      things.push({ id: things.length, shelf: shelves.length - 1, key: r.key, name: r.name, file: r.file, nums: Object.entries(r.value).flatMap(([k, v]): [string, number][] => (real(v) && !/(?:^|[_ ])(?:id|order)$/i.test(k) ? [[k.replace(/^_/, '').replaceAll('_', ' '), v]] : [])).slice(0, 12), ...(price !== undefined ? { price } : {}), ...(picture ? { picture } : {}), ...(bare ? {} : { elsewhere: words.has(byFile ? posix.basename(r.file) : r.key) || words.has(r.key) }) });
       its.push(r);
     }
   }
@@ -116,15 +135,15 @@ export function tieRows(rows: Row[], words: ReadonlySet<string>, files: Readonly
         if (lost && !NO_NAME.test(s.value)) gone.push({ from, field, value: s.value, like: to });
         continue;
       }
-      const many = s.many ?? numberOf(s.beside, MANY), price = priceOf(s.beside), chance = numberOf(s.beside, CHANCE), top = s.beside === its[from]!.value;
+      const many = s.many ?? numberOf(s.beside, MANY), price = priceOf(s.beside), chance = numberOf(s.beside, CHANCE), level = levelOf(s.beside), top = s.beside === its[from]!.value;
       // a price beside a name is a price for it
       const how = told === 'names' && price !== undefined && !top ? 'sells' : told, once = `${from} ${id} ${how}`;
       if (id === from || had.has(once)) continue;
       had.add(once);
-      ties.push({ from, to: id, how, field, ...(many !== undefined && !top ? { many } : {}), ...(price !== undefined && !top ? { price } : {}), ...(chance !== undefined && !top ? { chance } : {}) });
+      ties.push({ from, to: id, how, field, ...(many !== undefined && !top ? { many } : {}), ...(price !== undefined && !top ? { price } : {}), ...(chance !== undefined && !top ? { chance } : {}), ...(level !== undefined && !top ? { level } : {}) });
     }
   }
-  return { shelves, things, ties, gone, odd, mark: '' };
+  return { shelves, things, ties, gone, odd, world: NOWHERE, mark: '' };
 }
 
 const kept = new Map<string, { tree: string; made: Promise<Content> }>();
@@ -143,7 +162,7 @@ async function readContent(project: string, tree: string): Promise<Content> {
   for (const l of (await git(project, ['ls-tree', '-r', '-l', '-z', '--full-tree', tree])).split('\0')) { const m = /^100\d+ blob \w+ +(\d+)\t([\s\S]+)$/.exec(l); if (m?.[2]!.startsWith(inside)) sizes.set(m[2]!.slice(inside.length), Number(m[1])); }
   const files = [...sizes.keys()], small = (f: string) => sizes.get(f)! <= BIG, home = posix.dirname(files.filter((f) => /(?:^|\/)project\.godot$/.test(f)).sort((a, b) => a.length - b.length)[0] ?? 'x');
   const isMeta = (f: string) => /\.(?:asset|cs)\.meta$/.test(f), data = files.filter(isData), big = data.filter((f) => !small(f));
-  if (!data.length) return { ...NOTHING, odd };
+  if (!data.length && !files.some((f) => LEVELS.test(f) && !NOT.test(f))) return { ...NOTHING, odd };
   if (big.length) odd.push(`Too big to read here: ${big.slice(0, 3).join(', ')}${big.length > 3 ? ` and ${big.length - 3} more` : ''}.`);
   const own = (f: string) => (f.startsWith(inside) ? f.slice(inside.length) : ''), texts = new Map([...await filesAt(project, tree, (f) => { const o = own(f); return o !== '' && small(o) && (isData(o) || isRest(o) || isMeta(o)); })].map(([f, t]) => [own(f), t]));
   const unity = new Map([...texts].flatMap(([f, t]): [string, string][] => { const g = isMeta(f) && /^guid: (\w+)/m.exec(t)?.[1]; return g ? [[g, f.slice(0, -5)]] : []; }));
@@ -153,8 +172,11 @@ async function readContent(project: string, tree: string): Promise<Content> {
     if (text === undefined) continue;
     try { const l = rowsOf(text, f, { home, unity }); if (l.length) { rows.push(...l); used.add(f); } } catch { wrong.push(f); }
   }
+  const levels: Level[] = [], read = (f: string) => texts.get(f);
+  for (const [f, t] of texts) if (LEVELS.test(f) && !NOT.test(f)) try { levels.push(...levelsOf(t, f, home, read)); } catch { if (!wrong.includes(f)) wrong.push(f); }
   if (wrong.length) odd.push(`Can’t be read: ${wrong.slice(0, 3).join(', ')}${wrong.length > 3 ? ` and ${wrong.length - 3} more` : ''}. Ask your agent to look.`);
   const words = new Set<string>();
   for (const [f, t] of texts) if (!used.has(f) && !isMeta(f)) { for (const m of t.matchAll(/[\w-]+(?:\.(?:tres|asset))?/g)) words.add(m[0]); if (/\.(?:unity|prefab|asset)$/.test(f)) for (const m of t.matchAll(/guid: (\w+)/g)) { const to = unity.get(m[1]!); if (to) words.add(to); } }
-  return tieRows(rows, words, new Set(files), odd);
+  const c = tieRows(rows, words, new Set(files), odd);
+  return { ...c, world: worldOf(levels, c, texts) };
 }

@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { afterEach, describe, expect, it } from 'vitest';
+import { asksFirst } from '../src/engine/owners';
 import { stepFor } from '../src/engine/steps';
-import { Gate, heldName, mayOpen, mayStream, mayVisit, ownErrors, report, viteWord } from '../src/engine/using';
+import { Gate, goesAround, heldName, mayOpen, mayStream, mayVisit, ownErrors, report, viteWord } from '../src/engine/using';
 import { Bridge } from '../src/main/bridge';
 import { appTool, markUsed, usedIn, useFault, useSays } from '../src/shared/using';
 
@@ -46,6 +47,14 @@ describe('what the copy of the app may send', () => {
     expect(mayStream('ws://localhost:3000/_next/webpack-hmr', null)).toBe(true);
   });
   it('names what was held back without what stands behind the question mark', () => { expect(heldName('POST', 'http://localhost:3000/save?key=abc')).toBe('POST localhost:3000/save'); });
+});
+
+it('asks before a command does for real what the copy held back', () => {
+  const held = ['POST 127.0.0.1:4330/api/save', 'GET 127.0.0.1:4330/api/buy'];
+  for (const c of ["curl -s -X POST http://localhost:4330/api/save -d '{}'", 'curl "$BASE/api/buy?item=3"', 'cd x && curl -sd a=1 http://127.0.0.1:4330/other', 'Invoke-RestMethod -Method Post http://localhost:4330/x', `node -e "fetch('http://localhost:4330/x', { method: 'DELETE' })"`, 'curl.exe \\\n --json {} localhost:4330/z'])
+    expect([c, goesAround(c, held)]).toEqual([c, expect.stringContaining('real app')]);
+  for (const c of ['curl -s http://localhost:4330/', 'curl -sSf http://localhost:4330/api/rooms', 'grep -rn "fetch(\'/api/save" src', 'npm test', 'curl -X POST http://localhost:9999/x', 'cat src/api/save.ts']) expect([c, goesAround(c, held)]).toEqual([c, null]);
+  expect(goesAround('curl -X POST http://localhost:4330/api/save', [])).toBeNull();
 });
 
 it('doesn’t blame the app for a request that was held back', () => {
@@ -113,4 +122,10 @@ describe('the way in for the other agents', () => {
   };
   it('brings an agent to the app of its own talk', async () => { expect(await start().said).toContain('the app of s1'); });
   it('closes for whoever doesn’t have the word', async () => { expect(await start((e) => ({ ...e, CAIRVIO_WORD: 'guess' })).over).toBe(''); });
+});
+
+it('asks the person about such a command, also when the agent may go on alone', async () => {
+  const hook = asksFirst(() => '/p', (c) => goesAround(c, ['POST localhost:4330/api/save'])).hooks[0]!, told = (command: string) => hook({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, tool_use_id: '1', cwd: '/p', session_id: '', transcript_path: '' }, '1', { signal: new AbortController().signal });
+  expect(await told('curl -X POST localhost:4330/api/save')).toMatchObject({ hookSpecificOutput: { permissionDecision: 'ask' } });
+  expect(await told('curl localhost:4330/')).toEqual({});
 });

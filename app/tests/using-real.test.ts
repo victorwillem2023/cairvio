@@ -10,7 +10,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 // It opens windows, so it never runs by itself. Without a screen: put xvfb-run -a before it.
 const OPENING = new Set(['GET /@vite/client', 'GET /', 'GET /api/rooms']);
 interface Tried { text: string; came: string[] }
-interface Out { fault?: string; replay: Tried; again: Tried; think: Tried; ways: Record<string, Tried & { stopped: boolean }>; late: string[]; middle: string[]; clipboard: string; plan: Tried; asked: Tried; asked2: Tried; theirs: Tried[]; theirsNext: string[]; next: Record<string, string[]>; open: Record<string, string[]> }
+interface Out { fault?: string; replay: Tried; again: Tried; think: Tried; ways: Record<string, Tried & { stopped: boolean }>; late: string[]; bypass: boolean[]; middle: string[]; clipboard: string; plan: Tried; asked: Tried; asked2: Tried; theirs: Tried[]; theirsNext: string[]; next: Record<string, string[]>; open: Record<string, string[]> }
 describe.skipIf(process.env.CAIRVIO_ELECTRON !== '1')('the hidden copy in Electron', () => {
   let out: Out;
   beforeAll(async () => {
@@ -40,6 +40,7 @@ describe.skipIf(process.env.CAIRVIO_ELECTRON !== '1')('the hidden copy in Electr
     expect(out.late).toEqual([]);
     for (const [on, w] of Object.entries(out.ways)) { expect(w.stopped, `${on}: ${w.text}`).toBe(true); expect(out.open[on]!.length, on).toBeGreaterThan(0); }
   });
+  it('remembers what it held back, for a command that would send it after all', () => { expect(out.bypass).toEqual([true, true, false]); });
   it('leaves the clipboard alone', () => { expect(out.clipboard).toBe('mine'); });
   it('goes to another page without asking the server for it', () => {
     for (const p of [out.plan, out.asked, out.asked2]) expect(new Set(p.came)).toEqual(OPENING);

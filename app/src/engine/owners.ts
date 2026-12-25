@@ -27,7 +27,7 @@ export function outside(command: string, project: string): string | null {
 }
 
 /** Asks the person first, also when the agent may go on by itself: "something I can double-click" is no yes to a place on their computer. */
-export const asksFirst = (project: () => string): HookCallbackMatcher => ({ matcher: 'Bash|PowerShell', hooks: [async (h) => {
-  const why = h.hook_event_name === 'PreToolUse' ? outside(String((h.tool_input as { command?: unknown } | null)?.command ?? ''), project()) : null;
+export const asksFirst = (project: () => string, more: (command: string) => string | null = () => null): HookCallbackMatcher => ({ matcher: 'Bash|PowerShell', hooks: [async (h) => {
+  const command = h.hook_event_name === 'PreToolUse' ? String((h.tool_input as { command?: unknown } | null)?.command ?? '') : '', why = command && (outside(command, project()) ?? more(command));
   return why ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: why } } : {};
 }] });

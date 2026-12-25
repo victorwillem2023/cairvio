@@ -24,6 +24,8 @@ export interface Tools<S> {
   held?: (file: string) => string | null;
   /** What the person took back in a real program since this agent last heard of that. Told once. */
   tookBack?: (session: string) => string | null;
+  /** Why this command needs their yes: it does in the real app what the hidden copy of it held back. */
+  bypass?: (session: string, command: string) => string | null;
   query: AgentQuery;
   /** Everything the agent says and does, as it comes. */
   heard?: (session: string, m: SDKMessage) => void;

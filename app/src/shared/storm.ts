@@ -1,3 +1,16 @@
+import { FIND_KINDS, type FindKind, type Shown } from './finds';
+
+/** The three that think along on the wall, each with a voice of its own. */
+export const MINDS = ['dreamer', 'user', 'doubter'] as const;
+export type Mind = (typeof MINDS)[number];
+/** `play`: it is about a game. */
+export const mindName = (m: Mind, play = false) => ({ dreamer: 'The dreamer', user: play ? 'The player' : 'The user', doubter: 'The doubter' })[m];
+export const MIND_DOES: Record<Mind, string> = { dreamer: 'Takes it somewhere new', user: 'Thinks as someone using it', doubter: 'Finds what goes wrong, and a way out' };
+export const FIND_NAMES: Record<FindKind, string> = { colours: 'Colours', light: 'Light', mood: 'Mood', movement: 'Movement', made: 'How it’s made', idea: 'The idea in it' };
+export const isFindKind = (v: unknown): v is FindKind => FIND_KINDS.some((k) => k === v);
+/** What one of the three stuck on somebody's idea. */
+export interface Remark { by: Mind; text: string }
+
 /** A thought on the ideas board. `from`: the thoughts it grew out of; one that isn't there anymore is skipped. */
 export interface Thought {
   id: string;
@@ -6,8 +19,17 @@ export interface Thought {
   more?: string;
   by: 'you' | 'claude';
   from: string[];
-  /** The strange one of its round. */
-  odd?: true;
+  /** Which of the three it came from. */
+  mind?: Mind;
+  /** The person wants to go on with it. */
+  kept?: true;
+  notes?: Remark[];
+  /** Its picture: a sketch as svg, or what the person brought as the address of a small jpg. */
+  art?: string;
+  /** It was found in a picture, and what kind of thing it is. */
+  find?: FindKind;
+  /** Measured in the picture, not guessed. */
+  colours?: string[];
   x: number;
   y: number;
   at: number;
@@ -17,13 +39,18 @@ export interface Thought {
   went?: { as: Goes; session: string };
 }
 export type Goes = 'try' | 'real' | 'keep';
-/** `wild`: far apart from each other; `wilder`: further than this one; `more`: close to it; `mix`: out of two. */
-export type How = 'wild' | 'wilder' | 'more' | 'mix';
+/** `wild`: all three answer; `wilder`: further than this one; `more`: close to it; `mix`: out of two; `change`: the same one, with something different. */
+export type How = 'wild' | 'wilder' | 'more' | 'mix' | 'change';
 export interface Spot { x: number; y: number }
 /** Asked for, and not here yet. Without `from` it starts from the app itself. */
-export interface Coming { key: string; how: How; from: string[]; spots: Spot[] }
+export interface Coming { key: string; how: How; from: string[]; spots: Spot[]; /** Missing: it looks for ideas in a picture. */ mind?: Mind }
+/** What came in so far of what is on its way, also halfway a sketch. */
+export interface Part { text: string; more: string; art?: string }
+export interface Live { project: string; key: string; parts: Part[] }
+/** One small thing to try, made out of what was kept. `of`: the thoughts it came from; `page`: where it stands, once it is made. */
+export interface Concept { of: string[]; at: number; name: string; say: string; page?: string; /** So many lines are written. */ lines?: number }
 /** `spots`: where the person put an idea that was tried and has no thought here, by its session or its page. */
-export interface Storm { thoughts: Thought[]; spots: Record<string, Spot>; coming: Coming[]; /** The thought that was dropped last can come back. */ back?: true }
+export interface Storm { thoughts: Thought[]; spots: Record<string, Spot>; coming: Coming[]; /** These don't think along now. */ off: Mind[]; concept?: Concept; /** The thought that was dropped last can come back. */ back?: true }
 
 export interface StormApi {
   get(project: string): Promise<Storm>;
@@ -32,8 +59,29 @@ export interface StormApi {
   move(project: string, id: string, to: Spot): Promise<void>;
   drop(project: string, id: string): Promise<void>;
   undrop(project: string): Promise<void>;
-  /** Asks a small model for other takes. It uses a little of the person's plan. */
-  wild(project: string, how: How, from: string[]): Promise<void>;
+  /** Lets them think along. It uses a little of the person's plan. `words`: what should be different, for a change. */
+  wild(project: string, how: How, from: string[], words?: string): Promise<void>;
+  /** Stops everything that is on its way. */
+  stop(project: string): Promise<void>;
+  keep(project: string, id: string, on: boolean): Promise<void>;
+  /** Lets one of the three think along, or not. */
+  mind(project: string, mind: Mind, on: boolean): Promise<void>;
+  /** A picture the person brings along. `small`: how it stands on the board. What makes it work comes beside it. */
+  picture(project: string, shown: Shown, small: string, name: string, at: Spot): Promise<string>;
+  /** Looks again in a picture that is on the board. */
+  look(project: string, id: string): Promise<void>;
+  /** Makes one small thing to try out of what was kept. */
+  concept(project: string): Promise<void>;
+  conceptStop(project: string): Promise<void>;
+  onLive(cb: (now: Live) => void): () => void;
+  /** The boards that have no project yet, the newest first. */
+  loose(): Promise<LooseBoard[]>;
+  /** A new board without a project. Gives the name it goes by everywhere a project is asked. */
+  begin(): Promise<string>;
+  /** Throws a board without a project away. */
+  away(key: string): Promise<void>;
+  /** What a new project would take along from this board. */
+  given(key: string): Promise<Given>;
   /** One quick drawing of it, in the studio. */
   sketch(project: string, id: string): Promise<void>;
   /** The session that goes on with it. */
@@ -41,18 +89,45 @@ export interface StormApi {
   onChange(cb: (now: { project: string; storm: Storm }) => void): () => void;
 }
 
+/** A board that stands by itself, before there is a project. */
+export const isLoose = (project: string) => /^idea:[\w-]+$/.test(project);
+export interface LooseBoard { key: string; title: string; at: number; ideas: number; kept: number }
+/** What goes from a board into a new project. `start`: the new project that it is in already, and that isn't made yet. */
+export interface Given {
+  key: string;
+  /** What the person threw in, in their words, the first one first. */
+  said: string[];
+  kept: { text: string; more: string; art?: string }[];
+  /** They didn't want these. */
+  gone: string[];
+  concept?: { name: string; say: string; html: string };
+  start?: string;
+}
+const line = (t: string) => t.replace(/\s+/g, ' ').trim();
+/** The board in words, for everyone who thinks along on the project. `words`: what they have already. */
+export function givenText(g: Pick<Given, 'said' | 'kept' | 'gone'> & { concept?: { name: string; say: string } | undefined }, words = ''): string {
+  const said = g.said.filter((s) => !words.includes(s));
+  const all = [
+    ...(g.kept.length ? ['I kept these ideas. Build on them:', ...g.kept.map((k) => `- ${line(k.text)}${k.more ? `: ${line(k.more)}` : ''}`)] : []),
+    ...(said.length ? ['I also threw in:', ...said.map((s) => `- ${line(s)}`)] : []),
+    ...(g.concept ? [`I brought it together in one small sketch to try, "${line(g.concept.name)}": ${line(g.concept.say)}`] : []),
+    ...(g.gone.length ? ['I dropped these, so leave them out:', ...g.gone.map((t) => `- ${line(t)}`)] : []),
+  ];
+  return all.length ? `From my idea board, where I brainstormed about this first.\n${all.join('\n')}` : '';
+}
+
 /** How big a card is at least taken to be when a place for the next one is looked for. */
-export const WIDE = 240, TALL = 164;
-const SKETCH = 160, AIR = 26, /** What a tried idea can need, where its words aren't known. */ TRIED = 250, /** And what is still to be thought up. */ COMES = 210;
-export const COUNT: Record<How, number> = { wild: 5, wilder: 4, more: 3, mix: 3 };
+export const WIDE = 260, TALL = 104;
+const SKETCH = 164, AIR = 26, /** The notes stick out at the side. */ NOTES = 48, /** Under a thought of the person's own there is room for three. */ NOTE = 66, /** What a tried idea can need, where its words aren't known. */ TRIED = 250, /** And what is still to be thought up. */ COMES = 292;
+export const COUNT: Record<Exclude<How, 'wild'>, number> = { wilder: 2, more: 2, mix: 1, change: 1 };
 export interface Box extends Spot { tall: number }
 /** How tall a card gets with these words, rather a line too many than one too few. */
-export const tallOf = (text = '', more = '') => Math.max(TALL, 54 + Math.ceil(text.length / 23) * 20 + (more ? 6 + Math.ceil(more.length / 26) * 21 : 0));
-export const boxOf = (t: Spot & Partial<Pick<Thought, 'text' | 'more' | 'drawing'>>): Box => ({ x: t.x, y: t.y, tall: tallOf(t.text, t.more) + (t.drawing ? SKETCH : 0) });
+export const tallOf = (text = '', more = '') => Math.max(TALL, 54 + Math.ceil(text.length / 27) * 20 + (more ? 6 + Math.ceil(more.length / 34) * 19 : 0));
+export const boxOf = (t: Spot & Partial<Pick<Thought, 'text' | 'more' | 'drawing' | 'art' | 'notes' | 'by'>>): Box => ({ x: t.x, y: t.y, tall: tallOf(t.text, t.more) + (t.drawing || t.art ? SKETCH : (t.by === 'you' ? 3 : t.notes?.length ?? 0) * NOTE) });
 export const comingBox = (at: Spot): Box => ({ x: at.x, y: at.y, tall: COMES });
 export const triedBox = (at: Spot): Box => ({ x: at.x, y: at.y, tall: TRIED });
 
-export const hits = (a: Box, b: Box, air = AIR) => a.x < b.x + WIDE + air && b.x < a.x + WIDE + air && a.y < b.y + b.tall + air && b.y < a.y + a.tall + air;
+export const hits = (a: Box, b: Box, air = AIR) => Math.abs(a.x - b.x) < WIDE + (air > 0 ? air + NOTES : air) && a.y < b.y + b.tall + air && b.y < a.y + a.tall + air;
 /** The free place nearest to where it was dropped, for a card this tall. */
 export function freeSpot(want: Spot, taken: Box[], tall = TALL): Spot {
   for (let ring = 0; ring < 40; ring++) {
@@ -73,27 +148,31 @@ export function settle(cards: { key: string; tall: number; at?: Spot | undefined
     if (box && !all.some((b) => hits(box, b, -24))) all.push(box); else homeless.push(t);
   }
   for (const t of homeless) {
-    const at = freeSpot(t.at ?? { x: -515, y: -250 }, all, t.tall);
+    const at = freeSpot(t.at ?? { x: -560, y: -250 }, all, t.tall);
     all.push({ ...at, tall: t.tall });
     moves.set(t.key, at);
   }
   return moves;
 }
-/** Places for new thoughts around the ones they grow out of: all round for a first one, and outward from where that came from for the next. */
+/** One card and what sticks out of it, across and down. */
+const [COLUMN, ROW] = [WIDE + NOTES + AIR + 14, COMES + AIR + 22];
+/** Places for new thoughts, in rows around the ones they grow out of: first beside them, then above, because a screen is wide. Further on they lead away from where that one came from. */
 export function spread(from: Box[], n: number, taken: Box[], before?: Spot): Spot[] {
   const mid = from.length ? { x: from.reduce((s, b) => s + b.x, 0) / from.length, y: from.reduce((s, b) => s + b.y, 0) / from.length } : { x: 0, y: 0 };
-  const out = before && (before.x !== mid.x || before.y !== mid.y) ? Math.atan2(mid.y - before.y, mid.x - before.x) : null;
-  const all = [...taken];
-  return Array.from({ length: n }, (_, i) => {
-    const a = out === null ? -Math.PI / 2 + (i / n) * 2 * Math.PI : out + (n > 1 ? (i / (n - 1) - 0.5) * Math.PI * 0.95 : 0);
-    let at: Spot = mid;
-    for (let far = from.length ? 1 : 0.75; far < 9; far += 0.12) {
-      at = { x: Math.round(mid.x + Math.cos(a) * 350 * far), y: Math.round(mid.y + Math.sin(a) * 235 * far) };
-      if (!all.some((b) => hits({ ...at, tall: COMES }, b))) break;
-    }
+  const back = before ? { x: Math.sign(Math.round((before.x - mid.x) / COLUMN)), y: Math.sign(Math.round((before.y - mid.y) / ROW)) } : { x: 0, y: 0 };
+  const cells = Array.from({ length: 23 * 23 }, (_, i) => ({ x: (i % 23) - 11, y: Math.floor(i / 23) - 11 }))
+    .map((c) => ({ ...c, far: c.x ** 2 + (c.y * (c.y > 0 ? 2 : 1.3)) ** 2 + (c.x * back.x + c.y * back.y > 0 ? 3 : 0) })).sort((a, b) => a.far - b.far || a.x - b.x);
+  const all = [...taken], spots: Spot[] = [];
+  for (const c of cells) {
+    if (spots.length === n) break;
+    // not quite in line, as one hangs things on a wall
+    const at = { x: Math.round(mid.x + c.x * COLUMN + ((c.y * 5) % 7)), y: Math.round(mid.y + c.y * ROW + ((c.x * 7 + c.y) % 10)) };
+    if (all.some((b) => hits({ ...at, tall: COMES }, b))) continue;
     all.push({ ...at, tall: COMES });
-    return at;
-  });
+    spots.push(at);
+  }
+  while (spots.length < n) { const at = freeSpot(mid, all, COMES); all.push({ ...at, tall: COMES }); spots.push(at); }
+  return spots;
 }
 
 /** What the agent gets: the words from the box, and the plan the dialog promised. Without Cairvio nothing else holds the agent back, so it is said in the message. */

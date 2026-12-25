@@ -7,6 +7,7 @@ import { BriefLines } from './Brief';
 import { complete, placeFrom, START } from '../shared/places';
 import { AskBig, BigGiven } from './Choices';
 import { Composer } from './Composer';
+import { FromBoard } from './NewProject';
 import { Icon, type IconName } from './Icon';
 import { PlacePick, useServices } from './Places';
 import { Along, Say } from './Say';
@@ -65,7 +66,7 @@ const Quiet = ({ text, onOpen }: { text: string; onOpen?: (() => void) | undefin
 const Changed = ({ list }: { list: { id: string; text: string }[] }) => (list.length ? <ul className="was">{list.map((x) => <li key={x.id}>{x.text}</li>)}</ul> : null);
 
 /** A new project, from its first sentence to its first card, on one line. */
-export function Start({ s, project, onSession, onGone, onAgents }: { /** To the agents in Settings. */ onAgents: () => void; s: Started; project: Project; onSession: (id: string) => void; onGone: () => void }) {
+export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /** Back to the ideas board it started from. */ onBoard?: (key: string) => void; /** To the agents in Settings. */ onAgents: () => void; s: Started; project: Project; onSession: (id: string) => void; onGone: () => void }) {
   const [d, setDrawing] = useState<Drawing | null>(null);
   useEffect(() => {
     if (!s.path || !s.drawing) return;
@@ -129,6 +130,7 @@ export function Start({ s, project, onSession, onGone, onAgents }: { /** To the 
       <header className="top"><h1>{s.name && s.path ? s.name : 'New project'}</h1>{!s.path && <button className="button quiet" disabled={!!s.doing} onClick={() => { cairvio.starting.drop(s.id).then(onGone, (e) => setWhy(said(e))); }}>Throw it away</button>}</header>
       <div className="scroll" ref={scroller}><div className="column birth">
         {wordsOf(s).map((w, i) => <div key={i} className="you"><p>{w}</p></div>)}
+        {s.board && <FromBoard g={s.board} onOpen={onBoard && !s.path && !s.doing ? () => onBoard(s.board!.key) : undefined} />}
         <ol>
           <ScoutLine s={s} onGoal={onGoal} onStop={onStop} onOpen={weigh} />
           <Moment icon="talk" title="A few questions first" side="About you and the app">

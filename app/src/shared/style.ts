@@ -1,3 +1,4 @@
+import type { Shown } from './finds';
 /** A whole style, laid over an app that knows nothing of it. Everything in it is a colour or one of a few words, so a style an agent made can never carry code of its own into a page. */
 export interface Colours { paper: string; ink: string; /** What stands out, and two more beside it. */ accents: [string, string, string] }
 export const CORNERS = ['own', 'square', 'small', 'round', 'wavy'] as const;
@@ -20,8 +21,6 @@ export interface Mix { styles: string[]; blend: number; shape: 0 | 1; letters: 0
 export interface Hard { text: string; now: number; was: number }
 /** What came of trying a style on the app. `reached`: how many of its colours a style can get at. */
 export interface Tried { reached: number; hard: Hard[]; /** Text on a picture, which can't be measured. */ onPicture: number }
-/** A picture someone brings along, to take the style from. `colours`: measured in it, the largest first. */
-export interface Shown { jpg: Uint8Array; colours: string[] }
 export interface StyleApi {
   /** The styles the person made. */
   own(): Promise<Style[]>;

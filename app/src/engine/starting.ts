@@ -7,6 +7,7 @@ import { choseOf, nextBig } from '../shared/choices';
 import { toChoose } from '../shared/again';
 import { againPart, ownFits } from './again';
 import { ideaOf } from '../shared/scout';
+import { boardFiles, boardPart } from './given';
 import { Plain, scoutPart, type Scout } from './scout';
 import { saidBefore } from '../shared/story';
 import { choicesPart, MOST, toFound, weighPrompt, WEIGHED } from './choices';
@@ -127,7 +128,7 @@ ${QUESTIONS.map((q) => `- **${q.ask}** ${q.id === 'first' ? `${cell(firstOf(s) ?
 
 ## The smallest useful version
 ${cell(firstOf(s) ?? '')}. The rest can wait.
-${againPart(s)}${scoutPart(s)}${s.cards?.length ? `
+${boardPart(s)}${againPart(s)}${scoutPart(s)}${s.cards?.length ? `
 ## First cards
 ${s.cards.map((c, i) => `${i + 1}. **${cell(c.title)}** (${c.size.toLowerCase()}): ${cell(c.what)}`).join('\n')}
 ` : ''}`;
@@ -149,9 +150,9 @@ ${choicesPart(s, new Date().toISOString().slice(0, 10))}`;
 }
 
 /** What a new project says about itself. A first version in one go decided nothing yet, so then there is only the wish. */
-export const pagesOf = (s: Start): Record<string, string> => (s.quick
-  ? { 'docs/PRODUCT.md': `# ${cell(s.name)}: the product\n\n## What it is\n${s.words.trim().split('\n').map((l) => `> ${l}`).join('\n')}\n\nNothing is decided yet. The first version is being made, and what it has to keep doing comes here once the owner builds on it.\n` }
-  : { 'docs/PRODUCT.md': productPage(s), 'docs/ARCHITECTURE.md': architecturePage(s) });
+export const pagesOf = (s: Start): Record<string, string | Buffer> => ({ ...boardFiles(s), ...(s.quick
+  ? { 'docs/PRODUCT.md': `# ${cell(s.name)}: the product\n\n## What it is\n${s.words.trim().split('\n').map((l) => `> ${l}`).join('\n')}\n\nNothing is decided yet. The first version is being made, and what it has to keep doing comes here once the owner builds on it.\n${boardPart(s)}` }
+  : { 'docs/PRODUCT.md': productPage(s), 'docs/ARCHITECTURE.md': architecturePage(s) }) });
 
 /** What the big choices are looked for in: what the app is, and the parts its answers already gave it. */
 export const weighedOn = (s: Start) => `${productPage(s)}
@@ -328,15 +329,23 @@ export class Starts {
     return s;
   }
 
-  begin(wanted: string): string {
+  begin(wanted: string, board?: Start['board']): string {
     const words = String(wanted).trim().slice(0, 4000);
     if (!words) throw Error('Say what you want to make first.');
-    const s: Start = { id: randomUUID(), at: Date.now(), words, name: '', wishes: null, answers: {} };
+    const s: Start = { id: randomUUID(), at: Date.now(), words, ...(board ? { board } : {}), name: '', wishes: null, answers: {} };
     this.all = [s, ...this.all];
     this.save();
     void this.wish(s.id);
     void this.before(s.id);
     return s.id;
+  }
+  /** They went back to the board: what it gives now takes the place of what came along before. */
+  board(id: string, wanted: string, board: NonNullable<Start['board']>) {
+    const s = this.get(id), words = String(wanted).trim().slice(0, 4000);
+    if (s.path || s.doing || s.quick) throw Error('The project is made already. Your board stands in it, under Ideas.');
+    this.set(id, { board, ...(words ? { words } : {}) });
+    this.reweigh(id);
+    if (s.answers.first === undefined) void (this.thinking.get(`wishes ${id}`) ?? Promise.resolve()).then(() => { if (this.all.some((x) => x.id === id)) void this.wish(id); });
   }
   /** Comes in while the person answers the first questions. Without it they say the last one in their own words. */
   private wish(id: string): Promise<void> {
@@ -469,10 +478,10 @@ export class Starts {
   }
 
   /** Makes a project and a first version in it, without asking anything. */
-  quick(wanted: string, parent: string): string {
+  quick(wanted: string, parent: string, board?: Start['board']): string {
     const words = String(wanted).trim().slice(0, 4000);
     if (!words) throw Error('Say what you want to make first.');
-    const s: Start = { id: randomUUID(), at: Date.now(), words, name: '', wishes: null, answers: {}, quick: { parent, versions: [] } };
+    const s: Start = { id: randomUUID(), at: Date.now(), words, ...(board ? { board } : {}), name: '', wishes: null, answers: {}, quick: { parent, versions: [] } };
     this.all = [s, ...this.all];
     this.save();
     void this.quickOn(s.id);
@@ -501,7 +510,7 @@ export class Starts {
     await this.busy(id, 'Making a place for it', async () => {
       if (!this.get(id).path) {
         const { words, name } = this.get(id);
-        const [known, found] = await Promise.all([name || this.tools.think.wishes(words).then((w) => w.name.replace(/\s+/g, ' ').trim().slice(0, 40), () => ''), ownFits(this.tools.again?.fits, words)]);
+        const [known, found] = await Promise.all([name || this.tools.think.wishes(ideaOf(this.get(id))).then((w) => w.name.replace(/\s+/g, ' ').trim().slice(0, 40), () => ''), ownFits(this.tools.again?.fits, words)]);
         this.set(id, { wishes: [], name: freeName(known || nameFrom(words), quick.parent, id), ...(found.length ? { again: { settled: true, found } } : {}) });
         const path = await this.tools.maker.make(this.get(id), quick.parent);
         await this.tools.made(path);

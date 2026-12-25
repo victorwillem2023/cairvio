@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync, renameSync } from 'node:fs';
-import { CORNERS, DEPTHS, EDGES, GROUNDS, LETTERS, nameOf, stylesWith, toMix, toStyle, type Hard, type Mix, type Shown, type Style } from '../shared/style';
+import { CORNERS, DEPTHS, EDGES, GROUNDS, LETTERS, nameOf, stylesWith, toMix, toStyle, type Hard, type Mix, type Style } from '../shared/style';
+import type { Shown } from '../shared/finds';
 import { besidePicture, LOOK } from './picture';
 import { DATA, fence, list, readOnce, rows, type OneShot } from './reader';
 import { saveFile } from './save';

@@ -4,35 +4,52 @@
 .storm .world { position: absolute; top: 0; left: 0; width: 0; height: 0; transform-origin: 0 0; }
 .storm .world.glide { transition: transform 380ms cubic-bezier(.3, .8, .3, 1); }
 .storm .world > svg { position: absolute; overflow: visible; pointer-events: none; }
-.storm .world path { fill: none; stroke-width: 2.5; opacity: .7; stroke-linecap: round; }
-.storm .world .fresh { stroke-dasharray: 1; animation: reach-out 520ms ease-out backwards; }
-.storm .world .thinking { stroke-dasharray: .03 .03; opacity: .35; animation: flow 1.4s linear infinite; }
-@keyframes reach-out { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@keyframes flow { to { stroke-dashoffset: -.12; } }
+.storm .world path { fill: none; stroke: #6c6c78; stroke-width: 2; } .storm .world .busy { stroke-dasharray: 5 7; opacity: .6; }
 
-.thought { --hue: var(--edge); --hue2: var(--hue); position: absolute; top: 0; left: 0; cursor: pointer; outline: none; user-select: none; }
-.thought .in { position: relative; display: grid; gap: 6px; padding: 14px 16px; border: 1.5px solid transparent; border-radius: 18px; background: linear-gradient(var(--card), var(--card)) padding-box, linear-gradient(120deg, color-mix(in srgb, var(--hue) 80%, transparent), color-mix(in srgb, var(--hue2) 80%, transparent)) border-box, var(--bg); box-shadow: 0 6px 18px rgb(0 0 0 / 28%); transition: box-shadow 160ms, scale 160ms, rotate 160ms; animation: 460ms cubic-bezier(.2, 1.35, .4, 1) backwards; }
-@keyframes born { from { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.3); } }
-.thought strong { font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; } .thought p { color: var(--soft); line-height: 1.45; overflow-wrap: anywhere; }
-/* your own thoughts carry the colour, what grew from them only its edge */
-.thought.own .in { background: linear-gradient(color-mix(in srgb, var(--hue) 20%, var(--card)), color-mix(in srgb, var(--hue2) 20%, var(--card))) padding-box, linear-gradient(120deg, var(--hue), var(--hue2)) border-box; } .thought.own strong { font-size: 16px; color: var(--text); }
-.thought.odd .in { border-radius: 30px 14px 34px 12px / 16px 32px 14px 28px; rotate: -1.6deg; } .thought .tag { justify-self: start; background: color-mix(in srgb, var(--hue) 18%, transparent); color: var(--hue); font-size: 12px; }
-.thought.was .in { border: 1.5px dashed var(--edge); background: var(--bg); box-shadow: none; } .thought.was .mark, .went { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
-.thought:hover .in { box-shadow: 0 8px 24px rgb(0 0 0 / 45%); } .thought:is(.picked, :focus-visible) .in { box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 75%, transparent), 0 8px 24px rgb(0 0 0 / 45%); } .thought:is(.picked, :focus-visible) { z-index: 2; }
-/* seen from far away, the one you picked stays readable */
-.thought:is(.picked, :focus-visible) .in { scale: var(--up); }
+.thought { --hue: var(--edge); position: absolute; top: 0; left: 0; cursor: pointer; outline: none; user-select: none; }
+.thought .in { position: relative; border: 1px solid var(--edge); border-radius: var(--r); background: var(--card); overflow: hidden; transition: scale 160ms, border-color 160ms; } .thought .in.born { animation: born 420ms cubic-bezier(.2, 1.3, .4, 1) backwards; }
+@keyframes born { from { opacity: 0; transform: translateY(16px) scale(.6); } }
+.thought .says { display: grid; gap: 3px; padding: 9px 13px 12px; } .thought .says > small { font-size: 12px; color: var(--hue); }
+.thought strong { font-size: 14px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; } .thought p { font-size: 13px; color: var(--soft); line-height: 1.4; overflow-wrap: anywhere; }
+.art { display: block; width: 100%; aspect-ratio: 8 / 5; object-fit: cover; background: var(--bg); pointer-events: none; }
+.pin { position: absolute; z-index: 2; left: 50%; top: -6px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--hue); box-shadow: 0 0 0 3px var(--bg); }
+.thought.own { color: var(--text); } .thought.own .in { border-color: #6b5226; background: #241d10; } .thought.own strong { font-size: 16px; color: var(--text); }
+.thought.kept .in { border-color: var(--green); }
+.heart { position: absolute; z-index: 2; top: 8px; right: 8px; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--edge); border-radius: 9px; background: #0e0e10e6; color: var(--soft); } .heart svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; } .heart:hover { color: var(--text); }
+.heart[aria-pressed='true'] { border-color: var(--green); background: #12261c; color: var(--green); } .heart[aria-pressed='true'] svg { fill: currentColor; } .thought:is(.found, .own.kept) .says { padding-right: 50px; }
+/* what the others stuck on it hangs over its edge */
+.stuck { position: absolute; z-index: 3; top: 62px; right: -48px; width: 138px; display: grid; gap: 6px; pointer-events: none; } .stuck.low { top: calc(100% - 8px); right: auto; left: 18px; width: 200px; }
+.stuck li { padding: 7px 10px 9px; border: 1px solid color-mix(in srgb, var(--hue) 60%, var(--card)); border-radius: 8px; background: color-mix(in srgb, var(--hue) 20%, var(--card)); box-shadow: 0 6px 16px rgb(0 0 0 / 50%); font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; animation: born 400ms cubic-bezier(.2, 1.3, .4, 1) backwards; } .stuck b { display: block; font-size: 12px; font-weight: 600; color: var(--hue); }
+.thought .found-colours { display: flex; gap: 4px; margin-top: 4px; } .thought .found-colours i { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--edge); }
+.thought.coming { cursor: default; } .thinks { display: flex; align-items: center; justify-content: center; gap: 7px; background: color-mix(in srgb, var(--hue) 7%, var(--bg)); } .thinks i, .along .busy i { animation: think 1.1s ease-in-out infinite; } .thinks i { width: 8px; height: 8px; border-radius: 50%; background: var(--hue); } .thinks i:nth-child(2) { animation-delay: 160ms; } .thinks i:nth-child(3) { animation-delay: 320ms; }
+.thought.was .in { display: grid; gap: 6px; padding: 12px 14px; border-style: dashed; background: var(--bg); } .thought.was .mark, .went { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.thought:hover .in { border-color: #6a6a76; } .thought.kept:hover .in { border-color: var(--green); } .thought:is(.picked, :focus-visible) .in { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); } .thought:is(.picked, :focus-visible) { z-index: 2; }
+/* seen from far away, an idea that was tried stays readable */
+.thought.was:is(.picked, :focus-visible) .in { scale: var(--up); }
 .thought.lifted { z-index: 3; pointer-events: none; cursor: grabbing; } .thought.lifted .in { scale: 1.04; rotate: 1.5deg; box-shadow: 0 18px 40px rgb(0 0 0 / 55%); opacity: .92; }
 .thought.both .in { scale: 1.05; box-shadow: 0 0 0 4px color-mix(in srgb, var(--hue) 55%, transparent); } .choosing .thought:not(.was) { cursor: copy; }
 .went { justify-self: start; min-height: 26px; padding: 0 9px; border: 1px solid currentColor; border-radius: 13px; background: transparent; } .went.green { color: var(--green); } .went:hover { background: var(--hover); } .thought .gave { padding-left: 9px; border-left: 2px solid var(--green); }
-.sketch { display: grid; justify-items: center; align-content: center; gap: 8px; min-height: 130px; margin: -4px -6px 4px; border-radius: var(--r); overflow: hidden; background: var(--bg); color: var(--soft); text-align: center; } .sketch * { pointer-events: none; } .sketch .sheet-of { width: 100%; gap: 3px; }
-.ghost { position: absolute; top: 0; left: 0; display: flex; align-items: center; justify-content: center; gap: 7px; border: 1.5px dashed color-mix(in srgb, var(--hue) 55%, transparent); border-radius: 18px; background: color-mix(in srgb, var(--hue) 5%, var(--bg)); animation: come 260ms calc(var(--i) * 70ms) backwards; }
-.ghost i { width: 8px; height: 8px; border-radius: 50%; background: var(--teal); animation: think 1.1s calc(var(--i) * 90ms) ease-in-out infinite; } .ghost i:nth-child(2) { background: var(--sage); animation-delay: calc(var(--i) * 90ms + 160ms); } .ghost i:nth-child(3) { background: var(--sand); animation-delay: calc(var(--i) * 90ms + 320ms); }
+.sketch { display: grid; justify-items: center; align-content: center; gap: 8px; min-height: 130px; overflow: hidden; background: var(--bg); color: var(--soft); text-align: center; } .sketch * { pointer-events: none; } .sketch .sheet-of { width: 100%; gap: 3px; }
 @keyframes think { 0%, 60%, 100% { opacity: .25; translate: 0 0; } 30% { opacity: 1; translate: 0 -5px; } }
 
 .tools { position: absolute; z-index: 5; display: flex; align-items: center; gap: 6px; max-width: calc(100% - 20px); padding: 6px; border: 1px solid var(--edge); border-radius: 12px; background: var(--card); box-shadow: 0 10px 28px rgb(0 0 0 / 50%); cursor: default; }
-.tools .button, .tools .opens { min-height: 32px; height: 32px; padding: 0 11px; } .tools .opens.boxed { color: var(--text); border-color: var(--edge); } .tools .opens.tool { width: 32px; padding: 0; justify-content: center; }
-.tools.corner { right: 14px; bottom: 14px; z-index: 4; gap: 2px; padding: 3px; box-shadow: none; } .tools.corner .tool { width: 30px; height: 30px; } .tools.corner .button { border-color: transparent; background: transparent; }
+.tools .button, .tools .opens { min-height: 32px; height: 32px; padding: 0 11px; } .tools .opens.boxed { color: var(--text); border-color: var(--edge); } .tools .opens.tool { color: var(--text); width: 32px; padding: 0; justify-content: center; }
+.tools.corner { left: 14px; bottom: 14px; z-index: 4; gap: 2px; padding: 3px; box-shadow: none; } .tools.corner .tool { width: 30px; height: 30px; } .tools.corner .button { border-color: transparent; background: transparent; }
 .invite { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 24px; text-align: center; pointer-events: none; } .invite h2 { font-size: 26px; font-weight: 600; }
 .tip { position: absolute; top: 14px; left: 50%; translate: -50% 0; padding: 8px 14px; border-radius: var(--in); background: var(--blue); color: #0b1522; font-weight: 600; pointer-events: none; }
 .storm .dock .column > p { font-size: 12px; text-align: center; }
 @media (max-width: 1000px) { .top .find { min-width: 0; flex-shrink: 4; } .top .find input { width: 100px; } }
+
+.along { display: flex; gap: 2px; margin-right: auto; } .storm .top h1 { flex: 0 1 auto; } .along button { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: none; white-space: nowrap; } .along button:hover { background: var(--hover); } .along i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--hue); }
+.along [aria-pressed='false'] { color: var(--dim); text-decoration: line-through; } .along [aria-pressed='false'] i { border: 1.5px solid var(--hue); background: none; }
+.changes { display: flex; align-items: center; gap: 10px; } .storm .dock .column > .changes { font-size: 13px; text-align: left; } .changes span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .changes .art { width: 56px; border-radius: 6px; }
+/* the one concept */
+.concept { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(270px, 1fr); gap: 28px; align-content: start; padding: 24px; } .concept :is(h2, h3, p, ul) { margin: 0; padding: 0; } .concept .frame { display: grid; place-items: center; aspect-ratio: 16 / 10; border-radius: 12px; overflow: hidden; background: #000; } .concept iframe { display: block; width: 100%; height: 100%; border: 0; } .concept .none { display: grid; justify-items: center; gap: 12px; padding: 20px; text-align: center; }
+.concept .try > p { margin-top: 10px; } .concept .what { display: grid; gap: 10px; align-content: start; } .concept h2 { font-size: 28px; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; } .concept .what > p { font-size: 15px; } .concept h3 { margin-top: 14px; font-size: 14px; font-weight: 600; } .concept ul { display: grid; gap: 8px; list-style: none; } .concept li { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; align-items: center; } .concept li .art { border-radius: 6px; } .concept .choices { justify-content: flex-start; margin-top: 14px; }
+/* a small window needs the room for the buttons, and the menu already says where you are */
+@media (max-width: 1080px) { .storm .top:has(.along) h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-width: 900px) { .concept { grid-template-columns: minmax(0, 1fr); padding: 16px; } .along button { padding: 0 7px; } }
+/* on the page of a new project */
+.from-board { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--card); } .from-board header { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .from-board ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; } .from-board li { display: grid; gap: 6px; align-content: start; font-size: 13px; line-height: 1.35; } .from-board .art { border-radius: 8px; }
+.ways .new { border-color: #6b5226; background: #241d10; }
+.boards { display: grid; gap: 8px; margin-top: 18px; } .boards h3 { margin: 0; font-size: 14px; font-weight: 600; } .boards ul { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); } .boards li { display: flex; align-items: center; gap: 8px; padding-right: 10px; } .boards li + li { border-top: 1px solid var(--line); } .boards .open { flex: 1; min-width: 0; display: grid; gap: 2px; padding: 11px 14px; border: 0; background: none; text-align: left; } .boards .open strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; } .boards .sure { display: flex; gap: 6px; }

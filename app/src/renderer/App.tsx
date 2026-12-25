@@ -24,7 +24,9 @@ import { placesIn, Sidebar, type Where } from './Sidebar';
 import { opensOn, wasOn } from './where';
 import { Along, Say } from './Say';
 import { Start } from './Start';
-import { Begin, QuickStart } from './First';
+import { QuickStart } from './First';
+import { NewProject } from './NewProject';
+import { isLoose } from '../shared/storm';
 import { isPlaying, isSettled } from '../shared/quick';
 import { Storm } from './Storm';
 import { Studio } from './Studio';
@@ -60,7 +62,7 @@ export function App() {
   const [view, setView] = useState<SessionView | null>(null);
 
   const [starts, setStarts] = useState<Started[]>([]);
-  /** A project that isn't made yet, or `new` for one that has no first sentence yet. */
+  /** A project that isn't made yet, `new` for one that has no first sentence yet, or the ideas board it can start from. */
   const [unmade, setUnmade] = useState<string | null>(null);
 
   useEffect(() => {
@@ -296,8 +298,8 @@ export function App() {
       <div className={says ? 'place' : 'place bare'}>
       <Boundary at={`${openId} ${unmade} ${project.path} ${place} ${visit}`} onBack={() => visitPlace('board')}>
         {openId ? (view && <Session key={view.id} view={view} start={starts.find((s) => s.id === view.first?.start)} onStart={() => visitPlace('start')} onThrow={() => setAsking('throw')} appOpen={withApp === view.id} sessions={sessions} linked={family} onSession={show} home={projects.find((p) => p.path === view.project)?.name ?? 'your project'} onHome={toProject} onBoard={() => visitPlace('board')} onShut={() => void close(view.id)} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); setDrawnIn(view.id); }} onStudio={(k) => { visitPlace('studio'); setKind(k); }} onChecks={() => { visitPlace('settings'); setSettingsAt('checks'); }} onAgents={toAgents} uses={projects.some((p) => p.path === view.project && p.cairvio)} />)
-          : unmade && !begun ? <Begin onBegun={setUnmade} />
-          : start && (open ? unmade || place === 'start' : place === 'start') ? start.quick ? <QuickStart key={start.id} s={start} project={project} sessions={sessions} onAgents={toAgents} onSession={(id) => { setPlace('board'); show(id); }} onThrow={() => { if (start.path) setAsking('throw'); else void cairvio.starting.drop(start.id).then(() => { setUnmade(null); setPlace('board'); }, () => undefined); }} /> : <Start onAgents={toAgents} key={start.id} s={start} project={project} onSession={(id) => { setPlace('board'); setOpenId(id); }} onGone={() => { setUnmade(null); setPlace('board'); }} />
+          : unmade && !begun ? <NewProject key={unmade} at={unmade} onBegun={setUnmade} />
+          : start && (open ? unmade || place === 'start' : place === 'start') ? start.quick ? <QuickStart key={start.id} s={start} project={project} sessions={sessions} onAgents={toAgents} onSession={(id) => { setPlace('board'); show(id); }} onThrow={() => { if (start.path) setAsking('throw'); else void cairvio.starting.drop(start.id).then(() => { setUnmade(null); setPlace('board'); }, () => undefined); }} /> : <Start onAgents={toAgents} onBoard={(key) => { if (isLoose(key)) setUnmade(key); else { setUnmade(null); visitPlace('storm'); } }} key={start.id} s={start} project={project} onSession={(id) => { setPlace('board'); setOpenId(id); }} onGone={() => { setUnmade(null); setPlace('board'); }} />
           : place === 'studio' ? <Studio key={`${project.path} ${visit}`} project={project} first={drawn} kind={kind} onSession={setOpenId} onBack={drawnIn && sessions.some((s) => s.id === drawnIn) ? () => { setWithApp(drawnIn); show(drawnIn); } : undefined} />
           : place === 'brand' ? <Brand key={`${project.path} ${visit}`} project={project} onBack={toProject} onSession={setOpenId} />
           : place === 'characters' ? <Cast key={project.path} project={project} onBack={toProject} onBoard={() => visitPlace('board')} />

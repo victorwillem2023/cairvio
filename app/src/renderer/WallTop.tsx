@@ -1,0 +1,33 @@
+import type { CSSProperties } from 'react';
+import { MIND_DOES, mindName, MINDS, type Coming, type Mind, type Storm as Board } from '../shared/storm';
+import { Icon } from './Icon';
+import { HUES } from './WallCard';
+
+/** The three that think along. A press lets one of them be quiet. */
+function Along({ off, coming, play, onMind }: { off: Mind[]; coming: Coming[]; play: boolean; onMind: (m: Mind, on: boolean) => void }) {
+  return <div className="along" role="group" aria-label="Who thinks along">{MINDS.map((m) => <button key={m} aria-pressed={!off.includes(m)} className={coming.some((c) => c.mind === m) ? 'busy' : ''} title={off.includes(m) ? `${MIND_DOES[m]}. Quiet now` : MIND_DOES[m]} style={{ '--hue': HUES[m] } as CSSProperties} onClick={() => onMind(m, off.includes(m))}><i />{mindName(m, play)}</button>)}</div>;
+}
+
+/** `own`: the board has no project yet. `kept`: how many ideas the person keeps; `same`: the concept is made of just those. */
+interface Props { own: boolean; board: Board | null; coming: Coming[]; play: boolean; kept: number; same: boolean; ready: boolean; onBack: () => void; onMind: (m: Mind, on: boolean) => void; onUndrop: () => void; onSurprise: () => void; onConcept: () => void; onStart?: (() => void) | undefined }
+export function WallTop({ own, board, coming, play, kept, same, ready, onBack, onMind, onUndrop, onSurprise, onConcept, onStart }: Props) {
+  const concept = board?.concept;
+  return (
+    <header className="top">
+      <button className="tool" aria-label={own ? 'Back to the new project' : 'Back to what’s next'} onClick={onBack}><Icon name="back" /></button><h1>Ideas</h1>
+      <Along off={board?.off ?? []} coming={coming} play={play} onMind={onMind} />
+      {board?.back && <button className="button quiet" onClick={onUndrop}><Icon name="undo" size={14} />Put it back</button>}
+      {!own && <button className="button" disabled={!board || coming.some((c) => !c.from.length)} onClick={onSurprise}><Icon name="start" size={14} />Surprise me</button>}
+      {(kept > 0 || concept) && <button className="button" onClick={onConcept}><Icon name="light" size={14} />{!concept || (concept.page && !same && kept) ? `Make one concept of ${kept}` : concept.page ? 'See your concept' : 'Making one concept'}</button>}
+      {onStart && <button className="button main" disabled={!ready} onClick={onStart}>Start from this</button>}
+    </header>
+  );
+}
+
+export const Zoom = ({ none, onZoom, onAll }: { none: boolean; onZoom: (by: number) => void; onAll: () => void }) => (
+    <div className="tools corner" role="group" aria-label="Zoom">
+      <button className="tool" aria-label="Zoom out" onClick={() => onZoom(1 / 1.25)}><Icon name="less" size={15} /></button>
+      <button className="tool" aria-label="Zoom in" onClick={() => onZoom(1.25)}><Icon name="plus" size={15} /></button>
+      <button className="button quiet" disabled={none} onClick={onAll}>Show all</button>
+    </div>
+);

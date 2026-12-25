@@ -1,11 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { FIND_KINDS, type Find, type FindKind } from '../shared/finds';
-import type { Shown } from '../shared/style';
+import { FIND_KINDS, type Find, type FindKind, type Shown } from '../shared/finds';
 import { besidePicture, LOOK } from './picture';
 import { DATA, fence, list, readOnce, rows, words, type OneShot } from './reader';
 
 /** Takes loose ideas out of one picture. `from`: where it came from. `not`: what the person has already seen or doesn't want. */
-export type Finder = (shown: Shown, from: string, not?: string[]) => Promise<Find[]>;
+export type Finder = (shown: Shown, from: string, not?: string[], signal?: AbortSignal) => Promise<Find[]>;
 
 const MOST = 8;
 const text = { type: 'string' } as const;
@@ -34,9 +33,9 @@ export function toFinds(out: unknown, colours: string[], from: string, not: stri
   return finds;
 }
 
-export const finder = (query: OneShot, env?: Record<string, string | undefined>): Finder => (shown, from, not = []) => {
+export const finder = (query: OneShot, env?: Record<string, string | undefined>): Finder => (shown, from, not = [], signal) => {
   const known = not.map((n) => words(n, 60)).filter(Boolean).slice(-40);
-  return besidePicture(shown.jpg, async (at) => toFinds(await readOnce(query, at, findsPrompt(shown.colours, known), FINDS, { model: 'sonnet', maxTurns: 6, tools: ['Read'], ...(env ? { env } : {}) }, 2), shown.colours, from, known));
+  return besidePicture(shown.jpg, async (at) => toFinds(await readOnce(query, at, findsPrompt(shown.colours, known), FINDS, { model: 'sonnet', maxTurns: 6, tools: ['Read'], ...(env ? { env } : {}) }, 2, signal), shown.colours, from, known));
 };
 
 /** For the practice window. It doesn't look at the picture, and says so; only the colours are really from it. */

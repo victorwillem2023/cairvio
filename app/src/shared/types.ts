@@ -13,7 +13,7 @@ import type { ShareLook } from './share';
 import type { ApkLook, ApkShown, ApkState } from './apk';
 import type { Play } from './played';
 
-import type { StormApi } from './storm';
+import type { Given, StormApi } from './storm';
 import type { CastApi } from './cast';
 import type { SoundsApi } from './sounds';
 import type { TaleApi } from './tale';
@@ -531,6 +531,8 @@ export interface Start {
   at: number;
   /** What the person wants to make, in their words. */
   words: string;
+  /** What came along from the ideas board it started from. */
+  board?: Omit<Given, 'start'>;
   name: string;
   /** Null: still being thought of. */
   wishes: Wish[] | null;
@@ -1395,9 +1397,12 @@ export interface Api {
   };
   starting: {
     list(): Promise<Start[]>;
-    begin(words: string): Promise<string>;
+    /** `board`: the ideas board it starts from. */
+    begin(words: string, board?: string): Promise<string>;
     /** Makes a first version in one go, without questions. */
-    quick(words: string): Promise<string>;
+    quick(words: string, board?: string): Promise<string>;
+    /** Takes over what changed on its ideas board. */
+    board(id: string, words: string): Promise<void>;
     /** Goes on with one that stopped before there was a version. */
     quickOn(id: string): Promise<void>;
     /** Makes another version beside the ones there are. Gives its session. */

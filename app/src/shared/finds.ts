@@ -1,6 +1,8 @@
 /** What can be taken out of a picture. Never a thing that stands on it, only what one can make something new with. */
 export const FIND_KINDS = ['colours', 'light', 'mood', 'movement', 'made', 'idea'] as const;
 export type FindKind = (typeof FIND_KINDS)[number];
+/** A picture someone brings along. `colours`: measured in it, the largest first. */
+export interface Shown { jpg: Uint8Array; colours: string[] }
 /** One loose thing that was found in a picture. */
 export interface Find {
   id: string;

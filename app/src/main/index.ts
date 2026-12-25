@@ -58,8 +58,13 @@ import { writer } from '../engine/tale';
 import { practiceSounds, soundMaker } from '../engine/sounds';
 import { promiser, sturdy, specIn } from '../engine/promises';
 import { practiceMinds } from '../engine/practice-ideas';
-import { practiceDreamer } from '../engine/practice-storm';
-import { aboutApp, dreamer, StormShelf } from '../engine/storm';
+import { practiceConcepts, practiceMinds as practiceVoices } from '../engine/practice-storm';
+import { concepts } from '../engine/concept';
+import { finder as pictureFinder, practiceFinds } from '../engine/finds';
+import { wantedOf } from '../engine/given';
+import { minds as voices } from '../engine/minds';
+import { aboutApp, LooseBoards, StormShelf } from '../engine/storm';
+import { isLoose } from '../shared/storm';
 import { practiceMaker, practiceThinker } from '../engine/practice-start';
 import { PRACTICE_NAME, practiceVersion } from '../engine/practice-first';
 import { firstCardWords, judgeVersion } from '../engine/quick';
@@ -142,7 +147,7 @@ import { teller } from '../engine/story';
 import { lookAtFirst, makeFirst } from '../engine/first';
 import { lookAtSwitch, switchOn } from '../engine/switchon';
 import { repair, unlink } from '../engine/unlink';
-import { declareDrawings, DRAWING, film, photograph, serveDrawings, SHELF, shotsOf, stillOf, photographReel, isFilming, reelFrames } from './easel';
+import { CONCEPT, declareDrawings, DRAWING, film, photograph, serveDrawings, SHELF, shotsOf, stillOf, photographReel, isFilming, reelFrames } from './easel';
 import { handleAllow } from './allow';
 import { alone, cantStart, mayNotice } from './alone';
 import { handleBackup } from './backup';
@@ -162,6 +167,9 @@ import { handleStyle } from './style';
 import { practiceStyles, styleMaker, StyleShelf } from '../engine/style-words';
 import { handleIdeas } from './ideas';
 import { handleStorm } from './storm';
+import { stormBoard } from './storm-board';
+import { conceptPage, handleConcept, handleLoose } from './storm-loose';
+import { handleWall } from './storm-wall';
 import type { BuildJob, FreeTool, PluginWhere, Plans, Job, ReadyLists } from '../shared/types';
 import { addFree, addPlugin, askPlugins, listFree, listPlugins, pluginsFor, removePlugin, stopPlugin, switchPlugin } from '../engine/plugins';
 import { keepCopy } from '../engine/toolbox';
@@ -589,7 +597,7 @@ function start(project: string, text: string, card: Card | null, title = card?.t
 async function makeVersion(s: Start, nth: number, asked?: string): Promise<QuickVersion> {
   const project = mayChange(s.path!), id = randomUUID(), at = await makeFolder(project, id, undefined, true);
   // without what they have already it is a first version just the same
-  const words = asked ? `${s.words}\n\n${asked}` : s.words, have = await again.bring(s).then((bring) => bring?.(id) ?? null).catch(() => null);
+  const words = asked ? `${wantedOf(s)}\n\n${asked}` : wantedOf(s), have = await again.bring(s).then((bring) => bring?.(id) ?? null).catch(() => null);
   const info = add(project, `Version ${nth}`, null, id, at);
   info.first = { start: s.id, nth };
   sendNews();
@@ -942,13 +950,20 @@ handleBrand(handle, {
   }),
 });
 handleCompass(handle, { guess: demo ? practiceGuesser : guesser(query, cleanEnv()), known, mayChange });
-handleStorm(handle, {
-  shelf: new StormShelf(join(app.getPath('userData'), 'storm')), dream: demo ? practiceDreamer() : dreamer(query, cleanEnv()), known, draw: (project, words) => studio.sketch(project, words), changed: (now) => win?.webContents.send('storm', now),
-  app: async (project) => {
-    const [about, cards] = await Promise.all([aboutApp(project), demo ? [] : listCards(project, program).then((l) => (l.ok ? l.cards.slice(0, 40).map((c) => c.title) : []), () => [])]);
-    return { about, does: (ideaShelf.get(project)?.ideas ?? []).map(({ name, idea }) => ({ name, idea })), cards };
-  },
+const stormFolder = join(app.getPath('userData'), 'storm'), stormShelf = new StormShelf(stormFolder), looseBoards = new LooseBoards(stormFolder, stormShelf);
+const board = stormBoard({
+  shelf: stormShelf, known: (project) => { if (!isLoose(project)) return known(project); if (!looseBoards.has(project)) throw Error('This board isn’t there anymore.'); return project; },
+  changed: (now) => { win?.webContents.send('storm', now); if (isLoose(now.project)) looseWall.settle(); }, page: (project, at) => `${DRAWING}://${CONCEPT}/${encodeURIComponent(Buffer.from(project).toString('base64url'))}?at=${at}`,
 });
+const conceptAt = (path: string) => { const project = Buffer.from(decodeURIComponent(path.slice(1)), 'base64url').toString(); return conceptPage(stormShelf.get(project).concept?.html); };
+const appNow = async (project: string) => {
+  const [about, cards] = await Promise.all([aboutApp(project), demo ? [] : listCards(project, program).then((l) => (l.ok ? l.cards.slice(0, 40).map((c) => c.title) : []), () => [])]);
+  return { about, does: (ideaShelf.get(project)?.ideas ?? []).map(({ name, idea }) => ({ name, idea })), cards };
+};
+handleStorm(handle, board, (project, words) => studio.sketch(known(project), words));
+handleWall(handle, board, { think: demo ? practiceVoices() : voices(query, cleanEnv()), finds: demo ? practiceFinds() : pictureFinder(query, cleanEnv()), app: appNow, live: (now) => win?.webContents.send('storm-live', now) });
+handleConcept(handle, board, demo ? practiceConcepts() : concepts(query, cleanEnv()), appNow);
+const looseWall = handleLoose(handle, board, looseBoards, () => starts.list()), fromBoard = looseWall.from;
 /** Starts work from a button. What it is about goes along as a file. */
 const startAbout = (project: string, words: string, title: string, about: unknown) => start(project, words, null, title, (id) => {
   const folder = join(notes, id);
@@ -1281,7 +1296,8 @@ handle('choices-look', (project: string, about?: string) => {
   return startAbout(project, LOOK_AGAIN, `Look again: ${one.about}`, one);
 });
 handle('starting', () => starts.list());
-handle('starting-begin', (words: string) => starts.begin(words));
+handle('starting-begin', (words: string, board?: string) => fromBoard(board, (given) => starts.begin(words, given)));
+handle('starting-board', (id: string, words: string) => { const key = starts.get(id).board?.key; if (key) fromBoard(key, (given) => { starts.board(id, words, given!); return id; }); });
 handle('starting-choose', (id: string, choice: string, answer: string | null) => starts.choose(id, String(choice), answer));
 handle('starting-again', (id: string, keys: unknown) => starts.again(id, Array.isArray(keys) ? keys.map(String) : null));
 handle('starting-look-back', (id: string) => starts.lookBack(id));
@@ -1289,7 +1305,7 @@ handle('starting-scout', (id: string, goal: unknown, anew?: boolean) => { if (!i
 handle('starting-scout-stop', (id: string) => starts.scoutStop(id));
 handle('starting-twist', (id: string, n: unknown) => starts.twist(id, typeof n === 'number' ? n : null));
 handle('starting-unweighed', (id: string) => starts.unweighed(id));
-handle('starting-quick', (words: string) => starts.quick(words, newIn()));
+handle('starting-quick', (words: string, board?: string) => fromBoard(board, (given) => starts.quick(words, newIn(), given)));
 handle('starting-quick-on', (id: string) => starts.quickOn(id));
 handle('starting-another', (id: string, asked: string) => starts.another(id, asked));
 handle('starting-build-on', (id: string, session: string) => starts.buildOn(id, session));
@@ -2307,7 +2323,7 @@ function run(): Promise<void> {
         over: (all) => { for (const s of store.sessions) if (all.includes(s.id)) { if (s.first) s.first.over = true; void shutNow(s.id).catch(() => undefined); } store.save(); },
         packages: async (path) => { if (!demo && existsSync(join(path, 'package.json'))) await ownPackages(path); }, ...(demo ? { by: PRACTICE_NAME } : {}),
       },
-      changed: (all) => win?.webContents.send('starting', all),
+      changed: (all) => { win?.webContents.send('starting', all); looseWall.settle(); },
     });
     if (demo) void practiceApp(store.addProject(practiceProject(join(app.getPath('userData'), 'Practice'), true)).path);
     if (demo) store.addProject(practiceGame(join(app.getPath('userData'), 'Moon hopper')), true);
@@ -2321,7 +2337,7 @@ function run(): Promise<void> {
     // Sessions that wait for the plan to open again keep their alarm, and a session cut off by closing the program says so.
     for (const s of store.sessions) if (s.wakeAt || s.state === 'working') sessionOf(s.id);
     const stills = new Stills((id, version) => studio.file(id, version), stillOf, (scene) => models.has(readScene(scene)));
-    serveDrawings({ piece: (path) => working.answer(path), pane: (path) => panes!.answer(path), still: (id, version, dark) => stills.of(id, version, dark), shape: (id) => (id === SHELF ? 'scene' : studio.get(id).shape), model: (from, name, path) => models.file(from, name, path), html: async (id, version) => (id === SHELF ? kept.text(version) : studio.html(id, version)), kept: (id, name) => studio.kept(id, name), fonts: (id) => lettersOf(studio.get(id).project) });
+    serveDrawings({ piece: (path) => working.answer(path), pane: (path) => panes!.answer(path), concept: conceptAt, still: (id, version, dark) => stills.of(id, version, dark), shape: (id) => (id === SHELF ? 'scene' : studio.get(id).shape), model: (from, name, path) => models.file(from, name, path), html: async (id, version) => (id === SHELF ? kept.text(version) : studio.html(id, version)), kept: (id, name) => studio.kept(id, name), fonts: (id) => lettersOf(studio.get(id).project) });
     createWindow();
     if (bin) win!.once('show', () => void settleIn().catch(() => undefined));
     if (demo) practiceTurns();

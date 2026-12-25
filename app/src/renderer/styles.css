@@ -262,7 +262,8 @@ details.more { padding: 0; } details.more:hover { background: none; } details.mo
 .ask code { color: var(--soft); max-height: 90px; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
 .plan { max-height: 38vh; overflow: auto; margin-top: 6px; }
 .choices { display: flex; flex-wrap: wrap; gap: 8px; }
-.ask.tall { flex-direction: column; align-items: stretch; }
+/* wrapping in a column measured the answers as if they stood under each other, and left that height empty beside each other */
+.ask.tall { flex-flow: column nowrap; align-items: stretch; }
 .ask.tall .words { flex: none; }
 .ask.tall .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
 .ask.tall .button { height: auto; min-height: 40px; padding: 9px 13px; white-space: normal; text-align: left; justify-content: flex-start; flex-direction: column; align-items: flex-start; gap: 1px; }
@@ -388,7 +389,7 @@ iframe { border: 0; display: block; transform-origin: 0 0; background: #fff; col
 .naming { display: flex; align-items: center; gap: 16px; } .naming label { display: flex; align-items: center; gap: 10px; } .naming input { width: 220px; height: 36px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--card); } .naming .link { margin: 0; } .ask .naming .button { flex: none; flex-direction: row; align-items: center; min-height: 36px; padding: 0 16px; }
 .codeplace { width: 100%; padding: 0; } .codeplace .line-of { flex-wrap: wrap; gap: 8px 20px; } .codeplace .line-of .grow { flex: 1 1 240px; } .codeplace .switch { flex: 0 1 auto; flex-wrap: wrap; } .codeplace input { flex: 0 1 380px; min-width: 0; height: 36px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--card); } .codeplace a { color: var(--blue); } .ask .codeplace .switch button { flex: none; }
 .kept { margin-top: 20px; font-size: 12px; }
-.ask.tall .choices.four { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-content: start; } .ask.tall:has(.four) { flex-wrap: nowrap; } .ask .four .button { justify-content: center; }
+.ask.tall .choices.four { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-content: start; } .ask .four .button { justify-content: center; }
 .agreed { max-width: 860px; margin-top: 18px; padding: 16px 20px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); } .agreed h2 { margin-bottom: 14px; font-size: 14px; font-weight: 600; }
 .unmeasured { margin-bottom: 16px; }
 

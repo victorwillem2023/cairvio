@@ -1,5 +1,5 @@
 .big-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
-.ask.tall:has(.big-ways) { flex-wrap: nowrap; } .big-ways { max-height: 52vh; overflow: auto; }
+.big-ways { max-height: 52vh; overflow: auto; }
 .big-way { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; padding: 12px 14px; border: 1px solid var(--edge); border-radius: 8px; background: var(--card); text-align: left; }
 .big-way:hover { border-color: var(--soft); } .big-way.first { border-color: #6b5226; }
 .big-way strong { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; } .big-way .soft { font-size: 13px; } .big-way .because { padding-top: 8px; border-top: 1px solid var(--line); }

@@ -174,7 +174,9 @@ const shell = (command: string): Command => (process.platform === 'win32'
 
 /** What runs now, to stop when the program closes. */
 const running = new Set<Running>();
-export const stopGuards = () => { for (const r of running) r.stop(true); };
+/** The program closes: a test that ends by that is not followed by the next one, which nobody would stop anymore. */
+let closing = false;
+export const stopGuards = () => { closing = true; for (const r of running) r.stop(true); };
 async function through(on: Running, limit: number): Promise<boolean> {
   running.add(on);
   let late = false;
@@ -215,6 +217,7 @@ export async function guard(project: string, c: Pick<Changes, 'tree'> & Partial<
     await writeFile(join(dir, 'fence.cjs'), `(${fenced.toString()})(${JSON.stringify(dir)});\n`);
     // the Node of the project, not the one in this program
     let version = '';
+    if (closing) return out;
     await through(launch(shell('node --version'), root, { ...envOf(dir, home, 0), NODE_OPTIONS: '' }, (t) => { version += t; }), 10_000);
     const [, major = 0, minor = 0] = (/v(\d+)\.(\d+)/.exec(version) ?? []).map(Number);
     if (!major) { for (const w of list) unknown(w, 'Node couldn’t start in the copy'); return out; }
@@ -225,7 +228,7 @@ export async function guard(project: string, c: Pick<Changes, 'tree'> & Partial<
     const run = async (file: string | string[], most = ONE): Promise<Ran | null | 'late'> => {
       said = '';
       const to = join(dir, `ran-${n++}`), how = asked(String(testFiles), file, to), left = Math.min(most, end - Date.now());
-      if (!how || left <= 0) return how ? 'late' : null;
+      if (!how || left <= 0 || closing) return how ? 'late' : null;
       const late = await through(launch(shell(how.command), root, env, () => undefined), left);
       if (late) return 'late';
       try { said = await readFile(to, 'utf8'); return how.read(said); } catch { return null; }

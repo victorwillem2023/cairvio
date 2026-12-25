@@ -100,6 +100,16 @@ describe('checks whose outcome goes to a file', () => {
     expect(a.checks()).toEqual(['tests failed']);
   });
 
+  it('keeps them too when the agent takes that line out of a variable or a file', () => {
+    const last = 'gate passed in 14.0s, 2 changed files';
+    for (const c of ['out=$(npx cairvio gate --all 2>&1); code=$?; echo "$out" | tail -8; exit $code', '$out = npx cairvio gate --all; $out[-1]', 'cairvio gate --all > /tmp/g.log 2>&1; tail -3 /tmp/g.log']) {
+      const a = agent(); a.run('cairvio gate', GATE); a.run(c, last);
+      expect(a.checks(), c).toEqual(['tests ok', 'size ok']);
+    }
+    const a = agent(); a.run('cairvio gate', GATE); a.run(`cairvio gate --all > ${FILE} 2>&1 &`, ''); a.run(`tail -1 ${FILE}`, last);
+    expect(a.checks()).toEqual(['tests ok', 'size ok']);
+  });
+
   it('reads the files out of a command', () => {
     expect(filesOf('cairvio gate > a.txt 2>&1')).toEqual(['a.txt']);
     expect(filesOf('cairvio gate 2>&1 | tee "my log.txt"')).toEqual(['my log.txt']);

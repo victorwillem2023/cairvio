@@ -31,8 +31,8 @@ export function gateChecks(output: string): Check[] {
 
 /** Checks that passed on these very files before don't run again, and only say that. */
 export const isRemembered = (output: string) => /^(?:gate(?::ship)?|The checks) passed on exactly these files\b/m.test(output);
-/** The agent asked for a part of what the checks say. Every check of the project ran all the same. */
-export const showsPart = (ran: string) => /\bgate\b[^|;\n]*\|\s*(?:e?grep|rg|tail|head|sed|awk|findstr|sls|select-string|select-object|select)\b/i.test(ran) && !/\s--only\b/.test(ran);
+/** The agent can have asked for a part of what the checks say: behind a pipe, out of a variable or out of a file. Every check of the project ran all the same. */
+export const showsPart = (ran: string) => /\bgate\b/i.test(ran) && !/\s--only\b/.test(ran) && /[|>`]|\$\(|(?:^|[\s;])\$?\w+\s*=\s*(?!=)/.test(ran.replace(/\d?>&\d/g, ''));
 /** The checks of a run. Of one that only remembers a pass, or of which only a part was shown, what the last run found good still stands. What failed there is left out: this line doesn't say which check it was that passed. */
 export function checksOf(output: string, last: Check[] = [], part = false): Check[] {
   const now = gateChecks(output);

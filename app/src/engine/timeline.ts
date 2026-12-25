@@ -319,7 +319,7 @@ const isSince = (t: Timeline, path: string) => t.stages.includes('commit') && !i
 function begun(t: Timeline, call: Call): Timeline {
   const step = stepOf(t, call);
   if (step) t = { ...t, at: step };
-  if (call.command?.gate) t = { ...t, afar: { names: filesOf(call.ran), at: call.at } };
+  if (call.command?.gate) t = { ...t, afar: { names: filesOf(call.ran), at: call.at, ...(/\s--only\b/.test(call.ran) ? { only: true as const } : {}) } };
   if (call.edits) return isPointed(call.path) ? t : at(settled(t), [call.path || '.']);
   const { places, went } = call.ran ? wentTo(call.ran, call.cwd ? [call.cwd] : t.went) : { places: ['.', ...(t.went ?? []), ...call.paths], went: t.went };
   // each command of Codex says where it ran
@@ -336,8 +336,8 @@ const mended = (t: Timeline): Timeline => ({ ...t, mended: true, ...(t.afar ? { 
 const unsure = (t: Timeline, output: string) => isRemembered(output) && !t.mended && lastChecks(t).some((c) => c.state === 'failed' && c.name !== UNFINISHED);
 
 /** What a run of the checks said. */
-function gated(t: Timeline, output: string, ran = ''): { t: Timeline; passed: boolean } {
-  const none = unsure(t, output), passed = gatePassed(output) && !none, checks = none ? [] : checksOf(output, lastChecks(t), showsPart(ran));
+function gated(t: Timeline, output: string, part: boolean): { t: Timeline; passed: boolean } {
+  const none = unsure(t, output), passed = gatePassed(output) && !none, checks = none ? [] : checksOf(output, lastChecks(t), part);
   if (checks.length) t = { ...withChecks(t, checks), drifted: readDrift(output), fresh: passed, mended: false };
   // The last run counts: checks that passed before a new edit prove nothing about it.
   return { t: passed || t.stages.includes('commit') ? t : { ...t, stages: t.stages.filter((s) => s !== 'check') }, passed };
@@ -346,7 +346,7 @@ function gated(t: Timeline, output: string, ran = ''): { t: Timeline; passed: bo
 export function heardAfar(t: Timeline, output: string): Timeline {
   const { afar, ...rest } = t;
   if (!afar || afar.stale) return rest;
-  const now = gated({ ...rest, fails: counted(rest.fails, { command: { gate: true }, ran: '' }, output, false) }, output);
+  const now = gated({ ...rest, fails: counted(rest.fails, { command: { gate: true }, ran: '' }, output, false) }, output, !afar.only);
   const next = { ...now.t, asOf: afar.at, ...(now.t.at === 'checks' ? { at: now.passed ? undefined : 'build' as const } : {}) };
   return now.passed ? reach(next, 'check') : next;
 }
@@ -369,7 +369,7 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean, ru
   if (t.afar && !command?.gate && call.words && looksAt(t.afar, call.words, call.ran)) { const said = outcome(textOf(content)); if (said) t = heardAfar(t, said); }
   if (!command) return t;
   if (!command.gate && changesFiles(call.ran)) t = mended(t);
-  const output = textOf(content), step = stepOf(t, call), afar = command.gate && !/^(?:ok|FAIL|adv|off)\s/m.test(output) && !gatePassed(output) ? [...(t.afar?.names ?? []), ...keptBehind(output)] : [], ran = command.gate ? gated(t, output, call.ran) : { t, passed: gatePassed(output) && !unsure(t, output) }, { passed } = ran, stage = command.stage === 'check' && !passed ? null : proved(command, call.ran, output, failed);
+  const output = textOf(content), step = stepOf(t, call), afar = command.gate && !/^(?:ok|FAIL|adv|off)\s/m.test(output) && !gatePassed(output) ? [...(t.afar?.names ?? []), ...keptBehind(output)] : [], ran = command.gate ? gated(t, output, showsPart(call.ran)) : { t, passed: gatePassed(output) && !unsure(t, output) }, { passed } = ran, stage = command.stage === 'check' && !passed ? null : proved(command, call.ran, output, failed);
   // what a check or a review found is repaired next, and so is what kept it from a commit
   t = ran.t;
   // nobody saw yet what they found

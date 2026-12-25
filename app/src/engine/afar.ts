@@ -4,7 +4,7 @@ import { gatePassed } from './report';
 import { onlyLooks, writes } from './steps';
 
 /** Checks whose outcome went to a file or to the background. `names`: where it can be read. */
-export interface Afar { names: string[]; /** When they began. */ at: number; /** Something changed since, so they say nothing about the code as it is now. */ stale?: true }
+export interface Afar { names: string[]; /** When they began. */ at: number; /** Only some of the checks were asked. */ only?: true; /** Something changed since, so they say nothing about the code as it is now. */ stale?: true }
 
 const INTO = /(?:^|[^\d&>])(?:[12]|&)?>\|?\s*(?!&|\/dev\/|\$null|nul\b)("[^"\n]+"|'[^'\n]+'|[^\s;&|<>()]+)|\btee\s+("[^"\n]+"|'[^'\n]+'|[^\s;&|<>()-][^\s;&|<>()]*)|\bOut-File\s+(?:-\w+\s+)*("[^"\n]+"|'[^'\n]+'|[^\s;&|<>()]+)/gi;
 const BEHIND = /\brunning in (?:the )?background with ID:\s*([\w-]+)/i, WRITTEN = /\bOutput is being written to:\s*(\S+)/i;

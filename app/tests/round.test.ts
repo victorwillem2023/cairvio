@@ -79,6 +79,18 @@ describe('the steps while it goes round again', () => {
     expect(f.stop!.more).toBe('It is kept on this computer. Nothing showed 1 of the 2 promises.');
   });
 
+  it('counts checks that passed on exactly these files already, of the plain run and the last one', () => {
+    for (const gate of ['gate', 'gate:ship']) {
+      const a = agent();
+      a.run('npm run gate')(RED); a.edit()('ok');
+      a.run(gate === 'gate' ? 'cairvio gate' : 'cairvio gate --ship')(`adv  docs (0.1s) - would fail\n${gate} passed on exactly these files already: not run again (a change, or --fresh, runs it)`);
+      expect(a.steps()).toBe('done done done done later later');
+      expect(a.t.items.findLast((it) => it.kind === 'checks')).toMatchObject({ checks: [{ name: 'tests', state: 'ok' }, { name: 'docs', state: 'advice' }] });
+    }
+    const b = agent(); b.run('npm run gate')('gate passed on exactly these files already: not run again');
+    expect(b.t).toMatchObject({ fresh: true, stages: ['plan', 'build', 'check'] });
+  });
+
   it('keeps the proof when only a page of text changed, or something beside the project', () => {
     const a = agent();
     a.run('git commit -m x')('[x 1a2b3c4] x'); a.edit('docs/a.md')('ok'); a.edit('/tmp/x.ts')('ok');

@@ -29,6 +29,14 @@ export function gateChecks(output: string): Check[] {
   return [...checks, { name: UNFINISHED, label: 'No sign that every check passed', state: 'failed' }];
 }
 
+/** Checks that passed on these very files don't run again, and only say that. So what the last run found still stands, and nothing in it fails anymore. */
+export function checksOf(output: string, last: Check[] = []): Check[] {
+  const now = gateChecks(output);
+  if (!/^gate(?::ship)? passed on exactly these files\b/m.test(output) || !gatePassed(output)) return now;
+  const before = last.filter((c) => c.name !== UNFINISHED && !now.some((n) => n.name === c.name)).map((c): Check => { if (c.state !== 'failed') return c; const { note: _note, ...rest } = c; return { ...rest, state: 'ok' }; });
+  return before.length + now.length ? [...before, ...now] : [{ name: 'gate', label: 'Every check that can stop it', state: 'ok' }];
+}
+
 const FOUND: Record<string, string> = {
   missing: 'Something from the plan is missing', extra: 'Something you never asked for', tests: 'A test that wouldn’t catch the mistake',
   'two-ways': 'Two ways of doing one thing', messier: 'The code got messier', 'rule-copied': 'A rule written twice', safety: 'A safety problem',

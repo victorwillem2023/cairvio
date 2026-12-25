@@ -4,7 +4,7 @@ import { basename } from 'node:path/posix';
 import type { Changes, Check, Drifted, Effect, Heed, Item, Lap, Picture, Point, Pointed, ReviewRound, Second, Seen, Stage, Step } from '../shared/types';
 import { agreed, asksToBuild, plainYes, withoutAsk } from './ask';
 import { readDrift, readHeed } from './health';
-import { gateChecks, gatePassed, readChecks, readReview } from './report';
+import { checksOf, gatePassed, readChecks, readReview } from './report';
 import { openLine, servedAt } from './live';
 import { isAtBar, isPointed, withoutPointed } from './pointed';
 import { isLook, judgedIt, lookedIn } from './seen';
@@ -150,6 +150,7 @@ function renew<K extends Item['kind']>(t: Timeline, kind: K, make: (old: Extract
 }
 
 const withChecks = (t: Timeline, checks: Check[]) => renew(t, 'checks', (old) => ({ id: newId('c'), kind: 'checks', checks, tries: (old?.tries ?? 0) + 1 }));
+const lastChecks = (t: Timeline): Check[] => { const it = t.items.findLast((x) => x.kind === 'checks'); return it?.kind === 'checks' ? it.checks : []; };
 const withRound = (t: Timeline, round: ReviewRound) => renew(t, 'review', (old) => ({ id: newId('r'), kind: 'review', rounds: [...(old?.rounds ?? []), round] }));
 
 export function withChanges(t: Timeline, changes: Changes): Timeline {
@@ -344,7 +345,7 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean, ru
   const heed = command.card && !failed ? readHeed(output) : null;
   // the agent reads neighbouring cards too, before or after its own
   if (heed && (!t.heed || t.heed.card === heed.card || (t.card && heed.card === t.card))) t = { ...t, heed };
-  const checks = command.gate ? gateChecks(output) : [];
+  const checks = command.gate ? checksOf(output, lastChecks(t)) : [];
   if (checks.length) t = { ...withChecks(t, checks), drifted: readDrift(output), fresh: gatePassed(output) };
   // The last run counts: checks that passed before a new edit prove nothing about it.
   if (command.gate && !gatePassed(output) && !t.stages.includes('commit')) t = { ...t, stages: t.stages.filter((s) => s !== 'check') };

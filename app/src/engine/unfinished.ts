@@ -40,7 +40,10 @@ export async function sendAlong(path: string, topic: string, title: string): Pro
   if (secretIn('name', topic)) throw Error('Nothing was sent: the name of this work holds what looks like a key.');
   // asked there, not read here: what git remembers can be of another place, or never have been sent
   const heads = new Map((await git(folder, ['ls-remote', '--heads', 'origin'], { GIT_TERMINAL_PROMPT: '0' }, 60_000).catch(away)).split('\n').filter(Boolean).map((l) => l.split('\t').reverse() as [string, string]));
-  const known = (await Promise.all([...new Set(heads.values())].map((h) => git(folder, ['cat-file', '-e', `${h}^{commit}`]).then(() => [`^${h}`], () => [])))).flat();
+  const here = (h: string) => git(folder, ['cat-file', '-e', `${h}^{commit}`]).then(() => true, () => false);
+  // what is online and not here yet is fetched, or all of this project would count as new
+  if (!(await Promise.all([...heads.values()].map(here))).every(Boolean)) await git(folder, ['fetch', '-q', 'origin'], { GIT_TERMINAL_PROMPT: '0' }, 10 * 60_000).catch(away);
+  const known = (await Promise.all([...new Set(heads.values())].map((h) => here(h).then((is) => (is ? [`^${h}`] : []))))).flat();
   const made = (await git(folder, ['-c', 'user.name=Cairvio', '-c', 'user.email=cairvio@localhost', '-c', 'commit.gpgsign=false', 'commit-tree', await treeOf(folder), '-p', 'HEAD', '-m', `Unfinished: ${safe(title)}`])).trim();
   const bad = await secretsSent(folder, [made, ...known]);
   if (bad) throw Error(`Nothing was sent: ${bad.file} holds what looks like ${bad.kind}.`);

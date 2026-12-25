@@ -12,13 +12,25 @@ const KINDS = 'png jpg jpeg gif webp avif bmp tga tif tiff psd exr hdr ico mp3 o
 const MEDIA = KINDS.map((x) => `:(exclude,icase)*.${x}`);
 export const isMedia = (file: string) => KINDS.includes(file.split('.').at(-1)!.toLowerCase());
 
-/** A line of a settings file: a name in capitals, and a value without quotes. */
-const SETTING = /^\s*(?:export\s+)?[A-Z0-9_]*(?:SECRET|PASSWORD|PASSWD|TOKEN|KEY)=["']?(?![^\s]*(?:\$|\{|<|example|changeme|placeholder|xxxx|your[-_]))[\w+/.~!@#%^&*=-]{12,}["']?\s*$/;
-function inText(text: string): string | null {
+/** What stands in for a key in an example. */
+const STANDS_IN = /change[-_]?(?:me|this|it)|replace|insert|generate|example|placeholder|dummy|fake|xxxx|your[-_]|[-_]here$|^put[-_]|\$|\{|</i;
+/** A line of a settings file, with or without quotes: "DB_PASSWORD=...", "- TOKEN=...", "ENV API_KEY=...", "password: ... # prod". */
+const SETTING = /^\s*(?:-\s+|ENV\s+|export\s+|set\s+)?["']?([\w.-]*(?:secret|password|passwd|token|key))["']?\s*[:=]\s*["']?([\w+/.~!@#%^&*=-]{12,})["']?\s*(?:[#;].*)?$/i;
+function setting(line: string): boolean {
+  const [, name = '', value = ''] = SETTING.exec(line) ?? [];
+  // a public key is meant to be seen, and "config.token" or "process.env.API_KEY" is where it comes from
+  if (!value || STANDS_IN.test(value) || /publi[cs]/i.test(name) || /^[a-z_$][\w$]*(?:\.[a-z_$][\w$]*)+$/i.test(value)) return false;
+  // a name in capitals is a setting; any other can be code, and there a key has figures between its letters
+  return /^[A-Z0-9_]+$/.test(name) || (/\d/.test(value) && /[a-z]/i.test(value) && !/(?<!api|access|private|secret|auth|encryption)[-_]?key$/i.test(name));
+}
+const NPM = /\bnpm_[A-Za-z0-9]{36}\b|:_(?:authToken|password)=(?!\$)[^\s]{12,}/;
+/** An example is meant to be shared. */
+const isExample = (name: string) => /(?:example|sample|template|dist)$/i.test(name) || /^\.?(?:example|sample|template)\b/i.test(name);
+function inText(text: string, example = false): string | null {
   // a text of two bytes a letter, as an older PowerShell writes it, has an empty one between all letters; a very long line is read in pieces that lie over each other
   const lines = text.replaceAll('\0', '').split(/\r?\n/).flatMap((l) => (l.length <= SAYS ? [l] : Array.from({ length: Math.ceil(l.length / (SAYS - 300)) }, (_, i) => l.slice(i * (SAYS - 300), i * (SAYS - 300) + SAYS))));
   // without the file's own name: some kinds are passed over by it, and those go along too
-  return secretsIn(new Map([['text', lines]]))[0]?.kind ?? (lines.some((l) => SETTING.test(l)) ? 'a password or key' : null);
+  return secretsIn(new Map([['text', lines]]))[0]?.kind ?? (lines.some((l) => !/not a secret/i.test(l) && (NPM.test(l) || (!example && setting(l)))) ? 'a password or key' : null);
 }
 /** Every text in it by itself, as the person typed it: written as JSON, a key at the start of a line has another letter against it. */
 function inValue(v: unknown, name = ''): string | null {
@@ -35,15 +47,16 @@ export function secretIn(file: string, text: string): string | null {
   return inValue(v);
 }
 
-/** Files with somebody's own settings, also a copy of one: ".env copy", ".env_old", "prod.env". An example is meant to be shared. */
+/** Files with somebody's own settings, also a copy of one: ".env copy", ".env_old", "prod.env". */
 export const ownSettings = (files: string[]) => files.filter((f) => {
   const name = basename(f);
-  return (/^\.env(?:rc)?(?:$|[^a-z])/i.test(name) || /\.env$/i.test(name)) && !/(?:example|sample|template|dist)$/i.test(name) && !/^\.?(?:example|sample|template)\b/i.test(name);
+  return (/^\.env(?:rc)?(?:$|[^a-z])/i.test(name) || /\.env$/i.test(name)) && !isExample(name);
 });
 
 /** Looks through everything a push would send: each line that was ever added, also when it is gone now. */
 export async function secretsSent(folder: string, range: string[]): Promise<{ file: string; kind: string } | null> {
-  const how = ['--format=', '-m', '--no-renames'], names = (await git(folder, ['log', ...how, '--name-only', '-z', '--diff-filter=d', ...range, '--'], {}, 120_000)).split('\0').map((f) => f.replace(/^\n+/, '')).filter(Boolean);
+  // of a merge only what neither side had: the sides are looked at themselves, or are online already
+  const how = ['--format=', '--cc', '--no-renames'], names = (await git(folder, ['log', ...how, '--name-only', '-z', '--diff-filter=d', ...range, '--'], {}, 120_000)).split('\0').map((f) => f.replace(/^\n+/, '')).filter(Boolean);
   const env = ownSettings([...new Set(names)])[0];
   if (env) return { file: env, kind: 'your own settings' };
   const said = inText(await git(folder, ['log', '--format=%B', ...range, '--'], {}, 120_000));
@@ -54,7 +67,7 @@ export async function secretsSent(folder: string, range: string[]): Promise<{ fi
     let rest = '';
     const read = (l: string) => {
       if (l.startsWith('+++ ')) file = l.slice(4).replace(/^b\//, '');
-      if (!found && l.startsWith('+')) { const kind = inText(l.slice(1)); if (kind) { found = { file, kind }; child.kill(); } }
+      if (!found && l.startsWith('+')) { const kind = inText(l.replace(/^\+\+?/, ''), isExample(basename(file))); if (kind) { found = { file, kind }; child.kill(); } }
     };
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (d: string) => { const lines = (rest + d).split('\n'); rest = lines.pop()!; lines.forEach(read); if (rest.length > 1e6) { read(rest); rest = rest[0]! + rest.slice(-SAYS); } });

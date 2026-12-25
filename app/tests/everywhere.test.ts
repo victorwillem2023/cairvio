@@ -141,8 +141,8 @@ describe('putting a project online', () => {
   });
   const TOKEN = `ghp_${'a1'.repeat(20)}`; // not a secret
   it('finds a key as the person typed it, in a drawing and in settings', () => {
-    for (const [f, t] of [['a.json', JSON.stringify({ text: `my token:\n${TOKEN}` })], ['a.json', JSON.stringify({ text: 'password = "Zk39fjQ2mmPq81Lx77"' })], ['a.json', JSON.stringify({ password: 'Zk39fjQ2mmPq81Lx77' })], ['a.svg', `<text>${TOKEN}</text>`], ['notes', 'DB_PASSWORD=hunter2hunter2']] as const) expect(secretIn(f, t), t).toBeTruthy(); // not a secret
-    for (const t of ['API_KEY=', 'API_KEY=your-key-goes-here', 'A board about keys and tokens', 'const KEY = other.thing;']) expect(secretIn('a.md', t), t).toBeNull();
+    for (const [f, t] of [['a.json', JSON.stringify({ text: `my token:\n${TOKEN}` })], ['a.json', JSON.stringify({ text: 'password = "Zk39fjQ2mmPq81Lx77"' })], ['a.json', JSON.stringify({ password: 'Zk39fjQ2mmPq81Lx77' })], ['a.svg', `<text>${TOKEN}</text>`], ['notes', 'DB_PASSWORD=hunter2hunter2'], ['c.yml', '      POSTGRES_PASSWORD: Zk39fjQ2mmPq81Lx77'], ['c.yml', '- POSTGRES_PASSWORD=Zk39fjQ2mmPq81Lx77'], ['Dockerfile', 'ENV API_KEY=Zk39fjQ2mmPq81Lx77'], ['s', 'DB_PASSWORD = Zk39fjQ2mmPq81Lx77 # prod'], ['s', 'password: Zk39fjQ2mmPq81Lx77'], ['.npmrc', `//registry.npmjs.org/:_authToken=npm_${'a1'.repeat(18)}`]] as const) expect(secretIn(f, t), t).toBeTruthy(); // not a secret
+    for (const t of ['API_KEY=', 'API_KEY=your-key-goes-here', 'A board about keys and tokens', 'const KEY = other.thing;', 'JWT_SECRET=change-me-in-production', 'SECRET_KEY=replace-with-a-long-random-string', 'NEXTAUTH_SECRET=generate-with-openssl', 'DB_PASSWORD=change_this_password', 'API_KEY=insert-api-key-here', 'VITE_API_KEY=process.env.API_KEY', '  key: node-modules-v1-linux', '  token: request.headers.token2', 'PUBLIC_KEY=Zk39fjQ2mmPq81Lx77', '  password: passwordField,']) expect(secretIn('a.md', t), t).toBeNull();
     expect(ownSettings(['.env', '.env copy', '.env - Copy', '.env_old', '.env~', '.envrc', 'x/prod.env', '.ENV', '.env.local', '.env.example', 'example.env', 'src/env.ts', 'vite-env.d.ts'])).toHaveLength(9);
   });
   it('sends nothing to a place the person chose themselves meanwhile', async () => {
@@ -196,13 +196,13 @@ describe('one board changed on two computers', () => {
 /** A computer with its own notes and drawings. */
 function computer(name: string) {
   const data = join(top, name), studio = join(data, 'studio'), kept = new Map<string, Kept>(), cards = new Map<string, string>(), all = new Map<string, Drawing>();
-  const paths: string[] = [], busy = new Set<string>(), work: string[] = [];
+  const paths: string[] = [], busy = new Set<string>(), thrown = new Set<string>(), work: string[] = [];
   mkdirSync(studio, { recursive: true });
   const me = { broken: 0, during: () => undefined as void, list: (p: string) => [...all.values()].filter((d) => d.project === p) };
   const paper: Paper<Kept> = { name: 'board', called: 'the ideas board', read: (p) => kept.get(p) ?? null, broken: () => me.broken, write: (p, k) => { kept.set(p, k); }, meet: boards };
   const place = () => new PrivatePlace(join(data, 'everywhere'), { id: name, name }, hubAsk, {
     projects: async () => { me.during(); return paths.map((path) => ({ path, name: basename(path), key: `github.com/me/${basename(path)}` })); }, papers: [paper as unknown as Paper<never>],
-    drawings: { folder: studio, list: (p) => me.list(p), busy: (id) => busy.has(id), take: (d) => { all.set(d.id, d); }, drop: (id) => { all.delete(id); execFileSync('rm', ['-r', join(studio, id)]); } },
+    drawings: { folder: studio, list: (p) => me.list(p), busy: (id) => busy.has(id), thrown: (id) => thrown.has(id), take: (d) => { all.set(d.id, d); }, drop: (id) => { all.delete(id); execFileSync('rm', ['-r', join(studio, id)]); } },
     cards: { read: async (p) => cards.get(p) ?? null, write: async (p, t) => { cards.set(p, t); } },
     unfinished: async (_p, key) => work.map((topic) => ({ key, topic, title: topic, steps: 1, files: 0 })),
   });
@@ -212,8 +212,8 @@ function computer(name: string) {
     writeFileSync(join(studio, id, 'v.html'), page); writeFileSync(join(studio, id, 'a', 'x.png'), Buffer.from([0, 255, 13, 10])); writeFileSync(join(studio, id, 'drawing.json'), JSON.stringify(d));
   };
   const page = (id: string) => readFileSync(join(studio, id, 'v.html'), 'utf8');
-  Object.assign(me, { kept, cards, all, paths, busy, work, studio, place, draw, page, path: (n: string) => { const p = join(top, name, n); if (!paths.includes(p)) paths.push(p); return p; } });
-  return me as typeof me & { kept: typeof kept; cards: typeof cards; all: typeof all; paths: string[]; busy: typeof busy; work: string[]; studio: string; place: typeof place; draw: typeof draw; page: typeof page; path: (n: string) => string };
+  Object.assign(me, { thrown, kept, cards, all, paths, busy, work, studio, place, draw, page, path: (n: string) => { const p = join(top, name, n); if (!paths.includes(p)) paths.push(p); return p; } });
+  return me as typeof me & { thrown: typeof thrown; kept: typeof kept; cards: typeof cards; all: typeof all; paths: string[]; busy: typeof busy; work: string[]; studio: string; place: typeof place; draw: typeof draw; page: typeof page; path: (n: string) => string };
 }
 const ID = '11111111-1111-4111-8111-111111111111';
 async function two() {
@@ -260,7 +260,7 @@ describe('the private place', { timeout: 60_000 }, () => {
     await onMac.sync(); await onPc.sync();
     expect(pc.all.size).toBe(1); expect(pc.kept.get(a)!.thoughts).toHaveLength(1);
     expect(mac.kept.get(moved)!.thoughts).toHaveLength(1);
-    pc.all.delete(ID); execFileSync('rm', ['-r', join(pc.studio, ID)]);
+    pc.all.delete(ID); pc.thrown.add(ID); execFileSync('rm', ['-r', join(pc.studio, ID)]);
     await onPc.sync(); await onMac.sync();
     expect(mac.all.size).toBe(0);
   });
@@ -285,6 +285,7 @@ describe('the private place', { timeout: 60_000 }, () => {
     await onPc.sync();
     expect(onPc.now.why).toContain('public');
     rows.set('me/cairvio-boards', { private: true, full_name: 'org/shared' }); await onPc.sync(); expect(onPc.now.why).toContain('another name or owner');
+    execFileSync('rm', ['-r', join(hub, 'me/cairvio-boards.git')]); onPc.turnOff(); await onPc.turnOn(); expect(rows.get('me/cairvio-boards')).toEqual({ private: true }); // a new one
     rows.set('me/cairvio-boards', { private: true }); people = 2; await onPc.sync(); expect(onPc.now.why).toContain('shared');
   });
   it('asks once more just before it sends', async () => {
@@ -302,6 +303,13 @@ describe('the private place', { timeout: 60_000 }, () => {
     const { pc, mac, onPc, onMac } = await two();
     pc.all.clear(); execFileSync('rm', ['-r', pc.studio]);
     await onPc.sync(); await onMac.sync(); expect([pc.all.size, mac.all.size, pc.page(ID)]).toEqual([1, 1, 'one']);
+  });
+  it('takes all drawings thrown away at once along, and gives one back whose files are gone', async () => {
+    const { pc, mac, a, onPc, onMac } = await two(), two2 = ID.replaceAll('1', '2');
+    pc.draw(a, two2, 'Second', 'x'); await onPc.sync(); await onMac.sync(); expect(mac.all.size).toBe(2);
+    execFileSync('rm', ['-r', join(pc.studio, ID)]); await onPc.sync(); await onMac.sync(); expect([pc.page(ID), mac.page(ID)]).toEqual(['one', 'one']);
+    for (const id of [ID, two2]) { pc.all.delete(id); pc.thrown.add(id); execFileSync('rm', ['-r', join(pc.studio, id)]); }
+    await onPc.sync(); await onMac.sync(); expect([pc.all.size, mac.all.size]).toEqual([0, 0]);
   });
   it('takes nothing away because a board here was damaged', async () => {
     const { pc, mac, a, b, onPc, onMac } = await two();
@@ -372,7 +380,7 @@ describe('the private place', { timeout: 60_000 }, () => {
   });
   it('takes the looks of the person along, and gives them back when the file here is gone', async () => {
     const shelf = (n: string) => new StyleShelf(join(top, `${n}.json`)), s1 = shelf('s1'), s2 = shelf('s2'), look = { ...STYLES[1]!, id: 'own-1', name: 'Mine' };
-    const place = (n: string, s: StyleShelf) => new PrivatePlace(join(top, n), { id: n, name: n }, hubAsk, { projects: async () => [], papers: [], drawings: { folder: top, list: () => [], busy: () => false, take: () => undefined, drop: () => undefined }, cards: { read: async () => null, write: async () => undefined }, unfinished: async () => [],
+    const place = (n: string, s: StyleShelf) => new PrivatePlace(join(top, n), { id: n, name: n }, hubAsk, { projects: async () => [], papers: [], drawings: { folder: top, list: () => [], busy: () => false, thrown: () => false, take: () => undefined, drop: () => undefined }, cards: { read: async () => null, write: async () => undefined }, unfinished: async () => [],
       own: [{ name: 'looks', called: 'looks', read: () => s.shared(), write: (_p: string, k: Style[]) => s.share(k), meet: looks }] as unknown as Paper<never>[] });
     const one = place('p1', s1), other = place('p2', s2);
     s1.keep(look); await one.turnOn(); await one.sync(); await other.turnOn(); await other.sync();
@@ -395,6 +403,15 @@ describe('unfinished work', () => {
     git(at, 'rm', '-q', '.env'); git(at, 'commit', '-qm', 'gone'); git(at, 'remote', 'add', 'origin', 'https://github.com/me/never.git');
     git(at, 'worktree', 'add', '-q', '-b', 'loops', folder); writeFileSync(join(folder, 'b'), '2');
     await expect(sendAlong(at, 'loops', 'Loops')).rejects.toThrow('.env');
+  });
+  it('counts what came from main as online already, also when main moved there', async () => {
+    const at = project(join(top, 'pc/env'), { '.env.development': 'A=1' }, 'me/env'), folder = join(top, 'pc/env-loops');
+    git(at, 'worktree', 'add', '-q', '-b', 'loops', folder); writeFileSync(join(folder, 'b'), '2');
+    git(top, 'clone', '-q', 'https://github.com/me/env.git', 'other'); const other = join(top, 'other');
+    writeFileSync(join(other, '.env.development'), 'A=2'); git(other, 'commit', '-qam', 'moved'); git(other, 'push', '-q', 'origin', 'main');
+    await sendAlong(at, 'loops', 'Loops');
+    git(folder, 'add', '-A'); git(folder, 'commit', '-qm', 'b'); git(folder, 'merge', '-q', '--no-edit', 'origin/main');
+    await sendAlong(at, 'loops', 'Loops'); expect(git(join(hub, 'me/env.git'), 'show', 'unfinished/loops:.env.development')).toBe('A=2');
   });
   it('never writes over what the other computer sent since, also after a fetch', async () => {
     const at = project(join(top, 'pc/app'), { a: '1' }, 'me/app'), folder = join(top, 'pc/app-loops'), there = join(hub, 'me/app.git');

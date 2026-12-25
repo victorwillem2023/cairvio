@@ -71,7 +71,8 @@ export class PrivatePlace {
     await this.running;
     this.state.projects = {}; delete this.state.tip;
     const { login } = JSON.parse(await this.ask(this.folderThere(), ['api', 'user'])) as { login: string }, repo = `${login}/${REPO}`;
-    const there = await this.ask(this.folder, ['api', `repos/${repo}`]).then((t) => JSON.parse(t) as There, (e) => { if (/HTTP 404/.test(String(e))) return null; throw e; });
+    // one that got another name answers to the old one too: that isn't ours to use anymore
+    const there = await this.ask(this.folder, ['api', `repos/${repo}`]).then((t) => { const r = JSON.parse(t) as There; return r.full_name?.toLowerCase() === repo.toLowerCase() ? r : null; }, (e) => { if (/HTTP 404/.test(String(e))) return null; throw e; });
     const made = there ?? JSON.parse(await this.ask(this.folder, ['api', '-X', 'POST', 'user/repos', '-f', `name=${REPO}`, '-F', 'private=true', '-f', 'description=Ideas boards and drawings of Cairvio, for your own computers'])) as There;
     const on = { repo, address: made.clone_url ?? `https://github.com/${repo}.git` };
     await onlyMine(this.ask, this.folder, on, made);

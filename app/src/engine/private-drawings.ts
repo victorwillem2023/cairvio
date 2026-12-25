@@ -9,6 +9,7 @@ import { moveHeld, saveFile } from './save';
 
 /** GitHub refuses a file over 100 MB. */
 const LARGEST = 95 << 20;
+const ID = /^[\da-f-]{36}$/;
 export const digest = (b: string | Uint8Array) => createHash('sha256').update(b).digest('hex');
 export const pretty = (v: unknown) => `${JSON.stringify(v, null, 1)}\n`;
 const names = async (at: string): Promise<string[]> => (await readdir(at, { recursive: true, withFileTypes: true }).catch((e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT') return []; throw e; }))
@@ -19,7 +20,7 @@ const bare = ({ doing: _doing, ...d }: Drawing): Drawing => ({ ...d, project: ''
 
 /** What a computer and the private place agreed on for one project. */
 export interface Seen { path: string; /** For each paper, the damaged one that was counted with. */ broken?: Record<string, number>; digest: Record<string, string>; /** The cards here go aside there before the other ones take their place. */ aside?: true }
-export interface DrawingsHere { folder: string; list(path: string): Drawing[]; busy(id: string): boolean; /** Puts what was just written to its folder in the list. */ take(d: Drawing): void; drop(id: string): void }
+export interface DrawingsHere { folder: string; list(path: string): Drawing[]; busy(id: string): boolean; /** The person threw it away. */ thrown(id: string): boolean; /** Puts what was just written to its folder in the list. */ take(d: Drawing): void; drop(id: string): void }
 
 /** The drawings of a project, with all their files, between this computer and the private place. */
 export class PrivateDrawings {
@@ -44,8 +45,8 @@ export class PrivateDrawings {
 
   /** All drawings of one project. What it does here waits in `after`, until what is there is safe. */
   async round(p: { path: string; name: string; key: string }, seen: Seen, to: string, stayed: string[], after: (() => Promise<void> | void)[]) {
-    const { folder, list, busy, take, drop } = this.here, here = new Map(list(p.path).map((d) => [d.id, d])), all = join(to, 'drawings');
-    const there = new Set((await readdir(all, { withFileTypes: true }).catch(() => [])).filter((d) => d.isDirectory() && /^[\da-f-]{36}$/.test(d.name)).map((d) => d.name));
+    const { folder, list, busy, thrown, take, drop } = this.here, here = new Map(list(p.path).map((d) => [d.id, d])), all = join(to, 'drawings');
+    const there = new Set((await readdir(all, { withFileTypes: true }).catch(() => [])).filter((d) => d.isDirectory() && ID.test(d.name)).map((d) => d.name));
     const sum = (files: Map<string, string>) => digest(JSON.stringify([...files]));
     const copy = async (from: string, files: Iterable<string>, into: string) => { for (const f of files) saveFile(join(into, f), await readFile(join(from, f))); };
     /** What came from there, on this computer, under this name. */
@@ -67,12 +68,16 @@ export class PrivateDrawings {
       await rm(old, { recursive: true, force: true }).catch(() => undefined);
       return true;
     };
-    // all of them gone at once is a folder that was lost, not a person who threw them away: they come back
-    const known = Object.keys(seen.digest).filter((k) => k.startsWith('drawing ')).map((k) => k.slice(8)), lost = known.length > 0 && !known.some((id) => existsSync(join(folder, id))) && (known.length > 1 || !existsSync(folder));
+    // no drawing left of any project, and nobody threw these away: then the folder was lost, and they come back
+    const known = Object.keys(seen.digest).filter((k) => k.startsWith('drawing ')).map((k) => k.slice(8)), lost = known.some((id) => !thrown(id)) && !(await readdir(folder).catch(() => [])).some((f) => ID.test(f));
     for (const id of new Set([...here.keys(), ...there])) {
-      const mark = `drawing ${id}`, was = lost ? undefined : seen.digest[mark], at = join(folder, id), from = join(all, id);
+      const mark = `drawing ${id}`, stands = () => existsSync(join(folder, id, 'drawing.json')), at = join(folder, id), from = join(all, id);
       let d = here.get(id);
-      if (!d && existsSync(join(at, 'drawing.json'))) {
+      if (d && busy(id)) continue;
+      // in the list, and its files are gone: that is no change to send, so what is there comes back
+      const was = lost || (d && !stands()) ? undefined : seen.digest[mark];
+      if (d && !stands()) d = undefined;
+      else if (!d && stands()) {
         // it stands here, so it wasn't thrown away: it can't be read now, or couldn't when Cairvio started, or it is of this project in another folder
         const kept = readJson<Drawing>(join(at, 'drawing.json'));
         if (!kept) { stayed.push(`a drawing of ${p.name} that can’t be read here`); continue; }
@@ -81,11 +86,10 @@ export class PrivateDrawings {
         saveFile(join(at, 'drawing.json'), JSON.stringify(d, null, 2));
         take(d);
       }
-      if (d && busy(id)) continue;
       const own = d && pretty(bare(d)), mine = d && await this.files(at, own), theirs = there.has(id) ? await this.files(from) : undefined;
       const [h, t] = [mine && sum(mine.files), theirs && sum(theirs.files)];
       const settle = (now: string | undefined) => { if (now) seen.digest[mark] = now; else delete seen.digest[mark]; };
-      const unchanged = async () => { const e = list(p.path).find((x) => x.id === id); return !busy(id) && (e ? sum((await this.files(at, pretty(bare(e)))).files) : undefined) === h; };
+      const unchanged = async () => { const e = list(p.path).find((x) => x.id === id); return !busy(id) && (e && stands() ? sum((await this.files(at, pretty(bare(e)))).files) : undefined) === h; };
       if (mine?.large) stayed.push(`a film or file of over 95 MB in the drawing “${d!.name}”`);
       if (h === t) { after.push(() => settle(h)); continue; }
       if (h === undefined && t === was) { await rm(from, { recursive: true, force: true }); after.push(() => settle(undefined)); continue; }

@@ -50,6 +50,8 @@ export class Studio {
   /** Something is being drawn, in any project. */
   get working(): boolean { return this.busy.size > 0; }
 
+  /** Thrown away since Cairvio opened, which isn't the same as gone from its folder. */
+  readonly thrown = new Set<string>();
   isBusy(id: string): boolean { return this.busy.has(id); }
   /** One that another computer of the person made or changed. Its files stand in its folder already. */
   arrived(d: Drawing) { this.all.set(d.id, d); for (const r of d.rounds) for (const v of r.versions) this.before.delete(v.id); this.changed(d); }
@@ -286,6 +288,7 @@ export class Studio {
     this.get(id);
     this.stop(id);
     this.all.delete(id);
+    this.thrown.add(id);
     rmSync(join(this.folder, id), { recursive: true, force: true });
   }
 

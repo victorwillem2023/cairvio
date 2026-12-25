@@ -116,8 +116,10 @@ if ($new -ne $old) {
   $key.SetValue('Path', $new, [Microsoft.Win32.RegistryValueKind]::ExpandString)
   [Environment]::SetEnvironmentVariable('CAIRVIO_BIN_PUT', $null, 'User') # tells the open programs that something changed
 }`;
-/** Set when a terminal on a Mac can't find the command: stop points in the agents' own folders would hold them there. */
+/** Set when a terminal on a Mac can't find the command, or this Cairvio is only tried out: stop points in the agents' own folders would hold them there. */
 let outOfReach = false;
+/** From here on projects keep their stop points in their own files, and the agents' folders of the person stay as they are. */
+export const staysOff = () => { outOfReach = true; };
 export const keepOnPath = (folder: string, put: boolean) => new Promise<boolean>((done) => {
   if (process.platform === 'darwin') { const kept = keepInTerminals(folder, put); outOfReach = put && !kept; return done(kept); }
   if (!windows()) return done(true);

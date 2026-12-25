@@ -76,7 +76,7 @@ describe('the steps while it goes round again', () => {
     const rows = [{ id: 'a', say: 'A', stage: 'proven', proof: [] }, { id: 'b', say: 'B', stage: 'settled', saved: true, proof: [] }] as PromiseRow[];
     const f = a.flow({ state: 'quiet', promised: { rows, open: false } });
     expect(f.steps[3]).toMatchObject({ state: 'open', part: { done: 1, of: 2 } });
-    expect(f.stop!.more).toBe('It is kept on this computer. Nothing showed 1 of the 2 promises.');
+    expect(f.stop!.more).toBe('It is kept on this computer. Cairvio has no proof for 1 of the 2 promises.');
   });
 
   it('counts checks that passed on exactly these files already, of the plain run and the last one', () => {

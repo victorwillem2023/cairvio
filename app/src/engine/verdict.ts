@@ -58,7 +58,7 @@ function asked(k: Known): VerdictLine[] {
   if (k.intent === 'none') return [{ id: 'asked', tone: 'look', say: 'Nobody compared it with your request yet' }];
   const left = k.intent.filter((p) => p.state !== 'same' && !p.right).length;
   if (left) return [{ id: 'asked', tone: 'look', say: 'It differs from what you asked', more: many(left, 'thing to decide', 'things to decide') }];
-  if (k.unseen) return [{ id: 'asked', tone: 'note', say: `Nothing shows yet that ${many(k.unseen, 'promise is', 'promises are')} kept` }];
+  if (k.unseen) return [{ id: 'asked', tone: 'note', say: `Cairvio has no proof yet that ${many(k.unseen, 'promise is', 'promises are')} kept` }];
   return k.intent.length ? [{ id: 'asked', tone: 'good', say: 'It does what you asked', more: many(k.intent.length, 'thing compared', 'things compared') }] : [];
 }
 

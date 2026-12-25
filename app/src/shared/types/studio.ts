@@ -93,7 +93,7 @@ export interface Film { width: number; height: number; perSecond: number; pictur
 export type About = 'who' | 'where' | 'offline' | 'first';
 /** Something it could do first, with the part of the app that would hold it. */
 export interface Wish { label: string; part: string; does: string }
-export interface FirstCard { title: string; what: string; size: 'Small' | 'Medium' | 'Large'; /** The session that works on it. */ session?: string }
+export interface FirstCard { title: string; what: string; size: 'Small' | 'Medium' | 'Large'; /** The session that works on it. */ session?: string; /** The session that did this one too, with its own card. */ covered?: string }
 /** A place online that Cairvio knows by name. `newPage`: where a person makes an empty project there; `cards`: its board can hold the cards. */
 export interface Service { value: string; name: string; newPage: string; address: string; cards?: true }
 /** Where a project's code goes (no address: only this computer) and where its cards live. */

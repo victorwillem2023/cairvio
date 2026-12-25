@@ -111,8 +111,8 @@ function FirstCards({ start, sessions, onOpen }: { start: Start; sessions: Sessi
       {!list.length && <p className="dim">{empty}</p>}
       <ul>{list.map((c) => (
         <li key={c.i}><button className={`card ${c === next ? 'start' : ''}`} onClick={async () => onOpen(await cairvio.starting.build(start.id, c.i))}>
-          {c === next && <span className="why">Start here</span>}<strong>{c.title}</strong><span className="soft">{c.what}</span>
-          <span className="meta"><span className="tag">{c.size}</span><span className={c.session || c === next ? 'go' : 'go dim'}>{c.session && c.session.state !== 'quiet' && <Mark state={c.session.state} />}{c.session ? 'Open' : 'Start'}</span></span>
+          {c === next && <span className="why">Start here</span>}<strong>{c.title}</strong><span className="soft">{c.done && !c.session ? `Done with “${cards.find((o) => o.session?.id === c.covered)?.title ?? 'other work'}”.` : c.what}</span>
+          <span className="meta"><span className="tag">{c.size}</span><span className={c.session || c === next ? 'go' : 'go dim'}>{c.session && c.session.state !== 'quiet' && <Mark state={c.session.state} />}{c.session || sessions.some((x) => x.id === c.covered) ? 'Open' : 'Start'}</span></span>
         </button></li>
       ))}</ul>
     </section>
@@ -120,7 +120,7 @@ function FirstCards({ start, sessions, onOpen }: { start: Start; sessions: Sessi
   return (
     <>
       <div className="lanes">
-        {lane('Next', 'green', cards.filter((c) => !c.session), 'You started them all. Say below what comes now')}
+        {lane('Next', 'green', cards.filter((c) => !c.session && !c.done), 'You started them all. Say below what comes now')}
         {lane('Working on it', 'blue', cards.filter((c) => c.session && !c.done), 'Nothing is running')}
         {lane('Saved', 'dim', cards.filter((c) => c.done), 'Nothing yet')}
       </div>

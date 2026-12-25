@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, statSync, writeFileSync, readFileSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -19,7 +19,7 @@ import { buttonSaid } from '../shared/plain';
 import { addressOf, answers, listens, localAddress, serve } from '../engine/live';
 import { codex, codexFull, codexHistory, codexModels, codexOnce, codexSignIn, findCodex } from '../engine/codex';
 import { clashing } from '../engine/beside';
-import { addToPath, fetchNeeded, keepOnPath, keepVersion, leave, missing, npmKit, ownNode, putCommand, putModels, putStopPoints, runNode, takenOff } from '../engine/computer';
+import { addToPath, fetchNeeded, keepOnPath, keepVersion, leave, missing, npmKit, ownNode, putCommand, putModels, putStopPoints, runNode, staysOff, takenOff } from '../engine/computer';
 import { wayTools } from '../engine/pulls';
 import { handlePulls } from './pulls';
 import { handlePlaces } from './places';
@@ -147,6 +147,7 @@ import { handleStudio, type ReelFile } from './studio';
 import { handleAllow } from './allow';
 import { accept, approve } from './looser';
 import { alone, cantStart, mayNotice } from './alone';
+import { apartIn, homeIn } from './apart';
 import { handleOpened } from './opened';
 import { handleBackup } from './backup';
 import { handleEverywhere } from './everywhere';
@@ -231,7 +232,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const demo = process.argv.includes('--demo');
 // a new folder each time: Windows gives an old process number out again, and an old practice project would come back with it
 calmStarts();
-if (!demo) app.setPath('userData', join(app.getPath('appData'), 'cairvio-app')); // the same place for the exe and for Cairvio.cmd
+/** Only tried out, in a folder of its own: it leaves the person's list and the computer itself alone. */
+const apart = demo ? null : apartIn(process.argv);
+if (!demo) app.setPath('userData', apart ?? join(app.getPath('appData'), 'cairvio-app')); // the same place for the exe and for Cairvio.cmd
 if (demo) app.setPath('userData', process.env.CAIRVIO_PRACTICE || mkdtempSync(join(app.getPath('temp'), 'cairvio-practice-')));
 
 // `npm start` runs this program in production mode and puts its own tools in front in the path. The agents and the projects are not part of
@@ -254,6 +257,7 @@ const apk: Apk = new Apk({ data: app.getPath('userData'), phone, tell: (s) => wi
 const program = join(...(app.isPackaged ? [process.resourcesPath, 'cairvio'] : [app.getAppPath(), '..']), 'bin', 'cairvio.mjs');
 // practice has plugins and a board of its own, in a folder that goes away with it
 if (demo) process.env.CAIRVIO_HOME = join(app.getPath('userData'), 'home');
+if (apart) { process.env.CAIRVIO_HOME = homeIn(apart); staysOff(); }
 const leaving = process.argv.includes('--leave'); // asked by the uninstaller
 const mac = process.platform === 'darwin' && app.isPackaged;
 // an app from the Finder of a Mac doesn't get the path of the person's terminal, and so finds no Claude, Node.js or Homebrew
@@ -457,7 +461,7 @@ const tools: Tools = {
   worked: (info, from) => { beside.worked(info, from); atop.worked(); },
   see: { before: (info, about) => { wakeApp(info); seen.see.before(info, about); }, after: (info, about, stop) => seen.see.after(info, about, stop) },
   wrote: (id, live) => { writes.set(id, live); writeSoon ??= setTimeout(sendWrites, 50); },
-  changed: (s) => { programs.works(s.info.id, s.info.state === 'working', s.atWork.asks); tell(s); finishing(s); worth?.after(s.info); if (worth) starts?.standing(worth.copying, s.info.id); panes?.after(s.info); fitting?.after(s.info); becomes?.after(s.info); void chatCards?.after(s.info); follows?.after(); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
+  changed: (s) => { programs.works(s.info.id, s.info.state === 'working', s.atWork.asks); tell(s); finishing(s); worth?.after(s.info); if (worth) starts?.standing(worth.copying, s.info.id); starts?.saved(s.info); panes?.after(s.info); fitting?.after(s.info); becomes?.after(s.info); void chatCards?.after(s.info); follows?.after(); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
 };
 
 /** Looks whether an engine that some work waits for is ready: when its session stands still, and every minute, because a version can come from elsewhere. */
@@ -1684,7 +1688,7 @@ const scans = handleScans(handle, {
   session: (id) => sessionOf(id).info.title, project: (path) => store.projects.find((p) => p.path === known(path))!.name,
 });
 
-const opensAgain = handleOpened(handle, { left: () => { const was = shownNow; shownNow = null; return was; }, damaged: () => store.damaged, lets: () => { void closeApp(); void scanWay.close(); } });
+const opensAgain = handleOpened(handle, { left: () => { const was = shownNow; shownNow = null; return was; }, damaged: () => store.damaged, version: () => { try { return readFileSync(join(dirname(dirname(program)), 'VERSION'), 'utf8').trim(); } catch { return app.getVersion(); } }, lets: () => { void closeApp(); void scanWay.close(); } });
 function createWindow() {
   win = new BrowserWindow({
     width: 1360, height: 880, minWidth: 820, minHeight: 560, backgroundColor: '#0e0e10', title: 'Cairvio', show: false,
@@ -1797,7 +1801,7 @@ function run(): Promise<void> {
     const stills = new Stills((id, version) => studio.file(id, version), stillOf, (scene) => models.has(readScene(scene)));
     serveDrawings({ piece: (path) => working.answer(path), pane: (path) => panes!.answer(path), concept: conceptAt, still: (id, version, dark) => stills.of(id, version, dark), shape: (id) => (id === SHELF ? 'scene' : studio.get(id).shape), model: (from, name, path) => models.file(from, name, path), html: async (id, version) => (id === SHELF ? kept.text(version) : studio.html(id, version)), kept: (id, name) => studio.kept(id, name), fonts: (id) => lettersOf(studio.get(id).project) });
     createWindow();
-    if (bin) win!.once('show', () => void settleIn().catch(() => undefined));
+    if (bin && !apart) win!.once('show', () => void settleIn().catch(() => undefined));
     if (demo) practiceTurns();
     turns.watch();
     everywhere.begin();

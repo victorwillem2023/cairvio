@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { app, dialog, type BrowserWindow } from 'electron';
+import { COVERS } from '../engine/covered';
 import { withShelf } from '../engine/pointed';
 import { firstCardWords } from '../engine/quick';
 import type { Starts } from '../engine/starting';
@@ -99,14 +100,15 @@ export function handleStarting(handle: Handle, n: Needs): void {
   handle('starting-build', async (id: string, card: number) => {
     const s = n.starts().get(id), c = s.cards?.[card];
     if (!s.path || !isSettled(s) || !c) throw Error('This card isn’t there anymore.');
-    if (c.session && n.store().sessions.some((x) => x.id === c.session)) return c.session;
+    const at = c.session ?? c.covered;
+    if (at && n.store().sessions.some((x) => x.id === at)) return at;
     // a version that was kept has in it what it used of their other projects
     const bring = s.quick?.end?.way === 'repair' ? null : await n.again.bring(s);
     // it could be pressed twice while that was laid ready
     const twice = n.starts().get(id).cards?.[card]?.session;
     if (twice && n.store().sessions.some((x) => x.id === twice)) return twice;
     const { end, versions = [] } = s.quick ?? {}, example = versions.find((v) => v.session === end?.session);
-    const words = end && example ? firstCardWords(c.title, end.way, example) : `/work Build “${c.title.replace(/[“”\s]+/g, ' ').trim()}”, one of the “First cards” in docs/PRODUCT.md of this new project. It has no number on the board. The screen I picked is docs/design/first-screen.html, ${NO_OTHERS} The project isn’t on GitHub yet, so show me the plan here.`;
+    const words = end && example ? firstCardWords(c.title, end.way, example) : `/work Build “${c.title.replace(/[“”\s]+/g, ' ').trim()}”, one of the “First cards” in docs/PRODUCT.md of this new project. It has no number on the board. ${COVERS} The screen I picked is docs/design/first-screen.html, ${NO_OTHERS} The project isn’t on GitHub yet, so show me the plan here.`;
     const session = n.start(s.path, words, null, c.title, bring ? (of) => withShelf(words, bring(of)) : undefined);
     n.starts().started(id, card, session);
     return session;

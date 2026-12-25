@@ -27,6 +27,7 @@ import type { OneShot } from './reader';
 import { moveHeld, readKept, saveFile } from './save';
 import { TOO_LONG } from './unstarted';
 import { pickBetter } from './pick-better';
+import { keepCovered, type Saved } from './covered';
 import { drawWords } from './draw-words';
 
 /** Thinks along at the start of a project: what it could do first, and which cards come first. It reads and writes nothing. */
@@ -61,7 +62,7 @@ ${PLAIN}
 ${fence('about', about)}
 
 - After each piece there is something new that they can see and try themselves. No piece is only preparation.
-- The first piece is the smallest one that makes the first screen work with what it must do first. What someone types in is still there the next day.
+- The first piece is the smallest one that makes the first screen work with what it must do first. What someone types in is still there the next day, unless what stands above says that nothing is kept: then no piece keeps or promises it.
 - They fit the big choices. Nothing in them needs an account, storage online or another service from outside, unless a big choice says so; what is kept stays on the owner's own computer or device then.
 - When it says what the app builds on, the first piece that needs one of those uses it, and its "what" says so.
 - When it names a twist, the pieces make that twist something they can try soon, and don't rebuild what the others have.
@@ -107,7 +108,7 @@ export function plainCards(s: Start): FirstCard[] {
   const first = firstOf(s) ?? 'The first screen';
   const next = s.wishes?.find((w) => w.label !== first);
   return [
-    { title: first, what: 'The first screen works, and what you put in it is still there tomorrow.', size: 'Medium' },
+    { title: first, what: 'The first screen works with what you put in it.', size: 'Medium' },
     answerOf(s, 'who') === 'me' ? { title: 'Keep a copy of what is in it', what: 'You can save everything to a file and put it back.', size: 'Small' } : { title: 'Share it with the others', what: 'Someone else opens it and sees the same as you.', size: 'Medium' },
     ...(answerOf(s, 'offline') === 'yes' ? [{ title: 'Use it without internet', what: 'It opens without a connection and catches up later.', size: 'Medium' as const }] : next ? [{ title: next.label, what: `The app also has a ${next.part.toLowerCase()}.`, size: 'Medium' as const }] : []),
   ];
@@ -658,7 +659,7 @@ export class Starts {
       if (way === 'repair' || turned) { this.set(id, { doing: 'Fetching its packages' }); await first.packages(s.path!).catch(() => undefined); }
       this.set(id, { doing: 'Planning the first cards' });
       const cards = way === 'repair' ? repairCards(look) : await this.tools.think.cards(page).catch(() => []);
-      this.set(id, { ...(one.made ? { made: { add: [], ...s.made, with: one.made } } : {}), cards: cards.length ? cards : [{ title: 'Build the first screen again', what: 'It works like your first version, and what you fill in is still there tomorrow.', size: 'Medium' }], quick: { parent: s.quick!.parent, versions, look, end: { session: one.session, way } } });
+      this.set(id, { ...(one.made ? { made: { add: [], ...s.made, with: one.made } } : {}), cards: cards.length ? cards : [{ title: 'Build the first screen again', what: 'It works like your first version.', size: 'Medium' }], quick: { parent: s.quick!.parent, versions, look, end: { session: one.session, way } } });
       first.over(versions.map((v) => v.session));
     });
   }
@@ -916,6 +917,8 @@ export class Starts {
     });
   }
 
+  /** A session was saved: it can have done another first card too. */
+  saved(info: Saved) { for (const s of this.all) keepCovered(s, info, (cards) => this.set(s.id, { cards })); }
   started(id: string, card: number, session: string) {
     const s = this.get(id);
     this.set(id, { done: true, cards: (s.cards ?? []).map((c, i) => (i === card ? { ...c, session } : c)) });

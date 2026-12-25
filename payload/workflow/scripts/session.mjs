@@ -112,7 +112,7 @@ async function make(topic, card, on, start, anyway, approved = false, security =
   } catch (e) { console.log(`History warning: ${e.message}`); }
   const stacked = from !== MAIN ? `\n  on:     ${from} (built on top of it; when "${from}" is finished this one moves onto main by itself)` : '';
   // no link here: whether there is anything to open depends on the change (a screen, or rules with nothing to see yet)
-  console.log(inMode`Session "${topic}" is ready.\n  folder: ${dir}\n  branch: ${topic}${stacked}\n  port:   ${port} (only for a change with a screen: node workflow/scripts/session.mjs --serve ${topic} starts it)`);
+  console.log(inMode`Session "${topic}" is ready.\n  folder: ${dir}\n  branch: ${topic}${stacked}\n  port:   ${port}, already set: leave .env closed (only for a change with a screen: node workflow/scripts/session.mjs --serve ${topic} starts it)`);
   orcaNote(dir, 'in-progress', sessionNote(card, port));
   orcaCards(dir, card);
   if (start) startAgent(dir, topic, start);

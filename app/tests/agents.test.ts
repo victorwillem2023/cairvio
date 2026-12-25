@@ -7,7 +7,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { handovers, Locals, seeker } from '../src/main/agents';
 import { acceptLoosened, approveProposal, holdsProposal, proposed } from '../src/engine/arch';
 import { actionsFrom, isYes, runReplyAction, stripActions } from '../src/engine/actions';
-import { askFrom, asksToBuild } from '../src/engine/ask';
+import { agreed, askFrom, asksToBuild } from '../src/engine/ask';
 import { giveSteps } from '../src/engine/roles';
 import { putStopPoints } from '../src/engine/computer';
 import { Session, type AgentQuery, type Tools } from '../src/engine/session';
@@ -292,4 +292,24 @@ test('the agent’s own button for the same yes doesn’t stand beside Cairvio�
   const asking = 'The newest film comes on top, with a small test for that order.\n\nNeeded from you: do you say yes to this plan, so I can build it?';
   expect([buttons(asking, 'Build it?').map((c) => c.label), asksToBuild(asking)]).toEqual([['Yes, go ahead'], { sure: true }]);
   expect(asksToBuild('The newest film comes on top, with a small test for that order.\n\nNeeded from you: which colour, before you say yes to this plan?')).toBeNull();
+});
+
+test('two ways to say yes stand there without a bare yes, which would not say which way', () => {
+  const words = 'You type the total, and the page says what each person pays.\n\n1. **In your browser (my advice).** You just open the page.\n2. **In a file on this computer.** You start a small program each time.\n\nNeeded from you: a yes to this plan, with the last bill kept in your browser or in a file.';
+  const ways = [{ kind: 'reply', label: 'Yes, in my browser', main: true }, { kind: 'reply', label: 'Yes, in a file' }, { kind: 'reply', label: 'Change the plan first' }];
+  expect(buttons(words, 'Build this plan?', ...ways).map((c) => c.label)).toEqual(['Yes, in my browser', 'Yes, in a file', 'Change the plan first']);
+  // it is still a plan that waits, and the answer is a yes to it
+  expect(asksToBuild(`${words}\n\n\`\`\`cairvio-actions\n${JSON.stringify({ title: 'Build this plan?', actions: ways })}\n\`\`\``)).toEqual({ sure: true });
+  expect(agreed('Yes, in my browser', true)).toBe(true);
+  // with one way there is nothing to choose
+  expect(buttons(words, 'Build this plan?', ways[0]!, ways[2]!).map((c) => c.label)).toEqual(['Yes, go ahead', 'Yes, in my browser', 'Change the plan first']);
+});
+
+test('a plan is seen as one when only its buttons ask for the yes, and no button there saves or sends', () => {
+  const plan = 'You type the total, and the page says what each person pays.\n\n- The cents add up.\n- It follows your typing.';
+  const asks = (title: string, ...actions: object[]) => asksToBuild(`${plan}\n\n\`\`\`cairvio-actions\n${JSON.stringify({ title, actions })}\n\`\`\``);
+  const two = [{ kind: 'reply', label: 'Yes, in my browser' }, { kind: 'reply', label: 'Yes, in a file' }];
+  for (const title of ['Build this plan?', 'Shall I build this?', 'Do you say yes to this plan?']) for (const actions of [[{ kind: 'reply', label: 'Yes, build it' }, { kind: 'reply', label: 'Change it' }], two]) expect([title, asks(title, ...actions)]).toEqual([title, { sure: true }]);
+  const words = `${plan}\n\nNeeded from you: a yes to this plan.`;
+  expect(buttons(words, 'Build it?', ...two, { kind: 'ship' }, { kind: 'reply', label: 'Yes, commit it' }).map((c) => c.key)).toEqual(['reply:Yes, in my browser', 'reply:Yes, in a file']);
 });

@@ -50,6 +50,25 @@ nsis:
   artifactName: Cairvio-Setup.exe
   createDesktopShortcut: always
   deleteAppDataOnUninstall: false
+# An app to drag into Applications: `npm run dmg`, on a Mac.
+mac:
+  target: dmg
+  category: public.app-category.developer-tools
+  icon: build/icon.png
+  artifactName: Cairvio-mac-${arch}.dmg
+  minimumSystemVersion: '13.5'
+  electronLanguages: [en]
+  # There is no certificate of Apple yet. A Mac with an Apple chip starts nothing that isn't signed at all, so it is signed by nobody.
+  identity: '-'
+  hardenedRuntime: false
+  # Claude Code is signed by its own makers.
+  signIgnore: [claude-agent-sdk-darwin]
+  extendInfo:
+    NSAppleEventsUsageDescription: Cairvio opens a session in Terminal, and brings a program such as Godot or Blender to the front.
+    NSDocumentsFolderUsageDescription: One of your projects is in Documents, or you are starting a new one there.
+    NSDesktopFolderUsageDescription: One of your projects is on your Desktop.
+    NSDownloadsFolderUsageDescription: Something you opened in Cairvio is in Downloads.
+    NSLocalNetworkUsageDescription: Cairvio shows your app on your own phone, on the same Wi-Fi.
 linux:
   target: dir
   icon: build/icon.png

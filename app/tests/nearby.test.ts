@@ -44,6 +44,13 @@ describe('the projects on this computer', () => {
     repo(join(top, 'Library', 'x')); repo(join(top, 'code', 'library'), 1); repo(join(top, 'code', 'applications'), 2);
     expect(await names([{ path: top, top: true }])).toEqual(['library', 'applications']);
   });
+  it('leaves the folders a Mac asks about alone, unless an opened project lies there', async () => {
+    const top = home(), mac = { path: top, top: true, mac: true } as const;
+    for (const p of ['Documents/a', 'Music/b', 'code/Music/c']) repo(join(top, p));
+    // and it says that it didn't look everywhere
+    expect(await nearby([mac])).toMatchObject({ found: [{ name: 'c' }], all: false });
+    expect((await names([mac, { path: join(top, 'Documents') }])).sort()).toEqual(['a', 'c']);
+  });
   it('skips Windows itself only at the top of a drive', async () => {
     const top = home();
     repo(join(top, 'Windows', 'x')); repo(join(top, 'dev', 'Windows', 'mine'));

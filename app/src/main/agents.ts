@@ -11,15 +11,15 @@ import { findPi, pi, PI_EXTENSION, piHistory } from '../engine/pi';
 import type { Tools } from '../engine/session';
 import { heldIn, projectAt } from '../engine/store';
 import { AGENTS, NAMES } from '../shared/agents';
-import type { Agent, Agents, Local, Model } from '../shared/types';
+import type { Agent, Agents, Effort, Local, Model } from '../shared/types';
 
 type Newer = Exclude<Agent, 'claude' | 'codex'>;
 export const isNewer = (a: Agent): a is Newer => a !== 'claude' && a !== 'codex';
 
 /** Who can take over from `self`: every other agent on this computer. */
-export const handovers = (self: Agent, here: () => Agent[], toolsOf: (a: Agent) => Tools, wants: (a: Agent) => string | undefined): Pick<Tools, 'others' | 'other'> => ({
+export const handovers = (self: Agent, here: () => Agent[], toolsOf: (a: Agent) => Tools, wants: (a: Agent) => string | undefined, effort: (a: Agent) => Effort | undefined = () => undefined): Pick<Tools, 'others' | 'other'> => ({
   others: () => here().filter((a) => a !== self),
-  other: (want) => { const list = here().filter((a) => a !== self), to = want ? list.find((a) => a === want) : list[0]; return to ? { agent: to, tools: toolsOf(to), wants: wants(to) } : null; },
+  other: (want) => { const list = here().filter((a) => a !== self), to = want ? list.find((a) => a === want) : list[0]; return to ? { agent: to, tools: toolsOf(to), wants: wants(to), effort: effort(to) } : null; },
 });
 
 interface With {

@@ -721,7 +721,7 @@ export interface ToolAsk { what: 'use' | 'skill' | 'code' | 'have'; name: string
 export type SessionState = 'working' | 'needs-you' | 'waiting' | 'quiet';
 
 /** The programs that can do the work. A session keeps the one it started with. */
-export type Agent = 'claude' | 'codex' | 'opencode' | 'antigravity' | 'pi';
+export type Agent = 'claude' | 'codex' | 'opencode' | 'antigravity' | 'pi'; export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 /** What a script does that can't be undone. `unseen`: Cairvio couldn't read what it does. */
 export type Risk = 'deletes' | 'publishes' | 'sends' | 'data' | 'unseen';
@@ -776,7 +776,7 @@ export interface SessionInfo {
   /** The engines that have to change first for this work. */
   legs?: Leg[];
   /** The model the person picked. Left out: what the agent takes itself. */
-  wants?: string;
+  wants?: string; effort?: Effort;
   /** The models the person picked for parts of this card only. */
   parts?: Partial<Record<BuildJob, string>>;
   /** The checks that stayed red, and after how many tries of the code and of the creative side. */
@@ -868,7 +868,7 @@ export interface SessionInfo {
   updated: number;
 }
 
-export interface Model { value: string; name: string; about: string; /** The full name it stands for. */ full?: string }
+export interface Model { value: string; name: string; about: string; /** The full name it stands for. */ full?: string; efforts?: Effort[] }
 
 /** What stands behind a link: a picture of the page. */
 export interface Peek { title: string; picture: string }
@@ -1109,7 +1109,7 @@ export interface Project {
 export interface Nearby { path: string; name: string; at: number }
 
 /** Which agents are on this computer, and the one the person picked last. */
-export interface Agents { here: Agent[]; pick: Agent; /** They ask before each step. */ asks: boolean; /** The models each one offered last, and the one the person picked. */ models: Partial<Record<Agent, Model[]>>; wants: Partial<Record<Agent, string>>; /** What can't be picked, and why: it isn't on this computer, or is too old for Cairvio. */ missing: { agent: Agent; why: 'gone' | 'old' }[] }
+export interface Agents { here: Agent[]; pick: Agent; /** They ask before each step. */ asks: boolean; /** The models each one offered last, and the one the person picked. */ models: Partial<Record<Agent, Model[]>>; wants: Partial<Record<Agent, string>>; efforts?: Partial<Record<Agent, Effort>>; /** What can't be picked, and why: it isn't on this computer, or is too old for Cairvio. */ missing: { agent: Agent; why: 'gone' | 'old' }[] }
 
 /** A model that runs on this computer. `held`: it was started here, so it can be stopped here too. */
 export interface Local {
@@ -1170,9 +1170,9 @@ export interface Api {
   /** The models on this computer, how they are doing, and turning one on or off. `start`: one of its `starts`. */
   local: { list(): Promise<Local[]>; start(url: string, start: string): Promise<Local[]>; stop(url: string): Promise<Local[]> };
   /** The model of an agent, for new work and the open sessions that didn't get one of their own; null is the one it takes itself. */
-  wantModel(agent: Agent, model: string | null): Promise<Agents>;
+  wantModel(agent: Agent, model: string | null): Promise<Agents>; wantEffort(agent: Agent, effort: Effort | null): Promise<Agents>;
   /** The model of one session, from its next step. */
-  useModel(id: string, model: string | null): Promise<void>;
+  useModel(id: string, model: string | null): Promise<void>; useEffort(id: string, effort: Effort | null): Promise<void>;
   /** Another model for one part of this card; null for what is in the list. */
   usePart(id: string, job: BuildJob, model: string | null): Promise<void>;
   /** Another agent takes a session over, when the one at work rests. */
@@ -1511,7 +1511,7 @@ export interface Api {
     /** What can be picked for a step. */
     pickable(): Promise<Pickable[]>;
     /** Gives a step to a model, in all projects of the person; null is the model of the session. */
-    give(project: string, step: Job, to: { agent: Agent; id: string } | null): Promise<Who[]>;
+    give(project: string, step: Job, to: { agent: Agent; id: string; effort?: Effort | null } | null): Promise<Who[]>;
     /** The lists that fit what the person has. `phase`: when it isn't saved yet. */
     presets(project: string, plans?: Plans, phase?: Phase): Promise<ReadyLists>;
     /** Fills in the list with one of them. */

@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 import { handovers, Locals, seeker } from '../src/main/agents';
+import { giveSteps } from '../src/engine/roles';
 import { putStopPoints } from '../src/engine/computer';
 import { Session, type AgentQuery, type Tools } from '../src/engine/session';
 import { heldIn, projectAt, Store } from '../src/engine/store';
@@ -152,4 +153,19 @@ test('any installed agent can take over from any other, including when stop poin
   expect(q.choices.map((c) => c.key)).toEqual(['hand:claude', 'hand:antigravity', 'go-on', 'terminal']);
   expect(s.view().hands).toEqual(['claude', 'antigravity']);
   s.close();
+});
+
+test('thinking level persists per agent and can be set per step in roles config', () => {
+  const file = join(temp(), 'store.json');
+  const s = new Store(file);
+  s.wantEffort('antigravity', 'medium');
+  expect(new Store(file).effort('antigravity')).toBe('medium');
+  s.wantEffort('antigravity', undefined);
+  expect(new Store(file).effort('antigravity')).toBeUndefined();
+
+  const roles = join(temp(), 'config.json');
+  giveSteps(roles, { build: { agent: 'antigravity', id: 'gemini-4-neon', effort: 'medium' }, plan: { agent: 'antigravity', id: 'gemini-4-neon', effort: 'high' } }, null);
+  const saved = JSON.parse(readFileSync(roles, 'utf8')) as { models: Record<string, { model: string; effort: string }>; assignments: Record<string, string> };
+  expect(saved.models[saved.assignments.build!]?.effort).toBe('medium');
+  expect(saved.models[saved.assignments.work!]?.effort).toBe('high');
 });

@@ -50,6 +50,7 @@ export function antigravity(find: () => Program, guarded: (project: string) => b
     find,
     args: ['acp'],
     name: 'Antigravity',
+    modes: { ask: 'default', auto: 'auto', read: 'plan' },
     blocked: async (cwd) => {
       if (guarded(cwd) && !stopsHere(cwd, home)) return 'hooks';
       // with a key or Google Cloud's own sign-in nobody has to be signed in here; it says itself when that fails

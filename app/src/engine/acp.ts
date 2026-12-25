@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
+import { isEffort } from '../shared/agents'; import type { Effort } from '../shared/types';
 import { appTool } from '../shared/using';
 import type { ModelInfo, Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Program } from './codex';
@@ -168,7 +169,7 @@ export function acp(agent: AcpAgent): AgentQuery {
     return Object.assign(run.messages(), {
       interrupt: () => run.interrupt(),
       setPermissionMode: async (mode: string) => { await run.mode(mode === 'auto' ? 'auto' : 'ask'); return undefined; },
-      setModel: (model?: string) => run.model(model),
+      setModel: (model?: string) => run.model(model), setEffort: (level?: Effort) => run.effort(level),
       supportedModels: async () => run.models(),
     });
   };
@@ -192,9 +193,9 @@ class Run {
   private steers = false;
   private settings: Json[] = [];
   private older: Json | undefined;
-  private first = '';
+  private first = ''; private firstEffort = '';
   private ready = false;
-  private early: { name: string | undefined } | undefined;
+  private early: { name: string | undefined } | undefined; private earlyEffort: { level: Effort | undefined } | undefined;
   private readonly calls = new Map<string, Call>();
   /** Which step sent each helper, and the steps whose helper hasn't said anything yet. */
   private readonly helpers = new Map<string, string>();
@@ -267,22 +268,24 @@ class Run {
   /** Never put with the person's words: the stop points read those for a yes, and a hint holds names and lines of others. */
   private get hint() { const { systemPrompt: s } = this.options; return s && typeof s === 'object' && 'append' in s ? s.append : undefined; }
   private get choice() { return this.settings.find((o) => o.category === 'model' || o.id === 'model'); }
+  private get thought() { return this.settings.find((o) => o.category === 'thought_level' || o.id === 'thought_level'); }
   private get current() { return str(this.choice?.currentValue) || str(this.older?.currentModelId); }
 
   models(): ModelInfo[] {
+    const levels = list(this.thought?.options).map((o) => str(o.value)).filter(isEffort);
     const all = this.choice ? list(this.choice.options).flatMap((o) => (Array.isArray(o.options) ? list(o.options) : [o])) : list(this.older?.availableModels).map((m) => ({ ...m, value: m.modelId }) as Json);
-    return all.filter((m) => str(m.value)).map((m) => ({ value: str(m.value), displayName: str(m.name) || str(m.value), description: str(m.description) }));
+    return all.filter((m) => str(m.value)).map((m) => ({ value: str(m.value), displayName: str(m.name) || str(m.value), description: str(m.description), ...(levels.length ? { supportedEffortLevels: levels } : {}) }));
   }
 
+  private async setOption(opt: Json | undefined, value: string) { if (!opt || !this.id) return; const r = await this.wire!.ask('session/set_config_option', { sessionId: this.id, configId: str(opt.id), value }); if (Array.isArray(r.configOptions)) this.settings = list(r.configOptions); }
   /** Without a name it goes back to the one it started with. */
-  async model(name?: string) {
-    // picked while it still starts, so it is set as soon as that is done
-    if (!this.ready) { this.early = { name }; return; }
-    const to = name ?? this.first;
-    if (!to || !this.id || to === this.current) return;
-    if (!this.choice) { await this.wire!.ask('session/set_model', { sessionId: this.id, modelId: to }); this.older = { ...this.older, currentModelId: to }; return; }
-    const r = await this.wire!.ask('session/set_config_option', { sessionId: this.id, configId: str(this.choice.id), value: to });
-    if (Array.isArray(r.configOptions)) this.settings = list(r.configOptions);
+  async model(name?: string) { if (!this.ready) { this.early = { name }; return; } const to = name ?? this.first; if (!to || !this.id || to === this.current) return; if (this.choice) await this.setOption(this.choice, to); else { await this.wire!.ask('session/set_model', { sessionId: this.id, modelId: to }); this.older = { ...this.older, currentModelId: to }; } }
+  async effort(level?: Effort) { if (!this.ready) { this.earlyEffort = { level }; return; } const to = level ?? this.firstEffort; if (to && this.thought && to !== str(this.thought.currentValue)) await this.setOption(this.thought, to); }
+  private async applyStart() {
+    this.first = this.current; this.firstEffort = str(this.thought?.currentValue); this.ready = true;
+    const model = this.early ? this.early.name : this.options.model, level = this.earlyEffort ? this.earlyEffort.level : this.options.effort;
+    if (model && (this.now !== 'read' || this.models().some((m) => m.value === model))) await this.model(model);
+    if (level && this.now !== 'read') await this.effort(level);
   }
 
   private async play() {
@@ -319,11 +322,7 @@ class Run {
     if (this.permits && !(await this.permits.ready())) throw Error(`${this.of.name} didn’t take up Cairvio’s rules for asking, so nothing was started.`);
     const ownMode = this.of.modes?.[this.now];
     if (ownMode) await wire.ask('session/set_mode', { sessionId: this.id, modeId: ownMode });
-    this.first = this.current;
-    this.ready = true;
-    const model = this.early ? this.early.name : this.options.model;
-    // a name that only Claude Code knows, for a short question, means nothing here
-    if (model && (this.now !== 'read' || this.models().some((m) => m.value === model))) await this.model(model);
+    await this.applyStart();
     this.give({ type: 'system', subtype: 'init', uuid: `acp-${++this.said}`, session_id: this.id, model: this.current, apiKeySource: 'none' });
 
     const turns: Promise<void>[] = [];

@@ -1,5 +1,5 @@
 import type { Options, Query, SDKMessage, SDKRateLimitInfo, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { Agent, Around, Changes, Effect, Example, LooseRule, Model, Pace, Point, Promised, Proof, Reach, Remark, Reuse, Reviewer, SessionInfo, SpikeNote, SpikePlace, Spot, TryTest, Wanted, Guarded, Who } from '../shared/types';
+import type { Agent, Around, Changes, Effect, Effort, Example, LooseRule, Model, Pace, Point, Promised, Proof, Reach, Remark, Reuse, Reviewer, SessionInfo, SpikeNote, SpikePlace, Spot, TryTest, Wanted, Guarded, Who } from '../shared/types';
 import type { Fact } from './reader';
 import type { Watched } from './guards';
 import type { Pair } from './replay';
@@ -8,7 +8,7 @@ import type { Shown } from './seen';
 import type { Line } from './timeline';
 import type { Toolbox } from './toolbox';
 
-export type AgentQuery = (p: { prompt: AsyncIterable<SDKUserMessage>; options?: Options }) => Pick<Query, 'interrupt'> & Partial<Pick<Query, 'setPermissionMode' | 'setModel' | 'supportedModels' | 'setMcpServers'>> & { /** Not in its types yet: takes a message back that it didn't read. */ cancelAsyncMessage?: (id: string) => Promise<boolean> } & AsyncIterable<SDKMessage>;
+export type AgentQuery = (p: { prompt: AsyncIterable<SDKUserMessage>; options?: Options }) => Pick<Query, 'interrupt'> & Partial<Pick<Query, 'setPermissionMode' | 'setModel' | 'supportedModels' | 'setMcpServers' | 'applyFlagSettings'>> & { /** Changes the thinking level for later turns. */ setEffort?: (effort?: Effort) => Promise<void>; /** Not in its types yet: takes a message back that it didn't read. */ cancelAsyncMessage?: (id: string) => Promise<boolean> } & AsyncIterable<SDKMessage>;
 
 /** What the other agent looks with. `since`: the change it saw last, and what it said about it then. */
 export interface Beside { promises: Promised[]; still: string[]; since?: { tree: string; base?: string; remarks: Remark[] }; signal: AbortSignal }
@@ -48,7 +48,7 @@ export interface Tools<S> {
   historyOf?: (agent: Agent) => Tools<S>['history'] | undefined;
   /** The other agents on this computer that can take the work over. */
   others?: () => Agent[];
-  other?: (agent?: Agent) => { agent: Agent; tools: Tools<S>; /** The model the person picked for it. */ wants?: string | undefined } | null;
+  other?: (agent?: Agent) => { agent: Agent; tools: Tools<S>; /** The model and thinking level the person picked for it. */ wants?: string | undefined; effort?: Effort | undefined } | null;
   /** The sessions beside this one, whether two of them change the same place, and a way to reach one. */
   beside?: { others: (info: SessionInfo) => SessionInfo[]; clash: (project: string, a: Changes, b: Changes) => Promise<string[]>; tell: (id: string, words: string) => void };
   /** Who looks at a change that `built` made, and that look. */

@@ -13,8 +13,7 @@ import { ask, askings, before, drawn, extras, who } from '../engine/asking';
 import { lookAtExtra, switchExtra } from '../engine/extras';
 import { advise, listInUse, presetsFor } from '../engine/presets';
 import { giveSteps, hasOwnList, keepList, markReady, ownSetups, pickable, useSetup } from '../engine/roles';
-import { STEPS } from '../shared/agents';
-import { modelName } from '../shared/agents';
+import { AGENTS, isEffort, modelName, STEPS } from '../shared/agents';
 import { alsoIn } from '../engine/also';
 import { buttonSaid } from '../shared/plain';
 import { addressOf, answers, listens, localAddress, serve } from '../engine/live';
@@ -29,7 +28,6 @@ import { folderOf, git, mainOf, nameOf, namesIn, readChanges, readPatch, readWho
 import { listDocs, movedSince, readDoc } from '../engine/docs';
 import { askHealth, rebuildCard, rebuildOf, STARTS, worse } from '../engine/health';
 import { choices } from '../engine/intent';
-import { AGENTS } from '../shared/agents';
 import { handovers, isNewer, Locals, newerAgents, seeker } from './agents';
 import { arrived, forApp } from '../engine/legs';
 import { groupsOf, linkedRepos, newer } from '../engine/linked';
@@ -460,7 +458,7 @@ function toolsFor(agent: Agent = 'claude'): Tools {
 const holdOn = async (agent: Agent) => demo || (await putStopPoints(ownCairvio, [agent])).length > 0;
 const seek = seeker();
 const locals = new Locals(join(app.getPath('userData'), 'local'), cleanEnv);
-const hand = (self: Agent) => handovers(self, () => agents().here, toolsFor, (a) => store.wants(a));
+const hand = (self: Agent) => handovers(self, () => agents().here, toolsFor, (a) => store.wants(a), (a) => store.effort(a));
 Object.assign(tools, hand('claude')); Object.assign(codexTools, hand('codex'));
 /** The two that every project gets its stop points for. The others only where the person says they use them. */
 const always = () => agents().here.filter((a) => !isNewer(a));
@@ -470,7 +468,7 @@ const agents = (): Agents => {
   const missing = demo ? [] : seek.missing(Boolean(findCodex()));
   const here = AGENTS.filter((a) => !missing.some((m) => m.agent === a));
   const of = <T>(read: (a: Agent) => T) => Object.fromEntries(here.map((a) => [a, read(a)])) as Partial<Record<Agent, NonNullable<T>>>;
-  return { here, missing, pick: here.includes(store.agent) ? store.agent : 'claude', asks: store.asks, models: of(modelsOf), wants: of((a) => store.wants(a)) };
+  return { here, missing, pick: here.includes(store.agent) ? store.agent : 'claude', asks: store.asks, models: of(modelsOf), wants: of((a) => store.wants(a)), efforts: of((a) => store.effort(a)) };
 };
 
 /** A notice on the desktop when a session needs the person and they are looking at something else. A click opens that session. */
@@ -572,8 +570,8 @@ function add(project: string, title: string, card: Card | null, id: string = ran
     id, project: known(project), title,
     ...(pick === 'claude' ? {} : { agent: pick }), ...(card ? { card: card.number } : {}), ...(beside ? { beside } : {}), state: 'quiet', stages: [], updated: Date.now(),
   };
-  const wants = store.wants(info.agent ?? 'claude');
-  if (wants) info.wants = wants;
+  const wants = store.wants(info.agent ?? 'claude'), effort = store.effort(info.agent ?? 'claude');
+  if (wants) info.wants = wants; if (effort) info.effort = effort;
   store.addSession(info);
   return info;
 }
@@ -731,11 +729,13 @@ handle('hold-agent', async (which: Agent) => {
   return agents();
 });
 handle('use-model', async (id: string, model: string | null) => { const s = sessionOf(id); await s.useModel(model === null ? undefined : String(model)); store.save(); });
+handle('use-effort', async (id: string, effort: string | null) => { const s = sessionOf(id); await s.useEffort(isEffort(effort) ? effort : undefined); store.save(); });
 handle('use-part', (id: string, job: BuildJob, model: string | null) => { sessionOf(id).usePart(job, model === null ? undefined : String(model)); store.save(); });
 handle('hand-over', (id: string, agent?: Agent) => sessionOf(id).giveOver(agent));
 handle('local', () => (demo ? practiceLocal.list() : locals.list()));
 handle('local-start', (url: string, start: string) => (demo ? practiceLocal.start() : locals.start(url, start)));
 handle('local-stop', (url: string) => (demo ? practiceLocal.stop() : locals.stop(url)));
+handle('want-effort', (which: Agent, effort: string | null) => { const agent = AGENTS.find((a) => a === which) ?? 'claude'; store.wantEffort(agent, isEffort(effort) ? effort : undefined); return agents(); });
 handle('want-model', (which: Agent, model: string | null) => {
   const agent = AGENTS.find((a) => a === which) ?? 'claude';
   const value = modelsOf(agent).find((m) => m.value === model)?.value;
@@ -1353,16 +1353,17 @@ handle('settings-preset', async (project: string, id: string, said?: Plans) => {
   relist();
   return demo ? practiceAnswers.who : who(project, program);
 });
-handle('settings-give', (project: string, step: Job, to: { agent: Agent; id: string } | null) => {
+handle('settings-give', (project: string, step: Job, to: { agent: Agent; id: string; effort?: string | null } | null) => {
   known(project);
   if (!STEPS.some(([s]) => s === step)) throw Error('Cairvio doesn’t know this step.');
   const picked = to && canPick().find((m) => m.agent === to.agent && m.id === to.id);
   if (to && !picked) throw Error('Cairvio doesn’t know this model.');
+  const effort = to?.effort === null ? 'providerDefault' : isEffort(to?.effort) ? to.effort : undefined;
   if (demo) {
     const rest = practiceAnswers.who.filter((w) => w.step !== step);
-    return practiceAnswers.who = picked ? [...rest, { step, model: modelName(picked.id), id: picked.id, agent: picked.agent }] : rest;
+    return practiceAnswers.who = picked ? [...rest, { step, model: modelName(picked.id), id: picked.id, agent: picked.agent, ...(effort && effort !== 'providerDefault' ? { effort } : {}) }] : rest;
   }
-  giveSteps(rolesFile, { [step]: picked ? target(picked) : null }, sessionModel());
+  giveSteps(rolesFile, { [step]: picked ? { ...target(picked), ...(effort ? { effort } : {}) } : null }, sessionModel());
   reviewers.forget();
   relist();
   return who(project, program);

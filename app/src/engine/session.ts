@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync } from 'no
 import { basename, join, resolve } from 'node:path';
 import { saidInPrompt } from '../../../payload/workflow/scripts/owner-words.mjs';
 import type { CanUseTool, Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { Agent, BuildJob, Changes, Choice, Doing, Example, Item, Plugin, Pointed, Question, Remark, SessionInfo, SessionView, Spike, Story, Trouble, TryRun, TryTest, Wanted, ChatCard } from '../shared/types';
+import type { Agent, BuildJob, Changes, Choice, Doing, Effort, Example, Item, Plugin, Pointed, Question, Remark, SessionInfo, SessionView, Spike, Story, Trouble, TryRun, TryTest, Wanted, ChatCard } from '../shared/types';
 import { isOver } from './finished';
 import { Builders } from './builders';
 import { NAMES } from '../shared/agents';
@@ -1088,14 +1088,9 @@ export class Session {
   /** A program with nothing to do opens again at the next words, with the helpers as they are now. For one that is busy, send() sees to it. One that keeps an app running is left alone, because the app would end with it. */
   private renewed() { if (this.run && this.builders.stale && !this.serving.length) this.sleep(); }
 
-  /** Goes on with another model from the next step; without one, with what the agent takes itself. */
-  async useModel(value?: string) {
-    if (value && !this.tools.models?.list().some((m) => m.value === value)) return;
-    if (value) this.info.wants = value; else delete this.info.wants;
-    delete this.model; // the agent says which one it is as soon as it goes on
-    await this.run?.query?.setModel?.(value);
-    this.touch();
-  }
+  /** Goes on with another model or thinking level from the next step; without one, with what the agent takes itself. */
+  async useModel(value?: string) { if (value && !this.tools.models?.list().some((m) => m.value === value)) return; if (value) this.info.wants = value; else delete this.info.wants; delete this.model; await this.run?.query?.setModel?.(value); this.touch(); }
+  async useEffort(value?: Effort) { if (value) this.info.effort = value; else delete this.info.effort; await (this.run?.query?.setEffort ? this.run.query.setEffort(value) : this.run?.query?.applyFlagSettings?.({ effortLevel: value ?? null })); this.touch(); }
 
   private start(): Run {
     const run: Run = { inbox: new Inbox(), abort: new AbortController(), query: null, heard: this.now(), turn: false, aside: [], commands: new Map(), servers: new Map(), mine: {}, planning: false };
@@ -1134,7 +1129,7 @@ export class Session {
           onElicitation: confirming((tool, input, signal) => this.mayUse(tool, input, { signal, toolUseID: '' } as Parameters<CanUseTool>[2])),
           permissionMode: this.tools.asks?.() ? this.agreed.mode : 'auto',
           askWhenAutoModeCannotCheck: true,
-          ...(this.info.wants ? { model: this.info.wants } : {}),
+          ...(this.info.wants ? { model: this.info.wants } : {}), ...(this.info.effort ? { effort: this.info.effort } : {}),
           stderr: (d) => { stderr = (stderr + d).slice(-2000); },
           ...(this.info.agentId ? { resume: this.info.agentId } : {}),
           additionalDirectories: [...(notes ? [notes] : []), ...this.agreed.dirs],
@@ -1235,7 +1230,7 @@ export class Session {
         this.model = m.model;
         this.account = m.apiKeySource === 'none' || m.apiKeySource === 'oauth' ? 'plan' : 'key';
         void this.run?.query?.supportedModels?.().then((all) => {
-          this.tools.models?.keep(all.map((x) => ({ value: x.value, name: x.displayName, about: x.description, ...(x.resolvedModel ? { full: x.resolvedModel } : {}) })));
+          this.tools.models?.keep(all.map((x) => ({ value: x.value, name: x.displayName, about: x.description, ...(x.resolvedModel ? { full: x.resolvedModel } : {}), ...(x.supportedEffortLevels?.length ? { efforts: x.supportedEffortLevels } : {}) })));
           this.touch();
         }).catch(() => undefined);
         break;
@@ -1480,7 +1475,7 @@ export class Session {
     this.tools = next.tools;
     delete this.info.onward;
     // the model of the first one means nothing to the other
-    if (next.wants) this.info.wants = next.wants; else delete this.info.wants;
+    if (next.wants) this.info.wants = next.wants; else delete this.info.wants; if (next.effort) this.info.effort = next.effort; else delete this.info.effort;
     if (next.agent === 'claude') delete this.info.agent; else this.info.agent = next.agent;
     delete this.model;
     delete this.account;

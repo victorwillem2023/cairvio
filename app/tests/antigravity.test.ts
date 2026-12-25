@@ -68,4 +68,8 @@ describe('whether work may start in Antigravity', () => {
     expect(await agent(1, true, { GEMINI_API_KEY: 'x' })(project())).toBeNull();
     expect(await agent(2, true)(project())).toBeNull();
   });
+
+  it('wires auto, ask, and read-only modes to Antigravity ACP modes', () => {
+    expect(antigravity(() => ends(0)).modes).toEqual({ ask: 'default', auto: 'auto', read: 'plan' });
+  });
 });

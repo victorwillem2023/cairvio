@@ -25,7 +25,11 @@ let turn = 0, asked = 900, stop = null;
 const waiting = new Map();
 const ask = (method, params) => new Promise((done) => { const id = ++asked; waiting.set(id, done); out({ id, method, params: { sessionId: S, ...params } }); });
 const update = (u) => out({ method: 'session/update', params: { sessionId: S, update: u } });
-const options = (value) => [{ id: 'model', category: 'model', type: 'select', currentValue: value, options: [{ value: 'a/own', name: 'Own' }, { value: 'a/other', name: 'Other', description: 'Fast' }] }];
+let modelNow = 'a/own', thoughtNow = 'high';
+const options = () => [
+  { id: 'model', category: 'model', type: 'select', currentValue: modelNow, options: [{ value: 'a/own', name: 'Own' }, { value: 'a/other', name: 'Other', description: 'Fast' }] },
+  { id: 'thought_level', category: 'thought_level', type: 'select', currentValue: thoughtNow, options: [{ value: 'low', name: 'Low' }, { value: 'medium', name: 'Medium' }, { value: 'high', name: 'High' }, { value: 'xhigh', name: 'Extra' }] },
+];
 async function play(id) {
   let reason = 'end_turn';
   const cancelled = new Promise((r) => { stop = () => r('cancelled'); });
@@ -47,10 +51,11 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   if (m.method === 'session/new' && set.locked) { out({ id: m.id, error: { code: -32000, message: 'Authentication required' } }); return; }
   if (m.method === 'session/prompt') { turn++; void play(m.id); return; }
   if (m.method === 'session/load') for (const u of set.saved ?? []) update(u);
+  if (m.method === 'session/set_config_option') { if (m.params.configId === 'thought_level') thoughtNow = m.params.value; else modelNow = m.params.value; }
   const result = {
     initialize: { protocolVersion: 1, agentCapabilities: { loadSession: true, mcpCapabilities: { http: true, sse: false }, sessionCapabilities: { resume: {}, delete: {} } }, _meta: { steering: { supported: !set.still } } },
-    'session/new': { sessionId: S, configOptions: options('a/own') }, 'session/resume': { configOptions: options('a/own') },
-    'session/set_config_option': { configOptions: options(m.params.value) }, '_session/steering': { outcome: 'injected' },
+    'session/new': { sessionId: S, configOptions: options() }, 'session/resume': { configOptions: options() },
+    'session/set_config_option': { configOptions: options() }, '_session/steering': { outcome: 'injected' },
   }[m.method];
   out({ id: m.id, result: result ?? {} });
 });
@@ -250,6 +255,19 @@ describe('an agent over ACP', () => {
     const q = acp(f.agent)({ prompt: (async function* () { yield { type: 'user' as const, message: { role: 'user' as const, content: 'go' }, parent_tool_use_id: null }; })(), options: { cwd: f.dir, env: f.env } });
     await q.setModel!('a/other');
     for await (const m of q) if (m.type === 'system' && m.subtype === 'init') { expect(m.model).toBe('a/other'); break; }
+  });
+
+  it('lists and changes thinking levels through thought_level, and resets to default', async () => {
+    const f = fake({ turns: [[], []] });
+    const q = acp(f.agent)({ prompt: (async function* () { yield { type: 'user' as const, message: { role: 'user' as const, content: 'go' }, parent_tool_use_id: null }; await new Promise((r) => { setTimeout(r, 5000).unref(); }); })(), options: { cwd: f.dir, env: f.env, effort: 'low' } });
+    for await (const m of q) {
+      if (m.type !== 'result') continue;
+      expect(await q.supportedModels!()).toMatchObject([{ value: 'a/own', supportedEffortLevels: ['low', 'medium', 'high', 'xhigh'] }, { value: 'a/other', supportedEffortLevels: ['low', 'medium', 'high', 'xhigh'] }]);
+      await q.setEffort!('medium');
+      await q.setEffort!(undefined);
+      break;
+    }
+    expect(f.heard().filter((h) => h.method === 'session/set_config_option' && h.params.configId === 'thought_level').map((h) => h.params.value)).toEqual(['low', 'medium', 'high']);
   });
 
   it('answers one question in a form, says yes to nothing meanwhile and leaves no session behind', async () => {

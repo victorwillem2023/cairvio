@@ -1,7 +1,8 @@
 // The free tool that films an app (templates/plugins/shorts): its clock, its limits and what it refuses. No browser is started.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -117,4 +118,23 @@ test('what stands still and what jumps is read from FFmpeg', () => {
   // a swipe is no jump, and a flash is one
   assert.deepEqual(flawsOf([1, 1.0167, 1.0333, 3, 3.05].map(t => `[Parsed_showinfo_1 @ 2] n: 0 pts_time:${t} x`).join('\n')).jumps, [3]);
   assert.deepEqual(flawsOf([1, 1.0625, 1.125].map(t => `[Parsed_showinfo_1 @ 2] n: 0 pts_time:${t} x`).join('\n')).rushes, [[1, 0.125]]);
+});
+
+test('a film that is stopped takes along what it started and what was half written', { skip: process.platform === 'win32' }, async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'cairvio-leave-')), part = join(dir, 'a.part.mp4');
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const leave = new URL('../templates/plugins/shorts/skills/shorts/leave.mjs', import.meta.url).href;
+  // sh stands for Chrome, and the sleep for one of the programs Chrome starts itself
+  writeFileSync(join(dir, 'film.mjs'), `import { spawn } from 'node:child_process'; import { writeFileSync } from 'node:fs'; import { endsWithUs, goesWithUs } from ${JSON.stringify(leave)};
+goesWithUs(${JSON.stringify(part)}); writeFileSync(${JSON.stringify(part)}, 'half'); const c = endsWithUs(spawn('sh', ['-c', 'sleep 60 & echo $!; wait'], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] })); c.stdout.pipe(process.stdout);`);
+  const film = spawn(process.execPath, [join(dir, 'film.mjs')], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const pid = Number(String((await once(film.stdout, 'data'))[0]).trim());
+  assert.ok(pid > 0 && existsSync(part));
+  film.kill('SIGTERM');
+  await once(film, 'exit');
+  assert.equal(existsSync(part), false);
+  // it is gone, or a dead one that nobody took away yet
+  const runs = () => { try { process.kill(pid, 0); return !/^State:\s+Z/m.test(existsSync(`/proc/${pid}/status`) ? readFileSync(`/proc/${pid}/status`, 'utf8') : ''); } catch { return false; } };
+  for (let i = 0; i < 20 && runs(); i++) await new Promise(r => setTimeout(r, 50));
+  assert.equal(runs(), false);
 });

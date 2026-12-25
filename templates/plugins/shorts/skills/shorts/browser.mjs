@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
+import { endsWithUs, goesWithUs, win } from './leave.mjs';
 
 /** Runs in the page before the app does. Until __hold() all goes as usual; from then on time only passes in __step(ms). */
 export const CLOCK = `(() => {
@@ -81,8 +82,8 @@ export function findBrowser(env = process.env, there = existsSync) {
 /** `notice` gets a line for everything the owner should know: an error in the app, or a host that was out of reach. */
 export async function openPage({ width, height, scale, phone = true, night = false, outside = [], notice = () => {} }) {
   const rules = hostRules(outside), exe = findBrowser(), profile = mkdtempSync(join(tmpdir(), 'cairvio-shorts-'));
-  const tidy = () => rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-  const child = spawn(exe, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--hide-scrollbars', '--force-color-profile=srgb', '--no-proxy-server', `--host-resolver-rules=${rules}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const forget = goesWithUs(profile), tidy = () => { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); forget(); };
+  const child = endsWithUs(spawn(exe, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--hide-scrollbars', '--force-color-profile=srgb', '--no-proxy-server', `--host-resolver-rules=${rules}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], detached: !win }));
   const ended = new Promise(ok => child.once('close', ok)), waiting = new Map();
   let ws, n = 0;
   const close = async () => {

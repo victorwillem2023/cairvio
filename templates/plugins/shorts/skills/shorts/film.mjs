@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, 
 import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { localUrl, openPage } from './browser.mjs';
+import { endsWithUs, goesWithUs, win } from './leave.mjs';
 import { lookOf, stageOf } from './stage.mjs';
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/, WIDTHS = [360, 432, 540];
@@ -28,7 +29,7 @@ export function planOf(plan, folder = '.') {
 }
 
 const tool = (name, args, input) => {
-  const child = spawn(name, args, { stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'], windowsHide: true });
+  const child = endsWithUs(spawn(name, args, { stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'], windowsHide: true, detached: !win }));
   let out = '', err = '';
   child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { err += d; });
   const done = new Promise((ok, fail) => {
@@ -41,7 +42,7 @@ const tool = (name, args, input) => {
 
 /** Films one scene. It only takes the place of an older film when it went well. */
 async function shoot(plan, name, file, { draft, bare }) {
-  const fps = draft ? 12 : 60, notes = [], note = line => notes.push(line), part = `${file}.part.mp4`;
+  const fps = draft ? 12 : 60, notes = [], note = line => notes.push(line), part = `${file}.part.mp4`, forget = goesWithUs(part);
   const { child, done } = tool('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(fps), '-i', '-', '-vf', `scale=${draft ? '540:960' : '1080:1920'}:in_range=pc:out_range=tv:out_color_matrix=bt709,format=yuv420p`, '-c:v', 'libx264', '-preset', 'fast', '-crf', draft ? '24' : '15', '-g', String(fps), '-video_track_timescale', '15360', ...BT, part], true);
   child.stdin.on('error', () => {}); // the end of ffmpeg says more
   let page, told;
@@ -60,7 +61,7 @@ async function shoot(plan, name, file, { draft, bare }) {
   } catch (e) {
     child.stdin.destroy(); await done.catch(() => {}); rmSync(part, { force: true });
     throw Object.assign(e, { notes });
-  } finally { await page?.close(); }
+  } finally { forget(); await page?.close(); }
 }
 
 /** Three at the same time: more makes each slower on most computers. */
@@ -120,10 +121,10 @@ async function main([what, script, ...rest]) {
   if (what === 'join') {
     if (!plan.short.length) throw Error('short has no scenes yet.');
     ready(plan.short);
-    const list = join(made, `.${plan.name}${end}.txt`), out = fileOf(plan.name), part = `${out}.part.mp4`;
+    const list = join(made, `.${plan.name}${end}.txt`), out = fileOf(plan.name), part = `${out}.part.mp4`, forget = [goesWithUs(list), goesWithUs(part)];
     writeFileSync(list, plan.short.map(n => `file '${basename(fileOf(n))}'`).join('\n'));
     try { await tool('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-an', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', ...BT, '-movflags', '+faststart', part]).done; renameSync(part, out); }
-    finally { rmSync(list, { force: true }); rmSync(part, { force: true }); }
+    finally { rmSync(list, { force: true }); rmSync(part, { force: true }); forget.forEach(f => f()); }
     let from = 0;
     const said = plan.short.flatMap(n => { const w = JSON.parse(readFileSync(wordsOf(n), 'utf8')), here = w.said.map(x => ({ text: x.text, from: from + x.from, to: from + x.to })); from += w.long; return here; }), { width, height, long } = await about(out);
     writeFileSync(wordsOf(plan.name), JSON.stringify({ long, said }));

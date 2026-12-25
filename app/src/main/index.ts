@@ -36,6 +36,7 @@ import { handovers, isNewer, Locals, newerAgents, seeker } from './agents';
 import { arrived, forApp } from '../engine/legs';
 import { linkedRepos, newer } from '../engine/linked';
 import { nearby, rootsHere, samePlace } from '../engine/nearby';
+import { withKey } from '../engine/online';
 import { Shelf } from '../engine/made';
 import { noticeFor } from '../engine/notice';
 import { moveTo, practiceWay } from '../engine/scandesk';
@@ -779,7 +780,7 @@ handle('nearby', async () => {
   const { found, all } = await searching;
   near = found.map((f) => f.path);
   const here = new Set(store.projects.map((p) => samePlace(p.path)));
-  return { found: found.filter((f) => !here.has(samePlace(f.path))), all };
+  return { found: await withKey(found.filter((f) => !here.has(samePlace(f.path)))), all };
 });
 handle('add-project', async (path?: string) => {
   if (path !== undefined) {

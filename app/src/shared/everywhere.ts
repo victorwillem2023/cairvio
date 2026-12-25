@@ -1,5 +1,5 @@
 /** A project at the provider that isn't on this computer. `at`: when something was last sent there. */
-export interface OnlineProject { repo: string; name: string; address: string; open: boolean; at: number }
+export interface OnlineProject { key: string; repo: string; name: string; address: string; open: boolean; at: number }
 /** `none`: the program that asks GitHub isn't here; `out`: nobody signed in; `away`: GitHub gave no answer. */
 export interface Online { state: 'none' | 'out' | 'away' | 'in'; who?: string; list: OnlineProject[] }
 /** What stands here after a project was brought over. */

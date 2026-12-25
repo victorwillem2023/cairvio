@@ -36,6 +36,9 @@ export async function addressOf(folder: string): Promise<string | null> {
   return /^\[remote "origin"\][^[]*?^\s*url\s*=\s*(.+?)\s*$/m.exec(text)?.[1] ?? null;
 }
 
+/** The same folders, each with the project online that it is. */
+export const withKey = <T extends { path: string }>(all: T[]): Promise<(T & { key?: string })[]> => Promise.all(all.map(async (f) => { const at = await addressOf(f.path), key = at && keyOfAddress(at); return key ? { ...f, key } : f; }));
+
 interface Row { full_name?: string; name?: string; private?: boolean; pushed_at?: string | null; archived?: boolean; clone_url?: string }
 const PAGE = 100, PAGES = 5;
 /** Everything the person can work on at GitHub, the last one changed first: their own, and what they share with others. */
@@ -50,7 +53,7 @@ export async function listOnline(ask: Gh): Promise<Online> {
   try {
     for (let page = 1; page <= PAGES; page++) {
       const rows = JSON.parse(await ask(home, ['api', `user/repos?per_page=${PAGE}&page=${page}&sort=pushed&affiliation=owner,collaborator,organization_member`])) as Row[];
-      for (const r of rows) if (r.full_name && r.clone_url && !r.archived) list.push({ repo: r.full_name, name: r.name ?? basename(r.full_name), address: r.clone_url, open: r.private === false, at: Date.parse(r.pushed_at ?? '') || 0 });
+      for (const r of rows) if (r.full_name && r.clone_url && !r.archived) list.push({ key: keyOfAddress(r.clone_url) ?? '', repo: r.full_name, name: r.name ?? basename(r.full_name), address: r.clone_url, open: r.private === false, at: Date.parse(r.pushed_at ?? '') || 0 });
       if (rows.length < PAGE) break;
     }
   } catch { if (!list.length) return { state: 'away', who, list }; }

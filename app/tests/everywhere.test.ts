@@ -5,7 +5,7 @@ import { basename, join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Brand } from '../src/shared/brand';
 import { boards, brands, looks, newest, type Ideas } from '../src/engine/meeting';
-import { addressOf, bring, fetchable, keyOfAddress, keysOf, listOnline, makeKeys, putOnline, stepsOf } from '../src/engine/online';
+import { addressOf, bring, fetchable, keyOfAddress, keysOf, listOnline, makeKeys, putOnline, stepsOf, withKey } from '../src/engine/online';
 import { freshPackages } from '../src/engine/fresh-packages';
 import { ownSettings, secretIn } from '../src/engine/keys-sent';
 import { PrivatePlace, type Paper } from '../src/engine/private-place';
@@ -70,6 +70,10 @@ describe('bringing a project here', () => {
     expect((await listOnline(async () => { throw Error('spawn gh ENOENT'); })).state).toBe('none');
     expect((await listOnline(async () => { throw Error('To get started with GitHub CLI, please run:  gh auth login'); })).state).toBe('out');
     expect((await listOnline(async () => { throw Error('error connecting to api.github.com'); })).state).toBe('away');
+  });
+  it('knows a project of the list in a folder that isn’t open in Cairvio', async () => {
+    const at = project(join(top, 'pc/other name'), { a: '1' }, 'me/app'), alone = project(join(top, 'pc/alone'), { a: '1' });
+    expect(await withKey([{ path: at }, { path: alone }])).toEqual([{ path: at, key: (await listOnline(hubAsk)).list[0]!.key }, { path: alone }]);
   });
   it('comes with what it is built on, and leaves the keys to the person', async () => {
     project(join(top, 'pc/engine'), { a: '1' }, 'me/engine');

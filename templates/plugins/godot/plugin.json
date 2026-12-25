@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "godot",
-  "version": "1.4.3",
-  "description": "Your agent builds a game in Godot, plays it, looks at any spot in it, and plays many games in seconds to see how hard it is. It makes a Windows version too, and fetches what that needs from Godot. It can run code of its own in the game.",
+  "version": "1.6.0",
+  "description": "Your agent builds a game in Godot, plays it, looks at any spot in it, and plays many games in seconds to see how hard it is. It plays the same moments again after a change and says what looks different. It makes a Windows version too, and fetches what that needs from Godot. It can run code of its own in the game.",
   "license": "MIT",
   "extensions": {
     "com.cairvio": {

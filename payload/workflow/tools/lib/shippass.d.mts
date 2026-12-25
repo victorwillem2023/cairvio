@@ -15,3 +15,4 @@ export function writtenPages(map?: { out?: string | false; infraOut?: string }):
 export function mapScript(dir: string): boolean;
 export function ownMap(dir: string): boolean;
 export function takePasses(dir: string, tree: string): () => void;
+export function unchanged(dir: string, tree: string): string;

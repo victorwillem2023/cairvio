@@ -25,6 +25,8 @@ export class Handover extends Part {
   private facts: { key: string; all: Promise<Map<string, Fact[]>> } | null = null;
   /** The code whose pages are being timed. */
   private timing = '';
+  /** The code whose final check was started. */
+  private checkedAhead = '';
   /** The code that couldn't be timed. */
   private untimed = '';
 
@@ -65,13 +67,21 @@ export class Handover extends Part {
     if (turn !== this.judging || await this.looks.comb() || turn !== this.judging) return;
     this.readFacts();
     void this.compare();
-    void this.runs.guard();
+    // what tests or times the app comes first: a check beside it would make a page look slow
+    const tested = [this.runs.guard(), this.runs.replay(), this.time()];
     void this.runs.propose();
-    void this.runs.replay();
     void this.offers.reuse();
     void this.heeds.meet();
-    void this.time();
+    void Promise.allSettled(tested).then(() => { if (turn === this.judging) void this.ahead(); });
     this.touch();
+  }
+
+  /** The final check, while the person tries it: once per version of the code, and only for work that stands still. */
+  private async ahead() {
+    const { ahead } = this.tools, key = this.work.changeKey();
+    if (!ahead || !key || this.checkedAhead === key || this.s.left || this.info.halted || this.s.spiking || !this.s.delivered || !this.work.planned || !this.s.closing || this.info.state === 'working' || this.s.pending.length || this.s.trouble || this.t.stages.includes('commit')) return;
+    this.checkedAhead = key;
+    for (const c of this.info.changes ?? []) await ahead(this.info.project, c).catch(() => undefined);
   }
 
   /** How fast the pages are, beside the rest: the person can say yes before it is known. */

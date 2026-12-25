@@ -428,6 +428,8 @@ const tools: Tools = {
   },
   weigh: async (project, c) => weighed(project, c, await folderOf(project, c.topic).catch(() => null), askCairvio),
   pace: async (project, c, due, on) => { const folder = await folderOf(project, c.topic); return folder ? paceOf(folder, due, askCairvio, on) : null; },
+  // it stops by itself when the code changes, and with this window (ahead.mjs)
+  ahead: async (project, c) => { const folder = demo ? null : await folderOf(project, c.topic); if (folder) await askCairvio(folder, ['ahead', '--with', String(process.pid)], 50 * 60); },
   reach: {
     of: async (project, c) => {
       const folder = await folderOf(project, c.topic).catch(() => null);

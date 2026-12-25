@@ -78,6 +78,7 @@ export const COMMANDS = new Map([
   ['perfbudget', { summary: 'Check page weight and performance budgets', status: 'ready', tool: 'perfbudget' }],
   ['unused', { summary: 'Check unused code and exports', status: 'ready', tool: 'unused' }],
   ['surfaces', { summary: 'Inspect exposed surfaces', status: 'ready', tool: 'surfaces' }],
+  ['ahead', { summary: 'Run the final check in the background while the person tries the work', usage: 'ahead [--with PID]', status: 'ready', tool: 'ahead' }],
   ['release', { summary: 'Run release checks', status: 'ready', tool: 'release' }],
   ['schedule', { summary: 'Manage scheduled runs', status: 'ready', script: 'schedule' }],
   ['logs', { summary: 'Inspect local server logs', status: 'ready', script: 'logs' }],

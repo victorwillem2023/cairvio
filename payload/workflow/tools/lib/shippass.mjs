@@ -25,6 +25,13 @@ export function treeOf(dir) {
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 
+/** A pass is about the files it began with (`tree`), so an edit while it ran means there is none to keep: said, and thrown. */
+export function unchanged(dir, tree) {
+  if (treeOf(dir) === tree) return tree;
+  console.log('note: files changed while this ran, so the next run checks again');
+  throw Error('changed');
+}
+
 /** Records that gate:ship passed on these files (the tree it checked; by default, the files as they are now), with the lines it said. */
 export const recordShipPass = (dir, tree = treeOf(dir), said = []) => writeFileSync(passFile(dir), `${[tree, ...said].join('\n')}\n`);
 const shipPass = (dir) => { const f = passFile(dir); return existsSync(f) ? readFileSync(f, 'utf8').split('\n').map((l) => l.trimEnd()) : []; };

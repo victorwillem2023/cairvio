@@ -91,6 +91,8 @@ export interface Tools<S> {
   weigh?: (project: string, changes: Changes) => Promise<Effect | null>;
   /** Builds the app and times its pages, when Cairvio says that is due. It can take minutes. */
   pace?: (project: string, changes: Changes, due: Proof['timed'], on: () => boolean) => Promise<Pace | null>;
+  /** Runs the final check beside the hand-over, so it is ready when the person is. It costs nothing of the plan, and gives way to other work. */
+  ahead?: (project: string, changes: Changes) => Promise<void>;
   /** What the person set aside about the project's code, over all its sessions. Without it no warning is brought up. */
   quiet?: { has: (project: string, spot: Spot) => boolean; keep: (project: string, spot: Spot) => void };
   around?: (project: string, path: string) => Promise<Around | null>;

@@ -82,6 +82,7 @@ describe('the main screen and the phases', () => {
     assert.deepEqual(walkAdvice([], [['the dev server', [['plan', 20_000], ['deck', 30_000]]]]), [], 'under a minute');
     const [slow] = walkAdvice([], [['the dev server', [['plan', 20_000], ['deck', 30_000]]], ['the built app', [['plan', 25_000], ['deck', 41_000]]]]);
     assert.match(slow, /^advice: the critical walks took 66 s on the built app, over 60 s: deck is the slowest \(41 s\)/);
+    assert.deepEqual(walkAdvice([], [['the built app', [['plan', 25_000], ['deck', 41_000]], 42_000]]), [], 'two at a time they were done in under a minute');
     assert.match(walkAdvice(['f', 'g'], [])[0], /^advice: 7 walks are marked "critical": true; a prototype walks five and leaves f, g until pilot/);
   });
   it('the same code gives the same key, so a walk that fails and then passes with it is flaky', () => {

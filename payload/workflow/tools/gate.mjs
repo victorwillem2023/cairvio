@@ -45,7 +45,7 @@ import { diagramProblems, diagramsIn } from './lib/diagram.mjs';
 import { codeTest } from './lib/lang.mjs';
 import { longFunctions, copiedFunctions, deepFunctions, copiedTests } from './lib/funclen.mjs';
 import { folderCycles, groupKey, importCycles, untestedDiagnostic, untestedFiles } from './lib/structure.mjs'; import { appSteps } from './lib/apps.mjs';
-import { clashAdvice, clashes, claimOf, stackOf } from './lib/claims.mjs'; import { changedIn, mainOf, neverIn, sessionClaims, specOf } from './lib/sessionclaims.mjs'; import { gatePassAdvice, gatePassOf, isTreeish, recordGatePass, recordShipPass, recordShipTime, shipPassAdvice, shipPassOf, takePasses, treeOf, untrackedInputs } from './lib/shippass.mjs'; import { onlyCheck, onlyFiles } from './lib/only.mjs'; import { longRowLine, longRuleRows, newLongRuleRows, ruleTestProblems } from './lib/rulerows.mjs';
+import { clashAdvice, clashes, claimOf, stackOf } from './lib/claims.mjs'; import { changedIn, mainOf, neverIn, sessionClaims, specOf } from './lib/sessionclaims.mjs'; import { settleAhead } from './lib/ahead.mjs'; import { gatePassAdvice, gatePassOf, isTreeish, recordGatePass, recordShipPass, recordShipTime, shipPassAdvice, shipPassOf, takePasses, treeOf, unchanged, untrackedInputs } from './lib/shippass.mjs'; import { onlyCheck, onlyFiles } from './lib/only.mjs'; import { longRowLine, longRuleRows, newLongRuleRows, ruleTestProblems } from './lib/rulerows.mjs';
 import { parseScore, qualityVerdict } from './lib/quality.mjs';
 import { countPatterns, risen } from './lib/ratchet.mjs';
 import { doorRules, seamRatchets, sharedNames } from './lib/seams.mjs';
@@ -155,7 +155,9 @@ for (let i = 0; i < args.length; i++) {
 const quickKey = (!flag('--ship') || standalone) && !process.env.CI && !standalone?.noRecordPass && (!standalone || standalone.passKey) ? (() => {
   try { return [treeOf('.'), resolvedBase, quickFlags.join(' '), untrackedInputs('.'), ...(standalone?.passKey ? [standalone.passKey] : [])].join(' '); } catch { return null; }
 })() : null;
-if (!process.env.CI && !flag('--ship') && quickKey && !flag('--fresh')) {
+// (a final check that runs ahead on these files is waited for, and one on other files stops: lib/ahead.mjs)
+if (standalone && flag('--ship') && quickKey) settleAhead('.', quickKey, { fresh: flag('--fresh') });
+if (!process.env.CI && quickKey && !flag('--fresh')) {
   if (gatePassOf('.') === quickKey) { for (const l of gatePassAdvice('.')) console.log(l); console.log('gate passed on exactly these files already: not run again (a change, or --fresh, runs it)'); process.exit(0); }
   if (!standalone && !args.length && shipPassOf('.') === quickKey.split(' ')[0]) { console.log('gate:ship passed on exactly these files already: not run again (a change, or --fresh, runs it)'); process.exit(0); }
 }
@@ -773,7 +775,9 @@ const steps = [
     if (kitTool && !standalone && !existsSync(kitTool)) return { ok: true, note: 'not installed for this profile/surface' };
     // `setup` (installing a browser, say) runs on GitHub only; on your own computer it is installed once by hand
     if (!standalone && check.setup && process.env.CI) { const s = run(check.setup); if (!s.ok) return s; }
-    const r = kitTool && standalone ? standalone.tool(kitTool.slice('workflow/tools/'.length, -4)) : run(check.command);
+    const go = () => (kitTool && standalone ? standalone.tool(kitTool.slice('workflow/tools/'.length, -4)) : run(check.command));
+    // it opens the app both ways at once, so it uses the whole processor (lib/abreast.mjs)
+    const r = kitTool?.endsWith('/starts.mjs') ? heavy('Opening the app', go) : go();
     if (r.ok) {
       specAdvice.push(...(r.out ?? '').split(/\r?\n/).filter((l) => l.startsWith('advice: ')));
       if (!r.note) {
@@ -912,16 +916,17 @@ for (const line of [...flakyNow(testPaths), ...specAdvice, ...ruleLines, ...advi
 // (after the allowance is written: the pass is on the files as they are now, so --finish does not check them again)
 if (shipTree) {
   try {
-    const tree = ALLOW.wrote ? treeOf('.') : shipTree;
+    const tree = ALLOW.wrote ? treeOf('.') : unchanged('.', shipTree);
     recordShipPass('.', tree, said);
     const files = plan.mode === 'suite' ? [...graph.files.keys()].filter(isTest).length : plan.files.length;
     recordShipTime('.', tree, { seconds: Math.round((Date.now() - started) / 100) / 10, tests: Object.entries(stepSeconds).filter(([n]) => n === 'tests' || n.startsWith('tests ')).reduce((t, [, s]) => t + s, 0), files, whole: plan.whole || plan.mode === 'suite' });
   } catch { /* not recorded */ }
 }
-if (quickKey) { try { recordGatePass('.', quickKey, said); } catch { /* not recorded */ } }
+if (quickKey) { try { unchanged('.', quickKey.split(' ')[0]); recordGatePass('.', quickKey, said); } catch { /* not recorded */ } }
 try {
   const topic = gitOk('branch', '--show-current') ?? '';
-  if (topic && topic !== MAIN) {
+  // (a copy that runs ahead is no session: ahead.mjs keeps this for the real one)
+  if (topic && topic !== MAIN && !process.env.CAIRVIO_AHEAD) {
     captureCheckEvidence(root, {
       mainDir: mainOf('.'),
       worktreeDir: process.cwd(),

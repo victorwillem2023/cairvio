@@ -22,7 +22,8 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { buildApp } from './lib/buildapp.mjs';
+import { abreast, atMost, FILE as BESIDE, roomy } from './lib/abreast.mjs';
+import { buildBeside } from './lib/buildapp.mjs';
 import { standalone, inMode } from './lib/standalone.mjs';
 import { FILE, readLevels } from './lib/levels.mjs';
 import { watchPage } from './lib/pagewatch.mjs';
@@ -122,6 +123,42 @@ async function walkWatched(openBrowser, wm, base, w, allow) {
   } finally { watch?.stop(); await b.close(); }
 }
 
+/** openServer, where a browser that didn't start or stopped is something that went wrong too, so it gets its second try (lib/abreast.mjs). */
+const checkServer = (...a) => openServer(...a).catch((e) => ({ bad: [e.message], times: null, walked: [] }));
+
+/** One server started, its first page opened and the critical walks done, `most` at a time: { bad: [why], times, walked: [[walk, why or '']] }. */
+async function openServer(server, most, before, { openBrowser, wm, page, walks, outside }) {
+  const bad = [];
+  if (server.build) { const b = await buildBeside(); if (!b.ok && !b.none) return { bad: [`the build failed\n${b.tail}`], times: null, walked: [] }; }
+  let app;
+  try { app = server.url ? { base: server.url, stop: () => {} } : await startApp(server.command, { env: server.env ?? {}, named: server.name }); } catch (e) {
+    return { bad: [inMode`${e.message}: it must listen on the port PORT names (or takes it as {port}: vite --port {port}), or "starts.${server.label}" in workflow/config/gate.json names a command that does`], times: null, walked: [] };
+  }
+  try {
+    const found = await openFirst(openBrowser, app.base, { ...page, label: server.label });
+    if (found.length) bad.push(found.join('\n  '));
+    // the same page went wrong in the same way beside the rest: then that is what is wrong, and the walks were done already
+    if (found.length && before?.bad[0] === bad[0]) return before;
+    const began = Date.now();
+    const done = await atMost(most, walks, async ([name, w]) => {
+      const t = Date.now();
+      const why = await walkWatched(openBrowser, wm, app.base, w, outside);
+      return { name, why, ms: Date.now() - t };
+    });
+    for (const { name, why } of done) if (why) bad.push(`the critical walk ${name}: ${why}`);
+    return { bad, ms: Date.now() - began, times: done.map((d) => [d.name, d.ms]), walked: done.map((d) => [d.name, d.why]) };
+  } finally { app.stop(); }
+}
+
+/** With a fixed second port in its .env, two copies of the app would answer for each other. */
+const sidePort = () => /^\s*(?:export\s+)?\w+_PORT\s*=\s*\S/m.test(existsSync('.env') ? readFileSync('.env', 'utf8') : '');
+
+/** Where a project that only passes one by one is remembered, and for which commands (lib/abreast.mjs). */
+function besideFile(servers) {
+  const common = gitOk('rev-parse', '--path-format=absolute', '--git-common-dir');
+  return { file: join(common || tmpdir(), BESIDE), key: servers.map((s) => s.command ?? s.url).join('\n'), room: roomy() && !sidePort() };
+}
+
 const gitOk = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 << 20 }).trim(); } catch { return null; } };
 
 // what the app leans on that git does not show: its settings and the installed packages
@@ -179,7 +216,7 @@ async function main(args) {
   const marked = criticalWalks(wm);
   const pick = criticalToWalk(marked.map(([n]) => n), levels.phase);
   const walks = marked.filter(([n]) => pick.run.includes(n));
-  const took = []; // [[server, [[walk, ms]]]]
+  const took = []; // [[server, [[walk, ms]], ms of all together]]
   const results = {}; // tests/smoke/<walk>.json: '' or why it failed
   const at = args.indexOf('--url');
   const { servers, notes } = at >= 0 ? { servers: [{ name: args[at + 1], label: 'app', url: args[at + 1] }], notes: [] } : serversOf(config, flag('--no-build'));
@@ -189,27 +226,19 @@ async function main(args) {
     bad++;
     console.log('starts FAILED: this project has critical walks but no command to start the app (set "starts.dev" or "starts.built" in cairvio.json, or a "dev"/"start" script in package.json)');
   }
-  for (const server of servers) {
-    const say = (why) => { bad++; console.log(`starts FAILED on ${server.name}${server.command ? ` (${server.command})` : ''}: ${why}`); };
-    if (server.build) { const b = buildApp(); if (!b.ok && !b.none) { say(`the build failed\n${b.tail}`); continue; } }
-    let app;
-    try { app = server.url ? { base: server.url, stop: () => {} } : await startApp(server.command, { env: server.env ?? {}, named: server.name }); } catch (e) { say(inMode`${e.message}: it must listen on the port PORT names (or takes it as {port}: vite --port {port}), or "starts.${server.label}" in workflow/config/gate.json names a command that does`); continue; }
-    try {
-      const found = await openFirst(openBrowser, app.base, { ...page, label: server.label });
-      if (found.length) say(found.join('\n  '));
-      const times = [];
-      for (const [name, w] of walks) {
-        const t = Date.now();
-        const why = await walkWatched(openBrowser, wm, app.base, w, Array.isArray(s.outside) ? s.outside : []);
-        times.push([name, Date.now() - t]);
-        const at = `${wm.DIR}/${name}.json`;
-        results[at] = results[at] || why;
-        if (why) say(`the critical walk ${name}: ${why}`);
-      }
-      took.push([server.name, times]);
-    } finally { app.stop(); }
+  const outside = Array.isArray(s.outside) ? s.outside : [];
+  const { results: seen, note, before } = await abreast(servers, (server, most, before) => checkServer(server, most, before, { openBrowser, wm, page, walks, outside }), besideFile(servers));
+  const firstTry = Object.fromEntries(before.flatMap((r) => r.walked).filter(([, why]) => why).map(([name, why]) => [`${wm.DIR}/${name}.json`, why]));
+  for (const [i, server] of servers.entries()) {
+    const { bad: wrong, times, walked, ms } = seen[i];
+    for (const why of wrong) { bad++; console.log(`starts FAILED on ${server.name}${server.command ? ` (${server.command})` : ''}: ${why}`); }
+    for (const [name, why] of walked) { const file = `${wm.DIR}/${name}.json`; results[file] = results[file] || why; }
+    if (times) took.push([server.name, times, ms]);
   }
+  if (note) console.log(note);
   for (const n of notes) console.log(`starts: ${n}`);
+  // a walk that failed at first and then passed is one that fails now and then
+  if (at < 0) keepWalks(firstTry);
   if (at < 0) keepWalks(results); // (an app elsewhere is not this code: a fix there would read as flaky here)
   // advice lines: the gate prints them at its end (a passing check's "advice:" lines)
   for (const l of walkAdvice(pick.later, took)) console.log(l);

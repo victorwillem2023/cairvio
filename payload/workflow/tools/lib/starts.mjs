@@ -93,8 +93,9 @@ export function criticalToWalk(names, phase) {
 export function walkAdvice(later, took) {
   const out = [];
   if (later.length) out.push(`advice: ${PROTOTYPE_WALKS + later.length} walks are marked "critical": true; a prototype walks five and leaves ${later.join(', ')} until pilot: keep the three to five paths a person cannot do without (tests/smoke/)`);
-  for (const [server, times] of took) {
-    const ms = times.reduce((n, [, t]) => n + t, 0);
+  for (const [server, times, all = Infinity] of took) {
+    // side by side they take less than their times together
+    const ms = Math.min(all, times.reduce((n, [, t]) => n + t, 0));
     if (ms <= WALK_SECONDS * 1000) continue;
     const [name, t] = [...times].sort((a, b) => b[1] - a[1])[0];
     out.push(`advice: the critical walks took ${Math.round(ms / 1000)} s on ${server}, over ${WALK_SECONDS} s: ${name} is the slowest (${Math.round(t / 1000)} s); give it fewer steps or a quicker answer`);

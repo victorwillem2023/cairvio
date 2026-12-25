@@ -23,12 +23,26 @@ Then press "Open your app". The game opens beside the talk.
 | --- | --- |
 | Feel | Gives you sliders for speed, jumping and more. "Keep" saves them, "As it was" puts them back. None yet? Press "Make the sliders", and your agent adds them. |
 | Let AI play | An AI plays like a player, without seeing your code. It says what is broken, unclear or too hard, and you choose what the agent solves. |
+| Real players | Lets a real person play, and shows you where they stopped and what they said. |
 | The slider under the game | Goes back through the last three minutes you played. Click what went wrong and say it. |
 | Point, Draw | Click or circle something in the game, and say what should change. |
 
 - This works for games in the browser and in Godot. Unity and Unreal games don't open here yet.
 - The AI hears no sound. Whether your game is fun stays your call.
 - Letting an AI play needs Claude Code, and uses your Claude plan.
+
+## Let real people play
+
+An AI finds what is broken. Only people show you where it gets boring.
+
+1. Press "Real players" under your game, then "Let someone play here". The whole window is theirs, and your own saved game stays as it is.
+2. They first read what is kept: pictures of the game, when they do something, how long they play and what they write. No sound, no camera, and not which keys they press.
+3. They play, write something down when they want to, and press "I stop here". Then they say why, and choose whether you get it. If not, all of it is gone.
+4. You see where players stopped, what they said, and the pictures of their whole play. Tick what matters, and your agent looks at it. Only what you tick goes to your agent, and the player reads that beforehand.
+
+**Somebody somewhere else:** for a Godot game, "Make a test version" makes one Windows file that asks the same questions. It sends nothing. The player gets a file on their desktop and sends it to you, and you press "Add a player's file". When they leave with the game's own quit button, the questions are skipped, but the file is still made. When the game crashes, there is no file.
+
+What players did stands in Cairvio's own folder on your computer, until you throw it away. It never goes in your project, a commit or a backup. When the game changed since somebody played, Cairvio says so.
 
 ## Say what you see
 

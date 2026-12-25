@@ -37,8 +37,12 @@ describe('the one suggestion', () => {
   });
   it('makes something for a friend first, and then shows where it stands', () => {
     const done = now({ lines: 3, runs: true, built: 1 }), send = { name: 'Firefly.exe', path: 'dist/windows/Firefly.exe', at: 1, size: 9 };
-    expect(suggest(done, pages, 4)).toMatchObject({ id: 'people', button: 'Make a version to send' });
-    expect(suggest({ ...done, facts: { ...done.facts, send } }, pages, 4)).toMatchObject({ button: 'Show the file to send', act: { show: true } });
+    expect(suggest(done, pages, 4)).toMatchObject({ id: 'people', button: 'Open your game', act: { app: true } });
+    // one that can't open here goes to somebody as a file
+    const far = { ...done.facts, opens: false };
+    expect(suggest({ ...done, facts: far }, pages, 4)).toMatchObject({ button: 'Make a version to send' });
+    expect(suggest({ ...done, facts: { ...far, send } }, pages, 4)).toMatchObject({ button: 'Show the file to send', act: { show: true } });
+    expect(id({ ...done, facts: { ...done.facts, played: 1 } }, 4)).toBeUndefined();
     expect(suggest({ ...done, facts: { ...done.facts, cairvio: false } }, pages, 4)).toMatchObject({ button: 'Open your game' });
     expect(id({ ...later(done), facts: { ...done.facts, send } })).toBeUndefined();
   });

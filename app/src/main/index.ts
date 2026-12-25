@@ -159,6 +159,8 @@ import { handleBalance } from './balance';
 import { gameRounds } from '../engine/balance';
 import { practiceRounds } from '../engine/practice-balance';
 import { handleGame } from './game';
+import { Visits } from '../engine/visits';
+import { playersNeed } from './players';
 import { handleStyle } from './style';
 import { practiceStyles, styleMaker, StyleShelf } from '../engine/style-words';
 import { handleChosen } from './chosen';
@@ -692,7 +694,7 @@ const sh = (word: string) => `'${word.replaceAll("'", "'\\''")}'`.replace(/["\\]
 
 /** What a start again would cut off, as a sentence for the person. */
 const underWay = (): string | null => ([...open.values()].some((s) => s.info.state === 'working') ? 'An agent is still working.'
-  : apk.working ? 'An app for Android is still being made.' : studio.working ? 'Something is still being drawn in the Studio.' : isFilming() ? 'A video is still being made.' : game.playing() ? 'Cairvio is still playing your game.' : null);
+  : apk.working ? 'An app for Android is still being made.' : studio.working ? 'Something is still being drawn in the Studio.' : isFilming() ? 'A video is still being made.' : game.playing() ? 'Your game is still being played.' : null);
 const backup = handleBackup(handle, { store: () => store, win: () => win, busy: underWay, demo,
   cairvio: (cwd, args) => new Promise((done, fail) => runNode([program, ...args], { cwd, timeout: 120_000, maxBuffer: 4 << 20 }, (e, out) => (e ? fail(e) : done(out)))) });
 
@@ -728,7 +730,7 @@ const thrownAway = handleBin(handle, {
   trash: async (folder) => { if (!demo) return shell.trashItem(folder); await rm(fromPractice(folder), { recursive: true }); },
   busy: (project) => (atop.openIn(project) ? 'A game of this project is open in Godot, maybe with something that isn’t saved. Save it and close Godot first.' : store.sessions.some((s) => s.project === project && s.state === 'working') ? 'An agent is still working in this project. Stop it first, or let it finish.'
     : studio.list(project).some((d) => d.state === 'drawing') ? 'Something is still being drawn in its Studio. Stop it first, or let it finish.'
-    : starts.list().some((s) => s.path === project && s.doing) ? 'Cairvio is still busy starting this project. Try it again in a moment.' : apk.working ? 'An app for Android is still being made. Let it finish first.' : game.playing() ? 'Cairvio is still playing your game. Let it finish first.' : null),
+    : starts.list().some((s) => s.path === project && s.doing) ? 'Cairvio is still busy starting this project. Try it again in a moment.' : apk.working ? 'An app for Android is still being made. Let it finish first.' : game.playing() ? 'Your game is still being played. Let that finish first.' : null),
   quiet: async (project, sessions) => {
     if (wanted !== null && (wanted === project || sessions.some((s) => s.id === wanted))) { wanted = null; game.closed(); live?.close(); await phone.close(); }
     stopScripts(project);
@@ -743,6 +745,7 @@ const thrownAway = handleBin(handle, {
     try { fitting?.forget(project); } catch { /* the same */ }
     try { projectPage.forget(project); } catch { /* the same */ }
     try { panes?.forget(project); } catch { /* it says nothing without its project */ }
+    try { visits.forget(project); } catch { /* a picture is held now */ }
     try { sharing.forget(project); } catch { /* a file is held now; the page itself stays on claude.ai */ }
     try { worthShelf.forget(project); } catch { /* the list can't be written now; it says nothing without its project */ }
     // the keys of its Android apps stay: without them an app that people have can never get a new version
@@ -847,7 +850,7 @@ handleBrand(handle, {
 });
 const projectPage = handleProjectPage(handle, {
   data: app.getPath('userData'), known, mayChange, game: isForGame, show: (file) => shell.showItemInFolder(file), start: (project) => starts.list().find((s) => s.path === project), family: async (project) => { const all = await family(project); return all.length ? all : [{ name: basename(known(project)), path: known(project), root: true }]; }, think: demo ? practicePartFinder : partFinder(query, cleanEnv()),
-  plugins: (project) => listPlugins(askQuick, project), about: (project) => ({ cairvio: projectAt(project).cairvio, ideas: stormShelf.get(project).thoughts.length, sessions: store.sessions, drawings: studio.list(project) }), guess: demo ? practiceGuesser : guesser(query, cleanEnv()) });
+  plugins: (project) => listPlugins(askQuick, project), about: (project) => ({ cairvio: projectAt(project).cairvio, ideas: stormShelf.get(project).thoughts.length, sessions: store.sessions, drawings: studio.list(project), played: visits.list(project).length }), guess: demo ? practiceGuesser : guesser(query, cleanEnv()) });
 const stormFolder = join(app.getPath('userData'), 'storm'), stormShelf = new StormShelf(stormFolder), looseBoards = new LooseBoards(stormFolder, stormShelf);
 const board = stormBoard({
   shelf: stormShelf, known: (project) => { if (!isLoose(project)) return known(project); if (!looseBoards.has(project)) throw Error('This board isn’t there anymore.'); return project; },
@@ -1065,7 +1068,7 @@ const beside = handleBeside(handle, {
   add: (project, title, id, at) => { add(project, title, null, id, at); sendNews(); },
   folder: (project) => (!demo && projectAt(project).cairvio ? (topic) => askCairvio(project, ['session', topic], 120) : null),
   others: ({ first, id }) => (first ? starts.get(first.start).quick?.versions.flatMap((v) => (v.session === id ? [] : [v.folder])) ?? [] : []),
-  live: (id) => (wanted === id ? live : null), waking: (id) => waking.get(id), sure: () => surely,
+  live: (id) => (wanted === id ? live : null), waking: (id) => waking.get(id), sure: () => surely && !game.seated(),
   address: (id) => { const s = sessionOf(id); return seen.address(s.info, s.topic, s.liveUrl); },
   said: (id) => seen.said(id),
   source: async () => {
@@ -1094,7 +1097,7 @@ const beside = handleBeside(handle, {
   },
 });
 const using = handleUsing(handle, {
-  info: (id) => sessionOf(id).info, live: (id) => (wanted === id ? live : null), sure: () => surely, address: beside.address, said: (id) => seen.said(id),
+  info: (id) => sessionOf(id).info, live: (id) => (wanted === id ? live : null), sure: () => surely, seated: () => game.seated(), address: beside.address, said: (id) => seen.said(id),
   folder: (id) => folderOfApp(sessionOf(id)), isGame, looked: (id, way) => { const s = sessionOf(id); seen.looked(s.info, s.topic, way); },
   busy: () => game.playing() || (testing !== null && !testing.hidden), keep: join(app.getPath('userData'), 'used'), door: join(app.getPath('userData'), 'door'),
 });
@@ -1373,7 +1376,7 @@ async function untilGone(id: string) {
     const meant = (how === 'stopped' && s.info.state !== 'working') || (openedIn !== s.info.project && (how === 'ended' || over));
     if (comesBack({ down: Date.now() - since, meant, watched: shop.url(id) !== null, committed: s.info.stages.includes('commit'), working: s.busy, starting: Boolean(s.info.beside) && (waking.has(id) || shop.comes(id)) })) continue;
     // what the person does there comes first, and it can have come up while the answer was on its way
-    if (live!.marked || live!.typing || game.going() || await writesBeside() || await listens(url) || !still()) continue;
+    if (live!.marked || live!.typing || game.going() || game.seated() || await writesBeside() || await listens(url) || !still()) continue;
     live!.close();
     win?.webContents.send('app-gone', { session: id, meant });
   }
@@ -1525,7 +1528,7 @@ type Took = { film: Awaited<ReturnType<Films['start']>>; run: TryRun };
 
 handle('app-try', async (id: string, tests: number[]): Promise<string | null> => {
   const s = sessionOf(id);
-  if (game.playing()) return 'Cairvio is playing your game. Stop that first.';
+  if (game.playing()) return 'Your game is being played now. Stop that first.';
   while (testing?.hidden) { testing.stop.abort(MAKES_ROOM); await testing.ended; }
   if (testing) return testing.id === id ? 'The last one is still stopping. Try it again in a moment.' : `Cairvio is still trying something in “${sessionOf(testing.id).info.title}”.`;
   await tryAll(s, tests, false, async (_test, signal) => {
@@ -1570,6 +1573,7 @@ function tryQuietly(s: Session) {
 }
 /** The agent finished something while its game was played. */
 let turned: { at: string | undefined } | null = null;
+const visits = new Visits(join(app.getPath('userData'), 'players'));
 const game = handleGame(handle, {
   live: (id) => (wanted === id ? live : null),
   folder: async (id) => { const s = sessionOf(id); const own = s.info.beside?.folder; return own && !isOver(own) ? own : (s.topic ? await folderOf(s.info.project, s.topic) : null); },
@@ -1578,6 +1582,7 @@ const game = handleGame(handle, {
   reopen: async (id, page) => { const to = pageAt(turned ? turned.at : page); turned = null; return (await openApp(id, ++asks, to)).ok; },
   tester: demo ? practicePlaytester() : playtester(query, cleanEnv()),
   busy: () => testing !== null && !testing.hidden, tell: (now) => win?.webContents.send('game', now), forWindow: (p) => forWindow(p)!,
+  players: playersNeed(visits, () => win, godotScript('windows.mjs'), demo ? null : cleanEnv),
 });
 const programs = handlePrograms(handle, {
   keeps: join(app.getPath('userData'), 'programs'), aside: (where) => stepAside(win, where), tell: (now) => win?.webContents.send('program', now),

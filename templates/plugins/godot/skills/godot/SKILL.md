@@ -52,6 +52,8 @@ Cairvio shows a Godot game while you work on it, and its playtester, rewind and 
 ## A Windows version
 `node <folder>/windows.mjs <game>` makes one `.exe` that starts with a double click, without Godot. Offer it when the person wants to play outside the browser or give the game to someone, and for a 3D game that is slow there. It stands in `dist/windows` of the project, outside git; `--out` puts it elsewhere. Say where it is, and on their own Windows open that folder with `explorer`. The first time it fetches about 40 MB from Godot. It adds a "Windows" export to `export_presets.cfg`, which belongs in the commit.
 
+With `--people <version>` it makes a test version for a real player: it says what is kept, asks why they stopped, and puts a file on their desktop that the maker adds under “Real players” in Cairvio. It sends nothing, and the game itself is not changed.
+
 The engine alone is about 105 MB. When the game adds more than it should, the script names the largest files: import those textures with a size limit of 1024 or 512, and photos as lossy. Windows warns about a program without a paid signature; the person chooses More info, Run anyway.
 
 ## What Cairvio made

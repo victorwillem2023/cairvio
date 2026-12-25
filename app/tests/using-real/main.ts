@@ -49,7 +49,7 @@ void app.whenReady().then(async () => {
       seen.see.before(info, handed ? { url: handed } : {}); await until(() => came.slice(from).includes(sign));
       return came.slice(from);
     };
-    const using = handleUsing((() => undefined) as never, { info: () => info, live: () => live, sure: () => true, address: async () => url, said: () => '', folder: async () => project, isGame: async () => false, looked: (_id, way) => seen.looked(info, undefined, way), busy: () => false, keep: join(dir, 'keep'), door: join(dir, 'door') });
+    const using = handleUsing((() => undefined) as never, { info: () => info, live: () => live, sure: () => true, seated: () => false, address: async () => url, said: () => '', folder: async () => project, isGame: async () => false, looked: (_id, way) => seen.looked(info, undefined, way), busy: () => false, keep: join(dir, 'keep'), door: join(dir, 'door') });
     const tools = (using.extra(info).mcpServers as unknown as { cairvio: { instance: { _registeredTools: Record<string, { handler: (a: object, b: object) => Promise<{ content: { text?: string }[] }> }> } } }).cairvio.instance._registeredTools;
     const use = async (a: object) => { const from = came.length, r = await tools.use!.handler(a, {}); await rest(700); return { text: r.content[0]!.text ?? '', came: came.slice(from) }; };
     await clipboard.writeText('mine');

@@ -55,4 +55,5 @@ import './tale.css';
 import './cast.css';
 import './sounds.css';
 import './balance.css';
+import './players-real.css';
 import './styles.css';

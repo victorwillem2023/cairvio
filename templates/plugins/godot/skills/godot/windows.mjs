@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 // Makes a Windows version of a Godot game: one .exe to start with a double click, on this computer or another one, without Godot.
 //   node windows.mjs <folder with project.godot> [--out folder]
+//   node windows.mjs <folder> --people <version>   a test version, that asks its player what they thought and gives them a file for the maker
 //   node windows.mjs parts web        only fetches what Godot needs to export for the web (or windows)
 // What Godot needs for it is one piece of a download of over 1 GB. Only that piece is fetched, from Godot's own releases, and once.
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { crc32, inflateRawSync } from 'node:zlib';
-import { away, clear, godot, heard, place as forNow, start } from './play.mjs';
+import { away, clear, godot, heard, heldBy, place as forNow, start } from './play.mjs';
 
 const MB = 1 << 20, mb = n => `${(n / MB).toFixed(n < 10 * MB ? 1 : 0)} MB`;
 const PARTS = { windows: ['windows_release_x86_64.exe'], x86_32: ['windows_release_x86_32.exe'], arm64: ['windows_release_arm64.exe'], web: ['web_nothreads_debug.zip', 'web_nothreads_release.zip'] };
@@ -104,6 +105,25 @@ export function withWindows(cfg) {
 /** A name that Windows takes for a file. */
 export const fileName = name => { const n = name.replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 80); return !n || /^(?:con|prn|aux|nul|com\d|lpt\d)$/i.test(n) ? 'Game' : n; };
 
+/**
+ * A copy of the game with people.gd in it. The game itself never gets it, so no version for the shop can bring it along. `version` comes
+ * back in the file of the player, and says which state of the game they had.
+ */
+export function withPeople(root, to, version) {
+  const skips = f => f !== root && (['.git', 'node_modules'].includes(basename(f)) || (statSync(f).isDirectory() && (existsSync(join(f, '.gdignore')) || f === join(root, '.godot', 'preview'))));
+  cpSync(root, to, { recursive: true, dereference: true, filter: f => !skips(f) });
+  copyFileSync(fileURLToPath(new URL('people.gd', import.meta.url)), join(to, 'cairvio_people.gd'));
+  // it says where a player is. Under its own name an export leaves it out, together with all that is only for testing
+  const helper = ['play.gd', 'tests/play.gd', 'tools/play.gd'].map(f => join(to, f)).find(f => existsSync(f));
+  if (helper) { renameSync(helper, join(to, 'cairvio_play.gd')); if (existsSync(`${helper}.uid`)) renameSync(`${helper}.uid`, join(to, 'cairvio_play.gd.uid')); }
+  const file = join(to, 'project.godot'), was = readFileSync(file, 'utf8'), line = 'CairvioPeople="*res://cairvio_people.gd"';
+  // last of all, so what the game loads first is there first
+  const loads = /^\[autoload\][ \t]*\r?\n(?:(?!\[)[^\n]*(?:\n|$))*/m.exec(was);
+  const next = loads ? was.replace(loads[0], () => `${loads[0].trimEnd()}\n${line}\n\n`) : `${was.trimEnd()}\n\n[autoload]\n\n${line}\n`;
+  // a game that takes warnings for errors would refuse a script that isn't its own
+  writeFileSync(file, `${next.trimEnd()}\n\n[debug]\n\ngdscript/warnings/enable=false\n\n[cairvio]\n\npeople/version=${JSON.stringify(version)}\n`);
+}
+
 /** What takes the most room in the game, by the file it was made from. */
 function heavy(root) {
   const dir = join(root, '.godot', 'imported');
@@ -120,12 +140,15 @@ function place(root) {
 }
 
 async function main([what, ...rest]) {
-  const USE = 'Use: node windows.mjs <folder with project.godot> [--out folder], or node windows.mjs parts web|windows.';
+  const USE = 'Use: node windows.mjs <folder with project.godot> [--people version] [--out folder], or node windows.mjs parts web|windows.';
   if (what === 'parts') { if (rest.length !== 1 || !['web', 'windows'].includes(rest[0])) throw Error(USE); await ready(rest[0]); console.log(`Godot has what it needs for ${rest[0] === 'web' ? 'the web, without threads' : 'Windows'}.`); return; }
-  if (!what || what.startsWith('--') || (rest.length && (rest.length !== 2 || rest[0] !== '--out'))) throw Error(USE);
+  const said = Object.fromEntries(rest.flatMap((f, i) => (i % 2 ? [] : [[f, rest[i + 1]]])));
+  if (!what || what.startsWith('--') || Object.entries(said).some(([k, v]) => !['--out', '--people'].includes(k) || !v)) throw Error(USE);
+  const people = said['--people'];
+  if (people && !/^[\w.-]{1,60}$/.test(people)) throw Error('The version is at most 60 letters, digits, dots and hyphens.');
   const root = resolve(what), project = join(root, 'project.godot');
   if (!existsSync(project)) throw Error(`There is no project.godot in ${root}.`);
-  const out = rest[1] ? resolve(rest[1]) : place(root);
+  const out = said['--out'] ? resolve(said['--out']) : place(root);
   // Godot has to pass over the folder with the result, and must never pass over one with things of the game
   const inside = out === root || out.startsWith(root + sep);
   if (inside && existsSync(out) && !existsSync(join(out, '.gdignore')) && readdirSync(out).length) throw Error(`${out} is a folder of the game itself. Give another one with --out.`);
@@ -134,14 +157,21 @@ async function main([what, ...rest]) {
   const kind = chip === 'x86_64' ? 'windows' : chip;
   if (chip && !Object.hasOwn(PARTS, kind)) throw Error(`The "${name}" export is for ${chip}, and Godot has no parts for that.`);
   if (chip) await ready(kind);
-  if (cfg !== was) { writeFileSync(file, cfg); console.log('A "Windows" export was added to export_presets.cfg. It belongs in the commit.'); }
-  const title = fileName(text(/^config\/name="((?:[^"\\]|\\.)*)"/m.exec(readFileSync(project, 'utf8'))?.[1] ?? 'Game'));
+  if (cfg !== was && !people) { writeFileSync(file, cfg); console.log('A "Windows" export was added to export_presets.cfg. It belongs in the commit.'); }
+  const title = fileName(text(/^config\/name="((?:[^"\\]|\\.)*)"/m.exec(readFileSync(project, 'utf8'))?.[1] ?? 'Game') + (people ? ' (test)' : ''));
   // Godot fills this folder, and it never belongs in a commit
   const own = join(root, '.godot', '.gitignore');
   if (!existsSync(own)) { mkdirSync(dirname(own), { recursive: true }); writeFileSync(own, '*\n'); }
-  const half = forNow('cairvio-windows-');
+  const half = forNow('cairvio-windows-'), copy = people ? forNow('cairvio-people-') : null;
   try {
-    const run = await start(godot(), ['--headless', '--path', root, '--export-release', name, join(half, `${title}.exe`)], { limit: 900_000 });
+    if (copy) {
+      withPeople(root, copy, people);
+      writeFileSync(join(copy, 'export_presets.cfg'), cfg);
+      // the new script has to be known before the export
+      const took = await start(godot(), ['--headless', '--path', copy, '--import'], { limit: 600_000 });
+      if (took.late || took.code || /cairvio_people\.gd/.test(heard(took.text).errors.join())) throw Error(`Godot could not take in the copy of the game.\n${heard(took.text).errors.join('\n')}`);
+    }
+    const run = await start(godot(), ['--headless', '--path', copy ?? root, '--export-release', name, join(half, `${title}.exe`)], { limit: 900_000 });
     const made = existsSync(join(half, `${title}.exe`)), { errors } = heard(run.text);
     if (run.late || run.code || !made) throw Error(`Godot couldn't make the Windows version.\n${run.late ? 'It took longer than 15 minutes.' : [...new Set([...errors, ...run.text.replace(/\x1b\[[\d;]*m/g, '').trim().split('\n').slice(-12)])].join('\n')}`);
 
@@ -155,7 +185,7 @@ async function main([what, ...rest]) {
     }
     mkdirSync(out, { recursive: true });
     // it goes to no commit, and Godot takes it for no part of the game
-    if (!rest[1]) writeFileSync(join(out, '.gitignore'), '*\n');
+    if (!said['--out']) writeFileSync(join(out, '.gitignore'), '*\n');
     if (inside) writeFileSync(join(out, '.gdignore'), '');
     const files = readdirSync(half);
     try { for (const f of files) { rmSync(join(out, f), { recursive: true, force: true }); copyInto(join(half, f), join(out, f)); } }
@@ -165,7 +195,7 @@ async function main([what, ...rest]) {
     if (files.length > 1) console.log(`It needs what stands beside it: ${files.filter(f => f !== `${title}.exe`).join(', ')}.`);
     const list = heavy(root);
     if (list.length) console.log(`What takes the most room, before packing: ${list.map(([f, n]) => `${f} ${mb(n)}`).join(', ')}.`);
-  } finally { clear(half); }
+  } finally { clear(half); if (copy) clear(copy); }
 }
 function copyInto(from, to) {
   if (!statSync(from).isDirectory()) return copyFileSync(from, to);
@@ -173,4 +203,4 @@ function copyInto(from, to) {
   for (const f of readdirSync(from)) copyInto(join(from, f), join(to, f));
 }
 
-if (process.argv[1] && pathToFileURL(realpathSync(process.argv[1])).href === import.meta.url) main(process.argv.slice(2)).catch(e => { console.error(e.message); process.exitCode = 1; });
+if (process.argv[1] && pathToFileURL(realpathSync(process.argv[1])).href === import.meta.url) { if (process.env.CAIRVIO_HELD) heldBy(); main(process.argv.slice(2)).catch(e => { console.error(e.message); process.exitCode = 1; }); }

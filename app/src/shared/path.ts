@@ -27,6 +27,8 @@ export interface PathFacts {
   sounds: number;
   /** Scenes in which you hear something that has no sound yet. */
   silent: number;
+  /** How many real people played it, as far as the maker keeps what they did. */
+  played?: number;
   /** Screens in the Studio. */
   drawn: number;
   /** What was made for somebody else to open. */
@@ -69,7 +71,7 @@ const quiet = (was: Quiet | undefined, print: string, built: number, more: numbe
 
 /** The one thing that makes sense now. `pages`: the pages this project has. `cards`: how many open cards are on the board, null as long as nobody knows. Null: nothing, or the person wants to hear nothing now. */
 export function suggest(now: PathNow, pages: readonly string[], cards: number | null): Suggestion | null {
-  const { facts: f } = now, tried = now.later.people?.done === true, g = f.game, it = g ? 'game' : 'app';
+  const { facts: f } = now, tried = now.later.people?.done === true || (f.played ?? 0) > 0, g = f.game, it = g ? 'game' : 'app';
   if (quiet(now.rest, printOf(now), f.built, 1)) return null;
   const all: (Suggestion | false)[] = [
     f.lines < 3 && { id: 'what', title: f.lines ? 'Finish the three lines about your project' : `Say in three lines what your ${it} is`, why: 'The last line is what it must not become. Your agents then tell you when an idea doesn’t fit.', button: f.lines ? 'Finish them' : 'Write them', act: { lines: true }, print: `${f.lines}` },
@@ -78,7 +80,7 @@ export function suggest(now: PathNow, pages: readonly string[], cards: number | 
     !g && f.ours && !f.drawn && f.built < AGAIN && pages.includes('studio') && { id: 'screens', title: 'Draw your screens before you build them all', why: 'Changing a drawing takes a minute. Changing a built screen takes a lot longer.', button: 'Open the Studio', act: { to: 'studio' }, print: '' },
     !!f.bare && f.sheets > 0 && pages.includes('characters') && { id: 'sheet', title: `Decide how ${f.bare} looks`, why: `${f.sheets} of your ${f.people} characters ${f.sheets === 1 ? 'has' : 'have'} a sheet. With one style for everyone, they look like they belong together.`, button: 'Open Characters', act: { to: 'characters' }, print: `${f.people} ${f.sheets}` },
     f.silent > 0 && pages.includes('sounds') && { id: 'sounds', title: `Give ${f.silent === 1 ? 'one scene its' : `${f.silent} scenes their`} sound`, why: 'Your story says what you hear there, and there is no sound for it yet.', button: 'Open Sounds', act: { to: 'sounds' }, print: `${f.silent}` },
-    !tried && f.runs && (f.send || f.cairvio || f.opens) && { id: 'people', title: g ? 'Let one person play it' : 'Let one person use it', why: 'You know how it works, so you don’t see anymore what is unclear. One person shows you in five minutes.', ...(f.send ? { button: 'Show the file to send', act: { show: true } } : f.cairvio ? { button: 'Make a version to send', act: SEND } : { button: `Open your ${it}`, act: { app: true } }), done: g ? 'Somebody played it' : 'Somebody used it', print: f.send ? 'file' : '' },
+    !tried && f.runs && (f.send || f.cairvio || f.opens) && { id: 'people', title: g ? 'Let one person play it' : 'Let one person use it', why: 'You know how it works, so you don’t see anymore what is unclear. One person shows you in five minutes.' + (g && f.opens ? ' “Real players”, under your game, keeps where they stop and what they say.' : ''), ...(g && f.opens ? { button: 'Open your game', act: { app: true } } : f.send ? { button: 'Show the file to send', act: { show: true } } : f.cairvio ? { button: 'Make a version to send', act: SEND } : { button: `Open your ${it}`, act: { app: true } }), done: g ? 'Somebody played it' : 'Somebody used it', print: f.send ? 'file' : '' },
     tried && cards === 0 && f.runs && f.opens && { id: 'week', title: g ? 'Leave it for a week, then play it again' : 'Use it yourself for a week', why: g ? 'After a week you play it almost like somebody new. What bothers you then is what to change next.' : 'What you miss while you really use it is what to make next. Say it below when you notice something.', button: `Open your ${it}`, act: { app: true }, print: '' },
     tried && (cards ?? 0) >= 8 && pages.includes('board') && { id: 'enough', title: 'Decide what is enough', why: `${cards} cards are open. Pick the few your ${it} can’t do without, and leave the rest for later.`, button: 'Look at the cards', act: { to: 'board' }, print: '' },
   ];

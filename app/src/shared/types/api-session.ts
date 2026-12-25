@@ -200,6 +200,7 @@ export interface SessionApi {
   };
   /** What a game gets beside it, while it is open in the window. */
   game: import('../game').GameApi;
+  players: import('../players').PlayersApi;
   /** Whole styles, tried on the app that is open without changing it. */
   style: import('../style').StyleApi;
   /** Opens the page with all proof of a change. Gives back why when it can't. */

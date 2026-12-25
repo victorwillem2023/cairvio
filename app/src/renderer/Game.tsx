@@ -93,7 +93,7 @@ export function Moment({ back }: { back: Back }) {
 }
 
 /** Under the game: its last minutes to pull back, and the two things a game has beside it. */
-export function GameBar({ game, side, onSide, onPlay, onSay }: { game: Game; side: string | null; onSide: (is: 'feel' | 'tester') => void; onPlay: () => void; onSay?: Say | undefined }) {
+export function GameBar({ game, side, onSide, onPlay, onSay }: { game: Game; side: string | null; onSide: (is: 'feel' | 'tester' | 'real') => void; onPlay: () => void; onSay?: Say | undefined }) {
   const { back, now } = game, tester = now?.tester;
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -121,6 +121,7 @@ export function GameBar({ game, side, onSide, onPlay, onSay }: { game: Game; sid
     <>
       <button className={`button small ${side === 'feel' ? 'on' : ''}`} aria-pressed={side === 'feel'} title="Change how your game feels while you play" onClick={() => onSide('feel')}><Icon name="settings" size={14} />Feel</button>
       <button className={`button small ${side === 'tester' ? 'on' : ''}`} aria-pressed={side === 'tester'} title={tester ? 'What the playtester found' : 'An AI plays your game and says what is broken, too hard or no fun yet'} onClick={() => (tester ? onSide('tester') : onPlay())}><Icon name="pad" size={14} />{tester ? 'Playtest' : 'Let AI play'}</button>
+      <button className={`button small ${side === 'real' ? 'on' : ''}`} aria-pressed={side === 'real'} title="Let a real person play, and see where they stopped and what they said" onClick={() => onSide('real')}><Icon name="cast" size={14} />Real players</button>
     </>
   );
   return (

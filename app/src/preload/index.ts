@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { Api } from '../shared/types';
 
+/** Each of these asks the program by its own name. */
+const calls = <T>(of: string, names: readonly (keyof T & string)[]) => Object.fromEntries(names.map((n) => [n, (...a: unknown[]) => ipcRenderer.invoke(`${of}-${n}`, ...a)])) as T;
 const on = <T>(name: string) => (cb: (value: T) => void) => {
   const run = (_e: unknown, value: T) => cb(value);
   ipcRenderer.on(name, run);
@@ -446,6 +448,7 @@ const api: Api = {
     picked: (ids) => ipcRenderer.invoke('game-picked', ids),
     onNow: on('game'),
   },
+  players: calls('players', ['list', 'start', 'hold', 'note', 'stop', 'give', 'picture', 'rename', 'remove', 'take', 'send', 'picked']),
   program: { now: (session) => ipcRenderer.invoke('program-now', session), open: (session) => ipcRenderer.invoke('program-open', session), onNow: on('program') },
   atop: { open: (session, sure) => ipcRenderer.invoke('atop-open', session, sure), now: (session) => ipcRenderer.invoke('atop-now', session), save: (session) => ipcRenderer.invoke('atop-save', session), onNow: on('atop') },
   style: {

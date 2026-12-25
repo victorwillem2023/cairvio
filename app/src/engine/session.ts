@@ -10,7 +10,7 @@ import { NAMES } from '../shared/agents';
 import { Agreed, alarmsIn, serves } from './rest';
 import { buttonSaid } from '../shared/plain';
 import { NO_OTHERS } from '../shared/starting';
-import { asksPlan, answersTo, askFrom, asksMore, agreed, plainYes } from './ask';
+import { ACTIONS_HINT, asksPlan, answersTo, askFrom, asksMore, agreed, plainYes, runReplyAction, stripActions } from './ask';
 import { confirming, isAsking } from './confirming';
 import { heldBy, keepPart, keptPart, tooFull, writeNotes } from './onward';
 import { TAKEN_BACK, fromBarText, withDuring, withStopped, withBeside, withoutPointed, withHanded, withOnward, withDrawing, withMusts, withPointed, isPointed } from './pointed';
@@ -133,7 +133,7 @@ interface Ask { question: string; multiSelect?: boolean; options: { label: strin
 
 /** The question without the buttons that agree to something the person hasn't seen yet. */
 function unanswered(q: Question): Question {
-  const open = (all: Choice[]) => all.filter((c) => c.key !== 'done' && c.key !== 'push' && c.key !== 'yes');
+  const open = (all: Choice[]) => all.filter((c) => c.key !== 'done' && c.key !== 'push' && c.key !== 'yes' && c.key !== 'commit-push');
   return { ...q, choices: open(q.choices), ...(q.kind === 'reply' && q.each ? { each: q.each.map((e) => ({ ...e, choices: open(e.choices) })) } : {}) } as Question;
 }
 const line1 = (text: string) => text.trim().split('\n')[0]!.slice(0, 200);
@@ -355,7 +355,7 @@ export class Session {
   show() { this.touch(); }
 
   /** What is being written, without the short answer that only judges a picture. */
-  private get live() { return lookingAt(this.t) && judging(this.t.live) ? '' : this.t.live; }
+  private get live() { return lookingAt(this.t) && judging(this.t.live) ? '' : stripActions(this.t.live); }
   view(): SessionView {
     const { spike, parts: _parts, ...info } = this.info, builds = this.builders.shown;
     return {
@@ -542,7 +542,7 @@ export class Session {
     if (q.kind === 'reply' && q.each && !q.choices.some((c) => c.key === keys[0])) { const said = answersTo(q.each, keys); if (said) { const pressed = [...this.answered, ...q.each.flatMap((e, i) => (keys.some((k) => k.startsWith(`${i}:`) || k.startsWith(`${i}=`)) ? [e.text] : []))]; this.say(said); this.answered = pressed; } return; }
     // a button that Cairvio added or kept answers nothing the agent asked last, so its words say themselves what they are for
     if (q.kind === 'reply' && (q.id === this.added || q.id === this.restored?.id) && (keys[0] === 'done' || keys[0] === 'push') && q.choices.some((c) => c.key === keys[0])) { this.say(keys[0] === 'done' ? COMMIT_IT : PUSH_IT); return; }
-    if (q.kind === 'reply') { const k = keys[0]; if (!k || !q.choices.some((c) => c.key === k)) return; if (k.startsWith('arch-approve:')) { const n = Number(k.slice(13)); this.tools.approveArch?.(this.info.project, n); this.say(`I approved Proposal ${n}. Please continue.`); } else if (k === 'ok-loosened') { await this.tools.acceptLoosened?.(this.info.project, this.topic); this.say('I accepted the looser rules. Please continue.'); } else if (k === 'commit-push') { this.say(this.tools.usesPr?.(this.info.project) ? 'Commit the work and open a pull request.' : 'Commit the work and push it to GitHub.'); } else if (k.startsWith('start-card:')) { void this.tools.startCard?.(this.info.project, Number(k.slice(11))); } else this.say(k); return; }
+    if (q.kind === 'reply') { const k = keys[0]; if (k && q.choices.some((c) => c.key === k)) await runReplyAction(k, { project: this.info.project, topic: this.topic, tools: this.tools, say: (t) => this.say(t) }); return; }
     const p = this.pending[0];
     if (p) this.settle(p, keys);
   }
@@ -1113,7 +1113,7 @@ export class Session {
       this.offers.game = game === true;
       if (notes) mkdirSync(notes, { recursive: true });
       const briefs = this.offers.briefs;
-      const hint = [(this.tools.listed?.() ?? true) ? CHOSEN : UNPICKED, this.builders.hint(), this.tools.scripts?.hint(this.info.project), notes && this.offers.liked(notes), briefs && briefHint(this.offers.own(BRIEF_FILE)), notes && !this.spiking && decidedHint(this.offers.own(DECIDED_FILE)), own?.hint, toolbox && ready && toolboxHint(ready, toolbox.refused(this.info.project), Boolean(toolbox.draw)), this.offers.cardsFile && this.tools.cards && cardsHint(this.offers.cardsFile, this.tools.cards(this.info.project)), this.offers.game && this.offers.cardsFile && ideaHint(this.tools.ideas!.refused(this.info.project)), this.offers.wantedFile && this.tools.wanted?.hint(this.info.project, this.offers.wantedFile)].filter(Boolean).join('\n\n');
+      const hint = [(this.tools.listed?.() ?? true) ? CHOSEN : UNPICKED, ACTIONS_HINT, this.builders.hint(), this.tools.scripts?.hint(this.info.project), notes && this.offers.liked(notes), briefs && briefHint(this.offers.own(BRIEF_FILE)), notes && !this.spiking && decidedHint(this.offers.own(DECIDED_FILE)), own?.hint, toolbox && ready && toolboxHint(ready, toolbox.refused(this.info.project), Boolean(toolbox.draw)), this.offers.cardsFile && this.tools.cards && cardsHint(this.offers.cardsFile, this.tools.cards(this.info.project)), this.offers.game && this.offers.cardsFile && ideaHint(this.tools.ideas!.refused(this.info.project)), this.offers.wantedFile && this.tools.wanted?.hint(this.info.project, this.offers.wantedFile)].filter(Boolean).join('\n\n');
       const extra = this.tools.extra?.(this.info);
       run.mine = { ...extra?.mcpServers, ...(toolbox && ready ? { toolbox: toolServer((a, signal) => this.askTool(run, toolbox, a, signal), toolbox.draw && ((kind, words) => this.drawFor(run, toolbox, kind, words))) } : {}) };
       run.at = this.cwd;

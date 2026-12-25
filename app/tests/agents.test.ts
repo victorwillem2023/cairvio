@@ -5,6 +5,8 @@ import { join, resolve } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 import { handovers, Locals, seeker } from '../src/main/agents';
 import { acceptLoosened, approveProposal, usesPr } from '../src/engine/arch';
+import { actionsFrom, runReplyAction, stripActions } from '../src/engine/actions';
+import { askFrom } from '../src/engine/ask';
 import { giveSteps } from '../src/engine/roles';
 import { putStopPoints } from '../src/engine/computer';
 import { Session, type AgentQuery, type Tools } from '../src/engine/session';
@@ -202,4 +204,43 @@ test('usesPr reads session.flow from project config', () => {
   expect(usesPr(dir)).toBe(true);
   writeFileSync(join(dir, 'cairvio.json'), '{"schemaVersion":1,"session":{"flow":"direct"}}\n');
   expect(usesPr(dir)).toBe(false);
+});
+
+test('dynamic cairvio-actions block turns into allowlisted buttons and strips from displayed prose', async () => {
+  const msg = [
+    'Your agreed shape and four tidy-up cards are ready.',
+    '```cairvio-actions',
+    JSON.stringify({
+      title: 'What would you like to do next?',
+      actions: [
+        { kind: 'ship', main: true },
+        { kind: 'start-card', card: 1, label: 'Start card #1' },
+        { kind: 'owner', action: 'arch-approve', proposal: 2 },
+        { kind: 'owner', action: 'ok-loosened' },
+        { kind: 'reply', label: 'Show details', text: 'details' },
+        { kind: 'shell', command: 'rm -rf /' },
+      ],
+    }),
+    '```',
+  ].join('\n');
+  const q = askFrom(msg, 'q1');
+  expect(q?.kind).toBe('reply');
+  if (q?.kind === 'reply') {
+    expect(q.title).toBe('What would you like to do next?');
+    expect(q.choices.map((c) => c.key)).toEqual(['commit-push', 'start-card:1', 'arch-approve:2', 'ok-loosened', 'reply:details']);
+  }
+  expect(stripActions(msg)).toBe('Your agreed shape and four tidy-up cards are ready.');
+  expect(stripActions('Working...\n```cairvio-actions\n{"title":"partial')).toBe('Working...');
+  expect(actionsFrom('No block here', 'q2')).toBeNull();
+
+  const said: string[] = [], started: number[] = [];
+  const tools = {
+    usesPr: () => true,
+    startCard: async (_p: string, n: number) => { started.push(n); },
+  } as unknown as Tools;
+  await runReplyAction('commit-push', { project: '/p', tools, say: (t) => said.push(t) });
+  await runReplyAction('start-card:1', { project: '/p', tools, say: (t) => said.push(t) });
+  await runReplyAction('reply:details', { project: '/p', tools, say: (t) => said.push(t) });
+  expect(said).toEqual(['Commit the work and open a pull request.', 'details']);
+  expect(started).toEqual([1]);
 });

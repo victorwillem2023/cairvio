@@ -1,4 +1,6 @@
 import type { Asks, Choice, Question } from '../shared/types';
+import { actionsFrom, stripActions } from './actions';
+export { ACTIONS_HINT, runReplyAction, stripActions } from './actions';
 
 const plain = (s: string) => s.replace(/[*_`]/g, '').replace(/^>\s?/gm, '').trim();
 
@@ -7,6 +9,8 @@ const plain = (s: string) => s.replace(/[*_`]/g, '').replace(/^>\s?/gm, '').trim
  * without it, a closing question counts. The buttons only ever send words the person could have typed.
  */
 export function askFrom(text: string, id: string): Question | null {
+  const dynamic = actionsFrom(text, id);
+  if (dynamic) return dynamic;
   const clean = plain(text);
   const at = clean.toLowerCase().lastIndexOf('needed from you:');
   if (at < 0) {
@@ -112,8 +116,9 @@ export function asksPlan(q: Question | null, said: string, before: string[] = []
 
 /** The text without its closing "Needed from you:" part, which stands above the chat as the question. */
 export function withoutAsk(text: string): string {
-  const at = [...text.matchAll(/^[>*_\s]*needed from you\b/gim)].at(-1);
-  return at ? text.slice(0, at.index).replace(/[>\s]+$/, '') : text;
+  const clean = stripActions(text);
+  const at = [...clean.matchAll(/^[>*_\s]*needed from you\b/gim)].at(-1);
+  return at ? clean.slice(0, at.index).replace(/[>\s]+$/, '') : clean;
 }
 
 const POLITE = String.raw`(?:(?:now|also|then|just|please|go ahead and)\s+)*`;

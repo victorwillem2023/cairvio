@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync, renameSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync } from 'node:fs';
 import { CORNERS, DEPTHS, EDGES, GROUNDS, LETTERS, nameOf, stylesWith, toMix, toStyle, type Hard, type Mix, type Style } from '../shared/style';
 import type { Shown } from '../shared/finds';
 import { besidePicture, LOOK } from './picture';
@@ -80,12 +80,15 @@ export class StyleShelf {
   private read(): Saved { try { return readStyles(readFileSync(this.file, 'utf8')); } catch { return { own: [], last: {} }; } }
   /** Whether something can be kept now. */
   check() { this.get(); }
+  /** For the person's other computers. Null: nothing was ever kept here, or it was damaged and set aside, which isn't the same as throwing all away. */
+  shared(): Style[] | null { const k = this.get(); return existsSync(this.file) ? k.own : null; }
+  share(own: Style[]) { saveFile(this.file, JSON.stringify({ ...this.get(), own })); }
   get own(): Style[] { return this.read().own; }
   get all(): Style[] { return stylesWith(this.own); }
   last(project: string): Mix | null { return toMix(this.read().last[project], this.all); }
   /** Null: it is being built, so it isn't laid over the app once more. */
   use(project: string, mix: Mix | null) { const k = this.get(), { [project]: _was, ...others } = k.last; saveFile(this.file, JSON.stringify({ ...k, last: mix ? { ...others, [project]: mix } : others })); }
-  keep(style: Style) { const k = this.get(); saveFile(this.file, JSON.stringify({ ...k, own: [style, ...k.own.filter((s) => s.id !== style.id)].slice(0, MOST) })); }
+  keep(style: Style) { const k = this.get(); saveFile(this.file, JSON.stringify({ ...k, own: [style, ...k.own.filter((s) => s.id !== style.id)].slice(0, Math.max(MOST, k.own.length)) })); } // two computers together can have more
   forget(id: string) { const k = this.get(); saveFile(this.file, JSON.stringify({ ...k, own: k.own.filter((s) => s.id !== id) })); }
 }
 

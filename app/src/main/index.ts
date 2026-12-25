@@ -142,13 +142,14 @@ import { handleDocs, markOf } from './docs';
 import { handlePhone } from './phone-ipc';
 import { handlePlugins } from './plugins';
 import { handleSettings } from './settings';
-import { handleStarting } from './starting';
+import { handleStarting, newIn } from './starting';
 import { handleStudio, type ReelFile } from './studio';
 import { handleAllow } from './allow';
 import { accept, approve } from './looser';
 import { alone, cantStart, mayNotice } from './alone';
 import { handleOpened } from './opened';
 import { handleBackup } from './backup';
+import { handleEverywhere } from './everywhere';
 import { handleBin } from './bin';
 import { handleBrand, photoOf } from './brand';
 import { handleProjectPage, partFinder, practicePartFinder } from './projectpage';
@@ -773,7 +774,7 @@ handle('nearby', async () => {
 });
 handle('add-project', async (path?: string) => {
   if (path !== undefined) {
-    if (!near.includes(path) || !existsSync(path)) throw Error('This folder is not there any more.');
+    if ((!near.includes(path) && !store.projectPaths.includes(path)) || !existsSync(path)) throw Error('This folder is not there any more.');
     return thrownAway.open(path);
   }
   const picked = win && await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: 'Open a project' });
@@ -839,8 +840,9 @@ const sounds = handleSounds(handle, { folder: join(dirname(dirname(program)), 't
 handleTale(handle, { sounds: sounds.leave, writer: demo ? practiceWriter() : writer(query, cleanEnv()), known, mayChange, put: onBoard });
 const stopRounds = handleBalance(handle, { rounds: demo ? practiceRounds() : gameRounds(godotScript('play.mjs'), cleanEnv), known, mayChange, start: (project, words, title) => start(project, words, null, title), tell: (now) => win?.webContents.send('balance-round', now) });
 const brandMaker = demo ? practiceBrand() : designer(query, cleanEnv(), photoOf);
+const brandShelf = new BrandShelf(join(app.getPath('userData'), 'brand')), styleShelf = new StyleShelf(join(app.getPath('userData'), 'styles.json'));
 handleBrand(handle, {
-  shelf: new BrandShelf(join(app.getPath('userData'), 'brand')), designer: brandMaker, known, letters: fontFile,
+  shelf: brandShelf, designer: brandMaker, known, letters: fontFile,
   check: demo ? practiceCheck() : checker((url, how) => net.fetch(url, { ...how, credentials: 'omit' }), brandMaker.web),
   start: (project, words, title, about) => start(project, words, null, title, (id) => {
     const folder = join(notes, id);
@@ -988,6 +990,10 @@ const both = handleWays(handle, {
   folder: (id) => folderOfApp(sessionOf(id)),
 });
 handleStarting(handle, { starts: () => starts, store: () => store, win: () => win, fitting: () => fitting, again, demo, known, mayChange, start, fromBoard, tidy: () => examples.tidy() });
+const everywhere = handleEverywhere(handle, {
+  demo, data: app.getPath('userData'), win: () => win, env: cleanEnv, projects: () => store.projects, sessions: () => store.sessions, topics: (s) => open.get(s.id)?.topics ?? [...(s.changes ?? []).map((c) => c.topic), ...(s.beside ? [s.beside.topic] : [])], newIn: () => newIn(store), known, mayChange,
+  open: (path) => thrownAway.open(path), cairvio: ownProgram, start: (project, words, title) => start(project, words, null, title), storm: stormShelf, ideas: ideaShelf, brand: brandShelf, styles: styleShelf, studio, boardChanged: board.tell,
+});
 handlePlaces(handle, { ask: ownProgram, data: app.getPath('userData'), demo, known, mayChange, saved: () => { invalidateCards(); clearAdvice(); } });
 const rolesFile = join(home, 'config.json');
 handleSettings(handle, { store: () => store, open, reviewers, locals, rolesFile, program, ownCairvio, demo, known, mayChange, agents, modelsOf, learnCodex });
@@ -1592,7 +1598,7 @@ const atop = handleAtop(handle, {
 });
 handleStyle(handle, {
   live: (id) => (wanted === id ? live : null), project: (id) => sessionOf(id).info.project, forWindow: (p) => forWindow(p)!,
-  shelf: new StyleShelf(join(app.getPath('userData'), 'styles.json')), maker: demo ? practiceStyles() : styleMaker(query, cleanEnv()),
+  shelf: styleShelf, maker: demo ? practiceStyles() : styleMaker(query, cleanEnv()),
 });
 handle('app-try-stop', () => testing?.stop.abort(STOPPED));
 const asPicture = (p: Buffer | null) => (p ? `data:image/jpeg;base64,${p.toString('base64')}` : '');
@@ -1794,6 +1800,7 @@ function run(): Promise<void> {
     if (bin) win!.once('show', () => void settleIn().catch(() => undefined));
     if (demo) practiceTurns();
     turns.watch();
+    everywhere.begin();
     follows?.after();
     setInterval(legsSoon, 60_000).unref();
     setInterval(letRest, 60_000).unref();

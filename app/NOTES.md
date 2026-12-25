@@ -320,6 +320,11 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   and Cairvio steps aside when it lies over it (`src/main/aside.ts`).
   `src/engine/programs.ts` knows the window by its title: one of another project is never shown, and with two that can be it, it says so instead of guessing.
   Without a window it shows the last picture the program made, and opens the saved model.
+- **A project comes along to another computer from GitHub.** `src/engine/online.ts` asks `gh` for the list, clones one, and puts the linked parts beside it. Packages go in by themselves only for a project on the person's own list, because they can run something; from a pasted address (GitLab, Bitbucket, Azure DevOps) they wait. `.env` is never read or sent: Cairvio only makes one from the names in `.env.example`.
+- **Putting a project online looks at every saved step first.** A key in an old step goes along too, so `secretsSent` reads the whole history and one find stops it. A new project there is always private.
+- **Boards, drawings, ideas, the brand, your own looks and the cards of Cairvio's own board travel through one private project** (`<you>/cairvio-boards`, `src/engine/private-place.ts`), off until the person turns it on. It checks that the place is private before each round. A project is found by its address online, not by its folder. `src/engine/meeting.ts` joins what changed on both computers: two texts of one thought both stay, a drawing changed on both becomes two, and for cards the person chooses (the ones that lose are kept there as `cards-before.json`). A project that is closed or moved here never counts as thrown away.
+- **These stay on their computer:** talks with agents, keys, files of over 95 MB and the history of a plan.
+- **Work that isn't finished** can go along as `unfinished/<topic>` (`src/engine/unfinished.ts`). It is made without touching the folder, the branch or `main`, and the other computer starts a new session from it.
 - **Nothing lives only here.** The program keeps a list of projects and sessions. The work is in your repo, on GitHub and in
   Claude Code's own history.
 

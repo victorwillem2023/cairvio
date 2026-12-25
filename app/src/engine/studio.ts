@@ -50,6 +50,10 @@ export class Studio {
   /** Something is being drawn, in any project. */
   get working(): boolean { return this.busy.size > 0; }
 
+  isBusy(id: string): boolean { return this.busy.has(id); }
+  /** One that another computer of the person made or changed. Its files stand in its folder already. */
+  arrived(d: Drawing) { this.all.set(d.id, d); for (const r of d.rounds) for (const v of r.versions) this.before.delete(v.id); this.changed(d); }
+
   list(project: string): Drawing[] { return [...this.all.values()].filter((d) => d.project === project).sort((a, b) => b.at - a.at); }
 
   get(id: string): Drawing {

@@ -72,23 +72,25 @@ function registerStartingFlow(handle: Handle, n: Needs, newIn: () => string): vo
   handle('starting-drop', (id: string) => { starts().drop(id); n.tidy(); });
 }
 
+/** The folder new projects go in: beside the one the person worked on last, unless they chose another. */
+export function newIn(store: Store): string {
+  const first = store.projectPaths.find((p) => existsSync(p));
+  return store.newIn ?? (first ? dirname(first) : app.getPath('documents'));
+}
+
 /** New-project starting flow and project code/board place endpoints. */
 export function handleStarting(handle: Handle, n: Needs): void {
-  /** Beside the project the person worked on last, unless they choose another folder. */
-  const newIn = () => {
-    const first = n.store().projectPaths.find((p) => existsSync(p));
-    return n.store().newIn ?? (first ? dirname(first) : app.getPath('documents'));
-  };
-  registerStartingFlow(handle, n, newIn);
+  const into = () => newIn(n.store());
+  registerStartingFlow(handle, n, into);
 
   handle('starting-where', async (pick: boolean) => {
-    const w = n.win(), picked = pick && w && await dialog.showOpenDialog(w, { properties: ['openDirectory', 'createDirectory'], title: 'Where do new projects go?', defaultPath: newIn() });
+    const w = n.win(), picked = pick && w && await dialog.showOpenDialog(w, { properties: ['openDirectory', 'createDirectory'], title: 'Where do new projects go?', defaultPath: into() });
     if (picked && picked.filePaths[0]) n.store().newIn = picked.filePaths[0];
-    return newIn();
+    return into();
   });
   handle('starting-make', async (id: string, name: string, place: CodePlace) => {
     const was = n.starts().get(id).path;
-    await n.starts().make(id, name, newIn(), place);
+    await n.starts().make(id, name, into(), place);
     const s = n.starts().get(id);
     // the project is there either way
     if (s.path && !was) try { n.starts().copying(id, n.again.copies(s)); } catch { /* then its files come as they are */ }

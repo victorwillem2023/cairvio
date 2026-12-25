@@ -80,6 +80,8 @@ export class StormShelf {
       return { thoughts: [], spots: {} };
     }
   }
+  /** As it stands in its file: null without one, and it fails when that is damaged, so it never counts as empty. */
+  read(project: string): Kept | null { const text = readKept(this.file(project)); return text === null ? null : toKept(JSON.parse(text)); }
   drop(project: string) { rmSync(this.file(project), { force: true }); }
   keep(project: string, now: Kept) {
     saveFile(this.file(project), JSON.stringify(now));

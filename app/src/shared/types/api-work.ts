@@ -15,6 +15,7 @@ import type { MapApi } from '../partmap';
 import type { PathApi } from '../path';
 import type { Style } from '../scene';
 import type { SoundsApi } from '../sounds';
+import type { EverywhereApi } from '../everywhere';
 import type { StormApi } from '../storm';
 import type { TaleApi } from '../tale';
 import type { Advised, Agent, AllowPlan, Allowing, BuildJob, CardList, CodeAt, Effort, Exported, Ideas, Linked, Look, MadeBy, Moment, OldOnes, PartCards, Phase, Point, Rule, Tried, Update, Whole } from './core';
@@ -138,6 +139,8 @@ export interface WorkApi {
   pages: { list(project: string): Promise<string[]>; onChange(cb: () => void): () => void };
   /** The board to brainstorm on. */
   storm: StormApi;
+  /** The person's projects on all their computers. */
+  everywhere: EverywhereApi;
   allow: {
     get(project: string): Promise<Allowing>;
     /** What allowing one source writes, or with null everything that waits. It writes nothing yet. */

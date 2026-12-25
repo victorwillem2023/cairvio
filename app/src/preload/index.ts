@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { Api } from '../shared/types';
+import { everywhere } from './everywhere';
 
 /** Each of these asks the program by its own name. */
 const calls = <T>(of: string, names: readonly (keyof T & string)[]) => Object.fromEntries(names.map((n) => [n, (...a: unknown[]) => ipcRenderer.invoke(`${of}-${n}`, ...a)])) as T;
@@ -21,6 +22,7 @@ const api: Api = {
     onChange: on('bin'),
   },
   nearby: () => ipcRenderer.invoke('nearby'),
+  everywhere: everywhere(on),
   agents: () => ipcRenderer.invoke('agents'),
   wantModel: (agent, model) => ipcRenderer.invoke('want-model', agent, model), wantEffort: (agent, effort) => ipcRenderer.invoke('want-effort', agent, effort),
   usePart: (id, job, model) => ipcRenderer.invoke('use-part', id, job, model),

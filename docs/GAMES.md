@@ -100,6 +100,8 @@ As soon as there is a 3D model, open "Moves" on the page of a character.
 
 The preview is quick and shows every change at once, but it is not the game. Only "Filmed in the game" is. Blender has to be on your computer, and closed while Cairvio uses it. "As sprites" turns the walk into small pixel pictures that you can go on with in the Studio.
 
+Everything else in the model stays. Did your agent make a walk before? Then that one stays too, as "Walk before".
+
 For now this works for walking, on two legs. For running, jumping or an animal you say what you want, and your agent makes the movement in Blender.
 
 ## Find out how hard your game is

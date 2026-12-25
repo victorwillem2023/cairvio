@@ -29,11 +29,26 @@ export function scenesOf(game: string): string[] {
 }
 
 const TEXT = /\.(?:tscn|tres|gd|cs|gdshader|gdshaderinc|gltf|cfg|json)$/, MOST_FILES = 3000;
+/** The files of a game that go by these numbers. A scene has its own on its first line, and a script beside it. */
+function byNumber(game: string, uids: string[]): string[] {
+  const out: string[] = [], look = (dir: string) => {
+    for (const f of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, f.name), name = () => relative(game, path).replaceAll('\\', '/');
+      if (f.name.startsWith('.') || f.name === 'node_modules') continue;
+      if (f.isDirectory()) look(path);
+      else if (f.name.endsWith('.uid')) { if (uids.includes(readFileSync(path, 'utf8').trim())) out.push(name().slice(0, -4)); }
+      else if (f.name.endsWith('.tscn')) { const head = readFileSync(path, 'utf8').slice(0, 400); if (uids.some((u) => head.includes(`uid="${u}"`))) out.push(name()); }
+    }
+  };
+  if (uids.length) look(game);
+  return out;
+}
 /** A print of these files and of everything they use, such as a model in a scene, a material or a script. */
 export function printOfAll(game: string, from: string[]): string {
   const seen = new Map<string, string>(), todo = [...from];
   // what always runs beside a scene; the scene the game starts with is no part of this picture
-  todo.push(...[...(/^\[autoload\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(readFileSync(join(game, 'project.godot'), 'utf8'))?.[1] ?? '').matchAll(/"\*?res:\/\/([^"]+)"/g)].map((m) => m[1]!));
+  const always = [...(/^\[autoload\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(readFileSync(join(game, 'project.godot'), 'utf8'))?.[1] ?? '').matchAll(/"\*?(res|uid):\/\/([^"]+)"/g)];
+  todo.push(...always.filter((m) => m[1] === 'res').map((m) => m[2]!), ...byNumber(game, always.filter((m) => m[1] === 'uid').map((m) => `uid://${m[2]}`)));
   while (todo.length && seen.size < MOST_FILES) {
     const f = posix.normalize(todo.pop()!), path = join(game, f);
     if (seen.has(f) || f.startsWith('..')) continue;

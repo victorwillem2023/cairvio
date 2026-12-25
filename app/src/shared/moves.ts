@@ -75,10 +75,15 @@ export function putBack(w: Walk, pose: number, both: boolean): Walk { const { [p
 
 /** The movement as Blender gets it: how each bone turns from how it stands, in the axes of Blender. `hips`: where they go, in metres. */
 export interface Baked { name: string; fps: number; frames: number; metres: number; bones: Record<string, [w: number, x: number, y: number, z: number][]>; hips: Spot[] }
-/** `mark`: what it was read from. `print`: the walk that Blender put in the model last. `asked`: the cards for other movements. */
-export interface Moves { walk: Walk | null; mark: string; print?: string; asked: Record<string, number>; odd?: string[] }
+/** `mark`: what it was read from. `print`: the walk that Blender put in the model last, and `stamp` how the model had it then. `asked`: the cards for other movements. */
+export interface Moves { walk: Walk | null; mark: string; print?: string; stamp?: string; asked: Record<string, number>; odd?: string[] }
 /** The model as the game has it. `stamp`: another file is another one. */
-export interface Model { glb: string; stamp: string; /** The file Blender keeps it in. */ blend?: string }
+export interface Model { glb: string; stamp: string; /** The file Blender keeps it in. */ blend?: string; /** The print of the walk in it. */ walk?: string }
+/** The walk in the model: `none`, `theirs` (Cairvio never put one in), `touched` (somebody changed it after), `since` (the person did), or the `same`. */
+export type InModel = 'none' | 'theirs' | 'touched' | 'since' | 'same';
+export const inModel = (is: Moves, model: Pick<Model, 'walk'> | null, now: string): InModel => (!model?.walk ? 'none' : !is.print ? 'theirs' : is.stamp !== model.walk ? 'touched' : is.print === now ? 'same' : 'since');
+/** `kept`: the name that a walk of somebody else got. `open`: somebody is at work in the model, so no version of it was saved. */
+export interface Put { moves: Moves; kept?: string; open?: true }
 /** The movements most games need. */
 export const USUAL: [name: string, label: string][] = [['idle', 'Stand still'], ['run', 'Run'], ['jump', 'Jump'], ['wave', 'Wave']];
 export const MOVE_NAME = /^[a-z][a-z0-9_]{0,39}$/;
@@ -91,8 +96,8 @@ export interface MovesApi {
   model(project: string, key: string): Promise<Model | null>;
   /** A change in the person's own words. */
   change(project: string, key: string, wish: string): Promise<{ walk: Walk; said: string }>;
-  /** Has Blender put it in the model. */
-  put(project: string, key: string, baked: Baked): Promise<Moves>;
+  /** Has Blender put it in the model. `print`: the walk it was made of. */
+  put(project: string, key: string, baked: Baked, print: string): Promise<Put>;
   /** The last film of a movement in a scene, made by the engine. `make`: a new one. */
   film(project: string, key: string, scene: string, name: string, make: boolean): Promise<InGame>;
   /** Puts making a movement, or a skeleton, on the board and gives the number of its card. */

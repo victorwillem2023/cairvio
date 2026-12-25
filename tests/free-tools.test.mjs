@@ -488,3 +488,80 @@ test('without Blender, or with its window open, a movement is not put in a model
     assert.equal(readFileSync(join(dir, 'nel.glb'), 'utf8'), 'as it was');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+/** Blender itself, or its Python package (`BPY` names a Python that has it), which gets the same words. */
+function realBlender(dir) {
+  const python = [process.env.BPY, 'python3'].filter(Boolean).find(p => spawnSync(p, ['-c', 'import bpy'], { timeout: 60_000 }).status === 0);
+  if (!python || process.platform === 'win32') return process.env.BLENDER && existsSync(process.env.BLENDER) ? process.env.BLENDER : '';
+  const file = join(dir, 'stand-in');
+  writeFileSync(join(dir, 'stand-in.py'), "import bpy, runpy, sys\na = sys.argv\nfor f in a:\n    if f.endswith('.blend') and a.index(f) < a.index('--python'): bpy.ops.wm.open_mainfile(filepath=f)\nrunpy.run_path(a[a.index('--python') + 1])\n");
+  writeFileSync(file, `#!/bin/sh\nexec "${python}" "${join(dir, 'stand-in.py')}" "$@"\n`, { mode: 0o755 });
+  return file;
+}
+// Someone with an eye that hangs on the body, a face that blinks, half a hat with a mirror, a hidden sketch, a walk an agent made, and a run and a nod
+// in bones that turn each in another way
+const SOMEONE = `import bpy, sys
+from math import sin
+blend, glb = sys.argv[sys.argv.index('--') + 1:]
+for o in list(bpy.data.objects): bpy.data.objects.remove(o)
+arm = bpy.data.armatures.new('Rig'); rig = bpy.data.objects.new('Rig', arm); bpy.context.scene.collection.objects.link(rig)
+bpy.context.view_layer.objects.active = rig
+bpy.ops.object.mode_set(mode='EDIT')
+for n, z in (('hips', 1), ('thigh.L', .9), ('head', 1.5)):
+    b = arm.edit_bones.new(n); b.head = (0, 0, z); b.tail = (0, .1, z + .3)
+bpy.ops.object.mode_set(mode='OBJECT')
+rig.pose.bones['thigh.L'].rotation_mode = 'XYZ'; rig.pose.bones['head'].rotation_mode = 'AXIS_ANGLE'
+def part(name, parent, skin=True):
+    m = bpy.data.meshes.new(name); m.from_pydata([(0, 0, 0), (1, 0, 0), (0, 0, 1)], [], [(0, 1, 2)]); o = bpy.data.objects.new(name, m); bpy.context.scene.collection.objects.link(o); o.parent = parent
+    if skin: o.modifiers.new('A', 'ARMATURE').object = rig; o.vertex_groups.new(name='hips').add([0, 1, 2], 1, 'REPLACE')
+    return o
+body = part('body', rig); part('eye', body, False); face = part('face', rig); hat = part('hat', rig); hat.modifiers.new('M', 'MIRROR'); sketch = part('sketch', rig); part('tree', None, False)
+face.shape_key_add(name='Basis'); face.shape_key_add(name='blink').data[0].co.z = .5
+rig.animation_data_create()
+def act(name, bone, path, value):
+    a = bpy.data.actions.new(name); a.use_fake_user = True; rig.animation_data.action = a; b = rig.pose.bones[bone]
+    for i in range(11): setattr(b, path, value(i)); b.keyframe_insert(path, frame=i * 2)
+act('walk', 'thigh.L', 'rotation_euler', lambda i: (sin(i) * .2, 0, 0)); act('run', 'thigh.L', 'rotation_euler', lambda i: (sin(i), 0, 0)); act('nod', 'head', 'rotation_axis_angle', lambda i: (sin(i) * .5, 1, 0, 0))
+for o in bpy.context.scene.objects: o.select_set(o.name not in ('sketch', 'tree'))
+bpy.ops.export_scene.gltf(filepath=glb, export_format='GLB', use_selection=True, export_animation_mode='ACTIONS', export_force_sampling=True)
+sketch.hide_set(True)
+bpy.ops.wm.save_as_mainfile(filepath=blend)
+`;
+/** What a model holds: its parts, their corners, and the turns of each movement. */
+function glbOf(file) {
+  const b = readFileSync(file), long = b.readUInt32LE(12), g = JSON.parse(b.toString('utf8', 20, 20 + long)), from = 28 + long;
+  const read = i => { const a = g.accessors[i], v = g.bufferViews[a.bufferView], n = { SCALAR: 1, VEC3: 3, VEC4: 4 }[a.type], at = from + (v.byteOffset ?? 0) + (a.byteOffset ?? 0); return Array.from({ length: a.count }, (_, k) => Array.from({ length: n }, (_, x) => b.readFloatLE(at + (k * n + x) * 4))); };
+  return {
+    parts: Object.fromEntries(g.nodes.filter(n => 'mesh' in n).map(n => { const [p] = g.meshes[n.mesh].primitives; return [n.name, { corners: g.accessors[p.attributes.POSITION].count, shapes: p.targets?.length ?? 0 }]; })),
+    moves: Object.fromEntries(g.animations.map(a => [a.name, Object.fromEntries(a.channels.filter(c => c.target.path === 'rotation').map(c => [g.nodes[c.target.node].name, read(a.samplers[c.sampler].output)]))])),
+  };
+}
+test('Blender puts a walk in, and everything else in the model stays as it was', { timeout: 170_000 }, t => {
+  const dir = mkdtempSync(join(tmpdir(), 'put-real-')), script = join(kit, 'templates/plugins/characters/skills/characters/put.mjs'), [blend, glb, move, make] = ['nel.blend', 'nel.glb', 'move.json', 'make.py'].map(f => join(dir, f));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const program = realBlender(dir);
+  if (!program) return t.skip('there is no Blender here');
+  writeFileSync(make, SOMEONE);
+  const made = spawnSync(program, ['--background', '--factory-startup', '--python-exit-code', '1', '--python', make, '--', blend, glb], { encoding: 'utf8' });
+  assert.ok(existsSync(blend) && existsSync(glb), made.stdout + made.stderr);
+  const put = swing => {
+    const turns = Array.from({ length: 13 }, (_, i) => { const a = Math.sin(i / 12 * 2 * Math.PI) * swing / 2; return [Math.cos(a), Math.sin(a), 0, 0]; });
+    writeFileSync(move, JSON.stringify({ name: 'walk', fps: 30, frames: 24, metres: .6, bones: { hips: turns, 'thigh.L': turns, head: turns }, hips: turns.map(() => [0, 0, .01]) }));
+    const { stdout, stderr } = spawnSync(process.execPath, [script, blend, move, glb], { encoding: 'utf8', env: { ...process.env, BLENDER: program } });
+    assert.ok(stdout, stderr);
+    return JSON.parse(stdout);
+  };
+  const near = (a, b, what) => { assert.equal(a.length, b.length, what); a.forEach((q, i) => assert.ok(Math.abs(Math.abs(q.reduce((n, v, k) => n + v * b[i][k], 0)) - 1) < 1e-4, `${what} at ${i}`)); };
+  const was = glbOf(glb), first = put(.8), now = glbOf(glb);
+  assert.deepEqual([first.kept, Object.keys(now.moves).sort()], ['walk_before', ['nod', 'run', 'walk', 'walk_before']]);
+  assert.deepEqual(now.parts, { body: { corners: 3, shapes: 0 }, eye: { corners: 3, shapes: 0 }, face: { corners: 3, shapes: 1 }, hat: { corners: 4, shapes: 0 } });
+  for (const [a, b, bone] of [['run', 'run', 'thigh.L'], ['nod', 'nod', 'head'], ['walk', 'walk_before', 'thigh.L']]) near(now.moves[b][bone], was.moves[a][bone], b);
+  // each bone does the same, whatever way it turns in
+  const most = bone => Math.max(...now.moves.walk[bone].map(q => 2 * Math.acos(Math.min(1, Math.abs(q.reduce((n, v, k) => n + v * now.moves.walk[bone][0][k], 0))))));
+  for (const bone of ['hips', 'thigh.L', 'head']) assert.ok(Math.abs(most(bone) - .8) < .02, `${bone} turns ${most(bone)}`);
+  // its own walk makes way, and the one from before stays
+  const second = put(.4), last = glbOf(glb);
+  assert.deepEqual([second.kept, Object.keys(last.moves).sort()], [undefined, ['nod', 'run', 'walk', 'walk_before']]);
+  near(last.moves.run['thigh.L'], was.moves.run['thigh.L'], 'run, after the second time');
+  near(last.moves.walk_before['thigh.L'], was.moves.walk['thigh.L'], 'the walk from before');
+});

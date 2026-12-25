@@ -206,6 +206,13 @@ test('a picture is old when anything it is made of changed, and not when somethi
   for (const f of ['nel.glb', 'coat.png', 'coat.png.import', 'state.gd', 'coat.tres']) { const before = now(); put(f, `${text(f)}y`); expect(now(), f).not.toBe(before); }
 });
 
+test('what always runs counts too when the game names it by number', () => {
+  put('project.godot', '[autoload]\n\nState="*uid://abc"\nHud="*uid://def"\n'); put('level.tscn', 'x'); put('addons/state.gd', 'x'); put('addons/state.gd.uid', 'uid://abc\n'); put('hud.tscn', '[gd_scene format=3 uid="uid://def"]'); put('other.gd', 'x'); put('other.gd.uid', 'uid://zzz\n');
+  const now = () => printOfAll(dir, ['level.tscn']), was = now();
+  put('other.gd', 'y'); expect(now()).toBe(was);
+  for (const f of ['addons/state.gd', 'hud.tscn']) { const before = now(); put(f, `${text(f)}y`); expect(now(), f).not.toBe(before); }
+});
+
 test('what the engine found wrong is told, and a picture nobody waits for stops', async () => {
   put('project.godot', ''); put('a.tscn', 'a'); put('characters/nel.glb', 'x'); save(member('nel', nel));
   const made = new Shots(at('kept'), (args) => { writeFileSync(args[3]!, 'webp'); return Promise.resolve(JSON.stringify({ columns: 1, frames: 1, width: 1, height: 1, by: 'Godot', errors: ['No coat.png'] })); });

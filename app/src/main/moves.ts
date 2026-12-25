@@ -20,7 +20,7 @@ export function handleMoves(handle: Handle, { mover, run, film, known, mayChange
   handle('moves-save', (project: string, key: string, moves: Moves) => saveMoves(mayChange(project), about(project, key).key, moves));
   handle('moves-model', (project: string, key: string) => modelOf(known(project), about(project, key)));
   handle('moves-change', (project: string, key: string, wish: string) => { const m = about(known(project), key), { walk } = readMoves(project, m.key), w = wishOf(wish); if (!walk || !w) throw Error(CHANGED); return alone(() => mover(project, m, walk, w)); });
-  handle('moves-put', (project: string, key: string, baked: Baked) => alone(() => putWalk(mayChange(project), about(project, key), baked, run)));
+  handle('moves-put', (project: string, key: string, baked: Baked, print: string) => alone(() => putWalk(mayChange(project), about(project, key), baked, print, run)));
   handle('moves-film', (project: string, key: string, scene: string, name: string, make: boolean) => {
     const m = about(make ? mayChange(project) : known(project), key);
     if (!MOVE_NAME.test(String(name))) throw Error(CHANGED);

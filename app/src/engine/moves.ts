@@ -3,8 +3,9 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, w
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { CHANGED, type Member } from '../shared/cast';
-import { GAIT, labelOf, LEAST_FRAMES, MOST_FRAMES, MOVE_NAME, POSES, printOf, SKELETON, soundWalk, type Baked, type Gait, type Model, type Moves, type Walk } from '../shared/moves';
+import { GAIT, labelOf, LEAST_FRAMES, MOST_FRAMES, MOVE_NAME, POSES, printOf, SKELETON, soundWalk, type Baked, type Gait, type Model, type Moves, type Put, type Walk } from '../shared/moves';
 import { wrote } from './cast';
+import { git } from './changes';
 import { at, lf, read, write } from './pages';
 import { DATA, fence, list, readOnce, rows, words, type OneShot } from './reader';
 
@@ -28,7 +29,7 @@ export function readMoves(project: string, key: string): Moves & { metres?: numb
   const asked = Object.fromEntries(Object.entries(isRaw(raw.asked) ? raw.asked : {}).flatMap(([k, n]) => (MOVE_NAME.test(k) && Number.isInteger(n) && (n as number) > 0 ? [[k, n as number]] : [])));
   return {
     walk: isRaw(raw.walk) ? soundWalk(raw.walk) : null, asked, mark: createHash('sha256').update(lost ? text : JSON.stringify([raw.walk ?? null, raw.asked ?? null])).digest('hex'),
-    ...(typeof made.print === 'string' ? { print: made.print } : {}), ...(typeof made.metres === 'number' && Number.isFinite(made.metres) ? { metres: made.metres } : {}),
+    ...(typeof made.print === 'string' ? { print: made.print } : {}), ...(typeof made.stamp === 'string' ? { stamp: made.stamp } : {}), ...(typeof made.metres === 'number' && Number.isFinite(made.metres) ? { metres: made.metres } : {}),
     ...(lost ? { odd: [`Cairvio can’t read ${pathOf(key)}. It stays as it is until you or your agent repairs it.`] } : {}),
   };
 }
@@ -58,12 +59,23 @@ function blendOf(project: string, key: string): string[] {
   look(project, 6);
   return out;
 }
+/** A print of the walk in a model, however the rest of it changed. Nothing when there is none. */
+export function walkIn(glb: Buffer): string | undefined {
+  try {
+    const long = glb.readUInt32LE(12), g = JSON.parse(glb.toString('utf8', 20, 20 + long)) as { nodes: { name?: string }[]; accessors: { bufferView: number; byteOffset?: number; count: number; type: string }[]; bufferViews: { byteOffset?: number }[]; animations?: { name?: string; channels: { sampler: number; target: { node: number; path: string } }[]; samplers: { input: number; output: number }[] }[] };
+    const walk = g.animations?.find((a) => a.name === 'walk');
+    if (!walk) return undefined;
+    const numbers = (i: number) => { const a = g.accessors[i]!, from = 28 + long + (g.bufferViews[a.bufferView]!.byteOffset ?? 0) + (a.byteOffset ?? 0); return glb.subarray(from, from + a.count * 4 * ({ SCALAR: 1, VEC3: 3, VEC4: 4 }[a.type] ?? 1)).toString('base64'); };
+    const all = walk.channels.map(({ sampler, target }) => { const s = walk.samplers[sampler]!; return [g.nodes[target.node]!.name ?? '', target.path, numbers(s.input), numbers(s.output)].join(' '); });
+    return createHash('sha256').update(all.sort().join('\n')).digest('hex').slice(0, 16);
+  } catch { return undefined; }
+}
 export function modelOf(project: string, m: Member): Model | null {
   const path = modelPath(m);
   if (!path?.endsWith('.glb') || !existsSync(at(project, path))) return null;
   if (statSync(at(project, path)).size > BIGGEST) throw Error(`${path} is too big to show here.`);
-  const bytes = readFileSync(at(project, path)), [blend] = blendOf(project, m.key);
-  return { glb: bytes.toString('base64'), stamp: createHash('sha256').update(bytes).digest('hex').slice(0, 16), ...(blend ? { blend } : {}) };
+  const bytes = readFileSync(at(project, path)), [blend] = blendOf(project, m.key), walk = walkIn(bytes);
+  return { glb: bytes.toString('base64'), stamp: createHash('sha256').update(bytes).digest('hex').slice(0, 16), ...(blend ? { blend } : {}), ...(walk ? { walk } : {}) };
 }
 
 const isTurn = (q: unknown, long: number): q is number[] => Array.isArray(q) && q.length === long && q.every((x) => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) < 1000);
@@ -77,19 +89,23 @@ export function soundBaked(v: unknown): Baked {
 }
 /** Runs put.mjs of the plugin. */
 export type PutIn = (args: string[]) => Promise<string>;
-export async function putWalk(project: string, m: Member, given: Baked, run: PutIn): Promise<Moves> {
+export async function putWalk(project: string, m: Member, given: Baked, print: string, run: PutIn): Promise<Put> {
   const baked = soundBaked(given), { walk } = readMoves(project, m.key), path = modelPath(m), blends = blendOf(project, m.key);
   if (!walk || !path?.endsWith('.glb') || !existsSync(at(project, path))) throw Error(CHANGED);
+  if (printOf(walk) !== print) throw Error('You changed the walk while it was being saved. Put it in the game again.');
   if (blends.length !== 1) throw Error(blends.length ? `There are ${blends.length} files with the name ${m.key}.blend in this project, so it isn’t clear which one is right.` : `${m.key}.blend isn’t in this project, and Blender needs it to change the model. Ask your agent to save it there.`);
+  const files = [blends[0]!, path];
+  // what somebody else is still working on in the model is theirs to commit
+  const open = (await Promise.all(files.map(async (f) => !wrote.has(project, f) && (await git(project, ['status', '--porcelain', '--untracked-files=all', '--', `:(literal)${f}`]).catch(() => '')).trim() !== ''))).some(Boolean);
   const dir = mkdtempSync(join(tmpdir(), 'cairvio-move-'));
+  let kept: unknown;
   try {
     writeFileSync(join(dir, 'move.json'), JSON.stringify(baked));
-    await run([at(project, blends[0]!), join(dir, 'move.json'), at(project, path)]);
+    kept = (JSON.parse((await run([at(project, blends[0]!), join(dir, 'move.json'), at(project, path)])).trim().split('\n').at(-1) || '{}') as Raw).kept;
   } finally { rmSync(dir, { recursive: true, force: true }); }
-  writeMoves(project, m.key, { inModel: { print: printOf(walk), metres: baked.metres } });
-  wrote.add(project, [blends[0]!, path]);
-  await wrote.commit(project, `${m.name.replace(/\s+/g, ' ').trim() || m.key}: a new walk`);
-  return readMoves(project, m.key);
+  writeMoves(project, m.key, { inModel: { print, stamp: walkIn(readFileSync(at(project, path))), metres: baked.metres } });
+  if (!open) { wrote.add(project, files); await wrote.commit(project, `${m.name.replace(/\s+/g, ' ').trim() || m.key}: a new walk`); }
+  return { moves: readMoves(project, m.key), ...(typeof kept === 'string' && MOVE_NAME.test(kept) ? { kept } : {}), ...(open ? { open } : {}) };
 }
 
 /** What a session gets to make a movement, or the bones for all of them. */

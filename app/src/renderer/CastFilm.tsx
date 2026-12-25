@@ -17,7 +17,7 @@ function useRound(on: (at: number) => void, playing: boolean, seconds: number) {
 }
 
 /** A movement in a scene of the game. Only what the engine filmed is shown here. */
-export function Filmed({ film, godot, has, who, name, playing, pace, changed, busy, onScene, onFilm }: { film: InGame | null; godot: boolean; has: boolean; who: string; name: string; playing: boolean; pace: number; changed: boolean; busy: string; onScene: (s: string) => void; onFilm: () => void }) {
+export function Filmed({ film, godot, has, who, name, playing, pace, before, busy, onScene, onFilm }: { film: InGame | null; godot: boolean; has: boolean; who: string; name: string; playing: boolean; pace: number; /** Why this is not the walk of the preview. */ before: string; busy: string; onScene: (s: string) => void; onFilm: () => void }) {
   const shot = film?.shot;
   if (!godot || !has) return <div className="c-none"><p className="soft">{godot ? `This movement isn’t in the model yet, so there is nothing of the game to show.${name === 'walk' ? ' Press “Put it in the game” first.' : ''}` : 'Cairvio can only have Godot film this, and this game uses something else.'}</p></div>;
   return <>
@@ -26,7 +26,7 @@ export function Filmed({ film, godot, has, who, name, playing, pace, changed, bu
     {film && !film.scenes.length && <p className="soft">This game has no scene yet to walk in.</p>}
     {shot?.seconds ? <><Reel shot={shot} who={who} playing={playing} seconds={shot.seconds / pace} />
       <p className="soft"><span className="c-tag game">In the game</span> Filmed by {shot.by} in {film!.scene}. {shot.note}</p>
-      {changed && <p className="amber">You changed the walk since it was put in the game, so this is the one from before.</p>}{shot.old && <p className="amber">The game changed after this film. Film it again to see how it is now.</p>}</> : null}
+      {before && <p className="amber">{before}</p>}{shot.old && <p className="amber">The game changed after this film. Film it again to see how it is now.</p>}</> : null}
   </>;
 }
 function Reel({ shot, who, playing, seconds }: { shot: Shot; who: string; playing: boolean; seconds: number }) {

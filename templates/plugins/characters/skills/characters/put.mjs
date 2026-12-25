@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Has Blender put a movement in a model, without its window.
 //   node put.mjs <nel.blend> <movement.json> <nel.glb>
-// The movement comes from the Moves page of Cairvio: how each bone turns, in the axes of Blender. An action with the same name is replaced; the
-// rest of the model and its other movements stay. Blender keeps the file from before beside it, as nel.blend1.
+// The movement comes from the Moves page of Cairvio: how each bone turns, in the axes of Blender. The walk that Cairvio
+// put in before is replaced. One that somebody else made, or changed, stays as walk_before, and so does the rest of the model. Blender keeps the file from before beside it, as nel.blend1.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { delimiter, join, resolve } from 'node:path';

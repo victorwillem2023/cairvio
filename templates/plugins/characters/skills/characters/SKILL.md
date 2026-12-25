@@ -35,7 +35,7 @@ The person chooses and changes the walk on the Moves page of Cairvio, and Cairvi
 2. Make it standing straight, with the feet flat on the ground. Bend each knee and elbow far with `look`: nothing may tear or go through the clothes.
 3. Save it as `<key>.blend` in the project, one file with that name. Without it the Moves page can't put the walk in.
 4. A movement is an action with a plain name, such as `idle`, `run` or `jump`, with a fake user so that it stays in the file. One that repeats ends in the pose it begins with. A foot that stands doesn't slide.
-5. Export with every action. Those that were in the model before are still there, also `walk`.
+5. Export with every action. Those that were in the model before are still there, also `walk`. So are the parts, each with the name it has in the file: Cairvio changes nothing when one would go missing. `walk_before` is a walk that made way for one of the person: only take it out when they ask.
 6. Film it in the game: `node ingame.mjs` as below, with the name of the movement at the end. Look at the pictures before you say it is done.
 
 In Godot a movement from a model plays once. Set `loop_mode` of its animation for one that repeats. The walk goes on the spot: move the character as fast as its feet go, `inModel.metres` in `characters/moves/<key>.json` for each round.

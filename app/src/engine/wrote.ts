@@ -20,6 +20,8 @@ export class Wrote {
   private keep() { if (this.keptIn) saveFile(this.keptIn, JSON.stringify(this.all)); }
   /** Right after they were written, or taken away. */
   add(project: string, files: string[]) { if (!files.length) return; Object.assign(this.all[project] ??= {}, Object.fromEntries(files.map((f) => [f, print(project, f)]))); this.keep(); }
+  /** It still is as a page left it, and waits to be committed. */
+  has(project: string, file: string) { const was = this.all[project]?.[file]; return Boolean(was) && was === print(project, file); }
   /** Commits what still is as the page left it, on main only: that is where a session begins. On another branch it waits. */
   async commit(project: string, says: string): Promise<void> {
     const of = this.all[project] ?? {};

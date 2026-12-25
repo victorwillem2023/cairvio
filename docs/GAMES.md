@@ -85,6 +85,8 @@ For levels, models and animation you use the real program, and your agent works 
 | `music` | Music and sounds as WAV files | Yes, but nobody has judged the sound |
 | `story` | The story of a game on a storyboard, for [Ink](https://www.inklestudios.com/ink/) | On Linux, with the dialogue in a small Godot game |
 
+For a video of a web app or a game in the browser, there is also [`shorts`](CONTENT.md#film-your-own-app).
+
 > [!WARNING]
 > **Blender runs code from the agent.** Safe mode stops most risky code, but not all. While Blender is open, other programs on your computer can reach its add-on.
 >

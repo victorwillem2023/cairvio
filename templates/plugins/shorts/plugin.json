@@ -1,0 +1,46 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "shorts",
+  "version": "1.0.0",
+  "description": "Your agent films your real web app and makes a short, tall video of it, with three openings to choose from and a critic that checks every claim.",
+  "license": "MIT",
+  "extensions": {
+    "com.cairvio": {
+      "title": "Shorts and ads",
+      "use": "Short videos of your web app",
+      "by": "Cairvio",
+      "needs": [
+        {
+          "name": "Node.js",
+          "least": "22",
+          "web": "https://nodejs.org/",
+          "programs": ["node"]
+        },
+        {
+          "name": "Chrome or Edge",
+          "web": "https://www.google.com/chrome/",
+          "programs": ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge"],
+          "places": [
+            "%ProgramFiles%/Google/Chrome/Application/chrome.exe",
+            "%ProgramFiles(x86)%/Microsoft/Edge/Application/msedge.exe",
+            "%LOCALAPPDATA%/Google/Chrome/Application/chrome.exe",
+            "/Applications/Google Chrome.app",
+            "/Applications/Microsoft Edge.app"
+          ]
+        },
+        {
+          "name": "FFmpeg",
+          "web": "https://ffmpeg.org/download.html",
+          "programs": ["ffmpeg"]
+        }
+      ],
+      "untried": "On a Mac and on Linux.",
+      "also": "The video has no sound yet. Put it in a video in the Studio to add music.",
+      "when": {
+        "says": "The owner wants a trailer, short or ad to show their app to others.",
+        "words": ["trailer", "teaser", "tiktok", "instagram reel", "youtube short", "promo", "promo video", "promotional video", "product video", "demo video", "launch video", "video ad", "short video of", "promofilm*", "promovideo", "reclamefilm*", "reclamevideo", "filmpje van de app"],
+        "not": ["movie", "cinema", "tiktok login", "sign in with tiktok", "promo code", "bike trailer", "bioscoop", "kortingscode"]
+      }
+    }
+  }
+}

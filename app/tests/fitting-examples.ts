@@ -45,6 +45,16 @@ export const EXAMPLES: Example[] = [
   { name: 'an engine a game is made with already', moment: 'card', text: 'A boss that throws rocks', about: 'A jumping game', files: GODOT, game: true, must: 'godot', not: ['unity', 'unreal'] },
   { name: 'a Dutch platformer', moment: 'start', text: 'Een platformspel met vijanden', must: 'godot', not: ['story'] },
   { name: 'a game that never says it is one', moment: 'start', text: 'A metroidvania about a fox', must: 'godot' },
+  // Shorts and ads
+  { name: 'a trailer for an app', moment: 'card', text: 'Make a trailer of the app for TikTok', about: 'A route planner', must: 'shorts' },
+  { name: 'a Dutch promo', moment: 'card', text: 'Een promofilmpje om te laten zien wat het kan', about: 'Een app voor recepten', must: 'shorts' },
+  { name: 'a promo video at the end', moment: 'work', text: 'The landing page is done, now a short promo video for it', about: 'A planner', must: 'shorts' },
+  { name: 'an app about films', moment: 'card', text: 'Show the trailer of each movie', about: 'A film list', not: 'all' },
+  { name: 'a code for a discount', moment: 'card', text: 'A promo code at the checkout', about: 'A shop', not: 'all' },
+  { name: 'signing in with another app', moment: 'card', text: 'Sign in with TikTok', about: 'A planner', not: 'all' },
+  { name: 'a trailer behind a bicycle', moment: 'card', text: 'Say whether a trailer for the dog fits on the path', about: 'A cycling route planner', not: ['shorts'], reads: true },
+  { name: 'an app that shows ads', moment: 'card', text: 'Show an ad below the list', about: 'A planner', not: 'all' },
+  { name: 'something that is short', moment: 'card', text: 'A shorter text on the start screen', about: 'A planner', not: 'all' },
   // Words that only look right
   { name: 'a kitchen blender', moment: 'card', text: 'A recipe for the blender', about: 'A recipe app', not: 'all' },
   { name: 'how hard it is', moment: 'card', text: 'Difficulty levels: easy and hard', about: 'A puzzle game', game: true, not: ['levels'] },

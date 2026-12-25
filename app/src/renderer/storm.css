@@ -54,3 +54,9 @@
 .from-board { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--card); } .from-board header { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .from-board ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; } .from-board li { display: grid; gap: 6px; align-content: start; font-size: 13px; line-height: 1.35; } .from-board .art { border-radius: 8px; }
 .ways .new { border-color: #6b5226; background: #241d10; }
 .boards { display: grid; gap: 8px; margin-top: 18px; } .boards h3 { margin: 0; font-size: 15px; font-weight: 600; } .boards ul { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); } .boards li { display: flex; align-items: center; gap: 8px; padding-right: 10px; } .boards li + li { border-top: 1px solid var(--line); } .boards .open { flex: 1; min-width: 0; display: grid; gap: 2px; padding: 11px 14px; border: 0; background: none; text-align: left; } .boards .open strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; } .boards .sure { display: flex; gap: 6px; }
+
+/* a question to the person, with its answers under each other */
+.thought.asking .in { border: 2px solid var(--hue); }
+.thought .answers { display: grid; gap: 6px; margin-top: 10px; }
+.thought .answers .button { justify-content: flex-start; text-align: left; white-space: normal; height: auto; min-height: 34px; }
+.thought .answers .button[aria-pressed='true'] { border-color: var(--hue); background: var(--hue); color: #0c0d10; }

@@ -1,3 +1,4 @@
+import { ON_BOARD } from '../shared/feel';
 import { aboutPull, pullTurn } from './practice-pulls';
 import { isDuring } from './pointed';
 import { act, READY, readScene, roomPart, writeScene, type Blueprint, type Form, type Material, type Part, type Scene, type Three } from '../shared/scene';
@@ -206,7 +207,7 @@ export function practiceDrawer(pace = 1100): Drawer {
     w.doing(w.looks ? 'Thinking of three looks' : w.from && !w.three ? 'Working out the change' : 'Looking at your app');
     await rest();
     const sheets = w.shape === 'scene' ? w.style === 'cartoon' ? CARTOON : ROOMS : w.shape === 'sprite' ? SPRITES : w.shape === 'own' ? POSTERS : w.shape === 'video' ? VIDEOS : w.shape === 'music' ? SONGS : SKETCHES;
-    for (const [i, sheet] of (w.looks ? LOOKS : w.three ? sheets : []).entries()) {
+    for (const [i, sheet] of (w.looks && w.words.includes(ON_BOARD) ? LOOKS.slice(0, 1) : w.looks ? LOOKS : w.three ? sheets : []).entries()) {
       if (w.stop.signal.aborted) return;
       w.doing(`Drawing ${w.looks ? 'look' : 'version'} ${'ABC'[i]}`);
       await rest();

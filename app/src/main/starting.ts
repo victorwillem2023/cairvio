@@ -9,7 +9,7 @@ import type { Store } from '../engine/store';
 import { isSettled } from '../shared/quick';
 import { isGoal } from '../shared/scout';
 import { NO_OTHERS } from '../shared/starting';
-import type { About, Card, CodePlace, QuickWay, Start } from '../shared/types';
+import type { About, Card, CodePlace, Feel, QuickWay, Start } from '../shared/types';
 import type { Fitting } from './fitting';
 import type { handleLoose } from './storm-loose';
 import { madeOf } from './ways';
@@ -49,6 +49,7 @@ function registerStartingFlow(handle: Handle, n: Needs, newIn: () => string): vo
   handle('starting-players', (id: string) => starts().players.read(id));
   handle('starting-players-stop', (id: string) => starts().players.stop(id));
   handle('starting-lesson', (id: string, lesson: string, on: unknown) => starts().players.take(id, String(lesson), on === true));
+  handle('starting-feel', (id: string, feel: Feel | null) => starts().feel(id, feel));
   handle('starting-unweighed', (id: string) => starts().unweighed(id));
   handle('starting-quick', (words: string, board?: string, made?: unknown) => n.fromBoard(board, (given) => starts().quick(words, newIn(), given, madeOf(made))));
   handle('starting-quick-on', (id: string) => starts().quickOn(id));

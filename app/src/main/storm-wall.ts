@@ -66,12 +66,13 @@ export function handleWall(handle: Handle, board: StormBoard, { think, finds, ap
   async function ask(project: string, mind: Mind, how: How, from: Thought[], count: number, words: string) {
     const k = kept(project), parent = from.length === 1 ? k.thoughts.find((t) => t.id === from[0]!.from[0]) : undefined;
     const c: Coming = { key: `${mind} ${Date.now()} ${from.map((t) => t.id).join(' ')}`, how, mind, from: from.map((t) => t.id), spots: spread(from.map(boxOf), count, taken(project), parent) };
+    const topic = from.find((t) => t.topic)?.topic, /** The first time they think about something they may also ask. */ asks = how === 'wild' && from.length === 1 && (Boolean(topic) || from[0]!.by === 'you') && !k.thoughts.some((t) => t.asks && t.mind === mind && !t.asks.given);
     const jpg = jpgOf([...from, ...from.flatMap((t) => k.thoughts.filter((x) => t.from.includes(x.id)))].find((t) => isPhoto(t.art)));
     await waitFor(project, c, async (signal) => think({
-      mind, how, count, from, there: k.thoughts.slice(-60), gone: (k.gone ?? []).slice(-20), play: isPlay(k.thoughts), ...(words ? { words } : {}), ...(jpg ? { jpg } : {}), ...(isLoose(project) ? {} : { app: await app(project) }),
-    }, (parts) => live({ project, key: c.key, parts }), signal), ({ parts, on, says }) => change(project, (was) => {
+      mind, how, count, from, there: k.thoughts.slice(-60), gone: (k.gone ?? []).slice(-20), play: isPlay(k.thoughts), ...(topic ? { topic } : {}), ...(asks ? { asks } : {}), ...(words ? { words } : {}), ...(jpg ? { jpg } : {}), ...(isLoose(project) ? {} : { app: await app(project) }),
+    }, (parts) => live({ project, key: c.key, parts }), signal), ({ parts, on, says, question }) => change(project, (was) => {
       const to = was.thoughts.find((t) => t.by === 'claude' && t.mind !== mind && same(t.text) === same(on)) ?? was.thoughts.find((t) => t.id === from[0]?.id);
-      const fresh = place(project, c, parts.map((p) => ({ ...p, mind })));
+      const fresh = place(project, c, [...parts, ...(asks && question ? [question] : [])].map((p) => ({ ...p, mind, ...(topic ? { topic } : {}) })));
       return { ...was, thoughts: [...was.thoughts.map((t) => (t === to && says ? { ...t, notes: [...(t.notes ?? []), { by: mind, text: says }].slice(-3) } : t)), ...fresh] };
     }));
   }
@@ -93,8 +94,8 @@ export function handleWall(handle: Handle, board: StormBoard, { think, finds, ap
     const doubted = late && !stopped() && kept(project).thoughts.some((t) => !before.has(t.id) && t.by === 'claude') && (!from.length || kept(project).thoughts.some((t) => t.id === from[0]!.id));
     if (doubted) await one('doubter');
     if (!failed.length || stopped()) return;
-    const play = isPlay(k.thoughts), round = who.filter((m) => m !== 'doubter' || !late || doubted), names = failed.map((m) => mindName(m, play));
-    throw Error(failed.length === round.length ? 'Claude gave no ideas this time. Try it again.' : `${names.join(' and ').replace(' and T', ' and t')} gave no answer this time. ${round.length - failed.length > 1 ? 'The others did' : `${mindName(round.find((m) => !failed.includes(m))!, play)} did`}.`);
+    const play = isPlay(k.thoughts), round = who.filter((m) => m !== 'doubter' || !late || doubted), topic = from.find((t) => t.topic)?.topic, names = failed.map((m) => mindName(m, play, topic));
+    throw Error(failed.length === round.length ? 'Claude gave no ideas this time. Try it again.' : `${names.join(' and ').replace(' and T', ' and t')} gave no answer this time. ${round.length - failed.length > 1 ? 'The others did' : `${mindName(round.find((m) => !failed.includes(m))!, play, topic)} did`}.`);
   });
   handle('storm-stop', (project: string) => halt(known(project)));
   handle('storm-mind', (project: string, mind: Mind, on: boolean) => {

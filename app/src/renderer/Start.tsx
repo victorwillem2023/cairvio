@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { CodePlace as Where, Drawing, Goal, Project, Start as Started, Taste, Version } from '../shared/types';
+import type { CodePlace as Where, Drawing, Feel, Goal, Project, Start as Started, Taste, Version } from '../shared/types';
 import { HOW_TO_SIGN_IN, needsYou } from '../shared/account';
 import { chosen, firstOf, folderFor, nextQuestion, piecesOf, QUESTIONS, said as saidTo, UNSURE, type Place } from '../shared/starting';
 import { isWeighing, nextBig } from '../shared/choices';
@@ -18,7 +18,9 @@ import { ScoutLine, ScoutPage } from './Scout';
 import { toChoose } from '../shared/again';
 import { Sketching } from './Sketching';
 import { Others } from './Others';
-import { ShowLikes } from './ShowLikes';
+import { AskFeel } from './AskFeel';
+import { LookBoard, type Wall } from './LookBoard';
+import { feelSaid } from '../shared/feel';
 import { SignInButton, SignInFirst, Trouble, useAccount } from './SignIn';
 import { Easel, said, Sheet } from './Studio';
 
@@ -106,6 +108,12 @@ export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /*
   const big = nextBig(s), weighing = isWeighing(s);
   const pieces = piecesOf(s);
   const look = d ? chosen(s, d) : undefined;
+  /** They want to choose another sort of design, with looks there already. */
+  const [anew, setAnew] = useState(false);
+  /** The board to think about the look on is open. */
+  const [wall, setWall] = useState<Wall | null>(null);
+  const [feel, setFeel] = useState<Feel>(s.feel ?? { kinds: [] });
+  const feeling = !s.done && !s.doing && !s.taste && !asked && !builds && !weighing && !(big && !s.path) && (s.path ? anew : !s.feel);
   // three others of one look stay with that look, up close
   const looks = d?.rounds.filter((r) => r.three && !r.from) ?? [], round = looks.at(-1);
   const drawing = d?.state === 'drawing';
@@ -129,6 +137,7 @@ export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /*
     return () => clearTimeout(t);
   }, [at, closer, worth]);
 
+  if (wall) return <LookBoard s={s} wall={wall} onBack={() => setWall(null)} onDesign={(ideas) => { setWall(null); setAnew(false); run(cairvio.starting.feel(s.id, { ...feel, ideas })); }} />;
   const pick = (v: Version, mine = v === look) => <button className="button" aria-pressed={mine} disabled={!!s.doing} onClick={() => { if (!mine) run(cairvio.starting.pick(s.id, v.id)); }}>{mine ? 'You picked this' : 'Pick this'}</button>;
   if (d && closer) {
     return <Easel key={closer} d={d} first={closer} night={night} onNight={see} onBack={() => setCloser(null)} onSession={onSession} anytime onUse={(v) => { run(cairvio.starting.pick(s.id, v)); setCloser(null); }} />;
@@ -157,16 +166,17 @@ export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /*
           {!s.path && !s.doing && <LookBack s={s} onLook={() => run(cairvio.starting.lookBack(s.id))} />}
           {pieces.length > 0 && <Moment icon="shape" title="How it fits together" side={s.path ? 'Kept in your docs' : 'Grows with every answer'}><div className="frame"><Fits s={s} /></div></Moment>}
           {s.weighed && !weighing && !asked && <Moment icon="fork" title="Big choices" side={s.path ? 'Kept in your docs' : 'Only what is hard to undo later'}><BigGiven s={s} onChange={(c) => run(cairvio.starting.choose(s.id, c, null))} /></Moment>}
+          {s.feel && <Moment icon="studio" title="The design you want" side={s.path ? '' : s.feel.ideas ? 'Your design starts from this' : 'Your three looks start from this'}><ul className="given"><li><strong>{feelSaid(s.feel)}</strong>{!s.path && <button className="link" disabled={!!s.doing} aria-label="Change: the design you want" onClick={() => run(cairvio.starting.feel(s.id, null))}>Change</button>}</li></ul></Moment>}
           {s.path && story.map((b) => {
             if (b.kind === 'said') return <li key={b.id} className="asked-for"><div className="you"><p>{b.text}</p></div>{b.lost && <span className="soft">{b.lost}</span>}</li>;
             if (b.kind === 'question') return <Answered key={b.id} b={b} waits={!!s.why} below={!!trouble} />;
             if (b.kind === 'did') return <Quiet key={b.id} text={b.text} onOpen={b.open && !s.taste ? () => open(b.open!) : undefined} />;
             const now = drawing && b.round === d?.rounds.at(-1);
             if (b.kind === 'looks') return (
-              <Moment key={b.id} icon="studio" title={b.nth ? 'Three other looks' : 'Three looks'} side="The same screen each time">
-                <ul className="versions">{['A', 'B', 'C'].map((letter) => {
+              <Moment key={b.id} icon="studio" title={b.round.one ? 'Your design' : b.nth ? 'Three other looks' : 'Three looks'} side={b.round.one ? 'Made of what you kept on the board' : 'The same screen each time'}>
+                <ul className="versions">{(b.round.one ? ['A'] : ['A', 'B', 'C']).map((letter) => {
                   const v = b.round.versions.find((x) => x.letter === letter);
-                  if (!v || !d) return now && <li key={letter} className="waiting" style={{ aspectRatio: '1.6 / .755' }}><Sketching /></li>;
+                  if (!v || !d) return <NoLook key={letter} drawing={now} why={b.round.missing} />;
                   const mine = v === look;
                   return (
                     <li key={letter} className={mine ? 'mine' : ''}>
@@ -184,7 +194,7 @@ export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /*
               </Moment>
             );
           })}
-          {drawing && !d.rounds.length && <Moment icon="studio" title="Three looks" side="The same screen each time"><ul className="versions">{['A', 'B', 'C'].map((l) => <li key={l} className="waiting" style={{ aspectRatio: '1.6 / .755' }}><Sketching /></li>)}</ul></Moment>}
+          {drawing && !d.rounds.length && <Moment icon="studio" title={s.feel?.ideas ? 'Your design' : 'Three looks'} side={s.feel?.ideas ? 'Made of what you kept on the board' : 'The same screen each time'}><ul className="versions">{(s.feel?.ideas ? ['A'] : ['A', 'B', 'C']).map((l) => <li key={l} className="waiting" style={{ aspectRatio: '1.6 / .755' }}><Sketching /></li>)}</ul></Moment>}
           {d && look && !s.taste && <Moment icon="app" title="Your first screen" side={look.name}><button className="look-of" onClick={() => open(look.id)} aria-label="Look at it up close"><Sheet d={d} v={look} dark={night} /></button></Moment>}
           {s.taste && <Moment icon="light" title="Your taste" side="Every new screen starts from this"><div className="frame"><TasteCard taste={s.taste} /></div></Moment>}
           {s.taste && d && look && <Moment icon="app" title="Your first screen" side={look.name}><div className="look-of"><Sheet d={d} v={look} dark={night} /></div></Moment>}
@@ -200,22 +210,28 @@ export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /*
         {!s.path && <SignInFirst />}
         {trouble && <Trouble role="status" why={trouble} onAgain={s.path ? () => void run(cairvio.starting.redo(s.id)) : undefined} />}
         {scouted > saw && !s.scout?.busy && !s.done && <p className="notice" role="status">The look at what exists already is ready. <button className="link" onClick={weigh}>See it</button></p>}
-        {!s.done && !s.doing && !s.taste && !drawing && !asked && !builds && !weighing && !(big && !s.path) && <ShowLikes start={s.id} drawn={!!round} />}
         {s.done ? null : s.doing ? <p className="thinking soft"><span className="spin" />{s.doing}</p>
           : asked ? <Ask key={asked.id} s={s} q={asked} onAnswer={(a) => run(cairvio.starting.answer(s.id, asked.id, a))} />
           : builds ? <AskAgain s={s} off={off} onAnswer={(keys) => run(cairvio.starting.again(s.id, keys))} />
           : weighing ? <p className="thinking soft"><span className="spin" /><span className="grow">Looking for choices that are hard to undo later</span><button className="button" onClick={() => run(cairvio.starting.unweighed(s.id))}>Skip this</button></p>
           : big && !s.path ? <AskBig key={big.id} s={s} b={big} onAnswer={(a) => run(cairvio.starting.choose(s.id, big.id, a))} />
+          : feeling ? <AskFeel s={s} draft={feel} onDraft={setFeel} drawn={!!round} onBack={s.path ? () => setAnew(false) : undefined} onBoard={() => run(cairvio.storm.lookBoard(s.id).then(setWall))} onAnswer={(f) => { setAnew(false); run(cairvio.starting.feel(s.id, f)); }} />
           : !s.path ? <Make s={s} place={place} setPlace={setPlace} name={name} setName={setName} onMake={(as, at) => run(cairvio.starting.make(s.id, as, at))} />
           : drawing && look && round && !s.taste ? <div className="ask"><div className="words"><strong>Go on with “{look.name}”?</strong><span className="soft">{d.rounds.at(-1) === round ? `${d.doing ?? 'The others are still being drawn'}. Going on stops that, or wait and compare.` : `${d.doing ?? 'Your pick is still being drawn better'}. This can take ten minutes. Going on stops that and takes it as it is now.`}</span></div><div className="choices">{d.rounds.at(-1) !== round && <button className="button" onClick={() => run(cairvio.studio.stop(d.id))}>Stop</button>}<button className="button main" onClick={() => run(cairvio.starting.agree(s.id))}>Yes, plan the first cards</button></div></div>
-          : drawing ? <p className="thinking soft"><span className="spin" /><span className="grow">{d.doing ?? 'Starting'}. {d.rounds.at(-1)?.better ? 'This can take ten minutes.' : s.picked ? 'You can already look at your pick up close.' : round?.versions.length ? 'You can already pick one.' : 'This takes a few minutes.'}</span><button className="button" onClick={() => run(cairvio.studio.stop(d.id))}>Stop</button></p>
+          : drawing ? <p className="thinking soft"><span className="spin" /><span className="grow">{d.doing ?? 'Starting'}. {d.rounds.at(-1)?.better ? 'This can take ten minutes.' : s.picked ? 'You can already look at your pick up close.' : round?.versions.length ? 'You can already pick one.' : 'This takes about ten minutes.'}</span><button className="button" onClick={() => run(cairvio.studio.stop(d.id))}>Stop</button></p>
           : s.taste ? <p className="soft center">Your project is ready. Press the first card to start building.</p>
-          : look ? <div className="ask"><div className="words"><strong>Is this the start you want?</strong><span className="soft">Click the screen to change something in it first.</span></div><div className="choices"><Others label="Three other looks" onOthers={(w) => run(cairvio.starting.looks(s.id, w))} /><button className="button main" onClick={() => run(cairvio.starting.agree(s.id))}>Yes, plan the first cards</button></div></div>
-          : <div className="ask"><div className="words"><strong>{round ? 'Which look fits?' : 'The looks aren’t drawn yet'}</strong><span className="soft">{round ? 'Click one to see it up close.' : 'Draw them again when you are ready.'}</span></div>{round ? <Others label="Three other looks" onOthers={(w) => run(cairvio.starting.looks(s.id, w))} /> : <button className="button" onClick={() => run(cairvio.starting.looks(s.id))}>Draw three looks</button>}</div>}
-        {s.taste ? <Say project={project} onOpen={onSession} onAgents={onAgents} /> : asked?.id !== 'first' && !(big && !s.path) && <Along s={s} />}
+          : look ? <div className="ask"><div className="words"><strong>Is this the start you want?</strong><span className="soft">Click the screen to change something in it first.</span></div><div className="choices"><button className="button quiet" onClick={() => setAnew(true)}>Another sort of design</button><Others label={round?.one ? 'Another version' : 'Three other looks'} onOthers={(w) => run(cairvio.starting.looks(s.id, w))} /><button className="button main" onClick={() => run(cairvio.starting.agree(s.id))}>Yes, plan the first cards</button></div></div>
+          : <div className="ask"><div className="words"><strong>{round?.one ? 'Is this what you had in mind?' : round ? 'Which look fits?' : 'The looks aren’t drawn yet'}</strong><span className="soft">{round?.one ? 'Click it to see it up close.' : round ? 'Click one to see it up close.' : 'Draw them again when you are ready.'}</span></div>{round ? <div className="choices"><button className="button quiet" onClick={() => setAnew(true)}>Another sort of design</button><Others label={round?.one ? 'Another version' : 'Three other looks'} onOthers={(w) => run(cairvio.starting.looks(s.id, w))} /></div> : <button className="button" onClick={() => run(cairvio.starting.looks(s.id))}>{s.feel?.ideas ? 'Draw your design' : 'Draw three looks'}</button>}</div>}
+        {s.taste ? <Say project={project} onOpen={onSession} onAgents={onAgents} /> : asked?.id !== 'first' && !feeling && !(big && !s.path) && <Along s={s} />}
       </div></footer>
     </main>
   );
+}
+
+/** The place of a look that isn't there: it still comes, or it says why it didn't. */
+function NoLook({ drawing, why }: { drawing: boolean; why: string | undefined }) {
+  if (!drawing && !why) return null;
+  return <li className="waiting" style={{ aspectRatio: '1.6 / .755' }}>{drawing ? <Sketching /> : <span className="soft missing-look">This look didn’t come. {why}</span>}</li>;
 }
 
 function Ask({ s, q, onAnswer }: { s: Started; q: (typeof QUESTIONS)[number]; onAnswer: (a: string) => unknown }) {
@@ -238,7 +254,7 @@ function Make({ s, place, setPlace, name, setName, onMake }: { s: Started; place
   const folder = folderFor(name);
   return (
     <form className="ask tall" onSubmit={(e) => { e.preventDefault(); if (folder && complete(place)) onMake(name, placeFrom(place)); }}>
-      <div className="words"><strong>Is this how it fits together?</strong><span className="soft">Yes makes the project with Cairvio in a folder of its own and saves it once in git. Then you get three looks for the first screen.</span></div>
+      <div className="words"><strong>Is this how it fits together?</strong><span className="soft">Yes makes the project with Cairvio in a folder of its own and saves it once in git. Then you get {s.feel?.ideas ? 'your design for' : 'three looks for'} the first screen.</span></div>
       <PlacePick services={services} picked={place} onPick={setPlace} />
       <div className="naming">
         <label>Name <input value={name} maxLength={40} placeholder="What do you call it?" onChange={(e) => setName(e.target.value)} /></label>

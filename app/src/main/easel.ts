@@ -9,6 +9,7 @@ import { KINDS, NO_3D } from '../engine/studio';
 import type { Film, OwnKind, Shape } from '../shared/types';
 import { readSprite, spritePage } from '../shared/sprite';
 import { touch } from './touch';
+import { isLive, locked } from '../engine/own-script';
 import reelPage from 'virtual:reel-page';
 import { FRAMES, readReel, type Reel } from '../shared/reel';
 import scenePage from 'virtual:scene-page';
@@ -26,7 +27,8 @@ export const declareDrawings = () => protocol.registerSchemesAsPrivileged([{ sch
 
 /**
  * Shows drawings at an address of their own: cairvio-drawing://<drawing>/<version>. A drawing comes from an agent, so nothing in it
- * runs and nothing in it can reach the web. The only script is ours, and `?still` leaves that out too. What stands beside a drawing is
+ * runs and nothing in it can reach the web. The only script is ours, and `?still` leaves that out too. With `?live` a script of the
+ * drawing itself runs, in a place without an address that reaches nothing either. What stands beside a drawing is
  * under a/, and the letters of the app are under f/.
  */
 export function serveDrawings(from: { piece: (path: string) => Response; pane: (path: string) => Response; concept: (path: string) => Response; model: (from: string, name: string, path: string) => Promise<Buffer>; shape: (id: string) => Shape; still: (id: string, version: string, dark: boolean) => Promise<Buffer>; html: (id: string, version: string) => Promise<string>; kept: (id: string, name: string) => Promise<{ bytes: Buffer; kind: string }>; fonts: (id: string) => Promise<Fonts> }) {
@@ -64,12 +66,13 @@ export function serveDrawings(from: { piece: (path: string) => Response; pane: (
     const page = drawn === null ? null : drawn.replace(/<head\b[^>]*>/i, (h) => `${h}<style data-own-letters>${BARS}${css}</style>`);
     if (page === null) return new Response('', { status: 404 });
     const nonce = randomBytes(16).toString('base64');
-    const still = url.searchParams.has('still');
+    const live = url.searchParams.has('live') && isLive(page), still = live || url.searchParams.has('still') || url.searchParams.has('live');
     const shown = !still ? page : url.searchParams.has('dark') ? atNight(page) : bySide(page, false);
-    return new Response(still ? shown : `${page}<script nonce="${nonce}">(${touch.toString()})()</script>`, {
+    const own = live ? locked(shown) : null;
+    return new Response(own ? own.page : still ? shown : `${page}<script data-touch nonce="${nonce}">(${touch.toString()})()</script>`, {
       headers: {
         'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
-        'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; img-src data: ${DRAWING}:; font-src data: ${DRAWING}:; script-src ${still ? `'none'` : `'nonce-${nonce}'`}; form-action 'none'; base-uri 'none'; sandbox${still ? '' : ' allow-scripts'}`,
+        'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; img-src data: ${DRAWING}:; font-src data: ${DRAWING}:; ${own ? own.rule : `script-src ${still ? `'none'` : `'nonce-${nonce}'`}`}; form-action 'none'; base-uri 'none'; sandbox${still && !live ? '' : ' allow-scripts'}`,
       },
     });
   });

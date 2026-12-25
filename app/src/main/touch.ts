@@ -111,6 +111,7 @@ export function touch() {
     const copy = root.cloneNode(true) as HTMLElement;
     copy.querySelector('cairvio-marks')?.remove();
     copy.querySelector('style[data-own-letters]')?.remove();
+    copy.querySelector('script[data-touch]')?.remove();
     if (own === null) copy.removeAttribute('data-theme'); else copy.setAttribute('data-theme', own);
     tell({ cairvio: 'html', html: `<!doctype html>\n${copy.outerHTML}` });
   };
@@ -286,7 +287,10 @@ export function touch() {
       else if (filled) el.style.background = m.value;
       else el.style.color = m.value;
     } else if (m.do === 'move') {
-      const next = m.by < 0 ? el.previousElementSibling : el.nextElementSibling;
+      const step = (x: Element) => (m.by < 0 ? x.previousElementSibling : x.nextElementSibling);
+      let next = step(el);
+      // a script stands between the parts, but it is none: it needs the parts before it to be there
+      while (next && /^(?:script|style|template|cairvio-marks)$/i.test(next.tagName)) next = step(next);
       if (!next) return;
       if (m.by < 0) next.before(el); else next.after(el);
     } else if (m.do === 'come') {

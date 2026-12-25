@@ -14,6 +14,7 @@ import './again.css';
 import './players.css';
 import './scout.css';
 import './showlikes.css';
+import './feel.css';
 import './wanted.css';
 import './habits.css';
 import './packages.css';

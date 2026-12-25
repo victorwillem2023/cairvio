@@ -7,7 +7,9 @@ import { answerOf, chosen, firstOf, folderFor, keepsNothing, nextQuestion, piece
 import { choseOf, nextBig } from '../shared/choices';
 import { toChoose } from '../shared/again';
 import { againPart, ownFits } from './again';
+import { feelFor, feelSaid, withFeel } from '../shared/feel';
 import { ideaOf } from '../shared/scout';
+import { alone } from './own-script';
 import { boardFiles, boardPart } from './given';
 import type { Learner } from './lessons';
 import { ended, PlayersAsked } from './starting-players';
@@ -16,7 +18,7 @@ import { redo, reply, type Answerer, type Asks } from './starting-ask';
 import { saidBefore } from '../shared/story';
 import { choicesPart, MOST, toFound, weighPrompt, WEIGHED } from './choices';
 import { corrected, keptOwn, toBrief } from './brief';
-import type { AddFirst, MadeHow, MadeWith, Again, BigChoice, Brief, Did, Drawing, FirstCard, About, CodePlace, Goal, Quick, QuickLook, QuickVersion, QuickWay, Start, Taste, Version, Wish } from '../shared/types';
+import type { AddFirst, Feel, MadeHow, MadeWith, Again, BigChoice, Brief, Did, Drawing, FirstCard, About, CodePlace, Goal, Quick, QuickLook, QuickVersion, QuickWay, Start, Taste, Version, Wish } from '../shared/types';
 import { MOST_VERSIONS, wayOfLook } from '../shared/quick';
 import { firstPage, lookKey, nameFrom, repairCards, saveVersion, takeData, takeVersion, type Judge, type Talked } from './quick';
 import { coloursOf } from './taste';
@@ -180,7 +182,7 @@ The style every screen follows. Change this page in the same commit as a new col
 
 ## Look
 - **${cell(t.name)}.** ${cell(t.idea)}
-- **The screen it comes from.** docs/design/first-screen.html, picked by the owner. Letters, sizes, corners and spaces are in its style sheet.${lettersLine(letters)}${scene ? `
+- **The screen it comes from.** docs/design/first-screen.html, picked by the owner. Letters, sizes, corners and spaces are in its style sheet. A script in it stands there as text, and says what a press does.${lettersLine(letters)}${scene ? `
 - **The world comes from Godot itself.** The picture in that screen was made of ${scene}: Godot's own nodes with their properties, and the names of ready-made models, surfaces and skies. Most are of Poly Haven; a model it doesn't have is of KayKit or the person's own, so ask for it. Build the first scene of the game from it, so that it looks like this picture.` : ''}
 
 ## Colour
@@ -738,6 +740,14 @@ export class Starts {
     this.set(id, { weighed: { ...s.weighed!, big: s.weighed!.big.map((x) => (x.id === choice ? next : x)) } });
   }
 
+  /** What sort of design they want. Looks that are there already make place for three others. */
+  async feel(id: string, feel: Feel | null) {
+    const s = this.get(id), next = feelFor(s, feel);
+    if (s.drawing) await this.tools.draw.halt(s.drawing);
+    this.put(id, withFeel(this.get(id), next));
+    if (s.path && next) this.looks(id, '', this.did(id, { kind: 'others', text: `The look I want: ${feelSaid(next)}` }));
+  }
+
   /** Notes something with what was said earlier. */
   private mark(id: string, which: (p: Did) => boolean, more: Partial<Did>) { this.set(id, { past: (this.get(id).past ?? []).map((p) => (which(p) ? { ...p, ...more } : p)) }); }
   private readonly taken = new Map<string, string>();
@@ -911,7 +921,7 @@ export class Starts {
         beside[`docs/design/a/${name}`] = one.bytes;
         if (one.scene !== null) { scene = `docs/design/a/${name}.scene.json`; beside[scene] = one.scene; }
       }
-      await this.tools.maker.keep(now, { ...beside, 'docs/STYLE.md': stylePage(now, taste, new Date().toISOString().slice(0, 10), scene, lettersIn(html)), 'docs/design/first-screen.html': html, 'docs/PRODUCT.md': productPage(now) }, `The look: ${v.name}`);
+      await this.tools.maker.keep(now, { ...beside, 'docs/STYLE.md': stylePage(now, taste, new Date().toISOString().slice(0, 10), scene, lettersIn(html)), 'docs/design/first-screen.html': alone(html), 'docs/PRODUCT.md': productPage(now) }, `The look: ${v.name}`);
       this.tools.likes?.picked(this.tools.draw.get(s.drawing!), v.id);
       this.did(id, { kind: 'yes', text: '', version: v.id });
       this.set(id, { taste });

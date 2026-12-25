@@ -136,6 +136,8 @@ import { ways } from '../engine/ways';
 import { makeFolder, pageOn, standsStill, wayOf, Workshop } from '../engine/workshop';
 import { teller } from '../engine/story';
 import { repair, unlink } from '../engine/unlink';
+import { apart as eachApart } from '../engine/apart';
+import { pressed } from './pressed';
 import { CONCEPT, declareDrawings, DRAWING, serveDrawings, SHELF, shotsOf, stillOf, isFilming } from './easel';
 import { handleBoard, ownBoard } from './board';
 import { handleDocs, markOf } from './docs';
@@ -246,6 +248,8 @@ declareDrawings();
 // Without a usable graphics card Chromium draws 3D only with this. It is less safe for pages of strangers: a preview of a web page gets
 // no 3D (peek.ts), the person's own app and what it shows does.
 app.commandLine.appendSwitch('enable-unsafe-swiftshader');
+// a page may ask to look up an address before it is needed, and no rule of a page stops that: a drawing could tell something that way
+app.commandLine.appendSwitch('blink-settings', 'dnsPrefetchingEnabled=false');
 /** In a live copy the page stands in another Cairvio (beside/run.mjs). Only practice has this door. */
 const door = demo && process.connected ? new Door() : null;
 
@@ -298,11 +302,11 @@ const models = new Models(join(app.getAppPath(), 'models'), join(app.getPath('us
 const kept = new Keep(join(app.getPath('userData'), 'kept'));
 /** What the person likes, over all their projects. */
 const likes = new LikesShelf(join(app.getPath('userData'), 'likes.json'));
-const studio = new Studio(join(app.getPath('userData'), 'studio'), demo ? refusing(account, practiceDrawer()) : improving(drawer(query, cleanEnv(), models, kept), critic(query, app.getPath('temp'), cleanEnv())), shotsOf, (d) => win?.webContents.send('drawing', d), async (project) => (await lettersOf(project)).families, (d, words) => likes.forWork({ about: likeKind(d.shape), project: d.project, words }), async () => {
+const studio = new Studio(join(app.getPath('userData'), 'studio'), demo ? refusing(account, practiceDrawer()) : improving(eachApart(drawer(query, cleanEnv(), models, kept)), critic(query, app.getPath('temp'), cleanEnv())), shotsOf, (d) => win?.webContents.send('drawing', d), async (project) => (await lettersOf(project)).families, (d, words) => likes.forWork({ about: likeKind(d.shape), project: d.project, words }), async () => {
   const script = godotScript('play.mjs');
   // without Godot the looks of a game are drawn, like those of any app
   return !demo && await hasGodot(script) ? { make: godotEngine(script, (name, what) => models.placeOf(name, what)), jpeg: (png) => nativeImage.createFromBuffer(png).toJPEG(90) } : null;
-}, undefined, (project) => examples.given(project));
+}, undefined, (project) => examples.given(project), demo ? undefined : pressed);
 const open = new Map<string, Session>();
 
 /** The agent's own program. It comes with the SDK, so the person installs nothing extra, and it shares their sign-in. */
@@ -1710,7 +1714,8 @@ function createWindow() {
   win.webContents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { void phone.close(); void scanWay.close(); } });
   opensAgain(win);
   stageKeys(win, DRAWING);
-  // a drawing stays where it is, also when a link in it would lead away
+  // a script in a drawing has no way out: not by a call between browsers, and not by a link
+  win.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
   win.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !e.url.startsWith(`${DRAWING}://`)) e.preventDefault(); });
   win.webContents.session.setPermissionRequestHandler((_w, _p, allow) => allow(false));
   if (door) { door.join(win); return; }

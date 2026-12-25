@@ -20,7 +20,7 @@ import type { StormApi } from '../storm';
 import type { TaleApi } from '../tale';
 import type { Advised, Agent, AllowPlan, Allowing, BuildJob, CardList, CodeAt, Effort, Exported, Ideas, Linked, Look, MadeBy, Moment, OldOnes, PartCards, Phase, Point, Rule, Tried, Update, Whole } from './core';
 import type { Advice, Agents, Binned, FindsNow, FreeTool, HabitChoice, HabitsNow, LaidPart, Local, Nearby, PartsNow, Picks, Project, Settled, Shipped, SwitchOn, Throwing } from './session';
-import type { About, Backup, BothSide, Brief, ChatGiven, Chosen, CodePlace, Doc, Drawing, Film, Goal, KeptPiece, LikeKind, Likes, LivesIn, MadeHow, NewCard, Note, OwnKind, PageCheck, PieceOpen, Place, QuickWay, Shape, Start } from './studio';
+import type { About, Backup, BothSide, Brief, ChatGiven, Chosen, CodePlace, Doc, Drawing, Feel, Film, Goal, KeptPiece, LikeKind, Likes, LivesIn, MadeHow, NewCard, Note, OwnKind, PageCheck, PieceOpen, Place, QuickWay, Shape, Start } from './studio';
 
 export interface WorkApi {
   projects(): Promise<Project[]>;
@@ -294,6 +294,8 @@ export interface WorkApi {
     answer(id: string, q: About, answer: string | null): Promise<void>;
     /** Answers a big choice: a way, own words or `unsure`. `null` takes it back. */
     choose(id: string, choice: string, answer: string | null): Promise<void>;
+    /** What sort of design they want. `null` asks it again. With looks there already, three others are drawn. */
+    feel(id: string, feel: Feel | null): Promise<void>;
     /** Goes on without looking for big choices. */
     unweighed(id: string): Promise<void>;
     /** What it builds on from the other projects, by key. `null` opens that again. */

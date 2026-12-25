@@ -1,4 +1,5 @@
 import { copyFileSync, cpSync, mkdirSync, writeFileSync } from 'node:fs';
+import { alone } from '../engine/own-script';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { dialog, nativeImage, type BrowserWindow } from 'electron';
@@ -109,7 +110,7 @@ async function makeFilesOf(n: Needs, id: string, version: string, made: ReelFile
     const folder = join(n.notes, session);
     mkdirSync(folder, { recursive: true });
     const at = join(folder, `drawing-${Date.now()}`);
-    writeFileSync(`${at}.html`, html);
+    writeFileSync(`${at}.html`, alone(html));
     writeFileSync(`${at}-about.json`, JSON.stringify({ name: d.name, asked: d.rounds.map((r) => r.asked), picked: { name: v.name, idea: v.idea } }, null, 2));
     // its pictures and letters, where the page looks for them
     for (const { name, bytes } of beside) if (bytes) { mkdirSync(join(folder, 'a'), { recursive: true }); writeFileSync(join(folder, 'a', name), bytes); }

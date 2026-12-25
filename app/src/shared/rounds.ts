@@ -1,8 +1,9 @@
 // What a project is made of: mechanics, characters, places, pages. Each part goes its own way and can come back to an earlier step, so a
 // project of many parts has no single line from idea to finished.
 
+/** The steps that Cairvio can weigh. A part may skip any of them, go back, or stand on a step the person made up, such as "waiting for music". */
 export const PART_STEPS = ['dream', 'try', 'shape', 'test', 'good'] as const;
-export type PartStep = (typeof PART_STEPS)[number];
+export type PartStep = (typeof PART_STEPS)[number] | (string & {});
 /** One time that somebody worked on it: when, on which step it came, and why. */
 export interface Round { at: string; step: PartStep; why: string }
 export interface Piece {
@@ -11,6 +12,10 @@ export interface Piece {
   step?: PartStep;
   /** Keys of the parts it leans on. */
   uses: string[];
+  /** The part it is a piece of, as deep as the person wants. */
+  within?: string;
+  /** Fields on top of the page that are the person's or a tool's own. */
+  own: Record<string, string>;
   /** When somebody last tried it. */
   tested?: string;
   /** The oldest first. */
@@ -18,8 +23,12 @@ export interface Piece {
 }
 export interface Pieces { pieces: Piece[]; /** Pages that can't be read, in words. */ odd: string[] }
 
-const rank = (p: Piece) => (p.step ? PART_STEPS.indexOf(p.step) : 0);
-export const isBack = (from: PartStep | undefined, to: PartStep) => !!from && PART_STEPS.indexOf(to) < PART_STEPS.indexOf(from);
+const place = (s: PartStep | undefined) => (PART_STEPS as readonly string[]).indexOf(s ?? '');
+/** -1 for a step of their own: nothing says whether that is far or not. */
+const rank = (p: Piece) => place(p.step);
+export const isBack = (from: PartStep | undefined, to: PartStep) => place(to) >= 0 && place(to) < place(from);
+/** What stands in it, one layer deep. */
+export const inside = (all: readonly Piece[], key: string) => all.filter((p) => p.within === key && p.key !== key);
 export const usedBy = (all: readonly Piece[], key: string) => all.filter((p) => p.key !== key && p.uses.includes(key));
 /** Everything that leans on it, also by way of something else. Two parts may lean on each other. */
 export function leaning(all: readonly Piece[], key: string): Piece[] {
@@ -36,7 +45,7 @@ const names = (all: Piece[]) => { const l = all.length > 3 ? [...all.slice(0, 2)
 export function adviceOf(all: readonly Piece[], game: boolean): PartAdvice[] {
   const play = game ? 'play' : 'use';
   return all.flatMap((p): (PartAdvice & { score: number })[] => {
-    if (!p.step) return [];
+    if (rank(p) < 0) return [];
     const ahead = usedBy(all, p.key).filter((x) => rank(x) > rank(p) && rank(x) > 1), far = leaning(all, p.key).length, old = changedBelow(all, p), print = `${p.step} ${p.rounds.length}`;
     if (rank(p) < 2 && ahead.length) return [{ part: p.key, id: 'first', score: 3000 + ahead.length * 20 + far, print: `${print} ${ahead.length}`, title: p.step === 'dream' ? `Decide what “${p.name}” is` : `Find out if “${p.name}” ${game ? 'is fun' : 'works'}`, why: `${names(ahead)} ${ahead.length === 1 ? 'leans' : 'lean'} on it already. If it changes later, ${ahead.length === 1 ? 'that changes' : 'they change'} too.` }];
     if (old.length) return [{ part: p.key, id: 'again', score: 2000 + far, print: `${print} ${old.map((o) => o.rounds.at(-1)!.at).join(' ')}`, title: `Try “${p.name}” again`, why: `${names(old)} changed after somebody last tried it.` }];
@@ -47,17 +56,18 @@ export function adviceOf(all: readonly Piece[], game: boolean): PartAdvice[] {
 
 /** Something that is there or still has to come. */
 export interface Tick { text: string; done: boolean }
-export const NEEDS = ['Moves', 'Look', 'Sounds', 'Effects', 'Numbers', 'Scenes', 'Screens'] as const;
 /** All that stands on the page of a part. A heading that isn't there is empty here. */
 export interface PieceMore {
   is: string; not: string;
   questions: (Tick & { answer: string })[];
   made: Tick[];
   versions: { name: string; why: string; chosen: boolean }[];
-  /** For Numbers the names of the numbers and never their values: those stand in the game. */
-  needs: { kind: (typeof NEEDS)[number]; all: Tick[] }[];
+  /** Under any heading the person or an agent gave it, in the order of the page. For Numbers the names of the numbers and never their values: those stand in the game. */
+  needs: { kind: string; all: Tick[] }[];
   /** The newest first. */
   tests: { at: string; people: number; what: string }[];
+  /** Every other heading, as it stands there. */
+  others: { head: string; body: string }[];
 }
 /** What has to be good before others get it. `parts`: how far each of them has to come. */
 export interface NextVersion { name: string; why: string; parts: { key: string; step: PartStep }[] }

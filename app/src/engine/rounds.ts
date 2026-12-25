@@ -1,14 +1,15 @@
 import { existsSync, readdirSync } from 'node:fs';
-import { isBack, NEEDS, PART_STEPS, type NextVersion, type Piece, type PieceMore, type PartStep, type Pieces, type Round, type Tick } from '../shared/rounds';
+import { isBack, type NextVersion, type Piece, type PieceMore, type PartStep, type Pieces, type Round, type Tick } from '../shared/rounds';
 import { at, lf, pageOf, part, partsOf, put, read, write } from './pages';
 
 // Each part of a project is one page, so agents that work beside each other don't write in the same file. A character has a page already.
 
 const WORLD = 'world', PEOPLE = 'characters', KEY = /^[a-z][a-z0-9_]{0,59}$/, FENCE = /^```ya?ml[ \t]*\n([\s\S]*?)^```[ \t]*$/m;
-const OWN = ['kind', 'step', 'uses', 'tested'] as const;
+const OWN = ['kind', 'step', 'in', 'uses', 'tested'] as const, HEADS = ['Rounds', 'What it is', 'Must not become', 'Open questions', 'Made of', 'Versions', 'Needs', 'Tests'];
 const flat = (t: string) => t.replace(/\s+/g, ' ').trim();
-const isStep = (v: string): v is PartStep => (PART_STEPS as readonly string[]).includes(v);
-const ROUND = /^[-*]\s+(\d{4}-\d\d-\d\d(?: \d\d:\d\d)?),\s*([a-z]+):\s*(.*)$/;
+/** Any short word will do, as long as a line can hold it. */
+const isStep = (v: unknown): v is PartStep => typeof v === 'string' && /^[\p{L}\p{N}][^:#\n"']{0,39}$/u.test(v) && v === v.trim();
+const ROUND = /^[-*]\s+(\d{4}-\d\d-\d\d(?: \d\d:\d\d)?),\s*([^:]{1,40}):\s*(.*)$/;
 
 const pathsIn = (project: string) => [WORLD, PEOPLE].flatMap((folder) => {
   let files: string[] = [];
@@ -19,12 +20,12 @@ const keyOf = (path: string) => path.slice(path.lastIndexOf('/') + 1, -3);
 const valueOf = (yaml: string, key: string) => (new RegExp(`^${key}[ \\t]*:[ \\t]*(.*)$`, 'm').exec(yaml)?.[1] ?? '').replace(/\s+#.*$/, '').trim().replace(/^(["'])(.*)\1$/, '$2');
 
 function pieceOf(path: string, page: string): Piece {
-  const parts = partsOf(page), top = parts[0]!.body, yaml = FENCE.exec(top)?.[1] ?? '', step = valueOf(yaml, 'step'), tested = valueOf(yaml, 'tested');
-  if (step && !isStep(step)) throw Error(`“${step}” is no step. It can be ${PART_STEPS.join(', ')}.`);
+  const parts = partsOf(page), top = parts[0]!.body, yaml = FENCE.exec(top)?.[1] ?? '', step = valueOf(yaml, 'step'), tested = valueOf(yaml, 'tested'), within = valueOf(yaml, 'in');
+  const own = Object.fromEntries([...yaml.matchAll(/^([A-Za-z_][\w-]*)[ \t]*:/gm)].map((m) => m[1]!).filter((k) => !(OWN as readonly string[]).includes(k)).map((k) => [k, valueOf(yaml, k)]));
   const rounds = part(parts, 'Rounds').split('\n').flatMap((l): Round[] => { const [, when, to, why] = ROUND.exec(l) ?? []; return when && isStep(to!) ? [{ at: when, step: to, why: why!.trim() }] : []; });
   return {
     key: keyOf(path), name: /^#\s+(.+?)\s*$/m.exec(top)?.[1] ?? keyOf(path), kind: valueOf(yaml, 'kind') || (path.startsWith(PEOPLE) ? 'character' : 'other'),
-    ...(isStep(step) ? { step } : {}), uses: valueOf(yaml, 'uses').replace(/^\[|\]$/g, '').split(',').map((u) => u.trim()).filter(Boolean), ...(tested ? { tested } : {}), rounds,
+    ...(isStep(step) ? { step } : {}), uses: valueOf(yaml, 'uses').replace(/^\[|\]$/g, '').split(',').map((u) => u.trim()).filter(Boolean), ...(KEY.test(within) ? { within } : {}), own, ...(tested ? { tested } : {}), rounds,
   };
 }
 
@@ -43,7 +44,7 @@ export function readPieces(project: string): Pieces {
 /** The page with other fields on top. Every other line stays, also a field that Cairvio doesn't know. */
 function pageWith(page: string, p: Piece): string {
   const parts = partsOf(page), top = parts[0]!, found = FENCE.exec(top.body);
-  const now = { kind: p.kind, step: p.step ?? '', uses: p.uses.join(', '), tested: p.tested ?? '' };
+  const now = { kind: p.kind, step: p.step ?? '', in: p.within ?? '', uses: p.uses.join(', '), tested: p.tested ?? '' };
   const out = (found?.[1] ?? '').split('\n').filter((l) => l.trim()).flatMap((l) => { const key = OWN.find((k) => new RegExp(`^${k}[ \\t]*:`).test(l)); return !key ? [l] : now[key] ? [`${key}: ${now[key]}`] : []; });
   for (const k of OWN) if (now[k] && !out.some((l) => l.startsWith(`${k}:`))) out.push(`${k}: ${now[k]}`);
   const yaml = `\`\`\`yaml\n${out.join('\n')}\n\`\`\``;
@@ -64,6 +65,7 @@ function pageOfPiece(project: string, key: string) {
 export function movePiece(project: string, key: string, { from, to, why = '', now = new Date() }: { from: PartStep | undefined; to: PartStep; why?: string; now?: Date }): Piece {
   const { path, page, piece } = pageOfPiece(project, key), said = flat(why), when = stamp(now);
   if (piece.step !== from) throw Error(`“${piece.name}” was changed just now. It stands here as it is now.`);
+  if (!isStep(to)) throw Error('A step is a few words, without a colon.');
   if (!said && (isBack(from, to) || from === to)) throw Error('Say in a few words why it goes back.');
   const parts = partsOf(pageWith(page, { ...piece, step: to, ...(to === 'good' ? { tested: when } : {}) }));
   put(parts, 'Rounds', [part(parts, 'Rounds'), `- ${when}, ${to}: ${said}`.trimEnd()].filter(Boolean).join('\n'));
@@ -79,14 +81,25 @@ export function linkPiece(project: string, key: string, uses: string[]): Piece {
   return pageOfPiece(project, key).piece;
 }
 
-export function makePiece(project: string, { kind, name, uses = [] }: { kind: string; name: string; uses?: string[] }): Piece {
+/** Puts it in another part, or on its own again. */
+export function nestPiece(project: string, key: string, within: string | null): Piece {
+  const { path, page, piece } = pageOfPiece(project, key), { pieces } = readPieces(project);
+  // a part can't end up inside itself
+  for (let up = within, n = 0; up; up = pieces.find((p) => p.key === up)?.within ?? null) if (up === key || n++ > pieces.length) throw Error(`“${piece.name}” can’t stand inside itself.`);
+  if (within && !pieces.some((p) => p.key === within)) throw Error('That part isn’t there anymore.');
+  const { within: _, ...alone } = piece;
+  write(project, path, pageWith(page, within ? { ...alone, within } : alone));
+  return pageOfPiece(project, key).piece;
+}
+
+export function makePiece(project: string, { kind, name, uses = [], within }: { kind: string; name: string; uses?: string[]; within?: string }): Piece {
   const title = flat(name), base = title.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^[_\d]+|_+$/g, '').slice(0, 50) || 'part';
   if (!title) throw Error('Give it a name.');
   if (!KEY.test(kind)) throw Error(`“${kind}” is no kind of part.`);
   const folder = kind === 'character' ? PEOPLE : WORLD, taken = (k: string) => [WORLD, PEOPLE].some((f) => existsSync(at(project, `${f}/${k}.md`)));
   let key = base;
   for (let n = 2; taken(key); n++) key = `${base}_${n}`;
-  write(project, `${folder}/${key}.md`, pageWith(`# ${title}\n`, { key, name: title, kind, step: 'dream', uses, rounds: [] }));
+  write(project, `${folder}/${key}.md`, pageWith(`# ${title}\n`, { key, name: title, kind, step: 'dream', uses, own: {}, ...(within && KEY.test(within) ? { within } : {}), rounds: [] }));
   return pageOfPiece(project, key).piece;
 }
 
@@ -104,8 +117,9 @@ export function readMore(project: string, key: string): PieceMore {
     questions: ticksIn(of('Open questions')).map(({ text, done }) => { const [, q, a] = /^(.*?\?):\s+(.+)$/.exec(text) ?? [, ...(done ? cut(text) : [text, ''])]; return { text: q!, done, answer: a! }; }),
     made: ticksIn(of('Made of')),
     versions: itemsIn(of('Versions')).map((t) => { const chosen = /\s*\(chosen\)\s*$/i.test(t), [name, why] = cut(t.replace(/\s*\(chosen\)\s*$/i, '')); return { name, why, chosen }; }),
-    needs: NEEDS.flatMap((kind) => { const all = ticksIn(needs.find((n) => n.split('\n', 1)[0]!.trim().toLowerCase() === kind.toLowerCase()) ?? ''); return all.length ? [{ kind, all }] : []; }),
+    needs: needs.flatMap((n) => { const all = ticksIn(n); return all.length ? [{ kind: n.split('\n', 1)[0]!.trim(), all }] : []; }),
     tests: itemsIn(of('Tests')).flatMap((t) => { const [, at, n, what] = /^(\d{4}-\d\d-\d\d(?: \d\d:\d\d)?),\s*(\d{1,4})\s+(?:person|people):\s*(.*)$/.exec(t) ?? []; return at ? [{ at, people: Number(n), what: what! }] : []; }).sort((a, b) => b.at.localeCompare(a.at)),
+    others: parts.slice(1).filter((p) => p.body && !HEADS.some((h) => h.toLowerCase() === p.head.toLowerCase())),
   };
 }
 

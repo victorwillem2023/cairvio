@@ -157,6 +157,7 @@ import { handleBackup } from './backup';
 import { handleBin } from './bin';
 import { handleBrand, photoOf } from './brand';
 import { handleCompass } from './compass';
+import { handlePath } from './path';
 import { CARDS_FILE } from '../engine/chatcards';
 import { compassHint, compassOf, guesser, keepingLines, practiceGuesser } from '../engine/compass';
 import { handleCast } from './cast';
@@ -743,6 +744,7 @@ const thrownAway = handleBin(handle, {
     starts.forget(project);
     try { habits?.forget(project); } catch { /* the same */ }
     try { fitting?.forget(project); } catch { /* the same */ }
+    try { pathShelf.forget(project); } catch { /* the same */ }
     try { panes?.forget(project); } catch { /* it says nothing without its project */ }
     try { sharing.forget(project); } catch { /* a file is held now; the page itself stays on claude.ai */ }
     try { worthShelf.forget(project); } catch { /* the list can't be written now; it says nothing without its project */ }
@@ -979,6 +981,9 @@ handleBrand(handle, {
     return withChoices(words, file);
   }),
 });
+const pathShelf = handlePath(handle, { file: join(app.getPath('userData'), 'path.json'), known, about: async (project) => ({
+  start: starts.list().find((s) => s.path === project), cairvio: projectAt(project).cairvio, pages: await pagesOn(project).catch(() => []), ideas: stormShelf.get(project).thoughts.length, sessions: store.sessions, drawings: studio.list(project),
+}) });
 handleCompass(handle, { guess: demo ? practiceGuesser : guesser(query, cleanEnv()), known, mayChange });
 const stormFolder = join(app.getPath('userData'), 'storm'), stormShelf = new StormShelf(stormFolder), looseBoards = new LooseBoards(stormFolder, stormShelf);
 const board = stormBoard({
@@ -1633,7 +1638,8 @@ fitting = handleFitting(handle, {
   tight: () => room.tight, quiet: (project) => wantedShelf.resting(project), tell: (project) => win?.webContents.send('fits', project),
 });
 handle('plugins', (project: string) => listPlugins(askPlugin, known(project)));
-handle('pages', async (project: string) => (await listPlugins(askQuick, known(project))).flatMap((p) => (p.state === 'on' && p.page) || []));
+async function pagesOn(project: string) { return (await listPlugins(askQuick, project)).flatMap((p) => (p.state === 'on' && p.page) || []); }
+handle('pages', (project: string) => pagesOn(known(project)));
 /** What is on now also counts in talks that are open already. */
 const renewed = (project: string, only = false) => { for (const s of open.values()) if (!only || s.info.project === project) s.renew(); win?.webContents.send('pages'); return listPlugins(askPlugin, project); };
 handle('plugin-add', async (project: string) => {

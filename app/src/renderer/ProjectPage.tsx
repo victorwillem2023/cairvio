@@ -1,19 +1,21 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Linked, Project, SessionInfo, Start } from '../shared/types';
 import { worthALook } from '../shared/drift';
-import { groupOf, layBoard, only } from './board';
+import type { StepKey } from '../shared/path';
+import { groupOf, layBoard, only, openCards } from './board';
 import { Refused } from './FirstCommit';
 import { useWhileHere } from './here';
 import { remembered, sum, type Known } from './Cards';
-import { Thumb } from './Collection';
-import { CompassCard } from './Compass';
+import { CompassLines } from './Compass';
 import { FitCard } from './Fitting';
 import { HabitCard } from './Habits';
+import { Small, Stage, useSeen } from './Hero';
 import { Icon } from './Icon';
 import { Panes } from './Panes';
-import { fills, goOn, lookable, type Next, type Seen } from './landing';
+import { PathSteps, useAct, usePath } from './Path';
+import { goOn, type Next } from './landing';
 import { MENUS, type Where } from './Sidebar';
-import { ratio, said, Sheet } from './Studio';
+import { said } from './Studio';
 import './landing.css';
 
 const { cairvio } = window;
@@ -36,21 +38,12 @@ interface Props {
   onDrawing: (id: string) => void;
 }
 
-/** Where a project opens the first time: how it looks now, one button to go on, and the last things that were made. */
-export function ProjectPage({ project, start, places, linked, whole, sessions, onPlace, onOpen: opened, onDrawing }: Props) {
-  const [all, setAll] = useState<Seen[] | null>(null);
-  const [at, setAt] = useState<string | null>(null);
-  /** Pictures that aren’t saved anymore, so the next one takes their place. */
-  const [gone, setGone] = useState<string[]>([]);
-  const onOpen = useWhileHere(opened);
+/** What asks for a look on the pages behind this one, and whether the app opens from here. */
+function useBehind(project: Project, places: Where[]) {
   const [can, setCan] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [why, setWhy] = useState('');
-  /** What asks for a look on the pages behind this one. */
   const [news, setNews] = useState<Partial<Record<Where, string>>>({});
   useEffect(() => {
     let here = true;
-    void Promise.all([cairvio.made.list(project.path).catch(() => []), cairvio.studio.list(project.path).catch(() => [])]).then(([made, drawings]) => { if (here) setAll(lookable(made, drawings)); });
     cairvio.live.can(project.path).then((c) => { if (here) setCan(c.open); }, () => undefined);
     const learn = (to: Where, n: number, of: string) => { if (here && n) setNews((k) => ({ ...k, [to]: `${n} ${of}` })); };
     if (places.includes('docs')) cairvio.docs.list(project.path).then((l) => learn('docs', l.filter(worthALook).length, 'behind the code'), () => undefined);
@@ -58,7 +51,15 @@ export function ProjectPage({ project, start, places, linked, whole, sessions, o
     return () => { here = false; };
     // read once for each visit
   }, [project.path]);
+  return { news, can };
+}
 
+/** Where a project opens the first time: how it looks now, one button to go on, and the last things that were made. */
+export function ProjectPage({ project, start, places, linked, whole, sessions, onPlace, onOpen: opened, onDrawing }: Props) {
+  const onOpen = useWhileHere(opened);
+  const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState('');
+  const { news, can } = useBehind(project, places);
   const { group, top } = groupOf(project.path, linked, whole);
   const [known, setKnown] = useState<Known>(() => remembered(top));
   useEffect(() => {
@@ -70,11 +71,21 @@ export function ProjectPage({ project, start, places, linked, whole, sessions, o
     if (project.cairvio) cairvio.advice(top).then((advice) => learn({ advice }), () => undefined);
     return () => { here = false; };
   }, [project.path, project.cairvio, !linked, group, top]);
+  /** A part that its app plans for has no path of its own. */
+  const walks = !group || whole || top === project.path ? top : undefined;
+  const path = usePath(linked ? walks : undefined, places, known.list?.ok ? openCards(known.list.cards) : null);
+  /** The step they pressed. Until then the one that the suggestion is about, or else the first that isn’t done. */
+  const [step, setStep] = useState<StepKey | null>(null);
+  const below = useRef<HTMLDivElement>(null), front = useRef<HTMLDivElement>(null);
+  /** Goes up when a button sends them to a step, so it stands out for a moment, also when it was open already. */
+  const [sent, setSent] = useState(0);
+  const showStep = (to: StepKey) => { setStep(to); setSent((n) => n + 1); requestAnimationFrame(() => below.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })); };
+  const acts = useAct(walks ?? project.path, { onPlace, onOpen, onStep: showStep });
   const next = useMemo(() => {
     const { list, advice } = known;
     const board = list?.ok ? layBoard(list.cards, advice, sessions) : null;
-    return goOn(sessions, list, board && group && !whole ? only(board, project.path) : board, start);
-  }, [sessions, known, start, group, whole, project.path]);
+    return goOn(sessions, list, board && group && !whole ? only(board, project.path) : board, start, path.next);
+  }, [sessions, known, start, group, whole, project.path, path.next?.id, path.next?.print]);
 
   const run = async (begin: () => Promise<string>) => { setBusy(true); setWhy(''); try { onOpen(await begin()); } catch (e) { setWhy(said(e)); setBusy(false); } };
   const openApp = () => void run(() => cairvio.live.begin(project.path));
@@ -86,37 +97,40 @@ export function ProjectPage({ project, start, places, linked, whole, sessions, o
     return cairvio.begin({ project: home, card: card! });
   });
 
-  const there = all?.filter((s) => !gone.includes(s.key));
-  const now = there?.find((s) => s.key === at) ?? there?.[0];
-  const last = there?.slice(0, LAST) ?? [];
-  const lost = (key: string) => setGone((g) => (g.includes(key) ? g : [...g, key]));
+  const { all, there, now, setAt, lost } = useSeen(project.path, sessions, { start, cover: path.cover }), last = there.slice(0, LAST);
   const behind = MENUS.filter(([to]) => (BEHIND as readonly Where[]).includes(to) && places.includes(to));
   return (
     <main className="main landing">
       <header className="top">
-        <h1>{project.name}{now && <span className="soft">{now.name}</span>}</h1>
+        <h1>{project.name}</h1>
         {start?.done && <button className="button quiet" onClick={() => onPlace('start')}>How it began</button>}
         {can && <button className="button" disabled={busy} title="Open your app and change it while you look at it" onClick={openApp}><Icon name="app" size={14} />Open your app</button>}
       </header>
       <div className="scroll">
-        {now ? <Stage key={now.key} seen={now} onGone={() => lost(now.key)} onOpen={() => ('drawing' in now ? onDrawing(now.drawing.id) : onOpen(now.by.session))} /> : all ? <div className="hero bare">{start && <p>{start.words}</p>}</div> : <div className="hero" />}
         <div className="column wide">
-          {next ? (
-            <section className={`goon ${next.tone}`} aria-label="Go on">
-              <div><p className="why">{next.tag}</p><h2>{next.title}</h2>{next.says && <p className="soft">{next.says}</p>}</div>
-              <button className="button main-one" disabled={busy} onClick={() => void go(next)}>{busy && <span className="spin" />}{next.button}</button>
-            </section>
-          ) : !known.list ? <section className="goon plain"><p className="thinking soft"><span className="spin" />Looking for what comes next</p></section>
-            : <section className="goon plain"><div><h2>What do you want to make?</h2><p className="soft">Say it below, or look at what’s next.</p></div>{places.includes('board') && <button className="button main-one" onClick={() => onPlace('board')}>What’s next</button>}</section>}
+          <div ref={front} className={`front ${now ? 'pictured' : ''}`}>
+            {now && <Stage key={now.key} seen={now} onGone={() => lost(now.key)} onOpen={() => ('drawing' in now ? onDrawing(now.drawing.id) : onOpen('by' in now ? now.by.session : now.session))} />}
+            {now && now !== there[0] && <button className="button as-cover" onClick={() => path.putCover(now.key)}>Use as cover</button>}
+            {!now && all && start && <p className="idea-words soft">{start.words}</p>}
+            {next ? (
+              <section className={`goon ${next.tone}`} aria-label="Go on">
+                <div><p className="why">{next.tag}</p><h2>{next.title}</h2>{next.says && <p className="soft">{next.says}</p>}</div>
+                {next.path && <button className="button quiet" title="It stays away until something changes" onClick={() => path.later(next.path!)}>Not now</button>}
+                <button className="button main-one" disabled={busy || acts.busy} onClick={() => (next.path ? void acts.act(next.path.act) : void go(next))}>{(busy || acts.busy) && <span className="spin" />}{next.button}</button>
+              </section>
+            ) : !known.list ? <section className="goon plain"><p className="thinking soft"><span className="spin" />Looking for what comes next</p></section>
+              : <section className="goon plain"><div><h2>What do you want to make?</h2><p className="soft">Say it below, or look at what’s next.</p></div>{places.includes('board') && <button className="button main-one" onClick={() => onPlace('board')}>What’s next</button>}</section>}
+          </div>
           {why && <Refused why={why} project={project.path} onDone={openApp} />}
-          <CompassCard key={project.path} project={project.path} />
+          {(acts.why || path.why) && <p className="notice" role="alert">{acts.why || path.why}</p>}
+          <div ref={below}>{path.steps && <PathSteps key={walks} steps={path.steps} at={step ?? path.next?.step ?? path.steps.find((s) => !s.by)?.key ?? 'done'} onAt={setStep} onTick={path.tick} act={(a) => void acts.act(a)} busy={acts.busy} sent={sent} what={<CompassLines project={walks!} onSaved={path.again} write={sent} />} />}</div>
           <HabitCard project={project.path} />
           <FitCard project={project.path} />
           <Panes project={project.path} onSession={onOpen} />
           <section className="lately">
             <h2>Made so far{all && all.length > 0 && places.includes('collection') && <button className="link" onClick={() => onPlace('collection')}>See everything<Icon name="right" size={14} /></button>}</h2>
             <ul>
-              {last.map((s) => <li key={s.key}><button className="tile" aria-pressed={s === now} onClick={() => setAt(s.key)}><span className="face"><Small seen={s} onGone={() => lost(s.key)} /></span><span className="name">{s.name}</span></button></li>)}
+              {last.map((s) => <li key={s.key}><button className="tile" aria-pressed={s === now} onClick={() => { setAt(s.key); front.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }}><span className="face"><Small seen={s} onGone={() => lost(s.key)} /></span><span className="name">{s.name}</span></button></li>)}
               {all && last.length < LAST && <li><span className="lands">What you make next lands here</span></li>}
             </ul>
           </section>
@@ -124,21 +138,5 @@ export function ProjectPage({ project, start, places, linked, whole, sessions, o
         </div>
       </div>
     </main>
-  );
-}
-
-const newest = (s: Extract<Seen, { drawing: unknown }>) => s.drawing.rounds.findLast((r) => r.versions.length)!.versions[0]!;
-function Small({ seen, onGone }: { seen: Seen; onGone: () => void }) {
-  return 'drawing' in seen ? <Sheet d={seen.drawing} v={newest(seen)} /> : <Thumb by={seen.by} thing={seen.thing} onGone={onGone} />;
-}
-
-/** One thing big. It leads to where it was made. */
-function Stage({ seen, onGone, onOpen }: { seen: Seen; onGone: () => void; onOpen: () => void }) {
-  const [full, setFull] = useState(false);
-  return (
-    <button className={`hero ${full ? 'full' : ''}`} title={'drawing' in seen ? 'Open it in the Studio' : 'Open the session it was made in'} aria-label={`${seen.name}, big`} onClick={onOpen}>
-      {'drawing' in seen ? <span className="drawn" style={{ aspectRatio: ratio(seen.drawing) }}><Sheet d={seen.drawing} v={newest(seen)} /></span>
-        : <Thumb by={seen.by} thing={seen.thing} onGone={onGone} onLoad={(e) => setFull(fills(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))} />}
-    </button>
   );
 }

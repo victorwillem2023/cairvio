@@ -22,6 +22,7 @@ import type { TaleApi } from './tale';
 import type { BalanceApi } from './balance';
 import type { BrandApi } from './brand';
 import type { CompassApi } from './compass';
+import type { PathApi } from './path';
 
 export type Stage = 'plan' | 'build' | 'check' | 'commit' | 'push';
 
@@ -1296,6 +1297,8 @@ export interface Api {
   brand: BrandApi;
   /** What the project is, in three lines. */
   compass: CompassApi;
+  /** The path from idea to finished, on the page of the project. */
+  path: PathApi;
   /** The story of a game, on the page that the Story plugin brings. */
   tale: TaleApi;
   cast: CastApi;

@@ -67,6 +67,7 @@ const api: Api = {
     change: (project, idea, about, to) => ipcRenderer.invoke('idea-change', project, idea, about, to),
   },
   codeMap: { get: (project) => ipcRenderer.invoke('code-map', project), file: (project, folder, path) => ipcRenderer.invoke('code-map-file', project, folder, path) },
+  path: { cover: (project, key) => ipcRenderer.invoke('path-cover', project, key), get: (project) => ipcRenderer.invoke('path', project), tick: (project, step, on) => ipcRenderer.invoke('path-tick', project, step, on), later: (project, id, print) => ipcRenderer.invoke('path-later', project, id, print) },
   compass: { get: (project) => ipcRenderer.invoke('compass', project), guess: (project) => ipcRenderer.invoke('compass-guess', project), save: (project, lines, was) => ipcRenderer.invoke('compass-save', project, lines, was) },
   brand: {
     get: (project) => ipcRenderer.invoke('brand', project),

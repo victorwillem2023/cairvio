@@ -1,0 +1,21 @@
+/* the path of a project: seven steps on one line, and the step you look at below it */
+.trail { container-type: inline-size; margin-top: 22px; }
+.trail ol { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.trail li { position: relative; }
+.trail ol > li + li::before { content: ''; position: absolute; top: 26px; right: calc(50% + 21px); width: calc(100% - 42px); height: 2px; border-radius: 1px; background: var(--edge); } .trail ol > li.ok + li::before { background: var(--green); }
+.trail ol button { display: grid; justify-items: center; align-content: start; gap: 2px; width: 100%; height: 100%; padding: 12px 8px 16px; border: 0; border-radius: var(--r) var(--r) 0 0; background: none; text-align: center; transition: background 120ms; }
+.trail ol button:hover { background: rgb(255 255 255 / 3%); } .trail ol [aria-expanded='true'], .trail ol [aria-expanded='true']:hover { background: var(--card); }
+.trail i { position: relative; display: grid; place-items: center; width: 30px; height: 30px; margin-bottom: 7px; border: 2px solid var(--edge); border-radius: 50%; background: var(--bg); color: var(--soft); font-style: normal; font-weight: 600; } .trail .ok i { border-color: var(--green); color: var(--green); }
+.trail ol [aria-expanded='true'] i { border-color: var(--blue); color: var(--blue); }
+.trail strong { font-size: 14px; font-weight: 600; line-height: 1.35; } .trail ol span { color: var(--soft); line-height: 1.4; }
+.trail .step { display: grid; gap: 14px; padding: 22px 24px 24px; border-radius: var(--r); background: var(--card); } .trail .step.first { border-top-left-radius: 0; } .trail .step.last { border-top-right-radius: 0; }
+.trail h2 { font-size: 20px; font-weight: 600; line-height: 1.3; text-wrap: balance; } .trail .step > ul { display: grid; gap: 4px; font-size: 14px; } .trail .step > ul li { max-width: 75ch; }
+.trail .doors { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .trail .doors .button { min-height: 38px; padding: 0 16px; } .trail .doors .tick { margin-left: auto; }
+.trail .plainly { display: grid; gap: 14px; } .trail .plainly .brief { margin: 0; padding: 0; border: 0; } .trail .plainly .idea { display: grid; gap: 14px; } .trail .plainly p { margin: 0; }
+@container (max-width: 760px) {
+  .trail ol { grid-template-columns: minmax(0, 1fr); } .trail ol > li + li::before { top: calc(-50% + 15px); right: auto; left: 24px; width: 2px; height: calc(100% - 30px); }
+  .trail ol button { grid-template-columns: 30px minmax(0, 1fr); justify-items: start; gap: 0 12px; padding: 8px 10px; border-radius: var(--r); text-align: left; } .trail i { grid-row: 1 / 3; margin: 0; align-self: center; }
+  .trail .step, .trail .step.first, .trail .step.last { margin-top: 10px; border-radius: var(--r); } .trail .doors .tick { margin-left: 0; }
+}
+/* a button above led here. Two names, because the same animation doesn't run twice */
+.trail .step { animation: 900ms ease-out; } @keyframes here { from { box-shadow: inset 0 0 0 1.5px var(--blue); } } @keyframes here-again { from { box-shadow: inset 0 0 0 1.5px var(--blue); } }

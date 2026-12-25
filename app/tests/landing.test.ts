@@ -34,6 +34,19 @@ describe('the one thing to go on with', () => {
     expect(goOn([session('a', 'quiet')], online, null)).toMatchObject({ tag: 'Where you left off', session: 'a' });
     expect(goOn([session('a', 'quiet', { stages: ['commit'] })], online, null)).toBeNull();
   });
+  it('is a step of the path before new work, and never before what has to be finished', () => {
+    const path = { id: 'people', step: 'people', title: 'Let one person play it', why: 'w', button: 'Open your game', act: { app: true }, print: '' } as const;
+    expect(goOn([], online, board, undefined, path)).toMatchObject({ tag: 'Cairvio suggests', path });
+    expect(goOn([session('b', 'needs-you')], online, board, undefined, path)).toMatchObject({ session: 'b' });
+    expect(goOn([session('a', 'working')], online, board, undefined, path)).toMatchObject({ session: 'a' });
+    expect(goOn([session('a', 'quiet')], here, null, start, path)).toMatchObject({ tag: 'Where you left off' });
+  });
+  it('passes over finished work that only waits for a last look, when there is a step to take', () => {
+    const path = { id: 'people', step: 'people', title: 'x', why: 'w', button: 'b', act: { app: true }, print: '' } as const;
+    const over = session('b', 'needs-you', { stages: ['commit'] });
+    expect(goOn([over], online, null, undefined, path)).toMatchObject({ path });
+    expect(goOn([over], online, null)).toMatchObject({ session: 'b' });
+  });
 });
 
 it('a part its app plans for keeps the order of the whole, and a part of its own does not', () => {
@@ -46,8 +59,22 @@ it('a part its app plans for keeps the order of the whole, and a part of its own
 describe('what there is to look at', () => {
   const made: MadeBy[] = [{ session: 'a', title: 'A', at: 10, things: [{ id: '1', kind: 'picture', name: 'Before map' }, { id: '2', kind: 'plan', name: 'Plan' }, { id: '3', kind: 'picture', name: 'After map' }] }];
   const drawing = (id: string, at: number, versions: unknown[]) => ({ id, name: id, at, shape: 'screen', rounds: [{ versions }] }) as unknown as Drawing;
-  it('is every picture as it is now and every drawing with something in it, the newest first', () => {
-    expect(lookable(made, [drawing('new', 20, [{}]), drawing('empty', 30, []), drawing('old', 5, [{}])]).map((s) => s.name)).toEqual(['new', 'After map', 'old']);
+  const names = (...o: Parameters<typeof lookable>) => lookable(...o).map((s) => s.name);
+  it('is every drawing with something in it, the newest first, and then every picture as it is now', () => {
+    expect(names(made, [drawing('new', 20, [{}]), drawing('empty', 30, []), drawing('old', 5, [{}])])).toEqual(['new', 'old', 'After map']);
+  });
+  it('begins with the app as Cairvio saw it, but never with a look that found something broken', () => {
+    const look = (id: string, at: number, faults?: number) => ({ id, at, state: 'done', ...(faults ? { faults } : {}) });
+    const seen = (...l: unknown[]) => [session('a', 'quiet', { seen: l } as never)];
+    expect(lookable(made, [drawing('new', 20, [{}])], seen(look('good', 8), look('bad', 9, 2)))[0]).toMatchObject({ name: 'How it looks now', look: 'good' });
+    expect(names(made, [], seen(look('bad', 9, 2)))).toEqual(['After map']);
+  });
+  it('puts the look the project began with before newer drawings, and what the person chose before all of it', () => {
+    const drawings = [drawing('new', 20, [{ id: 'n' }]), drawing('first', 5, [{ id: 'one' }, { id: 'two' }])];
+    const began = { id: 's', drawing: 'first', picked: { version: 'two' } } as unknown as Start;
+    expect(lookable(made, drawings, [], { start: began })[0]).toMatchObject({ name: 'first', version: 'two' });
+    expect(names(made, drawings, [], { start: began, cover: 'a 3' })).toEqual(['After map', 'first', 'new']);
+    expect(names(made, drawings, [], { cover: 'not there anymore' })[0]).toBe('new');
   });
   it('fills the page only with a wide, sharp picture', () => {
     expect([fills(1600, 900), fills(390, 844), fills(640, 360), fills(3000, 600)]).toEqual([true, false, false, false]);

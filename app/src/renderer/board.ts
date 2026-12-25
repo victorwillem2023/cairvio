@@ -11,6 +11,8 @@ export function together(parts: PartCards[]): Card[] {
     return list.cards.map((c) => ({ ...c, part: { name, path, repo, ...(under && !part.key ? { loose: true as const } : {}) }, ...(under ? { key: `${under}#${c.number}`, ...(c.needs ? { needs: c.needs.map((n) => (typeof n === 'number' ? `${under}#${n}` : n)) } : {}) } : {}) }));
   });
 }
+/** How many cards are not done yet. */
+export const openCards = (cards: Card[]) => cards.filter((c) => c.column?.toLowerCase() !== 'done').length;
 /** Only the cards of one part. What comes first stays as it is for the whole group. */
 export function only(board: Board, path: string): Board {
   const of = (spots: Spot[]) => spots.filter((s) => s.card.part?.path === path);

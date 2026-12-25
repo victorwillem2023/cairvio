@@ -48,6 +48,7 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 ### From plan to handed over
 
 - **New work starts with three lines.** What it is for, what good looks like, and what it must not become. The agent fills them in and goes straight on (`src/engine/brief.ts`). Press a line to correct it; small changes get none, and neither does work another agent takes over halfway.
+- **A project has the same three lines.** They stand once, under "In short" in `docs/PRODUCT.md`, and on the project page as "What this project is" (`src/engine/compass.ts`). Saving commits only that page, and only when nobody else has changes in it. Every agent hears them when it starts. When a new idea clearly goes against a line, it says so once on a card with something that would fit; "Build it as I said" always works.
 - **A plan can still change.** Before you say yes you can see three ways it can look, and after it you can take one point back ("Change something in it"). An
   agent that only reads offers other ways. What you pick travels as a file, and the code is read back against the changed plan.
 - **More than one question under "Needed from you" gets an answer each**, a button or a few words, and they go in one message (`askFrom` and `answersTo` in `src/engine/ask.ts`).

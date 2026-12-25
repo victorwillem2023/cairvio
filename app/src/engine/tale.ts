@@ -26,7 +26,7 @@ function at(project: string, path: string): string {
   if (real !== home && !real.startsWith(home.endsWith(sep) ? home : home + sep)) throw Error(`“${path.split('/')[0]!}” leads to a place outside this project, so Cairvio leaves it alone. Put the folder itself in the project.`);
   return file;
 }
-const read = (project: string, path: string) => {
+export const read = (project: string, path: string) => {
   const file = at(project, path);
   let is: Buffer;
   try { is = readFileSync(file); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; }
@@ -34,11 +34,11 @@ const read = (project: string, path: string) => {
   if (/\.(?:ink|md)$/.test(path) && !isUtf8(is)) throw Error(`${path} isn’t saved as UTF-8, so its accents would break here. Save it as UTF-8 in your editor, or ask your agent.`);
   return is.toString('utf8');
 };
-const lf = (t: string | null) => (t ?? '').replace(/^\uFEFF/, '').replaceAll('\r\n', '\n');
+export const lf = (t: string | null) => (t ?? '').replace(/^\uFEFF/, '').replaceAll('\r\n', '\n');
 /** Writes only what is different, with the line ends the file had. */
 /** Saving goes by way of this file. A link that lies there would send it to another place. */
 const unlink = (project: string, path: string) => { const file = join(project, path); if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) rmSync(file); };
-function write(project: string, path: string, text: string) {
+export function write(project: string, path: string, text: string) {
   const was = read(project, path);
   if (was !== null && lf(was) === text) return;
   unlink(project, `${path}.next`);

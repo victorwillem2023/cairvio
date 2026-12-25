@@ -15,6 +15,7 @@ import type { Play } from './played';
 import type { StormApi } from './storm';
 import type { TaleApi } from './tale';
 import type { BrandApi } from './brand';
+import type { CompassApi } from './compass';
 
 export type Stage = 'plan' | 'build' | 'check' | 'commit' | 'push';
 
@@ -1269,6 +1270,8 @@ export interface Api {
   };
   /** The name, the logo and the way the project talks. */
   brand: BrandApi;
+  /** What the project is, in three lines. */
+  compass: CompassApi;
   /** The story of a game, on the page that the Story plugin brings. */
   tale: TaleApi;
   /** The pages that the plugins of this project bring. */

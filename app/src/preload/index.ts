@@ -66,6 +66,7 @@ const api: Api = {
     keep: (project, idea, about) => ipcRenderer.invoke('idea-keep', project, idea, about),
     change: (project, idea, about, to) => ipcRenderer.invoke('idea-change', project, idea, about, to),
   },
+  compass: { get: (project) => ipcRenderer.invoke('compass', project), guess: (project) => ipcRenderer.invoke('compass-guess', project), save: (project, lines, was) => ipcRenderer.invoke('compass-save', project, lines, was) },
   brand: {
     get: (project) => ipcRenderer.invoke('brand', project),
     wait: (project) => ipcRenderer.invoke('brand-wait', project),

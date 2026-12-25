@@ -19,7 +19,7 @@ export function BriefLines({ brief, onChange }: { brief: Brief; onChange?: ((to:
       {LINES.map(([key, label]) => (
         <div key={key}><dt>{label}</dt><dd>{at === key
           ? <textarea autoFocus rows={2} maxLength={200} defaultValue={brief[key]} aria-label={label} onBlur={(e) => keep(key, e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.blur(); } else if (e.key === 'Escape') { e.stopPropagation(); setAt(null); } }} />
-          : onChange ? <button title="Change it" onClick={() => setAt(key)}>{brief[key]}</button> : brief[key]}</dd></div>
+          : onChange ? <button title="Change it" onClick={() => setAt(key)}>{brief[key] || <span className="dim">Say it in one sentence</span>}</button> : brief[key]}</dd></div>
       ))}
       {why && <p className="red" role="alert">{why}</p>}
     </dl>

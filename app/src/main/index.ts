@@ -142,6 +142,9 @@ import { alone, cantStart, mayNotice } from './alone';
 import { handleBackup } from './backup';
 import { handleBin } from './bin';
 import { handleBrand, photoOf } from './brand';
+import { handleCompass } from './compass';
+import { CARDS_FILE } from '../engine/chatcards';
+import { compassHint, compassOf, guesser, keepingLines, practiceGuesser } from '../engine/compass';
 import { handleTale } from './tale';
 import { handleGame } from './game';
 import { handleStyle } from './style';
@@ -335,6 +338,8 @@ let fitting: Fitting | undefined;
 let becomes: ReturnType<typeof handleBecomes> | undefined;
 /** What the person corrects again and again, and the rules they made of it. */
 let habits: Habits | undefined;
+/** The session whose folder a file is in. */
+const sessionIn = (file: string) => store.sessions.find((s) => s.id === basename(dirname(file)));
 const room = new Room();
 let chatCards: ReturnType<typeof handleChatCards> | undefined;
 let follows: ReturnType<typeof followUps> | undefined;
@@ -378,7 +383,7 @@ const tools: Tools = {
   // where nobody said yet which board it uses, there is nothing to add to
   ideas: { game: (folder) => (demo ? Promise.resolve(true) : isForGame(folder)), refused: (project) => wantedShelf.unwantedIdeas(project) },
   cards: (project) => demo || ownBoard(project) || Boolean(boardRepo(project)),
-  wanted: ((w) => ({ ...w, hint: (project, file) => [habits?.hint(project), becomes?.hint(file), w.hint(project, file)].filter(Boolean).join('\n\n') }) satisfies typeof w)(wantedTools(wantedShelf, home, (project, w) => worth?.suggested(project, w))),
+  wanted: ((w) => ({ ...w, hint: (project, file) => [habits?.hint(project), sessionIn(file)?.spike ? '' : compassHint(compassOf(project), join(dirname(file), CARDS_FILE)), becomes?.hint(file), w.hint(project, file)].filter(Boolean).join('\n\n') }) satisfies typeof w)(wantedTools(wantedShelf, home, (project, w) => worth?.suggested(project, w))),
   likes: ((l) => ({ ...l, heard: (info, typed, folder) => { l.heard(info, typed, folder); void habits?.heard(info, typed); } }) satisfies typeof l)(likesTools(likes)),
   second: { by: (project, built) => reviewers.of(project, built), look: async (project, c, asked, by, { promises, still, since, signal }) => {
     const work = { ...await workOf(project, c, asked, promises), still, signal };
@@ -917,6 +922,7 @@ handleBrand(handle, {
     return withChoices(words, file);
   }),
 });
+handleCompass(handle, { guess: demo ? practiceGuesser : guesser(query, cleanEnv()), known, mayChange });
 handleStorm(handle, {
   shelf: new StormShelf(join(app.getPath('userData'), 'storm')), dream: demo ? practiceDreamer() : dreamer(query, cleanEnv()), known, draw: (project, words) => studio.sketch(project, words), changed: (now) => win?.webContents.send('storm', now),
   app: async (project) => {
@@ -2267,7 +2273,7 @@ function run(): Promise<void> {
       again,
       scout: demo ? practiceScout() : scout(query, notes, cleanEnv()),
       think: demo ? practiceThinker() : thinker(query, notes, cleanEnv()),
-      maker: demo ? practiceMaker() : maker(ownCairvio, always, ownPackages),
+      maker: keepingLines(demo ? practiceMaker() : maker(ownCairvio, always, ownPackages)),
       draw: { make: (project, words) => studio.make(project, 'screen', words, 'The first screen'), others: (id, words) => studio.others(id, words), change: (id, version, words) => studio.again(id, version, words, false), halt: (id) => studio.halt(id), get: (id) => studio.get(id), html: (id, version) => studio.html(id, version), beside: async (id, name) => ({ bytes: (await studio.kept(id, name)).bytes, scene: studio.sceneOf(id, name) }) },
       likes,
       place: (path, place) => setPlace(ownProgram, path, demo ? { ...place, cards: 'cairvio' } : place),

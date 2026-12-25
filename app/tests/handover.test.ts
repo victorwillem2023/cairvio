@@ -211,6 +211,17 @@ it('tries the tests of newer code beside a try that still runs, and shows only t
   s.close();
 });
 
+it('knows at once that checks are about code that changed in the same command', async () => {
+  const at: { s?: Session; saw?: unknown[] } = {}, both: Step = { run: "sed -i 's/five/six/' src/pick.js\nnpm run gate 2>&1 | grep -vE '^(ok|levels)'", out: 'gate passed in 13.9s, 1 changed files' };
+  const { s, git, still } = begin([DONE, [EDIT, { then: () => { git.code = 'two'; } }, both, { then: () => { at.saw = [at.s!.info.proven?.checks, at.s!.info.changes?.[0]?.tree]; } }, READY]]);
+  at.s = s;
+  s.say('go'); await still();
+  s.say('make it six'); await still();
+  expect(at.saw).toEqual(['tree-two', 'tree-two']);
+  expect(s.view().verdict?.lines.find((l) => l.id === 'checks')).toMatchObject({ tone: 'good' });
+  s.close();
+});
+
 it('tries the tests once they passed, but not while the agent is still working', async () => {
   const { s, did, still } = begin([[PLAN, FOLDER, EDIT, READY], [GATE, { hangs: true }], [GATE, READY]]);
   s.say('go'); await still();

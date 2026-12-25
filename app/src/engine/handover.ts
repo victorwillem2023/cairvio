@@ -4,7 +4,7 @@ import type { Fact } from './reader';
 import { askedFor } from './intent';
 import { perPromise, unseen } from './promises';
 import { withRan } from './behave';
-import { withEffect, withIntent, withoutReading, sentBack, type Timeline } from './timeline';
+import { withChanges, withEffect, withIntent, withoutReading, sentBack, type Timeline } from './timeline';
 import { reachLine } from './reach';
 import { intentOf, tidyFirst, verdict, worseIn } from './verdict';
 import { WENT_ON } from './since';
@@ -171,6 +171,8 @@ export class Handover extends Part {
     if (this.t.edits !== edits) return;
     const about = { checks: late.some((l) => l.any) ? WENT_ON : this.work.lookedKey(now), review: late.some((l) => l.code) ? WENT_ON : this.work.changeKey(now) };
     for (const { kind, card } of ended) if (last(this.t, kind) === card) this.info.proven = { ...this.info.proven, [kind]: about[kind] };
+    // one command can change the code and check it: until the next look the older change would say that these checks are old
+    if (!this.t.stages.includes('commit')) for (const c of now) { this.t = withChanges(this.t, c); this.info.changes = [...(this.info.changes ?? []).filter((x) => x.topic !== c.topic), c]; }
     this.touch();
     void this.runs.guard();
   }

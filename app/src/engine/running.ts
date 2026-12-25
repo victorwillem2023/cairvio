@@ -1,4 +1,4 @@
-import { execFile, spawn } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import type { Command } from './scripts';
 
 export interface Running { /** How it ended; null when it was stopped or never started. */ done: Promise<{ code: number | null; why?: string }>; /** `now`: without asking it first, for when nothing here can wait. */ stop: (now?: boolean) => void }
@@ -12,9 +12,11 @@ export function launch({ file, args, verbatim }: Command, cwd: string, env: Node
   const child = spawn(file, args, { cwd, windowsHide: true, detached: !win, stdio: ['ignore', 'pipe', 'pipe'], env: { ...env, NO_COLOR: '1', FORCE_COLOR: '0', ...(win ? { NoDefaultCurrentDirectoryInExePath: '1' } : {}) }, ...(verbatim ? { windowsVerbatimArguments: true } : {}) });
   let over = false;
   for (const out of [child.stdout, child.stderr]) { out.setEncoding('utf8'); out.on('data', (t: string) => { if (!over) said(t.replace(/\u001b\[[\d;?]*[A-Za-z]|\u001b\][^\u0007]*\u0007/g, '')); }); }
-  const end = (hard: boolean) => {
+  const end = (hard: boolean, wait = false) => {
     if (!child.pid) return;
-    if (win) execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }, () => undefined);
+    // when this program closes nobody is left to hear it, and Windows' own command stops halfway then: so it is waited for
+    if (win && wait) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 5000 });
+    else if (win) execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }, () => undefined);
     else try { process.kill(-child.pid, hard ? 'SIGKILL' : 'SIGTERM'); } catch { /* it ended by itself */ }
   };
   const done = new Promise<{ code: number | null; why?: string }>((settle) => {
@@ -24,6 +26,6 @@ export function launch({ file, args, verbatim }: Command, cwd: string, env: Node
     // something it left running can hold the line open: what it said by then is all
     child.on('exit', (code) => { setTimeout(() => finish({ code }), 700); });
   });
-  return { done, stop: (now = false) => { end(now); // what it started can outlive it, and stays in its group
+  return { done, stop: (now = false) => { end(now, now); // what it started can outlive it, and stays in its group
     setTimeout(() => { if (!over || !win) end(true); }, 3000).unref(); } };
 }

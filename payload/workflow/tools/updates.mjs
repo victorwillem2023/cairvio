@@ -25,7 +25,9 @@ const list = (author) => gh(['pr', 'list', '--repo', repo, '--author', author, '
 const prsRes = list('app/dependabot');
 if (prsRes.error || prsRes.status !== 0) {
   const why = prsRes.error ? 'gh is not installed (https://cli.github.com)' : String(prsRes.stderr || prsRes.stdout).trim().split('\n').pop().slice(0, 160);
-  console.log(`updates: GitHub could not be reached (${why}); nothing checked`);
+  // without a sign-in gh says nothing about GitHub itself, and a project that isn't there has nothing to read
+  const out = /GH_TOKEN|gh auth login/.test(`${prsRes.stderr}`);
+  console.log(out ? 'updates: nobody is signed in to GitHub here (gh auth login), so nothing was checked; a project that is only on this computer needs none of it' : `updates: GitHub could not be reached (${why}); nothing checked`);
   process.exit(0);
 }
 const renovateRes = list('app/renovate');

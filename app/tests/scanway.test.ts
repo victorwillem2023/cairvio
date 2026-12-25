@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { lanAddress } from '../src/engine/phone';
 import { ScanDesk } from '../src/engine/scandesk';
 import { ScanWay } from '../src/engine/scanway';
 
@@ -100,9 +101,11 @@ describe('the way from a phone to the desk', () => {
   });
   it('moves along to another network', async () => {
     const { desk, way, move } = start(), old = await way.open(desk);
-    move('127.0.0.2');
+    // a Mac has no second address of its own, so there it is the one on the network
+    const other = process.platform === 'darwin' ? lanAddress()! : '127.0.0.2';
+    move(other);
     const { url } = await way.open(desk);
-    expect(new URL(url).hostname).toBe('127.0.0.2');
+    expect(new URL(url).hostname).toBe(other);
     expect((await fetch(url)).status).toBe(200);
     expect(await fetch(old.url).then(() => true, () => false)).toBe(false);
   });

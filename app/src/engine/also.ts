@@ -40,7 +40,7 @@ export async function alsoIn(project: string, c: Changes): Promise<Also[]> {
       const asked = needs(was);
       const engines = [...needs(now)].filter(([name, v]) => asked.has(name) && asked.get(name) !== v).map(([name, v]): Also => ({ kind: 'version', name, before: asked.get(name)!, after: v, past: [] }));
       if (!after || before === after) return engines;
-      const log = await git(project, ['log', '-12', '--format=%x01%cs', '-p', '--no-color', '-G"?version"?\\s*[:=]', c.base, '--', f.path]).catch(() => '');
+      const log = await git(project, ['log', '-12', '--format=%x01%cs', '-p', '--no-color', '-G"?version"?[[:space:]]*[:=]', c.base, '--', f.path]).catch(() => '');
       const past = log.split('\x01').flatMap((p) => { const v = /^\+\s*"?version"?\s*[:=]\s*"([^"]+)"/m.exec(p)?.[1]; return v ? [{ version: v, on: p.slice(0, 10) }] : []; });
       return [{ kind: 'version', name: /^\s*"?name"?\s*[:=]\s*"([^"]+)"/m.exec(now)?.[1] ?? 'This app', ...(before ? { before } : {}), after, past: past.slice(0, 3).reverse() }, ...engines];
     }

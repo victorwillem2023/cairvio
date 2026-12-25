@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { ChatBlock, ChatCard, ChatOption, FindRow, FindsNow, LivesIn, SessionInfo, SessionView } from '../shared/types';
+import type { ChatBlock, ChatCard, ChatGiven, ChatOption, FindRow, FindsNow, LivesIn, SessionInfo, SessionView } from '../shared/types';
 import { startsWhen } from '../shared/followup';
 import { agentSaid } from '../shared/plain';
 import { Icon } from './Icon';
-import { Large, Piece } from './Piece';
+import { Cover, Stage } from './PlayStage';
 import { said } from './Studio';
 import { useUnsent } from './unsent';
 import './chatcard.css';
@@ -17,26 +17,28 @@ function Shot({ session, card, name, alt }: { session: string; card: string; nam
   return src ? <img src={src} alt={alt} /> : <span className="noshot">{src === null && 'This picture isn’t there anymore'}</span>;
 }
 
-type Given = Record<number, string | string[]>;
+type Given = ChatGiven;
 /** One of Cairvio's own blocks, with the words of the agent in it. */
-function Block({ b, at, session, card, given, onGive }: { b: ChatBlock; at: number; session: string; card: string; given: Given; onGive: (g: Given) => void }) {
-  /** The version that is played large. The small ones stop meanwhile. */
-  const [large, setLarge] = useState<string | null>(null);
+function Block({ b, at, session, card, given, onGive, onTake }: { b: ChatBlock; at: number; session: string; card: string; given: Given; onGive: (g: Given) => void; onTake: (g: Given, more: boolean) => void }) {
+  const [stage, setStage] = useState(false);
   if (b.is === 'text') return <p>{agentSaid(b.say)}</p>;
   if (b.is === 'points') return <ul className="lines-of">{b.points.map((p, i) => <li key={i}>{agentSaid(p)}</li>)}</ul>;
   if (b.is === 'picture') return <figure><Shot session={session} card={card} name={b.picture} alt={b.say} />{b.say && <figcaption className="soft">{agentSaid(b.say)}</figcaption>}</figure>;
   if (b.is === 'ask') return <label><span>{agentSaid(b.say)}</span><input placeholder="Your answer" value={(given[at] ?? '') as string} onChange={(e) => onGive({ ...given, [at]: e.target.value })} /></label>;
   const picked = (given[at] ?? []) as string[];
   const press = (name: string) => onGive({ ...given, [at]: picked.includes(name) ? picked.filter((n) => n !== name) : b.many ? [...picked, name] : [name] });
-  const tries = b.from.some((o) => o.piece);
   const pick = (o: ChatOption) => <button key={o.name} aria-pressed={picked.includes(o.name)} onClick={() => press(o.name)}>{o.picture && !o.piece && <Shot session={session} card={card} name={o.picture} alt="" />}<strong>{agentSaid(o.name)}{o.name === b.advise && <small className="soft"> advised</small>}</strong>{o.says && <span className="soft">{agentSaid(o.says)}</span>}</button>;
+  // each keeps its place among all options: that is how its file knows which way to show
+  const tries = b.from.flatMap((o, place) => (o.piece ? [{ ...o, place }] : [])), take = (name: string) => { setStage(false); onTake({ ...given, [at]: b.many ? [...new Set([...picked, name])] : [name] }, Boolean(b.many)); };
+  const all = { session, card, from: tries, picked, block: at };
   return (
     <>
+      {tries.length > 0 && <Cover {...all} still={stage} onOpen={() => setStage(true)} />}
       <div className="choose" role="group" aria-label={agentSaid(b.say)}>
         <span>{agentSaid(b.say)}{b.many && <span className="soft"> You can pick more than one.</span>}{b.why && <small className="soft">{agentSaid(b.why)}</small>}</span>
-        <div className={tries ? 'ways tries' : b.from.some((o) => o.says || o.picture) ? 'ways' : 'short'}>{b.from.map((o) => (o.piece ? <div key={o.name} className="to-try">{large ? <div className="tryout"><span className="noshot">You’re playing one of them large.</span></div> : <Piece session={session} card={card} name={o.piece} title={agentSaid(o.name)} />}<button className="larger" onClick={() => setLarge(o.name)}>Play it large</button>{pick(o)}</div> : pick(o)))}</div>
+        <div className={b.from.some((o) => o.says || o.picture) ? 'ways' : 'short'}>{b.from.map(pick)}</div>
       </div>
-      {large && <Large session={session} card={card} from={b.from.filter((o) => o.piece)} first={large} picked={picked} onPick={(name) => { if (!picked.includes(name)) press(name); }} onClose={() => setLarge(null)} />}
+      {stage && <Stage {...all} likes={given.likes ?? []} onLikes={(likes) => onGive({ ...given, likes })} onTake={take} onClose={() => setStage(false)} />}
     </>
   );
 }
@@ -127,19 +129,22 @@ export function ChatCardRow({ view, now, sessions, onSession }: { view: SessionV
       </li>
     );
   }
-  const board = now.button === 'board', any = Object.values(given).some((g) => (typeof g === 'string' ? g.trim() : g.length));
+  const board = now.button === 'board', any = Object.entries(given).some(([at, g]) => at !== 'likes' && (typeof g === 'string' ? g.trim() : g?.length));
+  const send = (g: Given) => press(() => cairvio.chatCard.answer(view.id, now.id, g).then(clear));
+  /** Taken on the stage: when that was the only question and one answer is enough, it goes to the agent at once. */
+  const take = (g: Given, more: boolean) => { setGiven(g); if (!more && now.blocks.filter((b) => b.is === 'choose' || b.is === 'ask').length === 1) void send(g); };
   return (
     <li className="report chatcard">
       <div className="blocks">
         {board && <small className="dim">{now.idea ? 'An idea for this game' : now.kind === 'bug' ? 'Something else to repair' : 'Something new'}</small>}
         <strong className="title">{agentSaid(now.title)}</strong>
-        {now.blocks.map((b, i) => <Block key={i} b={b} at={i} session={view.id} card={now.id} given={given} onGive={setGiven} />)}
+        {now.blocks.map((b, i) => <Block key={i} b={b} at={i} session={view.id} card={now.id} given={given} onGive={setGiven} onTake={take} />)}
         {now.idea && <><p className="soft">{agentSaid(now.idea.why)}</p><Lives advised={now.idea.lives} now={lives} onPick={setLives} /></>}
         {failed}
         <span className="keep-or">
           <button className="button small" disabled={busy} onClick={() => void press(() => cairvio.chatCard.later(view.id, now.id).then(clear))}>{now.idea ? 'Not for this game' : 'Not now'}</button>
           {now.idea && <button className="button small" disabled={busy} title="Built apart, so your game stays as it is" onClick={() => void press(async () => { const to = await cairvio.chatCard.try(view.id, now.id); if (to) onSession(to); })}>{now.idea.tried ? 'Open the try-out' : 'Try it first'}</button>}
-          <button className="button small main" disabled={busy || (!board && !any)} onClick={() => void press(() => (board ? cairvio.chatCard.board(view.id, now.id, now.idea && lives) : cairvio.chatCard.answer(view.id, now.id, given).then(clear)))}>{busy ? <span className="spin" /> : board && <Icon name="plus" size={14} />}{now.idea && lives === 'skill' ? 'Make the skill' : board ? 'Add to the board' : 'Send my answer'}</button>
+          <button className="button small main" disabled={busy || (!board && !any)} onClick={() => void (board ? press(() => cairvio.chatCard.board(view.id, now.id, now.idea && lives)) : send(given))}>{busy ? <span className="spin" /> : board && <Icon name="plus" size={14} />}{now.idea && lives === 'skill' ? 'Make the skill' : board ? 'Add to the board' : 'Send my answer'}</button>
         </span>
       </div>
     </li>

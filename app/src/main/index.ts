@@ -204,7 +204,7 @@ import { practiceFinder, practiceHave, practiceMatcher } from '../engine/practic
 import { handleScripts, scriptTools, ScriptShelf } from './scripts';
 import { broughtAlong, followUps } from './followup';
 import { handleChatCards } from './chatcards';
-import { pieces, PIECES } from './pieces';
+import { pieces, stageKeys } from './pieces';
 import { piecesWith } from '../engine/chatcards';
 import { threeWays } from '../engine/three-ways';
 import { handleWanted, WantedShelf, wantedTools } from './wanted';
@@ -2266,8 +2266,7 @@ function createWindow() {
   // a window that starts again knows nothing of a phone, and nobody could press Stop
   win.webContents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { void phone.close(); void scanWay.close(); } });
   win.webContents.on('render-process-gone', () => { void phone.close(); void scanWay.close(); });
-  // a version on a card has the keys while it is played, and nothing comes back out of it: so the window hears Escape itself
-  win.webContents.on('before-input-event', (_e, i) => { if (i.type === 'keyDown' && i.key === 'Escape' && win?.webContents.focusedFrame?.url.startsWith(`${DRAWING}://${PIECES}/`)) win.webContents.send('piece-escape'); });
+  stageKeys(win, DRAWING);
   // a drawing stays where it is, also when a link in it would lead away
   win.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !e.url.startsWith(`${DRAWING}://`)) e.preventDefault(); });
   win.webContents.session.setPermissionRequestHandler((_w, _p, allow) => allow(false));

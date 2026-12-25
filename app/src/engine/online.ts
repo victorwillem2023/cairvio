@@ -5,19 +5,19 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { Brought, Online, OnlineProject } from '../shared/everywhere';
 import { git, mainOf } from './changes';
+import { secretsSent } from './keys-sent';
 import { needsOf } from './linked';
 import type { Gh } from './pulls';
 import { renamed } from './rename';
-import { envFiles, secretsIn } from '../../../payload/workflow/tools/lib/secrets.mjs';
 
 // The projects a person has at their provider: seeing them, bringing one here, and putting one there. GitHub's own program (gh) signs in and
 // answers; git does the rest, so an address anywhere else works too.
 
 /** The same project by any way in (https, ssh, with or without .git): host/owner/name, in small letters. Null for what is no address online. */
 export function keyOfAddress(url: string): string | null {
-  const at = /^(?:https?|ssh|git):\/\/(?:[^/@\s]*@)?([^/:\s]+)(?::\d+)?\/(.+)$/i.exec(url.trim()) ?? /^(?:[^/@\s]+@)([^/:\s]+):(?!\/\/)(.+)$/.exec(url.trim());
+  const at = /^(?:https?|ssh|git):\/\/(?:[^/\s]*@)?([^/:@\s]+)(?::\d+)?\/(.+)$/i.exec(url.trim()) ?? /^(?:[^/@\s]+@)([^/:\s]+):(?!\/\/)(.+)$/.exec(url.trim());
   const path = at?.[2]!.replace(/\/+$/, '').replace(/\.git$/i, '').replace(/^\/+/, '');
-  if (!at || !path || path.split('/').some((p) => !p || p === '.' || p === '..')) return null;
+  if (!at || !path || path.includes('\\') || path.split('/').some((p) => !p || p === '.' || p === '..')) return null;
   return `${at[1]!.replace(/^(?:ssh|www)\./i, '')}/${path}`.toLowerCase();
 }
 
@@ -25,7 +25,7 @@ export function keyOfAddress(url: string): string | null {
 export function fetchable(typed: string): string {
   // a name or password in a web address would stay in the project's settings: git asks for it itself
   const url = String(typed ?? '').trim().replace(/^(https?:\/\/)[^/\s]*@/i, '$1').replace(/\/+$/, '');
-  if (/[\s\p{Cc}]/u.test(url) || url.includes('::') || !/^(?:https:\/\/|ssh:\/\/[^-]|[\w.][\w.-]*@[\w.])/i.test(url) || !keyOfAddress(url)) throw Error('This is not an address of a project. It looks like https://gitlab.com/you/project or git@gitlab.com:you/project.git.');
+  if (/[\s\p{Cc}\\<>"|?*]/u.test(url) || url.includes('::') || !/^(?:https:\/\/|ssh:\/\/[^-]|[\w.][\w.-]*@[\w.])/i.test(url) || !keyOfAddress(url)) throw Error('This is not an address of a project. It looks like https://gitlab.com/you/project or git@gitlab.com:you/project.git.');
   return url;
 }
 
@@ -155,66 +155,41 @@ export async function signedIn<T>(ask: Gh, folder: string, run: () => Promise<T>
   }
 }
 
-const SAYS = 1500;
-/** Pictures, sound, films, models and programs: reading all of a game's would take very long, and nobody keeps a key in one. */
-const MEDIA = 'png jpg jpeg gif webp avif bmp tga tif tiff psd exr hdr ico mp3 ogg wav flac aac m4a mp4 mov webm mkv glb fbx obj blend uasset umap ttf otf woff woff2 zip gz 7z exe dll so dylib pdf'.split(' ').map((x) => `:(exclude,icase)*.${x}`);
-/** Whether a text holds a key or a password. A very long line is read in pieces that lie over each other. */
-export function secretIn(file: string, text: string): string | null {
-  const lines = text.split(/\r?\n/).flatMap((l) => (l.length <= SAYS ? [l] : Array.from({ length: Math.ceil(l.length / (SAYS - 300)) }, (_, i) => l.slice(i * (SAYS - 300), i * (SAYS - 300) + SAYS))));
-  return secretsIn(new Map([[file, lines]]))[0]?.kind ?? null;
-}
-/** Looks through everything a push would send: each line that was ever added, also when it is gone now. */
-export async function secretsSent(folder: string, range: string[]): Promise<{ file: string; kind: string } | null> {
-  const names = (await git(folder, ['log', '--format=', '--name-only', '--diff-filter=AMR', ...range], {}, 120_000)).split('\n').filter(Boolean);
-  const env = envFiles([...new Set(names)])[0];
-  if (env) return { file: env, kind: 'your own settings' };
-  const said = secretIn('message', await git(folder, ['log', '--format=%B', ...range], {}, 120_000));
-  if (said) return { file: 'the description of a saved step', kind: said };
-  let file = '', found: { file: string; kind: string } | null = null;
-  await new Promise<void>((done, fail) => {
-    const child = spawn('git', ['-c', 'core.quotepath=off', 'log', '-p', '--format=', '--no-color', '--no-ext-diff', '--no-textconv', '--text', '-m', ...range, '--', ':/', ...MEDIA], { cwd: folder, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
-    let rest = '';
-    const read = (l: string) => {
-      if (l.startsWith('+++ ')) file = l.slice(4).replace(/^b\//, '');
-      // a text of two bytes a letter, as an older PowerShell writes it, has an empty one between all letters
-      if (!found && l.startsWith('+')) { const kind = secretIn(file, l.slice(1).replaceAll('\0', '')); if (kind) { found = { file, kind }; child.kill(); } }
-    };
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (d: string) => { const lines = (rest + d).split('\n'); rest = lines.pop()!; lines.forEach(read); if (rest.length > 1e6) { read(rest); rest = rest[0]! + rest.slice(-SAYS); } });
-    child.on('error', fail);
-    child.on('close', (code) => { if (rest) read(rest); if (found || code === 0) done(); else fail(Error('Cairvio couldn’t look for keys in this project, so nothing was sent.')); });
-  });
-  return found;
-}
-
 /** Its place was made, and sending didn't work yet. */
-const HALF = 'cairvio.unsent', halfway = async (folder: string) => (await git(folder, ['config', '--local', '--get', HALF]).catch(() => '')).trim() === 'true';
+const HALF = 'cairvio.unsent';
+/** Only while its code still goes to the place that was made for it. */
+const halfway = async (folder: string, address: string) => { const made = (await git(folder, ['config', '--local', '--get', HALF]).catch(() => '')).trim(); return made !== '' && keyOfAddress(made) === keyOfAddress(address); };
 /** The commits a project has, and none of them online. Null when it has a place online, or no commit yet. */
 export async function stepsOf(folder: string): Promise<number | null> {
-  if (await addressOf(folder) && !await halfway(folder)) return null;
+  const at = await addressOf(folder);
+  if (at && !await halfway(folder, at)) return null;
   return Number((await git(folder, ['rev-list', '--count', '--all']).catch(() => '')).trim()) || null;
 }
 
 /** Puts a project that is only here on the person's GitHub, where only they see it. `place` says in the project where its code goes. */
 export async function putOnline(ask: Gh, folder: string, place: (address: string) => Promise<void>): Promise<string> {
   const begun = await addressOf(folder);
-  if (begun && !await halfway(folder)) throw Error('This project has a place online already.');
+  if (begun && !await halfway(folder, begun)) throw Error('This project has a place online already.');
   const main = await mainOf(folder), branch = /^refs\/heads\/(.+)$/.exec(main)?.[1];
   if (!branch) throw Error('This project has no main branch yet, so there is nothing to send.');
   const bad = await secretsSent(folder, [main]);
   if (bad) throw Error(`Nothing was sent: ${bad.file} holds what looks like ${bad.kind}, now or in an earlier version. Ask an agent to take it out first.`);
   const name = begun ? keyOfAddress(begun)!.split('/').at(-1)! : basename(resolve(folder)).normalize('NFKD').replace(/[^\w.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 90) || 'project';
-  const { login } = JSON.parse(await ask(folder, ['api', 'user'])) as { login: string }, repo = `${login}/${name}`;
+  const { login } = JSON.parse(await ask(folder, ['api', 'user'])) as { login: string }, repo = `${login}/${name}`, address = `https://github.com/${repo}`;
+  if (begun && keyOfAddress(begun) !== keyOfAddress(address)) throw Error(`This project goes to ${begun}, and you are signed in at GitHub as ${login}. Nothing was sent.`);
   const there = await ask(folder, ['api', `repos/${repo}`]).then((t) => JSON.parse(t) as { private?: boolean; full_name?: string }, (e) => { if (/HTTP 404/.test(String(e))) return null; throw e; });
   if (there) {
     // an earlier try can have stopped halfway: an empty private one of theirs is the one we made
     const empty = await ask(folder, ['api', `repos/${repo}/branches`]).then((t) => (JSON.parse(t) as unknown[]).length === 0);
     if (!empty || !there.private || there.full_name?.toLowerCase() !== repo.toLowerCase()) throw Error(`You already have a project called ${name} on GitHub. Give this folder another name first.`);
   } else await ask(folder, ['api', '-X', 'POST', 'user/repos', '-f', `name=${name}`, '-F', 'private=true']);
-  const address = `https://github.com/${repo}`;
-  if (!begun) { await git(folder, ['config', '--local', HALF, 'true']); await place(address); }
-  // what `place` committed goes along
-  await signedIn(ask, folder, () => git(folder, ['push', '-u', 'origin', `${main}:${main}`], { GIT_TERMINAL_PROMPT: '0' }, 30 * 60_000)).catch((e) => { throw Error(`Its place on GitHub is there, but sending didn’t work: ${whyNot(String((e as Error).message))}`); });
+  if (!begun) { await git(folder, ['config', '--local', HALF, address]); await place(address); }
+  const goes = await addressOf(folder);
+  if (!goes || keyOfAddress(goes) !== keyOfAddress(address)) throw Error('This project goes somewhere else by now, so nothing was sent.');
+  // what `place` committed goes along; to the address that was looked at, whatever the project's own settings say
+  await signedIn(ask, folder, () => git(folder, ['push', address, `${main}:${main}`], { GIT_TERMINAL_PROMPT: '0' }, 30 * 60_000)).catch((e) => { throw Error(`Its place on GitHub is there, but sending didn’t work: ${whyNot(String((e as Error).message))}`); });
+  await git(folder, ['update-ref', `refs/remotes/origin/${branch}`, main]);
+  await git(folder, ['branch', `--set-upstream-to=origin/${branch}`, branch]).catch(() => undefined);
   await git(folder, ['config', '--local', '--unset', HALF]).catch(() => undefined);
   return address;
 }

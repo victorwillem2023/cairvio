@@ -3,8 +3,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFil
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { boards, looks } from '../src/engine/meeting';
-import { addressOf, bring, fetchable, keyOfAddress, keysOf, listOnline, makeKeys, putOnline, secretIn, stepsOf } from '../src/engine/online';
+import type { Brand } from '../src/shared/brand';
+import { boards, brands, looks, newest, type Ideas } from '../src/engine/meeting';
+import { addressOf, bring, fetchable, keyOfAddress, keysOf, listOnline, makeKeys, putOnline, stepsOf } from '../src/engine/online';
+import { ownSettings, secretIn } from '../src/engine/keys-sent';
 import { PrivatePlace, type Paper } from '../src/engine/private-place';
 import type { Kept } from '../src/engine/storm';
 import { StyleShelf } from '../src/engine/style-words';
@@ -14,7 +16,8 @@ import type { Drawing, SessionInfo } from '../src/shared/types';
 
 /** GitHub, made up: a folder with bare projects. git goes there for every address on github.com. */
 let hub = '', top = '';
-const rows = new Map<string, { private: boolean }>();
+const rows = new Map<string, { private: boolean; full_name?: string }>();
+let people = 1;
 const before = process.env.GIT_CONFIG_GLOBAL;
 afterAll(() => { if (before === undefined) delete process.env.GIT_CONFIG_GLOBAL; else process.env.GIT_CONFIG_GLOBAL = before; });
 const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -27,6 +30,7 @@ const hubAsk = async (_at: string, args: string[]) => {
   if (path.startsWith('user/repos')) return JSON.stringify([...rows.keys()].map(row));
   const repo = path.split('/').slice(1, 3).join('/');
   if (!rows.has(repo)) throw Error('gh: Not Found (HTTP 404)');
+  if (path.endsWith('/collaborators')) return JSON.stringify(Array.from({ length: people }, (_, i) => ({ login: `p${i}` })));
   return path.endsWith('/branches') ? JSON.stringify(git(join(hub, `${repo}.git`), 'branch').split('\n').filter(Boolean)) : JSON.stringify(row(repo));
 };
 const project = (at: string, files: Record<string, string>, repo?: string) => {
@@ -38,7 +42,7 @@ const project = (at: string, files: Record<string, string>, repo?: string) => {
   return at;
 };
 beforeEach(() => {
-  top = mkdtempSync(join(tmpdir(), 'cairvio-every-')); hub = join(top, 'hub'); mkdirSync(hub); rows.clear();
+  top = mkdtempSync(join(tmpdir(), 'cairvio-every-')); hub = join(top, 'hub'); mkdirSync(hub); rows.clear(); people = 1;
   const config = join(top, 'gitconfig');
   writeFileSync(config, `[user]\n name = Me\n email = me@example.com\n[init]\n defaultBranch = main\n[url "file://${hub.replaceAll('\\', '/')}/"]\n insteadOf = https://github.com/\n`);
   process.env.GIT_CONFIG_GLOBAL = config;
@@ -51,6 +55,8 @@ describe('the address of a project', () => {
     expect(keyOfAddress('C:\\work\\app')).toBeNull(); expect(keyOfAddress('/home/me/app')).toBeNull(); expect(keyOfAddress('https://x.com/../y')).toBeNull();
   });
   it('is refused when it would start something, and loses a password', () => {
+    expect(keyOfAddress('https://me:p@ss@github.com/me/app')).toBe('github.com/me/app');
+    expect(() => fetchable('https://a.example/x/..\\..\\evil')).toThrow('not an address');
     for (const a of ['ext::sh -c x', '--upload-pack=x', '-oProxyCommand=x@h:y', 'ssh://-oProxyCommand=x/y', 'file:///etc', '/etc', 'http://a.b/c d', '']) expect(() => fetchable(a), a).toThrow('not an address');
     expect(fetchable(' https://me:pw@gitlab.com/me/app/ ')).toBe('https://gitlab.com/me/app');
   });
@@ -133,6 +139,26 @@ describe('putting a project online', () => {
     const caps = project(join(top, 'pc/caps'), { '.gitignore': '.env\n', '.env.example': 'A=1\n', '.ENV': 'x' });
     await expect(makeKeys(caps)).rejects.toThrow('Git would take');
   });
+  const TOKEN = `ghp_${'a1'.repeat(20)}`; // not a secret
+  it('finds a key as the person typed it, in a drawing and in settings', () => {
+    for (const [f, t] of [['a.json', JSON.stringify({ text: `my token:\n${TOKEN}` })], ['a.json', JSON.stringify({ text: 'password = "Zk39fjQ2mmPq81Lx77"' })], ['a.json', JSON.stringify({ password: 'Zk39fjQ2mmPq81Lx77' })], ['a.svg', `<text>${TOKEN}</text>`], ['notes', 'DB_PASSWORD=hunter2hunter2']] as const) expect(secretIn(f, t), t).toBeTruthy(); // not a secret
+    for (const t of ['API_KEY=', 'API_KEY=your-key-goes-here', 'A board about keys and tokens', 'const KEY = other.thing;']) expect(secretIn('a.md', t), t).toBeNull();
+    expect(ownSettings(['.env', '.env copy', '.env - Copy', '.env_old', '.env~', '.envrc', 'x/prod.env', '.ENV', '.env.local', '.env.example', 'example.env', 'src/env.ts', 'vite-env.d.ts'])).toHaveLength(9);
+  });
+  it('sends nothing to a place the person chose themselves meanwhile', async () => {
+    const at = project(join(top, 'pc/half2'), { a: '1' }); make('org/open', true);
+    await expect(putOnline(hubAsk, at, async () => { throw Error('not on main'); })).rejects.toThrow('not on main');
+    git(at, 'remote', 'add', 'origin', 'https://github.com/org/open.git');
+    expect(await stepsOf(at)).toBeNull(); await expect(putOnline(hubAsk, at, place(at))).rejects.toThrow('already');
+    expect(git(join(hub, 'org/open.git'), 'branch')).toBe('');
+  });
+  it('finds settings that came in with a merge', async () => {
+    const at = project(join(top, 'pc/merge'), { a: '1' });
+    git(at, 'checkout', '-q', '-b', 'side'); git(at, 'commit', '-q', '--allow-empty', '-m', 's'); git(at, 'checkout', '-q', 'main'); git(at, 'commit', '-q', '--allow-empty', '-m', 'm');
+    git(at, 'merge', '-q', '--no-ff', '--no-commit', 'side'); writeFileSync(join(at, '.env'), 'A=1'); git(at, 'add', '-f', '.env'); git(at, 'commit', '-qm', 'merge');
+    git(at, 'rm', '-q', '.env'); git(at, 'commit', '-qm', 'gone');
+    await expect(putOnline(hubAsk, at, place(at))).rejects.toThrow('.env');
+  });
   it('finds a key in a very long line', () => { expect(secretIn('board.json', `${'x '.repeat(3000)}ghp_${'a1'.repeat(20)}`)).toBe('a GitHub token'); }); // not a secret
 });
 
@@ -150,6 +176,16 @@ describe('one board changed on two computers', () => {
     expect(now.thoughts.map((x) => x.text)).toEqual(['mine', 'yours']);
     expect(boards(was, now, t).thoughts).toHaveLength(2);
   });
+  it('of two lists of ideas takes what only one computer changed, whatever its clock says', () => {
+    const l = (at: number, doubt = '') => ({ at, ideas: [{ name: 'x', doubt }] }) as unknown as Ideas;
+    expect(newest(l(9), l(3), l(9))).toEqual(l(3)); expect(newest(l(9), l(9), l(3))).toEqual(l(3));
+    expect(newest(l(9), l(9, 'why'), l(9))).toEqual(l(9, 'why'));
+    expect(newest(l(9), l(9, 'a'), l(9, 'b'))).toEqual(newest(l(9), l(9, 'b'), l(9, 'a')));
+  });
+  it('keeps a logo that was changed on both twice', () => {
+    const b = (svg: string) => ({ logos: [{ name: 'Leaf', svg }], colours: [], slogans: [], tone: [], names: [], picked: {}, letters: '' }) as unknown as Brand, now = brands(b('1'), b('2'), b('3'));
+    expect(now.logos.map((x) => x.name)).toEqual(['Leaf', 'Leaf (from the other computer)']); expect(brands(b('3'), b('3'), now)).toEqual(now);
+  });
   it('throws no look away when both have many', () => {
     const many = (n: string) => Array.from({ length: 20 }, (_, i) => ({ ...STYLES[1]!, id: `${n}${i}` }));
     expect(looks([], many('a'), many('b'))).toHaveLength(40);
@@ -162,10 +198,11 @@ function computer(name: string) {
   const data = join(top, name), studio = join(data, 'studio'), kept = new Map<string, Kept>(), cards = new Map<string, string>(), all = new Map<string, Drawing>();
   const paths: string[] = [], busy = new Set<string>(), work: string[] = [];
   mkdirSync(studio, { recursive: true });
-  const paper: Paper<Kept> = { name: 'board', called: 'the ideas board', read: (p) => kept.get(p) ?? null, write: (p, k) => { kept.set(p, k); }, meet: boards };
+  const me = { broken: 0, during: () => undefined as void, list: (p: string) => [...all.values()].filter((d) => d.project === p) };
+  const paper: Paper<Kept> = { name: 'board', called: 'the ideas board', read: (p) => kept.get(p) ?? null, broken: () => me.broken, write: (p, k) => { kept.set(p, k); }, meet: boards };
   const place = () => new PrivatePlace(join(data, 'everywhere'), { id: name, name }, hubAsk, {
-    projects: async () => paths.map((path) => ({ path, name: basename(path), key: `github.com/me/${basename(path)}` })), papers: [paper as unknown as Paper<never>],
-    drawings: { folder: studio, list: (p) => [...all.values()].filter((d) => d.project === p), busy: (id) => busy.has(id), take: (d) => { all.set(d.id, d); }, drop: (id) => { all.delete(id); execFileSync('rm', ['-r', join(studio, id)]); } },
+    projects: async () => { me.during(); return paths.map((path) => ({ path, name: basename(path), key: `github.com/me/${basename(path)}` })); }, papers: [paper as unknown as Paper<never>],
+    drawings: { folder: studio, list: (p) => me.list(p), busy: (id) => busy.has(id), take: (d) => { all.set(d.id, d); }, drop: (id) => { all.delete(id); execFileSync('rm', ['-r', join(studio, id)]); } },
     cards: { read: async (p) => cards.get(p) ?? null, write: async (p, t) => { cards.set(p, t); } },
     unfinished: async (_p, key) => work.map((topic) => ({ key, topic, title: topic, steps: 1, files: 0 })),
   });
@@ -175,7 +212,8 @@ function computer(name: string) {
     writeFileSync(join(studio, id, 'v.html'), page); writeFileSync(join(studio, id, 'a', 'x.png'), Buffer.from([0, 255, 13, 10])); writeFileSync(join(studio, id, 'drawing.json'), JSON.stringify(d));
   };
   const page = (id: string) => readFileSync(join(studio, id, 'v.html'), 'utf8');
-  return { kept, cards, all, paths, busy, work, studio, place, draw, page, path: (n: string) => { const p = join(top, name, n); if (!paths.includes(p)) paths.push(p); return p; } };
+  Object.assign(me, { kept, cards, all, paths, busy, work, studio, place, draw, page, path: (n: string) => { const p = join(top, name, n); if (!paths.includes(p)) paths.push(p); return p; } });
+  return me as typeof me & { kept: typeof kept; cards: typeof cards; all: typeof all; paths: string[]; busy: typeof busy; work: string[]; studio: string; place: typeof place; draw: typeof draw; page: typeof page; path: (n: string) => string };
 }
 const ID = '11111111-1111-4111-8111-111111111111';
 async function two() {
@@ -246,6 +284,44 @@ describe('the private place', { timeout: 60_000 }, () => {
     rows.get('me/cairvio-boards')!.private = false;
     await onPc.sync();
     expect(onPc.now.why).toContain('public');
+    rows.set('me/cairvio-boards', { private: true, full_name: 'org/shared' }); await onPc.sync(); expect(onPc.now.why).toContain('another name or owner');
+    rows.set('me/cairvio-boards', { private: true }); people = 2; await onPc.sync(); expect(onPc.now.why).toContain('shared');
+  });
+  it('asks once more just before it sends', async () => {
+    const { pc, a, onPc } = await two(), there = join(hub, 'me/cairvio-boards.git'), was = git(there, 'rev-parse', 'main');
+    pc.kept.set(a, board(thought('late'))); pc.during = () => { rows.get('me/cairvio-boards')!.private = false; };
+    await onPc.sync(); expect(onPc.now.why).toContain('public'); expect(git(there, 'rev-parse', 'main')).toBe(was);
+  });
+  it('never empties this computer because the place is empty', async () => {
+    const { mac, onMac } = await two();
+    execFileSync('rm', ['-r', join(hub, 'me/cairvio-boards.git')]); rows.delete('me/cairvio-boards'); make('me/cairvio-boards');
+    writeFileSync(join(top, 'mac/everywhere/place/.git/index.lock'), '');
+    await onMac.sync(); expect([mac.all.size, onMac.now.why]).toEqual([1, undefined]);
+  });
+  it('gives the drawings back when their folder was lost, and throws none away elsewhere', async () => {
+    const { pc, mac, onPc, onMac } = await two();
+    pc.all.clear(); execFileSync('rm', ['-r', pc.studio]);
+    await onPc.sync(); await onMac.sync(); expect([pc.all.size, mac.all.size, pc.page(ID)]).toEqual([1, 1, 'one']);
+  });
+  it('takes nothing away because a board here was damaged', async () => {
+    const { pc, mac, a, b, onPc, onMac } = await two();
+    pc.kept.set(a, board(thought('new'))); pc.broken = 5; await onPc.sync(); await onMac.sync();
+    expect(mac.kept.get(b)!.thoughts.map((t) => t.id).sort()).toEqual(['a', 'new']);
+    pc.kept.set(a, board(thought('new'))); await onPc.sync(); await onMac.sync(); expect(mac.kept.get(b)!.thoughts).toHaveLength(1);
+  });
+  it('keeps what is drawn here while the other version comes in', async () => {
+    const { pc, mac, onPc, onMac } = await two();
+    writeFileSync(join(pc.studio, ID, 'v.html'), 'two'); await onPc.sync();
+    const list = mac.list; let n = 0;
+    mac.list = (p) => { if (++n === 2) writeFileSync(join(mac.studio, ID, 'v.html'), 'mine'); return list(p); };
+    await onMac.sync(); mac.list = list; await onMac.sync();
+    expect([...mac.all.keys()].map((id) => mac.page(id)).sort()).toEqual(['mine', 'two']);
+  });
+  it('goes on with the same folder when a project is open twice, and says so', async () => {
+    const { pc, mac, b, onPc, onMac } = await two();
+    pc.paths.unshift(join(top, 'pc/copy/app')); mac.kept.set(b, board());
+    await onMac.sync(); await onPc.sync(); await onMac.sync();
+    expect(mac.kept.get(b)!.thoughts).toEqual([]); expect(onPc.now.stayed.join()).toContain('copy');
   });
   it('says what is unfinished on the other computer, and goes on after a start', async () => {
     const { pc, onPc, onMac, mac } = await two();
@@ -314,6 +390,21 @@ describe('the private place', { timeout: 60_000 }, () => {
 });
 
 describe('unfinished work', () => {
+  it('sends nothing of a main that was never online with a key in it', async () => {
+    const at = project(join(top, 'pc/never'), { '.env': 'A=1' }), folder = join(top, 'pc/never-loops'); make('me/never', true);
+    git(at, 'rm', '-q', '.env'); git(at, 'commit', '-qm', 'gone'); git(at, 'remote', 'add', 'origin', 'https://github.com/me/never.git');
+    git(at, 'worktree', 'add', '-q', '-b', 'loops', folder); writeFileSync(join(folder, 'b'), '2');
+    await expect(sendAlong(at, 'loops', 'Loops')).rejects.toThrow('.env');
+  });
+  it('never writes over what the other computer sent since, also after a fetch', async () => {
+    const at = project(join(top, 'pc/app'), { a: '1' }, 'me/app'), folder = join(top, 'pc/app-loops'), there = join(hub, 'me/app.git');
+    git(at, 'worktree', 'add', '-q', '-b', 'loops', folder); writeFileSync(join(folder, 'b'), '2'); await sendAlong(at, 'loops', 'Loops');
+    git(top, 'clone', '-q', 'https://github.com/me/app.git', 'mac'); const mac = join(top, 'mac'), its = join(top, 'mac-loops');
+    git(mac, 'worktree', 'add', '-q', '-b', 'loops', its, 'origin/unfinished/loops'); writeFileSync(join(its, 'c'), '3'); await sendAlong(mac, 'loops', 'Loops');
+    git(at, 'fetch', '-q', 'origin'); writeFileSync(join(folder, 'b'), '4');
+    await expect(sendAlong(at, 'loops', 'Loops')).rejects.toThrow('Other work');
+    expect(git(there, 'show', 'unfinished/loops:c')).toBe('3');
+  });
   it('is found beside a main with another name, and a key in its title stays', async () => {
     const at = join(top, 'pc/old'), folder = join(top, 'pc/old-loops'); project(at, { a: '1' }, 'me/old');
     git(at, 'branch', '-m', 'main', 'master'); git(at, 'push', '-q', '-u', 'origin', 'master'); git(at, 'update-ref', '-d', 'refs/remotes/origin/main');

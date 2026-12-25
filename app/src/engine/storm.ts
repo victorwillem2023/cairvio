@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { boxOf, isFindKind, isLoose, MINDS, triedBox, WIDE, type Goes, type Given, type LooseBoard, type Mind, type Remark, type Source, type Spot, type Thought } from '../shared/storm';
 import { words } from './reader';
-import { readKept, saveFile } from './save';
+import { readKept, saveFile, setAside } from './save';
 
 /** What the one that thinks along knows of the app. */
 export interface AppNow { /** What the app is for, in its own page. */ about: string; does: { name: string; idea: string }[]; cards: string[] }
@@ -82,6 +82,8 @@ export class StormShelf {
   }
   /** As it stands in its file: null without one, and it fails when that is damaged, so it never counts as empty. */
   read(project: string): Kept | null { const text = readKept(this.file(project)); return text === null ? null : toKept(JSON.parse(text)); }
+  /** When a damaged one was last set aside. What is missing since then wasn't thrown away. */
+  broken(project: string): number { return setAside(`${this.file(project)}.broken`); }
   drop(project: string) { rmSync(this.file(project), { force: true }); }
   keep(project: string, now: Kept) {
     saveFile(this.file(project), JSON.stringify(now));

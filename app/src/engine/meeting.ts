@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { Brand } from '../shared/brand';
+import type { Brand, Logo } from '../shared/brand';
 import type { Idea } from '../shared/types';
 import type { Style } from '../shared/style';
 import type { Kept } from './storm';
@@ -48,13 +48,21 @@ export function boards(was: Kept | null, here: Kept, there: Kept): Kept {
 }
 
 export function brands(was: Brand | null, here: Brand, there: Brand): Brand {
+  // a logo changed on both stays twice, the other one under a name of its own
+  const both = (_w: Logo | undefined, h: Logo, t: Logo) => [h, { ...t, name: `${t.name} (from the other computer)` }], names = new Set<string>();
   const all = <T extends object>(k: (b: Brand) => T[]) => lists(was ? k(was) : [], k(here), k(there), (x) => { const o = x as { name?: string; text?: string; rule?: string }; return o.name ?? o.text ?? o.rule ?? ''; }, (_w, h) => [h]);
-  return { ...parts(was ?? undefined, here, there), logos: all((b) => b.logos), colours: all((b) => b.colours), slogans: all((b) => b.slogans), tone: all((b) => b.tone), names: all((b) => b.names), picked: parts(was?.picked, here.picked, there.picked) };
+  return { ...parts(was ?? undefined, here, there), logos: lists(was?.logos ?? [], here.logos, there.logos, (l) => l.name, both).filter((l) => !names.has(l.name) && names.add(l.name)), colours: all((b) => b.colours), slogans: all((b) => b.slogans), tone: all((b) => b.tone), names: all((b) => b.names), picked: parts(was?.picked, here.picked, there.picked) };
 }
 
 /** The looks the person kept, for all projects. All of them, also when that is more than one computer makes by itself. */
 export const looks = (was: Style[] | null, here: Style[], there: Style[]): Style[] => lists(was ?? [], here, there, (s) => s.id, (_w, h) => [h]);
 
 export interface Ideas { at: number; ideas: Idea[] }
-/** They are thought up anew as a whole, so the newest counts. */
-export const newest = (_was: Ideas | null, here: Ideas, there: Ideas): Ideas => (there.at > here.at ? there : here);
+/** What only one computer changed counts, whatever its clock says. They are thought up anew as a whole, so of two new lists the newest does; of one list each idea counts by itself. */
+export function newest(was: Ideas | null, here: Ideas, there: Ideas): Ideas {
+  if (same(here, there) || (was && same(was, here))) return there;
+  if (was && same(was, there)) return here;
+  if (here.at !== there.at) return there.at > here.at ? there : here;
+  // both changed the same idea: on each computer the same one stays, or they would go on sending it to each other
+  return { at: here.at, ideas: lists(was?.at === here.at ? was.ideas : [], here.ideas, there.ideas, (i) => i.name, (_w, h, t) => [JSON.stringify(h) > JSON.stringify(t) ? h : t]) };
+}

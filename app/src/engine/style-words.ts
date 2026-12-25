@@ -4,7 +4,7 @@ import { CORNERS, DEPTHS, EDGES, GROUNDS, LETTERS, nameOf, stylesWith, toMix, to
 import type { Shown } from '../shared/finds';
 import { besidePicture, LOOK } from './picture';
 import { DATA, fence, list, readOnce, rows, type OneShot } from './reader';
-import { saveFile } from './save';
+import { saveFile, setAside } from './save';
 import { contrast, readable } from './style-colours';
 import { FAMILY, type Changed } from './style-dress';
 
@@ -82,6 +82,8 @@ export class StyleShelf {
   check() { this.get(); }
   /** For the person's other computers. Null: nothing was ever kept here, or it was damaged and set aside, which isn't the same as throwing all away. */
   shared(): Style[] | null { const k = this.get(); return existsSync(this.file) ? k.own : null; }
+  /** When a damaged one was last set aside. */
+  broken(): number { return setAside(`${this.file}.unreadable`); }
   share(own: Style[]) { saveFile(this.file, JSON.stringify({ ...this.get(), own })); }
   get own(): Style[] { return this.read().own; }
   get all(): Style[] { return stylesWith(this.own); }

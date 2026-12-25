@@ -44,7 +44,7 @@ export function handleEverywhere(handle: Handle, n: Needs): { begin: () => void 
   const id = () => { let own = readJson<{ id: string }>(idFile)?.id; if (!own) { own = randomUUID(); saveFile(idFile, JSON.stringify({ id: own })); } return own; };
   const placed = async () => (await Promise.all(n.projects().map(async (p) => { const at = await addressOf(p.path), key = at && keyOfAddress(at); return key ? [{ path: p.path, name: p.name, key }] : []; }))).flat();
   const papers = [
-    { name: 'board', called: 'the ideas board', read: (p) => n.storm.read(p), write: (p, k) => { n.storm.keep(p, k); n.boardChanged(p); }, meet: boards } satisfies Paper<NonNullable<ReturnType<StormShelf['read']>>>,
+    { name: 'board', called: 'the ideas board', read: (p) => n.storm.read(p), broken: (p) => n.storm.broken(p), write: (p, k) => { n.storm.keep(p, k); n.boardChanged(p); }, meet: boards } satisfies Paper<NonNullable<ReturnType<StormShelf['read']>>>,
     { name: 'ideas', called: 'the ideas', read: (p) => n.ideas.get(p), write: (p, k) => n.ideas.keep(p, k.at, k.ideas), meet: newest } satisfies Paper<NonNullable<ReturnType<IdeaShelf['get']>>>,
     { name: 'brand', called: 'the brand', read: (p) => { const b = n.brand.read(p); if (!b) return null; const { busy: _busy, ...rest } = b; return rest; }, write: (p, k) => n.brand.change(p, () => k), meet: brands } satisfies Paper<NonNullable<ReturnType<BrandShelf['read']>>>,
   ];
@@ -56,7 +56,7 @@ export function handleEverywhere(handle: Handle, n: Needs): { begin: () => void 
   };
   const tell = () => { void now().then((v) => send('everywhere', v), () => undefined); };
   const place: PrivatePlace = new PrivatePlace(folder, { id: id(), name: hostname().replace(/\.local$/, '') }, gh, {
-    projects: placed, papers: papers as unknown as Paper<never>[], own: [{ name: 'looks', called: 'your own looks', read: () => n.styles.shared(), write: (_p, k) => n.styles.share(k), meet: looks } satisfies Paper<Style[]>] as unknown as Paper<never>[], cards: cardsOf(n.cairvio),
+    projects: placed, papers: papers as unknown as Paper<never>[], own: [{ name: 'looks', called: 'your own looks', read: () => n.styles.shared(), broken: () => n.styles.broken(), write: (_p, k) => n.styles.share(k), meet: looks } satisfies Paper<Style[]>] as unknown as Paper<never>[], cards: cardsOf(n.cairvio),
     drawings: { folder: join(n.data, 'studio'), list: (p) => n.studio.list(p), busy: (d) => n.studio.isBusy(d), take: (d) => n.studio.arrived(d), drop: (d) => n.studio.drop(d) },
     unfinished: async (path, key) => (await work(path, key)).map(({ session: _session, ...w }) => w),
   }, tell);

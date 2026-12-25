@@ -8,13 +8,16 @@ import { useUnsent } from './unsent';
 import './wanted.css';
 
 const { cairvio } = window;
+/** Lines that aren't saved, and the ones that stood on the page when they were begun. */
+interface Unsaved { to: Brief; on: Brief | null }
 const EMPTY: Brief = { for: '', good: '', not: '' };
 
 /** What the project is, folded in one line. The agents hold every new idea against it. */
 export function CompassCard({ project }: { project: string }) {
   const [now, setNow] = useState<Compass | null>(null);
   /** Lines that aren't kept yet: a proposal, or what the person types themselves. */
-  const [draft, setDraft, clear] = useUnsent<Brief | null>(`compass ${project}`, () => null);
+  const [kept, setKept, clear] = useUnsent<Unsaved | null>(`compass-draft ${project}`, () => null);
+  const draft = kept?.to ?? null;
   const [open, setOpen] = useState(Boolean(draft));
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState('');
@@ -24,14 +27,17 @@ export function CompassCard({ project }: { project: string }) {
     return () => { here = false; };
   }, [project]);
   if (!now) return null;
-  const drop = () => { setDraft(null); clear(); };
+  const setDraft = (to: Brief, on = kept ? kept.on : now.lines) => setKept({ to, on });
+  const drop = () => { setKept(null); clear(); };
   const run = async (what: () => Promise<void>) => { setBusy(true); setWhy(''); try { await what(); } catch (e) { setWhy(said(e)); } setBusy(false); };
   const save = (to: Brief) => run(async () => {
-    try { setNow(await cairvio.compass.save(project, to, now.lines)); drop(); } catch (e) {
+    // what an agent wrote there while the draft waited is never replaced unseen
+    const on = kept ? kept.on : now.lines;
+    try { setNow(await cairvio.compass.save(project, to, on)); drop(); } catch (e) {
       const fresh = await cairvio.compass.get(project);
       // what they typed stays, and the other lines are the ones that stand there now
-      const typed = (['for', 'good', 'not'] as const).filter((k) => to[k] !== (now.lines?.[k] ?? ''));
-      setDraft({ ...(fresh.lines ?? to), ...Object.fromEntries(typed.map((k) => [k, to[k]])) }); setNow(fresh);
+      const typed = (['for', 'good', 'not'] as const).filter((k) => to[k] !== (on?.[k] ?? ''));
+      setDraft({ ...(fresh.lines ?? to), ...Object.fromEntries(typed.map((k) => [k, to[k]])) }, fresh.lines); setNow(fresh);
       throw e;
     }
   });

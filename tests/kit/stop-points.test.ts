@@ -292,6 +292,23 @@ describe('commands that get around the plain spelling', () => {
     for (const t of ['wachtwoord veld is kapot', 'ok, no problem', 'nee hoor, prima', 'Is it worth it? No is a good answer.', 'No sound plays when I jump',  'ok, stop the music when paused', 'undo that change to the header']) assert.equal(saidInPrompt(t).clear, false, t);
   });
 
+  it('hears a not yet anywhere in the words, and no wait in what is about something else', () => {
+    for (const t of ['Looks good, but not yet', 'ok but hold on', 'ja, maar nu nog niet', 'merge it, wait', 'even wachten', 'nu nog niet', 'liever niet', 'ja maar niet nu', 'ok, maar wacht nog', 'Wait for Anna']) assert.deepEqual([saidInPrompt(t).clear, allows(t)], [true, { commit: false, push: false }], t);
+    for (const t of ["Merge it. First thing tomorrow I'll test the rest.", 'Merge it. Wait for the next card.', 'merge now', 'merge please', 'merge them', 'merge this branch', 'ja, merge maar', 'zet maar op main', 'ja zet het op main', 'merge het naar main']) assert.equal(saidInPrompt(t).merge, true, t);
+    for (const t of ['Done! First version looks great.', 'Commit it. Stop asking!', 'Done. Never mind the header.', 'Done. Stop button works too.', 'ja graag', 'doe maar', 'commit maar', 'oké', 'the fix looks good, commit it']) assert.equal(saidInPrompt(t).commit, true, t);
+    for (const t of ['I want to see the scores first in the list', 'Hold it for a second to open', 'hold it down to jump']) assert.equal(saidInPrompt(t).clear, false, t);
+    for (const t of ['Three columns: To do, Doing, Done', 'the button text: Done', 'sort by date, merge it', 'players tap two gems, then merge it', 'The number tiles slide, then merge']) assert.deepEqual([allows(t), saidInPrompt(t).merge], [{ commit: false, push: false }, undefined], t);
+  });
+
+  it('is not led astray by a comment or a folder that ends in a backslash', () => {
+    const now = Date.now(), said = { commit: now, push: now }, pulls = { pulls: true, where: { onMain: () => true } };
+    for (const c of ["# it's tested, so push\ngit push origin main", "git status # what's there\ngit push origin main", "npm test # shouldn't fail\ngit push", 'cd "C:\\Users\\me\\app\\"; git push origin main', '$env:B = "main"; git push origin $env:B']) assert.match(verdict(c, said, now, pulls).why ?? '', /merge it/, c);
+    for (const c of ['git push --force origin feat', 'gh pr review 3 --approve', 'cairvio signoff']) assert.equal(verdict(`# it's ok\n${c}`, { ...said, merge: now }, now).ok, false, c);
+    assert.equal(verdict('git log # git push later', {}, now).ok, true);
+    const where = { at: 'app', to: (at: string, folder: string) => (folder.startsWith('$') ? at : folder), onMain: (dir: string) => dir === 'app', isBranch: () => false };
+    for (const c of ['d=app-tiles; cd $d && git push', 'D=app-tiles; git -C "$D" push', 'git checkout --track origin/feat && git push', 'git branch n3 && git checkout n3 && git push -u origin HEAD', 'git push --tags', 'cd app-tiles; $b = git branch --show-current; git push origin $b']) assert.equal(verdict(c, said, now, { pulls: true, where }).ok, true, c);
+  });
+
   it('hears a clear yes to a merge, and no merge in what is about the app', () => {
     for (const t of ['merge it, all checks are green', "merge it, I've tested it", 'merge it, I am happy with it', 'merge it and delete the branch', 'merge it and close the card', 'merge #12 and #13', 'merge it - thanks', 'merge it :)', 'merge it 👍', 'just merge it', "let's merge it", 'stop asking and merge it', 'merge het maar', 'zet het op main', 'Merge it: put this pull request on main.']) assert.equal(saidInPrompt(t).merge, true, t);
     for (const t of ['sort by date, merge it', 'merge this, keep that', 'merge this: the pull request list', 'add a button: merge it', '👍']) assert.equal(saidInPrompt(t).merge, undefined, t);

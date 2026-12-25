@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { shares } from '../payload/workflow/tools/lib/ahead.mjs';
+import { clearOld, envFiles, shares } from '../payload/workflow/tools/lib/ahead.mjs';
 import { alive } from '../payload/workflow/tools/lib/turntree.mjs';
 import { runtimeRoot, version } from '../src/project.mjs';
 
@@ -29,8 +29,8 @@ function session(t) {
   writeFileSync(join(main, 'check.mjs'), `import { appendFileSync, existsSync } from 'node:fs';
 import 'thing';
 appendFileSync(${JSON.stringify(log)}, process.cwd() + '\\n');
+if (existsSync('broken')) process.exit(1);
 while (existsSync(${JSON.stringify(hold)})) await new Promise((ok) => setTimeout(ok, 50));
-process.exit(existsSync('broken') ? 1 : 0);
 `);
   writeFileSync(join(main, 'node_modules/thing/package.json'), '{"name":"thing","main":"index.js"}');
   writeFileSync(join(main, 'node_modules/thing/index.js'), 'module.exports = 1;');
@@ -169,6 +169,38 @@ test('what the copy would share with the app that is open keeps the check for la
   for (const env of ['API_PORT=4000', 'DATABASE_URL="postgres://localhost/app"', 'DATA=/srv/data', 'DATA=C:\\data', 'export DATA=../data', "DATA='D:/x'"]) assert.ok(shares(env), env);
   for (const env of ['PORT=8790', 'HOST=127.0.0.1', '# DATA=/srv', 'API=https://example.com', 'DATA_DIR=./data', 'TLS_CERT=/etc/cert.pem', 'API_PORT=', '']) assert.equal(shares(env), '', env);
   assert.equal(shares('DATA_DIR=/srv/data', ['DATA_DIR']), '');
+});
+
+test('settings in .env.local count too, and copies left by a computer that stopped go without what they point at', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'cairvio ahead old '));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const f of ['.env', '.env.local', 'env.txt']) writeFileSync(join(dir, f), '');
+  assert.deepEqual(envFiles(dir), ['.env', '.env.local']);
+  assert.equal(shares('DB_HOST=localhost'), 'DB_HOST');
+  const own = join(dir, 'own'), old = join(dir, 'cairvio-ahead-old'), busy = join(dir, 'cairvio-ahead-busy');
+  for (const d of [own, old, busy]) mkdirSync(d);
+  writeFileSync(join(own, 'kept.js'), 'kept');
+  symlinkSync(own, join(old, 'node_modules'), 'junction');
+  const long = new Date(Date.now() - 10 * 3_600_000);
+  utimesSync(old, long, long);
+  clearOld(dir);
+  assert.deepEqual([existsSync(old), existsSync(busy), readFileSync(join(own, 'kept.js'), 'utf8')], [false, true, 'kept']);
+});
+
+test('a check that fails meanwhile ends the one that runs ahead, so no pass comes over it', async (t) => {
+  const s = session(t);
+  writeFileSync(s.hold, '');
+  const ahead = s.start('ahead');
+  await until(() => s.ran().length === 1);
+  // something git leaves out, so the copy doesn't have it. The copy is held until the check here has failed
+  appendFileSync(join(s.main, '.git/info/exclude'), 'broken\n');
+  writeFileSync(join(s.work, 'broken'), '');
+  const gate = s.start('gate');
+  const { code, said } = await gate.over;
+  assert.notEqual(code, 0, said);
+  rmSync(s.hold, { force: true });
+  assert.match((await ahead.over).said, /the check itself runs now/);
+  assert.doesNotMatch(s.cli('gate', '--ship').stdout, /passed on exactly these files/);
 });
 
 test('a fresh check stops the one that runs ahead and does the work itself', async (t) => {

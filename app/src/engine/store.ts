@@ -13,8 +13,10 @@ interface Saved { /** Since a session says itself that its model was picked by h
 export interface InBin { path: string; at: number; files: boolean; off?: true; beside?: string[]; born: number; why?: string }
 /** A file that is held this long isn't free in a moment, and closing Cairvio would lose what wasn't written. */
 const SAID = 15_000;
+/** Its own model: in the middle of building something the one it had before. */
+const own = (s: SessionInfo) => (s.moved ? s.moved.from : s.wants);
 /** Earlier a session didn't say who picked its model. One that differs from the model for new work counts as picked by hand, so that nobody's own choice is changed. */
-const picked = (s: SessionInfo, wants: Saved['wants']): SessionInfo => ((s.agent ?? 'claude') === 'claude' && s.wants && !s.byHand && !s.moved && s.wants !== wants?.claude ? { ...s, byHand: true } : s);
+const picked = (s: SessionInfo, wants: Saved['wants']): SessionInfo => ((s.agent ?? 'claude') === 'claude' && own(s) && !s.byHand && own(s) !== wants?.claude ? { ...s, byHand: true } : s);
 type Aside = { kind: string; weight: number; at?: number };
 
 /**

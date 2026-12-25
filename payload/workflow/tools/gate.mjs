@@ -827,7 +827,7 @@ function runSteps(steps) {
       advised.push(`advice: ${name} (set to advise): ${tail(r.out ?? '').split('\n').filter(Boolean).slice(0, 3).join(' | ')}`);
       continue;
     }
-    if (!r.ok) { console.log(`FAIL ${name} (${secs}s)`); console.log(tail(r.out ?? '')); recordStops(name, adviseOf, ran); process.exit(1); }
+    if (!r.ok) { console.log(`FAIL ${name} (${secs}s)`); console.log(tail(r.out ?? '')); recordStops(name, adviseOf, ran); if (standalone && !process.env.CAIRVIO_AHEAD) settleAhead('.', '', { fresh: true }); process.exit(1); }
     console.log(`ok   ${name} (${secs}s)${r.note ? ' - ' + r.note : ''}`);
   }
   recordStops(null, adviseOf, ran);

@@ -11,6 +11,8 @@ const QUIET = '(?:\\s+2>\\s*(?:/dev/null|\\$null))?\\s*';
 const ASKS_OWN = new RegExp(`\\$\\(\\s*git\\s+(?:branch\\s+--show-current|rev-parse\\s+--abbrev-ref\\s+HEAD|symbolic-ref\\s+(?:-q\\s+)?--short\\s+(?:-q\\s+)?HEAD)${QUIET}\\)`, 'g');
 // the folder it stands in, asked in another way
 const ASKS_HERE = new RegExp(`\\$\\(\\s*(?:git\\s+rev-parse\\s+--show-toplevel|pwd)${QUIET}\\)|\\$(?:PWD\\b|\\{PWD\\})`, 'g');
+// Windows PowerShell keeps it without brackets: $b = git branch --show-current
+const KEEPS_OWN = /(\$\w+\s*=\s*)git\s+branch\s+--show-current(?=\s*(?:[;\n]|$))/g;
 const UNREAD = /[$*%`\x00]/;
 const VALUED = /^(?:-o|--push-option|--receive-pack|--exec|--repo)$/;
 const isGit = (t) => /^(?:.*[\\/])?git(?:\.exe)?$/i.test(t);
@@ -52,7 +54,7 @@ const quotedRuns = (seg) => [...seg.matchAll(/"(?:\\.|[^"\\])*"/g)].flatMap(([te
 
 /** The words a segment hands to git, from the program itself on, with the folder they work in. */
 function gitWords(seg, at, to) {
-  let words = shellTokens(commandOnly(seg)).flatMap(braced).map((t) => t.replace(/["'(){}]/g, '')), dir = at;
+  let words = shellTokens(commandOnly(seg)).flatMap(braced).map((t) => t.replace(/["'(){}]/g, '').replace(/\$env:/gi, '$')), dir = at;
   if (/^(?:start-process|saps)$/i.test(words[0] ?? '')) {
     const wd = words.findIndex((t) => /^-Wo\w*$/i.test(t));
     if (wd > 0) dir = to(dir, words.splice(wd, 2)[1] ?? '');
@@ -78,14 +80,19 @@ function goesTo(rest, isBranch) {
   if (made >= 0) return rest[made + 1] ?? null;
   const files = rest.indexOf('--'), said = (files < 0 ? rest : rest.slice(0, files)).filter((t) => t === '-' || !t.startsWith('-'));
   if (said.length !== 1 || (files >= 0 && files < rest.length - 1)) return null;
+  // a branch that only stands on GitHub yet: --track origin/tiles
+  if (rest.some((t) => /^(?:-t|--track)$/.test(t))) return said[0].replace(/^[^/]*\//, '');
   return said[0] === '-' || UNREAD.test(said[0]) ? '\0' : isBranch(said[0]) ? said[0] : null;
 }
 
 /** What a variable stands for, as far as it is about a branch: `b=tiles`, `$b = $(git branch --show-current)` (HEAD by then). */
-function named(seg, held, isMain) {
-  const [, name, value] = /^(?:(?:export|local|declare|readonly)\s+)?\$?(\w+)\s*=\s*["']?([^\s"']+)["']?$/.exec(seg.trim()) ?? [];
+function named(seg, held, texts, isMain) {
+  const [, name, value] = /^(?:(?:export|local|declare|readonly)\s+)?\$?(?:env:)?(\w+)\s*=\s*["']?([^\s"']+)["']?$/.exec(seg.trim()) ?? [];
   // once it can be main, it stays so: the other value can stand in an if
-  if (name) held.set(name, held.get(name) || isMain(value));
+  if (!name) return;
+  held.set(name, held.get(name) || isMain(value));
+  // a folder, for a cd to it later; given twice, nobody knows which one it is
+  texts.set(name, texts.has(name) || UNREAD.test(value) ? `$${name}` : value);
 }
 
 /**
@@ -93,14 +100,15 @@ function named(seg, held, isMain) {
  * that folder is on main, `isBranch(folder, name)`: whether git knows that branch there, `sends(folder)`: whether git's own settings
  * send a push without a name to main.
  */
-export function pushesMain(command, { names = ['main', 'master'], at = '', to = (_at, folder) => folder, onMain = () => false, isBranch = () => true, sends = () => false } = {}) {
+export function pushesMain(command, { names = ['main', 'master'], at = '', to: goTo = (_at, folder) => folder, onMain = () => false, isBranch = () => true, sends = () => false } = {}) {
   const is = (ref) => names.includes(ref.replace(/^\+/, '').replace(/^(?:refs\/)?heads\//, ''));
   const straight = new RegExp(`\\bgit/refs/heads/(?:${names.map((n) => n.replace(/[^\w-]/g, '\\$&')).join('|')})(?![\\w./-])`, 'i');
-  const gone = new Map(), held = new Map();
+  const gone = new Map(), held = new Map(), texts = new Map(), made = new Set();
+  const to = (from, folder) => goTo(from, folder.replace(/\$(?:\{(\w+)\}|(\w+))/g, (all, a, b) => texts.get(a ?? b) ?? all));
   // GIT_DIR sends every git after it to another folder
   const own = (dir) => /\bGIT_(?:DIR|WORK_TREE)\b/.test(command) || (gone.get(dir)?.main ?? onMain(dir));
   const leadsToMain = (ref, dir) => {
-    const variable = /^\+?(?:(?:refs\/)?heads\/)?\$(\w+)$/.exec(ref)?.[1];
+    const variable = /^\+?(?:(?:refs\/)?heads\/)?\$(?:env:)?(\w+)$/.exec(ref)?.[1];
     if (variable && held.has(variable)) return held.get(variable);
     return UNREAD.test(ref) || (/^(?:HEAD|@)$/.test(ref) ? own(dir) : is(ref));
   };
@@ -109,10 +117,11 @@ export function pushesMain(command, { names = ['main', 'master'], at = '', to = 
     if (handed || rest.some((t) => /^--(?:all?|b\w*|m\w*)$/.test(t))) return true;
     const refs = rest.filter((t, i) => t && !t.startsWith('-') && !VALUED.test(rest[i - 1] ?? ''));
     const specs = refs.slice(1).map((r) => (r.includes(':') ? r.slice(r.indexOf(':') + 1) || (r.replace(/^\+/, '') === ':' ? '*' : 'HEAD') : r.replace(/^\+/, '')));
+    if (!specs.length && rest.includes('--tags')) return false;
     return specs.length ? specs.some((r) => leadsToMain(r, dir)) : own(dir) || sends(dir);
   };
   const walk = (text, from, depth) => {
-    const read = asRun(text).replace(ASKS_OWN, 'HEAD').replace(ASKS_HERE, '.');
+    const read = asRun(text).replace(ASKS_OWN, 'HEAD').replace(KEEPS_OWN, '$1HEAD').replace(ASKS_HERE, '.');
     if (straight.test(read) && needsWords(text).includes('push')) return true;
     const shell = standing(from, to);
     let found = false;
@@ -120,15 +129,16 @@ export function pushesMain(command, { names = ['main', 'master'], at = '', to = 
       const given = depth < 4 ? givenText(shellTokens(commandOnly(seg))) : '';
       if (given) { found ||= walk(given, shell.at, depth + 1); return; }
       if (depth < 4) for (const inside of quotedRuns(seg)) found ||= walk(inside, shell.at, depth + 1);
-      named(commandOnly(seg), held, (value) => leadsToMain(value, shell.at));
+      named(commandOnly(seg), held, texts, (value) => leadsToMain(value, shell.at));
       const git = gitWords(seg, shell.at, to);
       if (!git) return;
       const { dir, verb, rest } = git;
       if (verb === 'checkout' || verb === 'switch') {
-        const branch = goesTo(rest, (name) => is(name) || isBranch(dir, name)), main = branch === '\0' || (branch && is(branch));
+        const branch = goesTo(rest, (name) => is(name) || made.has(name) || isBranch(dir, name)), main = branch === '\0' || (branch && is(branch));
         // it can fail, so leaving main counts for what only runs when it worked
         if (branch) gone.set(dir, { main, ...(main ? {} : { before: own(dir) }) });
       }
+      if (verb === 'branch') for (const t of rest) if (!t.startsWith('-')) made.add(t);
       if (verb === 'push' || verb === 'send-pack') found ||= pushed(git);
     };
     for (const { seg, holds } of chained(read)) {

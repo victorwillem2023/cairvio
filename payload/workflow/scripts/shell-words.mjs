@@ -3,6 +3,24 @@
 /** A line that goes on under itself, as one line. */
 export const joined = (command) => String(command ?? '').replace(/(?:\\|\s`)\r?\n/g, ' ');
 
+/**
+ * The command without its comments: the apostrophe in `# it's tested` opens no text, or everything below it would be out of sight.
+ * And a Windows folder with a \ at its end ("C:\app\") closes where PowerShell closes it.
+ */
+export function withoutComments(command) {
+  const s = String(command ?? '').replace(/"((?:[A-Za-z]:|\.{1,2}|\$\w+)\\(?:[^"\n]*\\)?)"(?=[ \t]*(?:[;&|\n]|$))/g, (_m, folder) => `"${folder.slice(0, -1)}"`).replace(/ {200,}/g, ' ');
+  if (!s.includes('#')) return s;
+  let out = '', quote = '';
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '\\' && quote !== "'" && i + 1 < s.length) { out += ch + s[++i]; continue; }
+    if (quote) { if (ch === quote) quote = ''; } else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === '#' && /^$|[\s;&|(]/.test(s[i - 1] ?? '')) { while (i + 1 < s.length && s[i + 1] !== '\n') i++; continue; }
+    out += ch;
+  }
+  return out;
+}
+
 /** What runs inside another command: (...), and $(...) or `...` also between double quotes. A bracket in a message runs nothing. */
 export function insides(command) {
   const out = [], s = String(command ?? '');

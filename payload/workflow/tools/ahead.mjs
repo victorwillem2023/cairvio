@@ -12,7 +12,7 @@ import { copyFileSync, existsSync, readFileSync, realpathSync } from 'node:fs';
 import { constants, setPriority, tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { FILE as BESIDE } from './lib/abreast.mjs';
-import { aheadOf, copyOf, endAhead, MOST, sayAhead, shares, wordTo } from './lib/ahead.mjs';
+import { aheadOf, clearOld, copyOf, endAhead, envFiles, MOST, sayAhead, shares, wordTo } from './lib/ahead.mjs';
 import { changeBase, MAIN } from './lib/branch.mjs';
 import { FILE as RUNS, readRuns, recordRun } from './lib/gatelog.mjs';
 import { gatePassAdvice, gatePassOf, recordGatePass, treeOf, untrackedInputs } from './lib/shippass.mjs';
@@ -50,12 +50,13 @@ if (!branch || branch === MAIN) end('only in the folder of a session');
 const start = keyNow();
 if (!start) end('there is no commit yet');
 if (gatePassOf(root) === start.key(start.tree)) end('the check passed on these files already');
-const env = join(standalone.projectRoot, '.env'), shared = existsSync(env) ? shares(readFileSync(env, 'utf8'), Object.keys(standalone.config.session?.env ?? {})) : '';
+const shared = envFiles(standalone.projectRoot).map((f) => shares(readFileSync(join(standalone.projectRoot, f), 'utf8'), Object.keys(standalone.config.session?.env ?? {}))).find(Boolean);
 if (shared) end(`${shared} in the .env is shared with the app that is open, so the check waits until the person is done`);
 const mine = start.key(start.tree), at = Date.now();
 if (aheadOf(root)?.key === mine) end('it is busy already');
 // Windows can't remove a folder that a program stands in
 process.chdir(tmpdir());
+clearOld(tmpdir());
 // an older one, about code that changed since, sees that by itself
 sayAhead(root, mine, false, at);
 process.on('exit', () => endAhead(root));
@@ -106,6 +107,8 @@ function carry(copy) {
 
 /** The pass of the copy counts here when nothing here changed. */
 function keep(copy) {
+  // the check itself ran meanwhile, and what it found counts
+  if (wordTo(root) === 'stop') return false;
   const now = keyNow(), key = now?.key(start.tree), there = gatePassOf(copy);
   // the last part, the rules, can differ there by where the cards are kept, which goes by the folder: they are this folder's own files
   const same = (k) => k?.split(' ').slice(0, -1).join(' ');

@@ -98,10 +98,10 @@ it('says that the list stays shut, tries less and less often, and says when it i
 
 it('keeps a model that was picked by hand before a session said so itself, and looks at that only once', () => {
   const file = place(), one = (id: string, more = {}) => ({ id, project: '/p', title: id, state: 'quiet', stages: [], updated: 0, ...more });
-  saveFile(file, JSON.stringify({ projects: ['/p'], wants: { claude: 'opus' }, sessions: [one('own', { wants: 'haiku' }), one('usual', { wants: 'opus' }), one('none'), one('other', { agent: 'codex', wants: 'gpt' })] }));
+  saveFile(file, JSON.stringify({ projects: ['/p'], wants: { claude: 'opus' }, sessions: [one('own', { wants: 'haiku' }), one('usual', { wants: 'opus' }), one('none'), one('busy', { wants: 'sonnet', moved: { from: 'haiku' } }), one('busy usual', { wants: 'sonnet', moved: { from: 'opus' } }), one('other', { agent: 'codex', wants: 'gpt' })] }));
   const store = new Store(file), hands = (s: Store) => s.everySession.filter((x) => x.byHand).map((x) => x.id);
-  expect(hands(store)).toEqual(['own']);
+  expect(hands(store)).toEqual(['own', 'busy']);
   // from here on another model for new work says nothing about the sessions that are there
   store.want('claude', 'sonnet');
-  expect(hands(new Store(file))).toEqual(['own']);
+  expect(hands(new Store(file))).toEqual(['own', 'busy']);
 });

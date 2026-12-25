@@ -20,7 +20,7 @@ import { saidInPrompt, typedPrint, notedFromTranscript } from './owner-words.mjs
 import { GUARD_PATHS, homeGuards, finishes, needsWords, ownersOnly, pluginFolder, deniedShell, siblingShell } from './stop-shell.mjs';
 export { saidInPrompt, typedPrint, notedFromTranscript, typedText } from './owner-words.mjs';
 export { needsWord, ownersOnly, deniedShell, siblingShell } from './stop-shell.mjs';
-import { cdTo, windowsDrive } from './shell-words.mjs';
+import { cdTo, windowsDrive, withoutComments } from './shell-words.mjs';
 import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,7 +31,8 @@ import { pushesMain, whereOf } from './push-target.mjs';
 export const HOLDS_MS = 3 * 60 * 60 * 1000;
 
 /** The verdict on a command, given what the owner said and when: { ok, why }. */
-export function verdict(command, noted, now = Date.now(), ctx = {}) {
+export function verdict(asWritten, noted, now = Date.now(), ctx = {}) {
+  const command = withoutComments(asWritten);
   const isStandalone = Boolean(ctx.standalone);
   const mine = ownersOnly(command, { standalone: isStandalone, cwd: ctx.cwd, roots: ctx.worktrees });
   if (mine) return { ok: false, why: `Refused: ${mine}. It is the owner's to write: tell them what it waits for, or what you would change and why (a sign-off: ${isStandalone ? 'cairvio skill guide SENSITIVE' : 'workflow/guides/SENSITIVE.md'}). (${isStandalone ? 'cairvio stop-points' : 'workflow/scripts/stop-points.mjs'})` };

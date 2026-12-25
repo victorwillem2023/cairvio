@@ -11,6 +11,7 @@ import { alive } from './turntree.mjs';
 
 const git = (dir, args, env = {}) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const gitOk = (dir, ...args) => { try { return git(dir, args); } catch { return ''; } };
+const COPY = 'cairvio-ahead-';
 const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 const stateFile = (dir) => resolve(dir, git(dir, ['rev-parse', '--git-path', 'workflow-ship-ahead']));
@@ -64,15 +65,18 @@ export function shares(env, known = []) {
     const [, name, raw] = /^\s*(?:export\s+)?([A-Za-z_]\w*)\s*=\s*(.*?)\s*$/.exec(line) ?? [];
     if (!name || known.includes(name) || /CERT|KEY|SECRET|TOKEN/i.test(name)) continue;
     const value = raw.replace(/^(['"])(.*)\1$/, '$2');
-    if (/_PORT$/.test(name) && value) return name;
+    if (/_(?:PORT|HOST)$/.test(name) && value) return name;
     if (/^(?!https?:|wss?:)[a-z][a-z\d+.-]*:\/\//i.test(value) || isAbsolute(value) || /^[a-z]:[\\/]/i.test(value) || /^\.\.[\\/]/.test(value)) return name;
   }
   return '';
 }
 
+/** The files with a project's own settings and keys: .env, .env.local and so on. */
+export const envFiles = (dir) => readdirSync(dir).filter((f) => /^\.env(\.|$)/.test(f) && lstatSync(join(dir, f)).isFile());
+
 /** What git leaves out but the check or the app reads: the keys, TypeScript's notes and Cairvio's own local files. */
 function bringLocal(dir, to, specDir) {
-  for (const f of readdirSync(dir)) if ((/^\.env(\.|$)/.test(f) || f.endsWith('.tsbuildinfo')) && !existsSync(join(to, f)) && lstatSync(join(dir, f)).isFile()) copyFileSync(join(dir, f), join(to, f));
+  for (const f of [...envFiles(dir), ...readdirSync(dir).filter((x) => x.endsWith('.tsbuildinfo'))]) if ( !existsSync(join(to, f)) && lstatSync(join(dir, f)).isFile()) copyFileSync(join(dir, f), join(to, f));
   if (specDir && existsSync(join(dir, specDir))) cpSync(join(dir, specDir), join(to, specDir), { recursive: true });
 }
 
@@ -97,6 +101,20 @@ function ownIn(modules, roots) {
   });
 }
 
+/** Copies that were left behind when the computer stopped halfway: Windows never empties its temp folder by itself. */
+export function clearOld(temp, now = Date.now()) {
+  for (const name of readdirSync(temp)) {
+    if (!name.startsWith(COPY)) continue;
+    const dir = join(temp, name);
+    try {
+      const is = lstatSync(dir);
+      if (!is.isDirectory() || now - is.mtimeMs < 4 * MOST) continue;
+      for (const p of packagesIn(dir)) if (lstatSync(join(dir, p)).isSymbolicLink()) unlinkSync(join(dir, p));
+      rmSync(dir, { recursive: true, force: true });
+    } catch { /* a program still holds it: the next time */ }
+  }
+}
+
 /**
  * The files of `dir` as they are in `tree`, in a folder and a repository of their own that borrows `dir`'s history: { dir, remove() }.
  * It starts where the work left main (`base`) and has the same branch and what is noted with it, so the check sees the same change and
@@ -104,7 +122,7 @@ function ownIn(modules, roots) {
  */
 export function copyOf(dir, tree, base, { specDir = '' } = {}) {
   // the long name, also where the temp folder has a short one: the queue names folders that way
-  const to = realpathSync.native(mkdtempSync(join(tmpdir(), 'cairvio-ahead-')));
+  const to = realpathSync.native(mkdtempSync(join(tmpdir(), COPY)));
   const links = [];
   const remove = () => {
     // a link is taken away by itself first: the packages it points at are the project's

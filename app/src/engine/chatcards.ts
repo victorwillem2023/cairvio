@@ -160,21 +160,24 @@ export function cardText({ blocks, idea }: ChatCard): string {
   return `**What it would do.**${first!.startsWith('- ') ? '\n\n' : ' '}${[first, ...rest, ...(idea ? [`**Why.** ${onlyWords(idea.why)}`] : []), ...(idea?.lives === 'shelf' ? ['**To use again.** Build it as a system of its own, apart from what belongs only to this game, so other games can use it later.'] : [])].join('\n\n')}\n`;
 }
 
+/** What the person picked and typed, by the place of the block. */
+export function cardSaid({ blocks }: ChatCard, given: unknown): { asked: string; words?: string; names?: string[]; liked?: string[] }[] {
+  const all = (given && typeof given === 'object' ? given : {}) as Record<string, unknown>;
+  return blocks.flatMap((b, i): { asked: string; words?: string; names?: string[]; liked?: string[] }[] => {
+    if (b.is === 'ask') { const words = line(all[i], 2000); return words ? [{ asked: b.say, words }] : []; }
+    if (b.is !== 'choose') return [];
+    const names = b.from.map((o) => o.name).filter((n) => list(all[i]).includes(n)).slice(0, b.many ? undefined : 1);
+    const liked = b.from.flatMap((o, at) => (o.likes ?? []).filter((_, n) => list(all.likes).includes(likeAt(i, at, n))).map((l) => `“${l}” (in “${o.name}”)`));
+    return names.length ? [{ asked: b.say, names, liked }] : [];
+  });
+}
 /**
- * What the person picked and typed, by the place of the block. All of it stands between quotes: the names on a card are an agent's
+ * The same as words for the agent. All of it stands between quotes: the names on a card are an agent's
  * words, and the stop points never take quoted words for a yes.
  */
-export function cardAnswer({ title, blocks }: ChatCard, given: unknown): string {
-  const all = (given && typeof given === 'object' ? given : {}) as Record<string, unknown>;
-  const lines = blocks.flatMap((b, i) => {
-    const got = all[i];
-    if (b.is === 'ask') { const said = line(got, 2000); return said ? [`- “${b.say}”: “${said}”`] : []; }
-    if (b.is !== 'choose') return [];
-    const picked = b.from.filter((o) => list(got).includes(o.name)).slice(0, b.many ? undefined : 1);
-    const liked = b.from.flatMap((o, at) => (o.likes ?? []).filter((_, n) => list(all.likes).includes(likeAt(i, at, n))).map((l) => `“${l}” (in “${o.name}”)`));
-    return picked.length ? [`- “${b.say}”: ${picked.map((o) => `“${o.name}”`).join(', ')}`, ...(liked.length ? [`- What I liked, to take along: ${liked.join(', ')}`] : [])] : [];
-  });
-  return lines.length ? `On your card “${title}” I answered:\n${lines.join('\n')}` : '';
+export function cardAnswer(card: ChatCard, given: unknown): string {
+  const lines = cardSaid(card, given).flatMap(({ asked, words, names = [], liked = [] }) => [`- “${asked}”: ${words === undefined ? names.map((n) => `“${n}”`).join(', ') : `“${words}”`}`, ...(liked.length ? [`- What I liked, to take along: ${liked.join(', ')}`] : [])]);
+  return lines.length ? `On your card “${card.title}” I answered:\n${lines.join('\n')}` : '';
 }
 /** How the words begin that ask for a card in words instead. */
 export const LOST = "Your card couldn't be shown: ";

@@ -213,6 +213,8 @@ const api: Api = {
   choices: {
     of: (project) => ipcRenderer.invoke('choices', project),
     look: (project, about) => ipcRenderer.invoke('choices-look', project, about),
+    decided: (project) => ipcRenderer.invoke('decided', project),
+    again: (project, session, about) => ipcRenderer.invoke('decided-again', project, session, about),
   },
   starting: {
     list: () => ipcRenderer.invoke('starting'),

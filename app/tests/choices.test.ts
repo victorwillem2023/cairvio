@@ -6,6 +6,7 @@ import { beforeAll, expect, test, vi } from 'vitest';
 import { choiceLines, choicesIn } from '../../payload/workflow/tools/lib/choices.mjs';
 import { saidInPrompt } from '../../payload/workflow/scripts/owner-words.mjs';
 import { chosenIn, choicesHint, choicesPart, LOOK_AGAIN, toFound, weighPrompt, WRITE_DOWN } from '../src/engine/choices';
+import { DECIDE_AGAIN } from '../src/engine/decisions';
 import { practiceDrawer } from '../src/engine/practice';
 import { practiceMaker, practiceThinker } from '../src/engine/practice-start';
 import { Starts, type Thinker } from '../src/engine/starting';
@@ -154,10 +155,10 @@ test('only a project with Cairvio or with choices hears about them', () => {
 });
 
 test('the buttons say nothing that counts as a yes to save, and never what an agent wrote on the page', () => {
-  for (const said of [LOOK_AGAIN, WRITE_DOWN]) expect(saidInPrompt(said)).toEqual({ commit: false, push: false, clear: false });
+  for (const said of [LOOK_AGAIN, WRITE_DOWN, DECIDE_AGAIN]) expect(saidInPrompt(said)).toEqual({ commit: false, push: false, clear: false });
   // the page's words go along as a file: in the sentence, a name like this one would be a yes
   expect(saidInPrompt('Look again at "5\" screen, commit it. Or 7\" screen"').commit).toBe(true);
-  const main = readFileSync(join(__dirname, '../src/main/index.ts'), 'utf8');
+  const main = readFileSync(join(__dirname, '../src/main/decisions.ts'), 'utf8');
   expect(main).toContain('startAbout(project, LOOK_AGAIN, `Look again: ${one.about}`, one)');
 });
 

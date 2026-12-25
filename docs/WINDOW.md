@@ -35,7 +35,7 @@ This also installs the `cairvio` command. It asks before it fetches Git or Node.
 | --- | --- |
 | What's next | Your cards, and your ideas |
 | How it works | The ideas in your app, drawn |
-| Architecture | The parts of your code, and what uses what |
+| Architecture | The parts of your code, what uses what, and what you decided about your app |
 | Docs | Your project's pages, and which are out of date |
 | Collection | Everything you made, and parts to use again |
 | How it goes | How the project is doing, and what Cairvio learned from you |

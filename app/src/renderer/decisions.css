@@ -1,0 +1,3 @@
+.your-decisions .left summary { opacity: .65; }
+.your-decisions summary .tag { flex: none; }
+.your-decisions > .link { margin-top: 8px; }

@@ -152,7 +152,7 @@ const STOPS = new RegExp(String.raw`${START}(?:(?:npx\s+)?kill-port|(?:xargs(?:\
 const STARTS = new RegExp(String.raw`\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start|serve|preview)|vite|nodemon)\b`);
 /** What a command does to the running app. `ended`: its work is finished, so it stays closed. `stopped`: it can be started again right after. */
 export function doesToApp(command: string): 'ended' | 'stopped' | 'started' | null {
-  const c = bare(command);
+  const c = bare(withoutText(command));
   if (['finish', 'merge', 'remove', 'drop'].some((flag) => session(flag).test(c))) return 'ended';
   if (session('serve').test(c) || STARTS.test(c)) return 'started';
   // PowerShell gets its command between quotes
@@ -165,7 +165,8 @@ export interface Command { stage: Stage | null; gate: boolean; review: boolean; 
  * What a command means for the timeline. Only what really ran counts: a stage is never guessed from what the agent says.
  */
 export function readCommand(command: string): Command {
-  const c = bare(command);
+  // one apostrophe in a text for a file would take everything after it for quoted words
+  const c = bare(withoutText(command));
   const gate = isGate(c);
   const topic = TOPIC.exec(c)?.[1];
   const touches = /--touches[\s=]+(?:"([^"]*)"|'([^']*)'|(\S+))/.exec(command);

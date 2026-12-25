@@ -9,6 +9,8 @@ description: Builds, runs and tests games in the Godot engine. Use it when the p
 Call `check_project`. When it finds no Godot: it is free, about 70 MB. On Windows the person presses Install Godot in Cairvio, above the game or in Settings, Plugins. Don't install it yourself. Downloaded by hand from https://godotengine.org/download/, it has to stand at `%USERPROFILE%\Godot\Godot.exe` on Windows, or be on the PATH as `godot` elsewhere. Setting `GODOT_PATH` does not help: Cairvio does not pass it on.
 
 ## Working
+The game is the folder with `project.godot` in it, often `game` inside the project. Give that folder to every tool as `projectPath`, and as `<game>` below. When a tool says it isn't a valid Godot project, look for `project.godot` before you say there is no game.
+
 1. Scenes and nodes through the tools (`create_scene`, `add_node`, `attach_script`); scripts as ordinary files.
 2. `validate` every script and scene you changed, all in one call.
 3. Look at it with `play.mjs`, below. To try something that has to go on while you think: import the game first (step 4), then `run_project` with `background: true`, `simulate_input` the keys a player presses, `take_screenshot`, and read `get_debug_output`. Then `stop_project`, always. The first time, that tool asks the person whether the game may start, for 45 seconds. Without an answer, use `play.mjs` or ask in the talk; never switch that question off.

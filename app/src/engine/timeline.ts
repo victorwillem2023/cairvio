@@ -1,3 +1,4 @@
+import { editsByCommand } from './by-command';
 import { changesFiles, filesOf, keptBehind, looksAt, outcome, type Afar } from './afar';
 import { isAside, isText } from './beside-work';
 import { onCard } from './chatcards';
@@ -285,7 +286,7 @@ function said(t: Timeline, text: string): Timeline {
 }
 
 /** Calls still running, by id, so a stage counts only once its command worked. Helpers' calls are in here too. */
-interface Call { command: Command | null; path: string; ran: string; edits?: boolean; /** It can have changed files. */ acts?: boolean; /** The paths an unknown tool was given. */ paths: string[]; /** All words of a call that changes nothing by itself. */ words: string; /** The folder it surely ran in. */ cwd?: string; /** It moves the agent to a folder of its own, or back. */ moves?: 'in' | 'out'; /** Something ran before it that wasn't committed. */ after: boolean; /** When it began. */ at: number }
+interface Call { command: Command | null; path: string; ran: string; edits?: boolean; /** Its command changes files, such as `sed -i`. */ byCommand?: boolean; /** It can have changed files. */ acts?: boolean; /** The paths an unknown tool was given. */ paths: string[]; /** All words of a call that changes nothing by itself. */ words: string; /** The folder it surely ran in. */ cwd?: string; /** It moves the agent to a folder of its own, or back. */ moves?: 'in' | 'out'; /** Something ran before it that wasn't committed. */ after: boolean; /** When it began. */ at: number }
 export type Running = Map<string, Call>;
 
 /** Cairvio's own commit first brings main in and runs the checks, and one of those can still stop it. Behind a pipe, or in the background, it ends well all the same, so then its own words decide. */
@@ -311,7 +312,7 @@ function landedAt(command: Command, output: string): string | null {
 const at = (t: Timeline, places: string[]): Timeline => (places.every((p) => t.places?.includes(p)) ? t : { ...t, places: [...new Set([...(t.places ?? []), ...places])] });
 
 /** The step a call belongs to. What it only reads or writes beside the project says nothing about that. */
-const stepOf = (t: Timeline, { command, edits, path }: Call): Lap['at'] => (edits ? (isPointed(path) || isAside(path, t.home, t.topics) ? undefined : 'build') : command?.stage === 'commit' ? 'yes' : command?.gate ? 'checks' : command?.review ? 'review' : undefined);
+const stepOf = (t: Timeline, { command, edits, path, byCommand }: Call): Lap['at'] => (edits ? (isPointed(path) || isAside(path, t.home, t.topics) ? undefined : 'build') : command?.stage === 'commit' ? 'yes' : command?.gate ? 'checks' : command?.review ? 'review' : byCommand ? 'build' : undefined);
 /** A page of text changes nothing in how the app works, and a try-out goes away again. */
 const isSince = (t: Timeline, path: string) => t.stages.includes('commit') && !isText(path) && !isSpike(t.topics.at(-1));
 
@@ -362,7 +363,7 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean, ru
   const before = { loose: Boolean(t.loose), ran: call.after && Boolean(t.ran) };
   if (call.acts) t = { ...t, ran: true };
   if (call.moves) { const to = call.moves === 'in' ? pathsIn(textOf(content)).filter((p) => /worktrees/.test(p)) : []; t = { ...t, went: call.moves === 'in' && !to.length ? [UNSURE] : to }; if (call.moves === 'in') t = at(t, t.went!); }
-  if (call.ran) t = { ...t, fails: counted(t.fails, call, textOf(content), failed) };
+  if (call.ran) t = { ...t, fails: counted(t.fails, call, textOf(content), failed), ...(call.byCommand && !failed ? { edits: t.edits + 1 } : {}) };
   // what it writes beside the project changes nothing in it
   if (call.edits && !failed && !isPointed(call.path)) t = { ...(isAside(call.path, t.home, t.topics) ? t : mended(t)), edits: t.edits + 1, ...(isAside(call.path, t.home, t.topics) ? {} : { loose: true, ...(isSince(t, call.path) ? { since: true as const } : {}), fresh: false, reviewed: false }) };
   const { command } = call;
@@ -402,7 +403,7 @@ export function applyLine(t: Timeline, m: Line, running: Running): Timeline {
         t = said(t, String(b.text));
       } else if (b.type === 'tool_use') {
         const input = (b.input ?? {}) as Record<string, unknown>;
-        const call: Call = { command: typeof input.command === 'string' ? readCommand(input.command) : null, ran: typeof input.command === 'string' ? input.command : '', path: String(input.file_path ?? input.notebook_path ?? ''), edits: EDITS.has(String(b.name)), acts: canChange(String(b.name), input), paths: EDITS.has(String(b.name)) ? [] : pathsIn(wordsIn(input)), words: EDITS.has(String(b.name)) ? '' : wordsIn(input), ...(typeof input.cwd === 'string' && input.cwd ? { cwd: input.cwd } : {}), ...(b.name === 'EnterWorktree' ? { moves: 'in' as const } : b.name === 'ExitWorktree' ? { moves: 'out' as const } : {}), after: Boolean(t.ran), at: Date.now() };
+        const call: Call = { command: typeof input.command === 'string' ? readCommand(input.command) : null, ran: typeof input.command === 'string' ? input.command : '', path: String(input.file_path ?? input.notebook_path ?? ''), edits: EDITS.has(String(b.name)), byCommand: typeof input.command === 'string' && editsByCommand(input.command), acts: canChange(String(b.name), input), paths: EDITS.has(String(b.name)) ? [] : pathsIn(wordsIn(input)), words: EDITS.has(String(b.name)) ? '' : wordsIn(input), ...(typeof input.cwd === 'string' && input.cwd ? { cwd: input.cwd } : {}), ...(b.name === 'EnterWorktree' ? { moves: 'in' as const } : b.name === 'ExitWorktree' ? { moves: 'out' as const } : {}), after: Boolean(t.ran), at: Date.now() };
         running.set(String(b.id), call);
         t = begun(t, call);
         if (helper) t = patch(t, helper, (s) => ({ ...s, inner: (s.inner ?? 0) + 1, doing: doingNow(stepFor('', String(b.name), input)) }));

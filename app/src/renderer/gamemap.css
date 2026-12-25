@@ -1,7 +1,7 @@
 /* the game map: the drawing fills the page, and a panel lies over its left side */
 .gamemap { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #090b0e; font-variant-numeric: tabular-nums; }
 .gamemap > canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; } .gamemap > canvas:active { cursor: grabbing; } .gamemap > canvas.on { cursor: pointer; }
-.gamemap > aside { position: absolute; top: 14px; bottom: 14px; left: 14px; z-index: 2; display: flex; flex-direction: column; width: 326px; overflow: hidden; border: 1px solid #262b33; border-radius: 12px; background: rgb(16 19 24 / 95%); }
+.gamemap > aside { outline: none; position: absolute; top: 14px; bottom: 14px; left: 14px; z-index: 2; display: flex; flex-direction: column; width: 326px; overflow: hidden; border: 1px solid #262b33; border-radius: 12px; background: rgb(16 19 24 / 95%); }
 .gm-shapes { display: flex; border-bottom: 1px solid #262b33; } .gm-shapes button { flex: 1; min-height: 42px; border: 0; background: none; color: var(--soft); } .gm-shapes [aria-pressed='true'] { color: var(--text); font-weight: 600; box-shadow: inset 0 -2px var(--teal); }
 .gamemap .find { flex: none; width: auto; max-width: none; margin: 14px 16px 0; } .gamemap .find input { width: 100%; }
 .gm-in { flex: 1; display: flex; flex-direction: column; gap: 18px; min-height: 0; overflow: hidden auto; padding: 18px 16px 22px; } .gm-in > * { flex: none; min-width: 0; }
@@ -19,4 +19,4 @@
 .gm-find { padding: 10px 0; border-top: 1px solid #262b33; } .gm-find strong { font-weight: 600; } .gm-find div { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; } .gm-find .link { padding: 4px 0; }
 .mapoffer { margin-bottom: 18px; padding: 20px 22px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); } .mapoffer div { display: flex; gap: 10px; }
 .gm-file { overflow-wrap: anywhere; font-size: 12px; } .gm-none { max-width: 460px; } .gm-none p + p { margin-top: 10px; }
-@media (max-width: 760px) { .gamemap > aside { top: auto; right: 0; bottom: 0; left: 0; width: auto; height: 46%; border-width: 1px 0 0; border-radius: 14px 14px 0 0; } .gamemap .pzoom { top: 14px; bottom: auto; } }
+@media (max-width: 760px) { .gamemap > aside { outline: none; top: auto; right: 0; bottom: 0; left: 0; width: auto; height: 46%; border-width: 1px 0 0; border-radius: 14px 14px 0 0; } .gamemap .pzoom { top: 14px; bottom: auto; } }

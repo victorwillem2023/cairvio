@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { gunzipSync, inflateSync } from 'node:zlib';
+import * as zlib from 'node:zlib';
 import { parseAllDocuments } from 'yaml';
 import { CELL, type Ground, type Point } from '../shared/world';
 import { sectionsOf } from './godotfile';
@@ -36,7 +36,8 @@ export function wordsIn(v: unknown, out: string[] = []): string[] {
 }
 
 const UNSAID: Record<string, string> = { quot: '"', amp: '&', lt: '<', gt: '>', apos: "'" };
-const plainText = (t: string) => t.replace(/&(\w+|#\d+);/g, (all, k: string) => (k.startsWith('#') ? String.fromCodePoint(number(k.slice(1), 63)) : UNSAID[k] ?? all));
+const letter = (n: number) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '');
+const plainText = (t: string) => t.replace(/&(\w+|#\d+|#x[\da-f]+);/gi, (all, k: string) => (k.startsWith('#') ? letter(k[1] === 'x' ? parseInt(k.slice(2), 16) : Number(k.slice(1))) : UNSAID[k] ?? all));
 interface Tag { name: string; its: Record<string, string>; kids: Tag[]; text: string }
 /** Enough of XML for what Tiled writes. */
 function xml(text: string): Tag {
@@ -55,14 +56,16 @@ const ofName = (t: Tag | undefined, name: string) => t?.kids.filter((k) => k.nam
 function deep(t: Tag, name: string): Tag[] { return t.kids.flatMap((k) => (k.name === name ? [k] : k.name === 'group' ? deep(k, name) : [])); }
 
 /** A level of Tiled in one shape, whether it was kept as XML or as JSON. */
-interface Tiled { w: number; h: number; tw: number; th: number; flat: boolean; sets: { first: number; source?: string; own?: Sheet }[]; layers: { x: number; y: number; w: number; ids: () => number[] }[]; marks: Mark[] }
-interface Sheet { file: string; tw: number; th: number; cols: number; gap: number; edge: number }
+interface Tiled { w: number; h: number; tw: number; th: number; flat: boolean; sets: { first: number; source?: string; own?: Sheet }[]; layers: { x: number; y: number; w: number; h: number; /** Kept in a way that can be read here. */ can: boolean; ids: () => number[] }[]; marks: Mark[] }
+interface Sheet { file: string; tw: number; th: number; cols: number; gap: number; edge: number; /** Every tile has a picture of its own. */ own?: Map<number, { file: string; w: number; h: number }> }
+const CAN_ZSTD = typeof zlib.zstdDecompressSync === 'function';
+const canRead = (small: string | undefined) => !small || small === 'zlib' || small === 'gzip' || (small === 'zstd' && CAN_ZSTD);
 /** The numbers of a layer. `null`: kept in a way that can't be read here. */
 function idsIn(text: string, how: string | undefined, small: string | undefined): number[] {
   if (how === 'csv') return text.split(',').map((n) => number(n));
   if (how !== 'base64') return [];
   let b: Buffer = Buffer.from(text.trim(), 'base64');
-  if (small === 'zlib') b = inflateSync(b, { maxOutputLength: 64 << 20 }); else if (small === 'gzip') b = gunzipSync(b, { maxOutputLength: 64 << 20 }); else if (small) return [];
+  if (small === 'zlib') b = zlib.inflateSync(b, { maxOutputLength: 64 << 20 }); else if (small === 'gzip') b = zlib.gunzipSync(b, { maxOutputLength: 64 << 20 }); else if (small === 'zstd' && CAN_ZSTD) b = zlib.zstdDecompressSync(b); else if (small) return [];
   return Array.from({ length: b.length >> 2 }, (_, i) => b.readUInt32LE(i * 4));
 }
 const markAt = (o: Record<string, unknown>, says: string[]): Mark => { const w = number(o.width), h = number(o.height), up = o.gid === undefined ? 0 : h; return { x: number(o.x) + w / 2, y: number(o.y) + h / 2 - up, w, h, name: String(o.name ?? ''), says: [String(o.name ?? ''), String(o.type ?? o.class ?? ''), ...says].filter(Boolean) }; };
@@ -72,7 +75,7 @@ function tiledXml(text: string, file: string): Tiled | null {
   const props = (t: Tag) => ofName(ofName(t, 'properties')[0], 'property').flatMap((p) => [p.its.name ?? '', p.its.value ?? p.text]);
   const layers = deep(map, 'layer').filter((l) => l.its.visible !== '0').flatMap((l) => {
     const d = ofName(l, 'data')[0], how = d?.its.encoding, small = d?.its.compression;
-    return d ? (ofName(d, 'chunk').length ? ofName(d, 'chunk') : [{ ...d, its: { x: '0', y: '0', width: l.its.width ?? '0' } }]).map((c) => ({ x: number(c.its.x), y: number(c.its.y), w: number(c.its.width), ids: () => idsIn(c.text, how, small) })) : [];
+    return d ? (ofName(d, 'chunk').length ? ofName(d, 'chunk') : [{ ...d, its: { x: '0', y: '0', width: l.its.width ?? '0', height: l.its.height ?? '0' } }]).map((c) => ({ x: number(c.its.x), y: number(c.its.y), w: number(c.its.width), h: number(c.its.height), can: canRead(small), ids: () => (how ? idsIn(c.text, how, small) : ofName(c, 'tile').map((t) => number(t.its.gid))) })) : [];
   });
   return {
     w: number(map.its.width), h: number(map.its.height), tw: number(map.its.tilewidth, 16), th: number(map.its.tileheight, 16), flat: (map.its.orientation ?? 'orthogonal') === 'orthogonal', layers,
@@ -80,36 +83,46 @@ function tiledXml(text: string, file: string): Tiled | null {
     marks: deep(map, 'objectgroup').flatMap((g) => ofName(g, 'object')).map((o) => markAt(o.its, props(o))),
   };
 }
-const sheetXml = (t: Tag, file: string): Sheet => { const i = ofName(t, 'image')[0]?.its; return { file: i?.source ? beside(file, i.source) : '', tw: number(t.its.tilewidth, 16), th: number(t.its.tileheight, 16), cols: number(t.its.columns), gap: number(t.its.spacing), edge: number(t.its.margin) }; };
+const sheetXml = (t: Tag, file: string): Sheet => { const i = ofName(t, 'image')[0]?.its, own = i ? [] : ofName(t, 'tile').flatMap((x): [number, { file: string; w: number; h: number }][] => { const p = ofName(x, 'image')[0]?.its; return p?.source ? [[number(x.its.id), { file: beside(file, p.source), w: number(p.width), h: number(p.height) }]] : []; }); return { ...(own.length ? { own: new Map(own) } : {}), file: i?.source ? beside(file, i.source) : '', tw: number(t.its.tilewidth, 16), th: number(t.its.tileheight, 16), cols: number(t.its.columns), gap: number(t.its.spacing), edge: number(t.its.margin) }; };
 const listOf = (v: unknown): Plain[] => (Array.isArray(v) ? v.filter(plain) : []);
-const sheetJson = (t: Plain, file: string): Sheet => ({ file: typeof t.image === 'string' ? beside(file, t.image) : '', tw: number(t.tilewidth, 16), th: number(t.tileheight, 16), cols: number(t.columns), gap: number(t.spacing), edge: number(t.margin) });
+const ownJson = (t: Plain, file: string) => listOf(t.tiles).flatMap((x): [number, { file: string; w: number; h: number }][] => (typeof x.image === 'string' ? [[number(x.id), { file: beside(file, x.image), w: number(x.imagewidth), h: number(x.imageheight) }]] : []));
+const sheetJson = (t: Plain, file: string): Sheet => ({ ...(typeof t.image !== 'string' && ownJson(t, file).length ? { own: new Map(ownJson(t, file)) } : {}), file: typeof t.image === 'string' ? beside(file, t.image) : '', tw: number(t.tilewidth, 16), th: number(t.tileheight, 16), cols: number(t.columns), gap: number(t.spacing), edge: number(t.margin) });
 function tiledJson(map: Plain, file: string): Tiled | null {
   if (!Array.isArray(map.layers) || map.tilewidth === undefined) return null;
   const all = (l: Plain[]): Plain[] => l.flatMap((x) => (x.type === 'group' ? all(listOf(x.layers)) : [x])), its = all(listOf(map.layers));
   const ids = (l: Plain, d: unknown) => () => (Array.isArray(d) ? d.map((n) => number(n)) : typeof d === 'string' ? idsIn(d, 'base64', String(l.compression ?? '') || undefined) : []);
   return {
     w: number(map.width), h: number(map.height), tw: number(map.tilewidth, 16), th: number(map.tileheight, 16), flat: (map.orientation ?? 'orthogonal') === 'orthogonal',
-    layers: its.filter((l) => l.type === 'tilelayer' && l.visible !== false).flatMap((l) => (Array.isArray(l.chunks) ? listOf(l.chunks) : [{ x: 0, y: 0, width: l.width, data: l.data }]).map((c) => ({ x: number(c.x), y: number(c.y), w: number(c.width), ids: ids(l, c.data) }))),
+    layers: its.filter((l) => l.type === 'tilelayer' && l.visible !== false).flatMap((l) => (Array.isArray(l.chunks) ? listOf(l.chunks) : [{ x: 0, y: 0, width: l.width, height: l.height, data: l.data }]).map((c) => ({ x: number(c.x), y: number(c.y), w: number(c.width), h: number(c.height), can: canRead(String(l.compression ?? '') || undefined), ids: ids(l, c.data) }))),
     sets: listOf(map.tilesets).map((t) => ({ first: number(t.firstgid, 1), ...(typeof t.source === 'string' ? { source: beside(file, t.source) } : { own: sheetJson(t, file) }) })),
     marks: its.flatMap((l) => listOf(l.objects)).map((o) => markAt(o, listOf(o.properties).flatMap((p) => [String(p.name ?? ''), ...wordsIn(p.value)]))),
   };
 }
 /** Tiled keeps in the highest bits how a tile is turned. */
 const TURNED = 2 ** 29;
+/** Where a level begins and ends. One without an end has its size in its pieces. */
+function edgeOf(m: Tiled): { x: number; y: number; w: number; h: number } {
+  let x = 0, y = 0, X = m.w, Y = m.h;
+  for (const l of m.layers) { x = Math.min(x, l.x); y = Math.min(y, l.y); X = Math.max(X, l.x + l.w); Y = Math.max(Y, l.y + l.h); }
+  return { x: x * m.tw, y: y * m.th, w: (X - x) * m.tw, h: (Y - y) * m.th };
+}
 function tiledGround(m: Tiled, read: Reads): Ground {
-  const sheets: Ground['sheets'] = [], cells: number[] = [];
-  const sets = m.sets.flatMap((s) => {
+  const sheets: Ground['sheets'] = [], cells: number[] = [], edge = edgeOf(m), alone = new Map<string, number>();
+  // a sheet that can't be drawn stays in the row, so its tiles aren't taken for those of the one before it
+  const sets = m.sets.map((s) => {
     const t = s.own ?? (() => { const text = read(s.source!); if (!text) return null; if (/^\s*\{/.test(text)) return sheetJson(JSON.parse(text) as Plain, s.source!); const at = ofName(xml(text), 'tileset')[0]; return at ? sheetXml(at, s.source!) : null; })();
-    return t?.file && t.cols ? [{ ...t, first: s.first, nr: sheets.push({ file: t.file, tw: t.tw, th: t.th }) - 1 }] : [];
+    return { ...(t ?? { file: '', tw: 0, th: 0, cols: 0, gap: 0, edge: 0 }), first: s.first, nr: t?.file && t.cols ? sheets.push({ file: t.file, tw: t.tw, th: t.th }) - 1 : -1 };
   }).sort((a, b) => b.first - a.first);
   for (const l of m.layers) l.ids().forEach((raw, i) => {
     const id = raw % TURNED, s = id && cells.length < MOST * CELL ? sets.find((x) => x.first <= id) : undefined;
     if (!s) return;
-    const k = id - s.first;
+    const k = id - s.first, one = s.own?.get(k), x = (l.x + (i % l.w)) * m.tw - edge.x, y = (l.y + Math.floor(i / l.w) + 1) * m.th - edge.y;
+    if (one) { let nr = alone.get(one.file); if (nr === undefined) alone.set(one.file, nr = sheets.push({ file: one.file, tw: one.w, th: one.h }) - 1); cells.push(nr, 0, 0, x, y - one.h, Math.floor(raw / TURNED)); }
+    if (s.nr < 0) return;
     // a tile that is higher than the grid stands on its cell
-    cells.push(s.nr, s.edge + (k % s.cols) * (s.tw + s.gap), s.edge + Math.floor(k / s.cols) * (s.th + s.gap), (l.x + (i % l.w)) * m.tw, (l.y + Math.floor(i / l.w) + 1) * m.th - s.th, Math.floor(raw / TURNED));
+    cells.push(s.nr, s.edge + (k % s.cols) * (s.tw + s.gap), s.edge + Math.floor(k / s.cols) * (s.th + s.gap), x, y - s.th, Math.floor(raw / TURNED));
   });
-  return { w: m.w * m.tw, h: m.h * m.th, sheets, cells };
+  return { w: edge.w, h: edge.h, sheets, cells };
 }
 /** Some games keep what happens in a level in a file with the same name, counted in tiles. */
 function besides(file: string, tw: number, th: number, read: Reads): Mark[] {
@@ -128,18 +141,19 @@ function besides(file: string, tw: number, th: number, read: Reads): Mark[] {
 function tiled(text: string, file: string, read: Reads): Level[] {
   const m = /^\s*\{/.test(text) ? tiledJson(JSON.parse(text) as Plain, file) : tiledXml(text, file);
   if (!m) return [];
-  // a level without an end has its size in its pieces
-  const x = Math.min(0, ...m.layers.map((l) => l.x)) * m.tw, y = Math.min(0, ...m.layers.map((l) => l.y)) * m.th;
-  return [{ file, name: nameOf(file), x, y, w: m.w * m.tw - x, h: m.h * m.th - y, marks: [...m.marks, ...besides(file, m.tw, m.th, read)], inside: [], lanes: [], ...(m.flat && m.sets.length ? { ground: () => tiledGround(m, read) } : {}) }];
+  const { x, y, w, h } = edgeOf(m);
+  return [{ file, name: nameOf(file), x, y, w, h, marks: [...m.marks, ...besides(file, m.tw, m.th, read)], inside: [], lanes: [], ...(m.flat && m.sets.length && m.layers.some((l) => l.can) ? { ground: () => tiledGround(m, read) } : {}) }];
 }
 
-function ldtk(text: string, file: string): Level[] {
+function ldtk(text: string, file: string, read: Reads): Level[] {
   const all = JSON.parse(text) as Plain, worlds = listOf(all.worlds).length ? listOf(all.worlds) : [all], defs = plain(all.defs) ? listOf(all.defs.tilesets) : [];
   return worlds.flatMap((world) => {
     // in a row or in a column their place says nothing
     const lies = /free|grid/i.test(String(world.worldLayout ?? ''));
     return listOf(world.levels).map((l): Level => {
-      const layers = listOf(l.layerInstances), part = String(l.identifier ?? l.uid);
+      // each level can stand in a file of its own
+      const far = Array.isArray(l.layerInstances) || typeof l.externalRelPath !== 'string' ? undefined : read(beside(file, l.externalRelPath)), its = far ? (JSON.parse(far) as Plain) : l;
+      const layers = listOf(its.layerInstances), part = String(l.identifier ?? l.uid);
       const marks = layers.flatMap((y) => listOf(y.entityInstances)).map((e) => { const [x, y] = Array.isArray(e.px) ? e.px : [0, 0], w = number(e.width), h = number(e.height), name = String(e.__identifier ?? ''); return { x: number(x) + w / 2, y: number(y) + h / 2, w, h, name, says: [name, ...listOf(e.fieldInstances).flatMap((f) => [String(f.__identifier ?? ''), ...wordsIn(f.__value)])] }; });
       const ground = (): Ground => {
         const sheets: Ground['sheets'] = [], cells: number[] = [];
@@ -255,13 +269,13 @@ function godotLevel(file: string, marks: Mark[], inside: Inside[], lanes: Point[
   return { file, name: nameOf(file), x, y, w, h, marks, inside, lanes, ...(flat && drawn ? { ground } : {}) };
 }
 
-const nameOf = (file: string) => { const t = posix.basename(file).replace(/\.\w+$/, '').replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
+const nameOf = (file: string) => { const t = posix.basename(file).replace(/\.\w+$/, '').replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/([a-z]{3})(\d)/g, '$1 $2').replace(/[_-]+/g, ' ').trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
 /** What a level can be called. */
 export const LEVEL = /\.(?:tmx|tmj|ldtk|tscn|json)$/i;
 /** Empty for a file that is no level. Throws when it can't be read. */
 export function levelsOf(text: string, file: string, home: string, read: Reads): Level[] {
   if (/\.(?:tmx|tmj)$/i.test(file)) return tiled(text, file, read);
-  if (/\.ldtk$/i.test(file)) return ldtk(text, file);
+  if (/\.ldtk$/i.test(file)) return ldtk(text, file, read);
   if (/\.tscn$/i.test(file)) return godot(text, file, home, read);
   return /"tilewidth"\s*:/.test(text) && /"layers"\s*:/.test(text) ? tiled(text, file, read) : [];
 }

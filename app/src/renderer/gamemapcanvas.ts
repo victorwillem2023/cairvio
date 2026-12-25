@@ -43,20 +43,25 @@ export class GameCanvas {
   private w = 1; private h = 1; private dpr = 1;
   private grounds: Grounds | null = null;
   private readonly g: CanvasRenderingContext2D;
-  readonly pictures: Pictures;
+  /** New ones when the files were read again: a picture can have changed too. */
+  pictures: Pictures;
   private readonly watch: ResizeObserver;
   /** `left`: what a panel takes of it. */
   constructor(private readonly canvas: HTMLCanvasElement, private readonly project: string, private readonly left: () => { left: number; bottom: number }, private readonly on: { pick: (thing: number | null) => void; pictures: () => void }) {
     this.g = canvas.getContext('2d')!;
-    this.pictures = new Pictures(project, () => { this.dirty = true; on.pictures(); });
+    this.pictures = this.fresh();
     this.watch = new ResizeObserver(() => this.size()); this.watch.observe(canvas); this.size();
     this.hands(); this.frame = requestAnimationFrame((t) => this.tick(t));
   }
+  private fresh() { return new Pictures(this.project, () => { this.dirty = true; this.on.pictures(); }); }
   leave() { cancelAnimationFrame(this.frame); this.watch.disconnect(); this.grounds?.leave(); }
 
   show(to: Shown) {
     const was = this.now;
     this.now = to; this.dirty = true;
+    // what was under the mouse can have another number now, or be gone
+    if (was?.scene !== to.scene) { this.over = null; this.seen = []; }
+    if (was && was.content.mark !== to.content.mark) { this.pictures = this.fresh(); this.on.pictures(); }
     if (was?.scene.places !== to.scene.places) { this.grounds?.leave(); this.grounds = to.scene.places.length ? new Grounds(this.project, to.scene.places, this.pictures, () => { this.dirty = true; }) : null; }
     if (was?.content !== to.content) this.near = new Map(to.content.world.areas.flatMap((a, i) => a.places.map((p): [number, number] => [p, i])));
     this.lines = to.picked === null ? [] : this.linesOf(to, to.picked);
@@ -102,7 +107,7 @@ export class GameCanvas {
     if (b) this.fit({ x: b.x - 60, y: b.y - 60, w: b.w + 120, h: b.h + 120 }, 2.2);
   }
   private fit(b: Box, most: number) {
-    const { left, bottom } = this.left(), W = Math.max(120, this.w - left), H = Math.max(120, this.h - bottom), z = Math.min(most, (W - 90) / Math.max(1, b.w), (H - 90) / Math.max(1, b.h));
+    const { left, bottom } = this.left(), W = Math.max(120, this.w - left), H = Math.max(120, this.h - bottom), z = Math.min(most, (W - 56) / Math.max(1, b.w), (H - 56) / Math.max(1, b.h));
     this.goal = { x: b.x + b.w / 2 - (left / 2) / z, y: b.y + b.h / 2 + (bottom / 2) / z, z };
     if (still() || !this.was) { this.eye = this.goal; this.goal = null; }
     this.dirty = true;
@@ -159,6 +164,7 @@ export class GameCanvas {
     if (now.scene.rings.length) this.paintRings(now, px, quiet);
     if (quiet) this.paintLines(px, t);
     this.paintDots(now, px, sight);
+    if (now.scene.places.length && !quiet) this.paintNames(now, px, sight);
     this.paintOver(now, px);
   }
   private label(t: string, x: number, y: number, size: number, color: string, bold = 500) { const { g } = this; g.font = `${bold} ${size}px ${FONT}`; g.lineWidth = size * 0.32; g.strokeStyle = '#07090c'; g.strokeText(t, x, y); g.fillStyle = color; g.fillText(t, x, y); }
@@ -175,7 +181,15 @@ export class GameCanvas {
       const wide = p.w * z, n = mode.kind === 'strong' ? mode.at.get(p.id) : undefined;
       g.globalAlpha = quiet ? 0.3 : 0.8; g.strokeStyle = '#35545599'; g.lineWidth = px; g.strokeRect(p.x, p.y, p.w, p.h);
       if (n !== undefined) { g.globalAlpha = quiet ? 0.14 : 0.42; g.fillStyle = heat(n, least, most); g.fillRect(p.x, p.y, p.w, p.h); if (!quiet && wide > 26) { g.globalAlpha = 1; this.label(String(n), p.x + p.w / 2, p.y + p.h / 2 + 7 * px, Math.min(26, Math.max(13, wide * 0.2)) * px, '#fff', 600); } }
-      if (!quiet && wide > Math.max(72, p.name.length * 7)) { g.globalAlpha = 0.9; this.label(p.name, p.x + p.w / 2, p.y + 15 * px, 13 * px, '#c9d6d3'); }
+    }
+  }
+  /** Over the marks, or nobody could read them. */
+  private paintNames({ scene, mode }: Shown, px: number, sight: Box) {
+    this.g.globalAlpha = 0.95;
+    for (const p of scene.places) {
+      const wide = p.w * this.eye.z;
+      if (wide < 58 || p.name.length * 6.4 > wide || p.x > sight.x + sight.w || p.x + p.w < sight.x || p.y > sight.y + sight.h || p.y + p.h < sight.y || mode.kind === 'some') continue;
+      this.label(p.name, p.x + p.w / 2, p.y + 14 * px, 12 * px, '#dbe6e4');
     }
   }
   private paintRoad({ scene, mode }: Shown, px: number, quiet: boolean) {
@@ -183,7 +197,7 @@ export class GameCanvas {
     g.globalAlpha = 1; g.strokeStyle = '#2b353e'; g.lineWidth = wide + 18; way(r.line); g.strokeStyle = '#10151a'; g.lineWidth = wide + 18 - 2 * px; way(r.line);
     if (mode.kind === 'quiet' && r.quiet) { g.strokeStyle = '#f27f7626'; g.lineWidth = wide + 18; way(r.quiet.line); }
     g.strokeStyle = '#3b4751'; g.lineWidth = px; g.beginPath(); for (const { a, b } of r.ticks) { g.moveTo(...a); g.lineTo(...b); } g.stroke();
-    const every = r.ticks.length > 1 && Math.hypot(r.ticks[1]!.a[0] - r.ticks[0]!.a[0], r.ticks[1]!.a[1] - r.ticks[0]!.a[1]) < 34 * px ? 2 : 1;
+    const every = r.ticks.length > 1 && Math.hypot(r.ticks[1]!.a[0] - r.ticks[0]!.a[0], r.ticks[1]!.a[1] - r.ticks[0]!.a[1]) < 60 * px ? 2 : 1;
     r.ticks.forEach(({ at, a, b }, i) => { if (i % every) return; g.globalAlpha = quiet ? 0.35 : 1; this.label(String(at), a[0] * 1.09 - b[0] * 0.09, a[1] * 1.09 - b[1] * 0.09 + 4 * px, 13 * px, '#c2cad3', 600); });
   }
   private paintRings({ scene, content, looks, hidden }: Shown, px: number, quiet: boolean) {
@@ -228,7 +242,7 @@ export class GameCanvas {
       g.globalAlpha = lit ? 1 : picked !== null ? 0.12 : 0.3;
       if (picked === null) this.seen.push(d);
       const p = faces ? this.pictures.of(t.picture) : undefined;
-      if (p) this.picture(p, d.x, d.y, size); else this.mark(l, d.x, d.y, Math.max((z < 0.12 ? 1.2 : 2) * px, Math.min(3.6 * px, scene.shape === 'world' ? 3.6 : 7)), px);
+      if (p) this.picture(p, d.x, d.y, size); else this.mark(l, d.x, d.y, Math.max((scene.shape !== 'world' ? 2 : z < 0.35 ? 1.5 : 2) * px, Math.min(3.6 * px, scene.shape === 'world' ? 3.6 : 7)), px);
       if (lit && z > (scene.shape === 'web' ? 0.8 : 2.4) && names++ < 260) this.label(t.name.length > 22 ? `${t.name.slice(0, 20)}…` : t.name, d.x, d.y + (p ? size / 2 : 0) + (scene.shape === 'web' ? 15 : 12) * px, 12 * px, '#dfe5e8');
     }
   }

@@ -125,6 +125,23 @@ describe('the numbers in the game', () => {
     put('game/data/foes.json', foes);
     await expect(keepBalance(dir, { 'hp.rat': 3 }, after.mark)).rejects.toThrow('changed in your game');
   });
+  test('two things with one name are left out, because a change could land on the wrong one', async () => {
+    game();
+    const foes = '[{"id":"wolf","hp":10},{"id":"wolf","hp":77},{"id":"cave bat","hp":5},{"id":"cave_bat","hp":6},{"id":"rat","hp":3}]';
+    put('game/data/foes.json', foes); put('game/balance.json', '{ "hp": { "at": "data/foes.json *.hp" } }');
+    const b = await readBalance(dir);
+    expect(b.nums.filter((n) => n.key.startsWith('hp.')).map((n) => n.key)).toEqual(['hp.rat']);
+    expect(b.odd!.join()).toContain('“hp.wolf”');
+    await keepBalance(dir, { 'hp.wolf': 20, 'hp.rat': 4 }, b.mark);
+    expect(text('game/data/foes.json')).toBe(foes.replace('"hp":3', '"hp":4'));
+  });
+  test('a data file somebody is half way through is named, and the other numbers stay', async () => {
+    game();
+    put('game/data/foes.json', '{"wolves": [1, 2}'); put('game/balance.json', '{ "hp": { "at": "data/foes.json *.hp" }, "gold": { "value": 5 } }');
+    const b = await readBalance(dir);
+    expect(b.nums.map((n) => n.key)).toContain('gold');
+    expect(b.odd).toEqual(['data/foes.json can’t be read, so its numbers aren’t here. Ask your agent to repair it.']);
+  });
   test.skipIf(process.platform === 'win32')('a number is never read from a file outside the project', async () => {
     game();
     const away = mkdtempSync(join(tmpdir(), 'away '));

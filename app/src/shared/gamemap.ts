@@ -31,7 +31,7 @@ export function stepsOf(c: Content): { field: string; word: string; at: Map<numb
 /** Every shape this game can have. The first one says most. */
 export function shapesOf(c: Content): Shape[] {
   const out: Shape[] = [];
-  if (c.world.places.length && c.world.stands.length) out.push('world');
+  if (c.world.places.length && (c.world.stands.length || !c.things.length)) out.push('world');
   if (stepsOf(c)) out.push('road');
   if (c.things.length) out.push('web');
   return out;
@@ -147,7 +147,7 @@ const MOSTLY = 0.4;
 /** Things that no level file names, though most of their sort do stand somewhere. */
 export function nowhereOf(c: Content, only: ReadonlySet<number>): { shelf: number; ids: number[] }[] {
   if (!c.world.places.length) return [];
-  const here = new Set(c.world.stands.map((s) => s.thing));
+  const here = new Set([...c.world.stands.map((s) => s.thing), ...c.world.common]);
   return c.shelves.flatMap((s, shelf) => { if (!only.has(shelf)) return []; const its = c.things.filter((t) => t.shelf === shelf), ids = its.filter((t) => !here.has(t.id)).map((t) => t.id); return ids.length && its.length - ids.length >= Math.max(2, s.many * MOSTLY) ? [{ shelf, ids }] : []; });
 }
 

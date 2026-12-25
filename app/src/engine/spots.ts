@@ -40,15 +40,16 @@ function numbersIn(text: string): Map<string, [number, number]> {
   return found;
 }
 function inJson(text: string, way: string[]): Spot[] {
-  const at = numbersIn(text), out: Spot[] = [];
+  // first the strict reader: a file that is broken stops there, and the search for spots only sees a whole one
+  const all: unknown = JSON.parse(text.replace(/^\uFEFF/, '')), at = numbersIn(text), out: Spot[] = [];
   const go = (v: unknown, i: number, path: string[], names: string[], row: string[]): void => {
     if (i === way.length) { const place = at.get(JSON.stringify(path)); if (real(v) && place) out.push({ names, row, value: v, from: place[0], to: place[1] }); return; }
-    const step = way[i]!, all: [raw: string, id: string, v: unknown][] = Array.isArray(v) ? v.map((x, n) => [String(n), idOf(x) ?? String(n), x]) : plain(v) ? Object.entries(v).map(([k, x]) => [k, k, x]) : [];
-    if (step === '*') { for (const [raw, id, x] of all) go(x, i + 1, [...path, raw], [...names, id], [...row, calledIn(x, id)]); return; }
-    const one = all.find(([, id]) => id === step) ?? all.find(([raw]) => raw === step);
+    const step = way[i]!, its: [raw: string, id: string, v: unknown][] = Array.isArray(v) ? v.map((x, n) => [String(n), idOf(x) ?? String(n), x]) : plain(v) ? Object.entries(v).map(([k, x]) => [k, k, x]) : [];
+    if (step === '*') { for (const [raw, id, x] of its) go(x, i + 1, [...path, raw], [...names, id], [...row, calledIn(x, id)]); return; }
+    const one = its.find(([, id]) => id === step) ?? its.find(([raw]) => raw === step);
     if (one) go(one[2], i + 1, [...path, one[0]], names, row);
   };
-  go(JSON.parse(text.replace(/^\uFEFF/, '')), 0, [], [], []);
+  go(all, 0, [], [], []);
   return out;
 }
 /** A Godot resource: only what it says about itself, and not the smaller ones inside it. */
@@ -68,6 +69,6 @@ export function spotsIn(text: string, file: string, way: string): Spot[] {
   return !steps.length ? [] : /\.tres$/i.test(file) ? inGodot(text, steps) : inJson(text, steps);
 }
 /** What a person calls the thing in a resource: its own name, or that of its file. */
-export const resourceName = (text: string, file: string) => /^(?:name|display_name|title) = "([^"\n]+)"/m.exec(text)?.[1]?.trim() ?? spoken(posix.basename(file).replace(/\.[^.]+$/, ''));
+export const resourceName = (text: string, file: string) => /^(?:name|display_name|title) = "([^"\n]+)"/m.exec(text.slice(Math.max(0, text.search(/^\[resource\]/m))))?.[1]?.trim() ?? spoken(posix.basename(file).replace(/\.[^.]+$/, ''));
 /** The same text with another number in this spot. A Godot number with a fraction keeps one, or it becomes another sort of number. */
 export const withSpot = (text: string, file: string, s: Spot, value: number) => { const is = text.slice(s.from, s.to), put = /\.tres$/i.test(file) && is.includes('.') && Number.isInteger(value) ? `${value}.0` : String(value); return text.slice(0, s.from) + put + text.slice(s.to); };

@@ -12,6 +12,8 @@ export interface Stand {
   by?: number;
   /** How strong it is there, when the file says so. */
   level?: number;
+  /** So many of it there are in this place, when not all of them are drawn. */
+  many?: number;
 }
 /** Two places that lead to each other. */
 export interface Way { from: number; to: number; a: Point; b: Point }
@@ -23,8 +25,10 @@ export interface World {
   lanes: Point[][];
   /** Whether the game's own files say how the levels lie. Otherwise they lie by their doors. */
   laid: 'files' | 'doors';
+  /** Things that nearly every level names in a text. They have no place of their own. */
+  common: number[];
 }
-export const NOWHERE: World = { places: [], areas: [], stands: [], ways: [], lanes: [], laid: 'files' };
+export const NOWHERE: World = { places: [], areas: [], stands: [], ways: [], lanes: [], laid: 'files', common: [] };
 
 /** The ground of one level, as pieces of the game's own pictures. Six numbers for each piece: which sheet, where on it, where on the ground, and how it is turned (1 over its corner, 2 upside down, 4 mirrored). */
 export interface Ground { w: number; h: number; sheets: { file: string; tw: number; th: number }[]; cells: number[] }

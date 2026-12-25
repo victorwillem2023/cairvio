@@ -49,7 +49,8 @@ async function draw(g: Ground, pictures: Pictures, by: number): Promise<Drawn> {
     // a hair too big, so no seam shows between two tiles that are drawn small
     x.drawImage(p, sx, sy, s.tw, s.th, 0, 0, s.tw + (by < 1 ? 0.4 : 0), s.th + (by < 1 ? 0.4 : 0));
   }
-  x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-atop'; x.fillStyle = 'rgb(7 11 16 / 46%)'; x.fillRect(0, 0, c.width, c.height);
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-atop'; // cooler and calmer than the game itself, so the marks are what somebody sees first
+  x.fillStyle = 'rgb(12 34 46 / 34%)'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = 'rgb(7 10 14 / 38%)'; x.fillRect(0, 0, c.width, c.height);
   return c;
 }
 
@@ -57,6 +58,8 @@ async function draw(g: Ground, pictures: Pictures, by: number): Promise<Drawn> {
 export class Grounds {
   private readonly small = new Map<number, Drawn | null>();
   private readonly sharp = new Map<number, Drawn>();
+  /** Nothing in these can be drawn, so nobody asks again. */
+  private readonly empty = new Set<number>();
   private readonly tiles = new Map<number, Promise<Ground | null>>();
   private readonly by: number;
   private busy = false;
@@ -71,7 +74,7 @@ export class Grounds {
   /** Draws what is in sight first, and the rest behind it. */
   want(seen: readonly Place[], zoom: number) {
     if (this.busy || this.gone) return;
-    const rough = seen.find((p) => p.ground && !this.small.has(p.id)), near = this.by < 1 && zoom > this.by * 1.2 ? seen.filter((p) => p.ground && p.w * p.h <= LARGEST).slice(0, SHARP) : [];
+    const rough = seen.find((p) => p.ground && !this.small.has(p.id)), near = this.by < 1 && zoom > this.by * 1.2 ? seen.filter((p) => p.ground && !this.empty.has(p.id) && p.w * p.h <= LARGEST).slice(0, SHARP) : [];
     const fine = rough ? undefined : near.find((p) => !this.sharp.has(p.id)), other = rough ?? (fine ? undefined : this.places.find((p) => p.ground && !this.small.has(p.id)));
     if (!other && !fine) return;
     this.busy = true;
@@ -81,6 +84,7 @@ export class Grounds {
     let g = this.tiles.get(p.id);
     if (!g) this.tiles.set(p.id, g = cairvio.map.ground(this.project, p.file, p.part).catch(() => null));
     const ground = await g, made = ground?.cells.length ? await draw(ground, this.pictures, near ? 1 : this.by) : null;
+    if (!made) this.empty.add(p.id);
     if (this.tiles.size > 60) this.tiles.delete(this.tiles.keys().next().value!);
     if (!near) { this.small.set(p.id, made); return; }
     for (const id of [...this.sharp.keys()]) if (this.sharp.size >= SHARP && !near.some((x) => x.id === id)) this.sharp.delete(id);

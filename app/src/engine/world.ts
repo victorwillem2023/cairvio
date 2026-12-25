@@ -16,9 +16,13 @@ const SHORT = 3;
 const EVERYWHERE = 0.6, MANY_PLACES = 10;
 /** So many of one thing in one level say no more than this many. */
 const CROWD = 40;
+/** What another thing brings is shown this often in one place: a field has the same animals everywhere. */
+const BROUGHT = 3;
 const STRONG = /^(?:level|lvl|(?:max ?)?(?:hp|health))$/i;
 
-type Finds = (says: string[], last?: string) => number[];
+/** `loose`: only a word in a longer text. */
+interface Hit { id: number; loose: boolean }
+type Finds = (says: string[], last?: string) => Hit[];
 /** Finds which things some words name. */
 function finder(c: Content): Finds {
   const { meet } = meeting(c), on = new Set(meet.length ? meet : c.shelves.map((_, i) => i)), ties = c.things.map(() => 0), by = new Map<string, Thing>(), exact = new Map<string, Thing>();
@@ -31,10 +35,10 @@ function finder(c: Content): Finds {
     if (k.length >= SHORT && !/^\d+$/.test(k) && (!had || ties[t.id]! > ties[had.id]!)) by.set(k, t);
   }
   return (says, name) => {
-    const out = new Set<number>(), take = (s: string) => { const t = exact.get(s) ?? by.get(bare(s)); if (t) out.add(t.id); return Boolean(t); };
-    for (const s of says) if (!take(s) && /[\s,;:|]/.test(s)) for (const w of s.split(/[^\w./-]+/)) if (w.length >= SHORT) take(w);
-    if (name && !out.size) take(name.replace(/[\s_-]*\d+$/, ''));
-    return [...out];
+    const out = new Map<number, Hit>(), take = (s: string, loose: boolean) => { const t = exact.get(s) ?? by.get(bare(s)); if (t && !(loose && out.has(t.id))) out.set(t.id, { id: t.id, loose }); return Boolean(t); };
+    for (const s of says) if (!take(s, false) && /[\s,;:|]/.test(s)) for (const w of s.split(/[^\w./-]+/)) if (w.length >= SHORT) take(w, true);
+    if (name && !out.size) take(name.replace(/[\s_-]*\d+$/, ''), false);
+    return [...out.values()];
   };
 }
 
@@ -44,35 +48,36 @@ const spread = (n: number): Point => { const a = n * 2.399963, r = Math.sqrt((n 
 const AREA = 48;
 /** Beside each other around one spot, the first one on it. */
 const around = (n: number): Point => { const a = n * 2.399963, r = 24 * Math.sqrt(n % 40); return [Math.cos(a) * r, Math.sin(a) * r]; };
-interface Named { mark: Mark; ids: number[] }
+interface Named { mark: Mark; hits: Hit[] }
 
 /** Which files are one thing, and which are places. In Godot both are scenes. */
 function sortOut(levels: Level[], find: Finds): { places: Level[]; named: Map<Level, Named[]> } {
   const held = new Set(levels.flatMap((l) => l.inside.map((i) => i.file))), isThing = new Map<string, number>(), all = new Map<Level, Named[]>();
   // a door to the ford names a level, and not the trader at the ford; and what a scene itself is called is the name of the place
   const said = (l: Level, m: Mark) => m.says.filter((s, i) => !LEVEL.test(s) && !(i === 0 && m === l.marks[0] && /\.tscn$/i.test(l.file)));
-  const read = (l: Level) => l.marks.map((mark): Named => { const its = mark.says.flatMap((s) => isThing.get(s) ?? []); return { mark, ids: its.length ? [...new Set(its)] : find(said(l, mark), mark === l.marks[0] && /\.tscn$/i.test(l.file) ? '' : mark.name) }; }).filter((n) => n.ids.length);
+  const read = (l: Level) => l.marks.map((mark): Named => { const its = mark.says.flatMap((s) => isThing.get(s) ?? []); return { mark, hits: its.length ? [...new Set(its)].map((id) => ({ id, loose: false })) : find(said(l, mark), mark === l.marks[0] && /\.tscn$/i.test(l.file) ? '' : mark.name) }; }).filter((n) => n.hits.length);
   for (const l of levels) if (/\.tscn$/i.test(l.file) && !l.ground) {
-    const own = find([l.file], ''), root = l.marks[0] ? find(l.marks[0].says) : [], inIt = new Set(read(l).flatMap((n) => n.ids)), one = own[0] ?? (root.length === 1 ? root[0] : inIt.size === 1 && held.has(l.file) ? [...inIt][0] : undefined);
+    const own = find([l.file], ''), root = l.marks[0] ? find(l.marks[0].says) : [], inIt = new Set(read(l).flatMap((n) => n.hits.map((h) => h.id))), one = own[0]?.id ?? (root.length === 1 ? root[0]!.id : inIt.size === 1 && held.has(l.file) ? [...inIt][0] : undefined);
     if (one !== undefined) isThing.set(l.file, one);
   }
   for (const l of levels) all.set(l, read(l));
-  const places = levels.filter((l) => !isThing.has(l.file) && (!/\.tscn$/i.test(l.file) || l.ground || all.get(l)!.length || l.lanes.length));
+  const places = levels.filter((l) => l.w > 0 && l.h > 0 && !isThing.has(l.file) && (!/\.tscn$/i.test(l.file) || l.ground || all.get(l)!.length || l.lanes.length));
   return { places, named: all };
 }
 
 /** Which place a mark leads to: its file names another level. */
 function doorsOf(places: Level[]): { from: number; to: number; mark: Mark }[] {
   const by = new Map<string, number>(), exact = new Map<string, number>();
-  places.forEach((l, i) => { exact.set(l.part ?? l.file, i); by.set(bare(l.part ?? l.file), i); });
+  // two levels with one name in two folders: only the way to the file says which one is meant
+  places.forEach((l, i) => { const k = bare(l.part ?? l.file); exact.set(l.part ?? l.file, i); by.set(k, by.has(k) ? -1 : i); });
   return places.flatMap((l, from) => {
     const inIt = new Set(l.inside.map((i) => i.file)), out: { from: number; to: number; mark: Mark }[] = [], tiled = !/\.tscn$/i.test(l.file);
     for (const mark of l.marks) {
       const to = new Set<number>();
       for (const s of mark.says) for (const w of [s, ...(tiled ? s.split(/[\s,;|]+/) : [])]) {
         if (inIt.has(w) || w.length < SHORT) continue;
-        const at = exact.get(w.replace(/^res:\/\//, '')) ?? (tiled || /\.tscn$/.test(w) ? by.get(bare(w)) : undefined);
-        if (at !== undefined && at !== from) to.add(at);
+        const at = exact.get(posix.normalize(posix.join(posix.dirname(l.file), w))) ?? exact.get(w.replace(/^res:\/\//, '')) ?? (tiled || /\.tscn$/.test(w) ? by.get(bare(w)) : undefined);
+        if (at !== undefined && at >= 0 && at !== from) to.add(at);
       }
       for (const t of to) out.push({ from, to: t, mark });
     }
@@ -113,8 +118,10 @@ function groupsOf(places: Level[], doors: { from: number; to: number; mark: Mark
   for (const i of free) if (places[i]!.at) { const l = files.get(places[i]!.file); if (l) l.push(i); else files.set(places[i]!.file, [i]); }
   for (const [f, g] of files) { for (const i of g) { [boxes[i]!.x, boxes[i]!.y] = places[i]!.at!; free.delete(i); } groups.push({ name: titled(f), its: g }); }
   // a scene that lies in another one, at the spot where that one has it
-  const hosts = places.map((l) => l.inside.flatMap((s) => { const i = of.get(s.file); return i !== undefined && free.has(i) ? [{ i, s }] : []; }));
-  places.forEach((l, i) => { const its = hosts[i]!; if (its.length && free.has(i)) { const g = [i]; free.delete(i); for (const { i: k, s } of its) if (free.has(k)) { boxes[k]!.x = s.x + places[k]!.x - l.x; boxes[k]!.y = s.y + places[k]!.y - l.y; free.delete(k); g.push(k); } groups.push({ name: l.name, its: g }); } });
+  const hosts = places.map((l) => l.inside.flatMap((s) => { const i = of.get(s.file); return i !== undefined && places[i] !== l ? [{ i, s }] : []; })), held = new Set(hosts.flatMap((h) => h.map((x) => x.i)));
+  // from the outermost one inwards
+  const fill = (i: number, g: number[]) => { free.delete(i); g.push(i); for (const { i: k, s } of hosts[i]!) if (free.has(k)) { boxes[k]!.x = boxes[i]!.x + s.x + places[k]!.x - places[i]!.x; boxes[k]!.y = boxes[i]!.y + s.y + places[k]!.y - places[i]!.y; fill(k, g); } return g; };
+  for (const top of [true, false]) places.forEach((l, i) => { if (hosts[i]!.length && free.has(i) && (!top || !held.has(i))) groups.push({ name: l.name, its: fill(i, []) }); });
   const told = groups.some((g) => g.its.length > 1);
   while (free.size) {
     const g = [[...free].sort((a, b) => doors.filter((d) => d.from === b).length - doors.filter((d) => d.from === a).length || a - b)[0]!];
@@ -144,29 +151,33 @@ function mapsOf(texts: ReadonlyMap<string, string>): Lies[] {
 }
 
 /** What stands where. What a shop sells and what a group of enemies is made of stands there too, by the one that brings it. */
-function standsIn(c: Content, places: Level[], named: Map<Level, Named[]>, boxes: Box[]): Stand[] {
+function standsIn(c: Content, places: Level[], named: Map<Level, Named[]>, boxes: Box[]): { stands: Stand[]; common: number[] } {
   const out: Stand[] = [], inHow = new Map<number, Set<number>>(), gives = c.things.map((): Content['ties'] => []);
   for (const t of c.ties) if (t.how === 'gives' || t.how === 'sells' || (t.how === 'names' && (t.chance !== undefined || t.level !== undefined || t.many !== undefined || c.things[t.to]!.nums.some(([k]) => STRONG.test(k))))) gives[t.from]!.push(t);
-  places.forEach((l, place) => { for (const n of named.get(l)!) for (const id of n.ids) { const s = inHow.get(id); if (s) s.add(place); else inHow.set(id, new Set([place])); } });
-  const word = (id: number) => places.length >= MANY_PLACES && inHow.get(id)!.size > places.length * EVERYWHERE;
+  places.forEach((l, place) => { for (const n of named.get(l)!) for (const { id, loose } of n.hits) if (loose) { const s = inHow.get(id); if (s) s.add(place); else inHow.set(id, new Set([place])); } });
+  const word = new Set(places.length >= MANY_PLACES ? [...inHow].filter(([, p]) => p.size > places.length * EVERYWHERE).map(([id]) => id) : []);
   places.forEach((l, place) => {
-    const box = boxes[place]!, had = new Map<string, number>(), many = new Map<number, number>();
+    const box = boxes[place]!, had = new Set<string>(), many = new Map<number, { all: number; drawn: number; first: Stand }>();
     const put = (id: number, m: Mark, n: number, more: Partial<Stand>, one: boolean) => {
       const loose = m.x === undefined || m.y === undefined, w = loose ? l.w * 0.6 : m.w, h = loose ? l.h * 0.6 : m.h, [a, b] = one ? [0, 0] : w >= AREA || h >= AREA ? spread(n).map((v, i) => v * (i ? h : w) / 2) as Point : around(n);
       const x = Math.min(box.w - 4, Math.max(4, (loose ? l.w / 2 : m.x! - l.x) + a)), y = Math.min(box.h - 4, Math.max(4, (loose ? l.h / 2 : m.y! - l.y) + b));
-      const once = `${id} ${Math.round(x / 6)} ${Math.round(y / 6)}`, k = (many.get(id) ?? 0) + 1;
-      if (had.has(once) || k > CROWD) return;
-      had.set(once, out.length); many.set(id, k);
-      out.push({ thing: id, place, x: Math.round(box.x + x), y: Math.round(box.y + y), ...(loose ? { loose: true as const } : {}), ...more });
+      const once = `${id} ${Math.round(x / 6)} ${Math.round(y / 6)}`, k = many.get(id);
+      if (k) k.all++;
+      if (had.has(once) || (k && k.drawn >= (more.by === undefined ? CROWD : BROUGHT))) return;
+      const stand: Stand = { thing: id, place, x: Math.round(box.x + x), y: Math.round(box.y + y), ...(loose ? { loose: true as const } : {}), ...more };
+      had.add(once); out.push(stand);
+      if (k) k.drawn++; else many.set(id, { all: 1, drawn: 1, first: stand });
     };
-    for (const { mark, ids } of named.get(l)!) {
+    for (const { mark, hits } of named.get(l)!) {
       let n = 0;
-      const its = ids.filter((id) => !word(id));
+      const its = hits.filter((h) => !(h.loose && word.has(h.id))).map((h) => h.id);
       for (const id of its) put(id, mark, n++, {}, its.length === 1 && mark.x !== undefined);
       for (const id of its) for (const t of gives[id]!) put(t.to, mark, ++n, { by: id, ...(t.level !== undefined ? { level: t.level } : {}) }, false);
     }
+    for (const { all, drawn, first } of many.values()) if (all > drawn) first.many = all;
   });
-  return out;
+  const here = new Set(out.map((s) => s.thing));
+  return { stands: out, common: [...word].filter((id) => !here.has(id)) };
 }
 
 const sum = (ids: number[], of: number[]) => ids.reduce((n, i) => n + of[i]!, 0);
@@ -176,6 +187,12 @@ export function worldOf(levels: Level[], c: Content, texts: ReadonlyMap<string, 
   if (!all.length) return NOWHERE;
   inRows(boxes, groups);
   const places = all.map((l, id): Place => { const b = boxes[id]!; return { id, name: l.name, file: l.file, ...(l.part ? { part: l.part } : {}), x: Math.round(b.x), y: Math.round(b.y), w: Math.round(l.w), h: Math.round(l.h), ...(l.ground ? { ground: true as const } : {}) }; });
+  // "Spyder route 1" beside "Spyder route 2": what all of them begin with says nothing
+  for (const { its } of groups) {
+    const first = new Map<string, number>(), word = (i: number) => places[i]!.name.split(' ')[0]!;
+    for (const i of its) first.set(word(i), (first.get(word(i)) ?? 0) + 1);
+    for (const i of its) { const p = places[i]!, rest = p.name.slice(word(i).length + 1); if (its.length >= 5 && first.get(word(i))! > its.length / 2 && rest) p.name = rest.charAt(0).toUpperCase() + rest.slice(1); }
+  }
   const spot = (i: number, m?: Mark): Point => { const p = places[i]!, l = all[i]!, x = m?.x === undefined ? p.w / 2 : m.x - l.x, y = m?.y === undefined ? p.h / 2 : m.y - l.y; return [Math.round(p.x + Math.min(p.w, Math.max(0, x))), Math.round(p.y + Math.min(p.h, Math.max(0, y)))]; };
   const ways: Way[] = [], had = new Set<string>();
   for (const d of doors) {
@@ -185,8 +202,8 @@ export function worldOf(levels: Level[], c: Content, texts: ReadonlyMap<string, 
     ways.push({ from: d.from, to: d.to, a: spot(d.from, d.mark), b: spot(d.to, doors.find((x) => x.from === d.to && x.to === d.from)?.mark) });
   }
   const lanes = all.flatMap((l, i) => l.lanes.map((p) => p.map(([x, y]): Point => [Math.round(places[i]!.x + x - l.x), Math.round(places[i]!.y + y - l.y)])));
-  const stands = standsIn(c, all, named, boxes), busy = places.map(() => 0);
+  const { stands, common } = standsIn(c, all, named, boxes), busy = places.map(() => 0);
   for (const s of stands) busy[s.place]!++;
-  const areas = groups.map((g) => ({ name: g.name, places: g.its })).sort((a, b) => sum(b.places, busy) - sum(a.places, busy) || b.places.length - a.places.length);
-  return { places, areas, stands, ways, lanes, laid: told ? 'files' : 'doors' };
+  const areas = groups.map((g, i) => ({ name: groups.slice(0, i).some((x) => x.name === g.name) ? `${g.name} ${i + 1}` : g.name, places: g.its })).sort((a, b) => sum(b.places, busy) - sum(a.places, busy) || b.places.length - a.places.length);
+  return { places, areas, stands, ways, lanes, laid: told ? 'files' : 'doors', common };
 }

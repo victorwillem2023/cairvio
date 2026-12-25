@@ -69,7 +69,7 @@ export function handlePartMap(handle: Handle, { file, written, known, mayChange,
   /** The same question twice at once is one question: it costs some of the person's plan. */
   const asked = new Map<string, ReturnType<PartFinder>>();
   handle('map', async (project: string): Promise<MapNow> => ({ ...readPieces(known(project)), game: await game(project), kept: shelf.of(project), next: readNext(project) }));
-  const codeNow = async (project: string) => codeOfParts(readPieces(project).pieces, await family(project));
+  const codeNow = async (project: string) => codeOfParts(readPieces(project).pieces, await family(project), await game(project));
   handle('map-code', (project: string) => codeNow(known(project)));
   handle('map-content', async (project: string, mark: string) => { const now = await contentOf(known(project)); return now.mark === mark ? null : now; });
   handle('map-ground', (project: string, file: string, part?: string) => groundOf(known(project), String(file), part));

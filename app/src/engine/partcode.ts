@@ -103,12 +103,12 @@ async function dataOf(folder: string): Promise<DataFiles> {
   const uses = new Map(ties.flatMap((t): [string, [string, string]][] => { const [a, b] = [at(t.from), at(t.to)]; return a === b ? [] : [[`${a}\n${b}`, [a, b]]]; }));
   return { files: [...new Set(things.map((t) => at(t.id)))], uses: [...uses.values()] };
 }
-/** The code of every part as it is now. `family`: the project with the repos it is built on. */
-export async function codeOfParts(pieces: readonly Piece[], family: Family): Promise<Record<string, PartCode>> {
+/** The code of every part as it is now. `family`: the project with the repos it is built on. `game`: its data files count too. */
+export async function codeOfParts(pieces: readonly Piece[], family: Family, game = true): Promise<Record<string, PartCode>> {
   if (!pieces.length) return {};
   const map = await codeMapOf(family), here = map.repos.flatMap((r) => (r.folder && !r.unread ? [r.folder] : []));
   // what can't be read may hold what a page names, so then nothing is called gone
-  const unsure = map.repos.some((r) => r.unread || !r.folder), [blobs, data] = await Promise.all([Promise.all(here.map(blobsOf)), Promise.all(here.map(dataOf))]);
+  const unsure = map.repos.some((r) => r.unread || !r.folder), [blobs, data] = await Promise.all([Promise.all(here.map(blobsOf)), Promise.all(game ? here.map(dataOf) : [])]);
   const now = tied(pieces, { map, blobs: new Map(blobs.flat()), data: { files: data.flatMap((d) => d.files), uses: data.flatMap((d) => d.uses) } });
   return unsure ? Object.fromEntries(Object.entries(now).map(([k, c]) => [k, { ...c, gone: [] }])) : now;
 }

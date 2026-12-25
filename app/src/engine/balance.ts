@@ -67,8 +67,8 @@ function filesOf(project: string, game: string, asked: string): string[] {
 function numsIn(text: string, file: Num['file'], look: (asked: string) => { file: string; text: string; path: string }[]): { nums: Num[]; left: string[]; lost: string[]; homes: Map<string, Home> } {
   const all: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
   if (!plain(all)) throw Error('no object');
-  const left: string[] = [], lost: string[] = [], homes = new Map<string, Home>();
-  const nums = Object.entries(all).flatMap(([key, v]): Num[] => {
+  const left: string[] = [], lost: string[] = [], homes = new Map<string, Home>(), broken = new Set<string>();
+  const every = Object.entries(all).flatMap(([key, v]): Num[] => {
     const one = (k: string, value: unknown, row: string): Num[] => {
       const knob = KEY.test(k) ? knobOf(k, value) : null;
       if (!knob) return [];
@@ -77,21 +77,28 @@ function numsIn(text: string, file: Num['file'], look: (asked: string) => { file
     };
     const at = file === 'balance' && plain(v) && typeof v.at === 'string' ? /^(\S.*?)\s+(\S+)$/.exec(v.at.trim()) : null;
     if (at && plain(v)) {
-      const [, asked = '', way = ''] = at, many = asked.includes('*'), found = look(asked).flatMap((f) => spotsIn(f.text, f.file, way).map((s, nth) => ({ ...s, ...f, nth })));
+      const [, asked = '', way = ''] = at, many = asked.includes('*'), files = look(asked), found = files.flatMap((f) => { try { return spotsIn(f.text, f.file, way).map((s, nth) => ({ ...s, ...f, nth })); } catch { broken.add(f.file); return []; } });
       const its = found.flatMap((s) => {
         const names = [...(many ? [basename(s.file).replace(/\.[^.]+$/, '')] : []), ...s.names], row = [...(many ? [resourceName(s.text, s.file)] : []), ...s.row].join(', ');
         const k = [key, ...names.map((n) => n.replace(/[\s=,]+/g, '_'))].join('.'), n = one(k, { ...v, value: s.value }, line(row, 40) || line(v.row, 40));
         if (n.length) homes.set(k, { path: s.path, file: s.file, way, nth: s.nth });
         return n;
       });
-      if (!its.length) lost.push(`“${line(v.name, 40) || line(key, 40)}” is said to stand in ${line(v.at, 80)}, and no number is there. Ask your agent to look.`);
+      if (!its.length && !files.some((f) => broken.has(f.file))) lost.push(`“${line(v.name, 40) || line(key, 40)}” is said to stand in ${line(v.at, 80)}, and no number is there. Ask your agent to look.`);
       return its;
     }
     const n = one(key, v, plain(v) ? line(v.row, 40) : '');
     if (!n.length && (real(v) || (plain(v) && 'value' in v))) left.push(line(key, 40));
     return n;
   });
-  return { nums, left, lost, homes };
+  for (const f of broken) lost.push(`${f} can’t be read, so its numbers aren’t here. Ask your agent to repair it.`);
+  // two things with one name: a change to one of them could land on the other, so neither can be changed here
+  const times = new Map<string, number>();
+  for (const n of every) times.set(n.key, (times.get(n.key) ?? 0) + 1);
+  const twice = [...times].filter(([, n]) => n > 1).map(([k]) => k);
+  for (const k of twice) homes.delete(k);
+  if (twice.length) lost.push(`Left out, because more than one thing has that name: ${twice.slice(0, 3).map((k) => `“${k}”`).join(', ')}${twice.length > 3 ? ` and ${twice.length - 3} more` : ''}. Ask your agent to give each its own id.`);
+  return { nums: every.filter((n) => times.get(n.key) === 1), left, lost, homes };
 }
 
 interface Read { balance: Balance; texts: Partial<Record<Num['file'], string>>; paths: Partial<Record<Num['file'], string>>; homes: Map<string, Home>; /** The other files of the game with numbers in them. */ others: Map<string, string> }
@@ -104,8 +111,9 @@ async function read(project: string): Promise<Read> {
   const look = (asked: string) => filesOf(project, game, asked).flatMap((file) => {
     let f = seen.get(file);
     if (f === undefined) {
-      const found = fileIn(project, join(game, file));
-      if (found && !isUtf8(found.is)) throw Error(`${file} isn’t saved as UTF-8, so its accents would break here. Save it as UTF-8 in your editor, or ask your agent.`);
+      let found: ReturnType<typeof fileIn> = null;
+      try { found = fileIn(project, join(game, file)); } catch (e) { odd.push((e as NodeJS.ErrnoException).code ? `${file} can’t be read, so its numbers aren’t here.` : (e as Error).message); }
+      if (found && !isUtf8(found.is)) { odd.push(`${file} isn’t saved as UTF-8, so its accents would break here. Save it as UTF-8 in your editor, or ask your agent.`); found = null; }
       f = found && { file, text: found.is.toString('utf8'), path: found.path };
       seen.set(file, f);
       if (f) others.set(f.path, f.text);

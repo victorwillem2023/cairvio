@@ -15,6 +15,8 @@ export interface Thing {
   price?: number;
   /** The code or a level names it too. Left out for a bare number: that stands everywhere. */
   elsewhere?: boolean;
+  /** Another data file, or another line of its own, has its name too. */
+  said?: true;
   /** A picture of the game that is made for it. */
   picture?: string;
 }
@@ -107,7 +109,7 @@ function countedIn(c: Content, tied: Tied): Omit<Find, 'id' | 'print'>[] {
   const { meet } = meeting(c);
   c.shelves.forEach((s, i) => {
     if (!meet.includes(i)) return;
-    const all = c.things.filter((t) => t.shelf === i), loose = all.filter((t) => t.elsewhere === false && !tied.in[t.id]!.some((x) => x.from !== t.id));
+    const all = c.things.filter((t) => t.shelf === i), loose = all.filter((t) => t.elsewhere === false && !t.said && !tied.in[t.id]!.some((x) => x.from !== t.id));
     if (loose.length && loose.length <= all.length * (1 - NAMED)) out.push({ kind: 'loose', of: loose.map((t) => t.id), title: `${loose.length} of ${all.length} in ${s.name} ${loose.length === 1 ? 'is' : 'are'} named nowhere else`, why: `${few(loose.map((t) => t.name))}. Unless your code makes their names out of pieces, nobody meets them in the game.` });
   });
   return out;

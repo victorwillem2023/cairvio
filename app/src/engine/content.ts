@@ -16,9 +16,13 @@ const NOT = /(?:^|\/)(?:\.[^/]+|node_modules|addons|plugins?|dist|build|out|docs
 const TOOLS = /(?:^|\/)(?:package(?:-lock)?|tsconfig[^/]*|jsconfig|cairvio|balance|feel|composer|manifest|[^/]*\.config|export_presets|launch|settings|example|template|docker-compose[^/]*|pnpm-lock|mkdocs)\.(?:json|ya?ml)$/i;
 const isData = (f: string) => DATA.test(f) && !NOT.test(`${f}`) && !TOOLS.test(f);
 /** Where a thing can be named too: code, levels and conversations. */
-const isRest = (f: string) => /\.(?:gd|cs|ts|tsx|js|mjs|py|lua|cpp|h|tscn|tmx|tmj|ldtk|world|tsj|ink|yarn|dtl|unity|prefab|json|ya?ml|tres|asset|txt)$/i.test(f) && !/(?:^|\/)(?:node_modules|addons|dist|build|tests?)\//i.test(f);
+const isRest = (f: string) => /\.(?:gd|cs|ts|tsx|js|jsx|mjs|cjs|py|lua|cpp|cc|c|h|hpp|rs|go|java|kt|hx|rb|swift|ldtkl|tscn|tmx|tmj|ldtk|world|tsj|ink|yarn|dtl|unity|prefab|json|ya?ml|tres|asset|txt)$/i.test(f) && !/(?:^|\/)(?:node_modules|addons|dist|build|tests?)\//i.test(f);
 /** A bigger file is no list that somebody keeps by hand. */
 const BIG = 3 << 20;
+/** A level holds its whole drawing, and LDtk keeps all levels in one file. */
+const BIG_LEVEL = 12 << 20;
+/** The window waits while a file is read, so it gets its turn now and then. */
+const breather = () => { let was = Date.now(); return async () => { if (Date.now() - was < 25) return; await new Promise((r) => setImmediate(r)); was = Date.now(); }; };
 
 const singular = (w: string) => (w.length > 3 ? w.replace(/ies$/, 'y').replace(/(?<=ch|sh|x|ss)es$/, '').replace(/(?<=[^s])s$/, '') : w);
 const tokens = (t: string) => t.replace(/([a-z\d])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z\d]+/).filter(Boolean).map(singular);
@@ -92,7 +96,8 @@ function sorted(rows: Row[]): Row[][] {
 }
 
 /** Works out what names what. `words`: every word in the code and the levels. */
-export function tieRows(rows: Row[], words: ReadonlySet<string>, files: ReadonlySet<string>, odd: string[] = []): Content {
+/** `said`: how often each word stands in the data files themselves. */
+export function tieRows(rows: Row[], words: ReadonlySet<string>, files: ReadonlySet<string>, odd: string[] = [], said: ReadonlyMap<string, number> = new Map()): Content {
   const shelves: Shelf[] = [], things: Thing[] = [], its: Row[] = [], face = facesOf(files);
   for (const l of sorted(rows)) {
     if (l.length < 2) continue;
@@ -100,7 +105,7 @@ export function tieRows(rows: Row[], words: ReadonlySet<string>, files: Readonly
     shelves.push({ name: l[0]!.sort, path: common.join('/'), many: l.length });
     for (const r of l) {
       const bare = /^\d+$/.test(r.key), price = priceOf(r.value), byFile = r.key === r.file, picture = bare ? undefined : face(r);
-      things.push({ id: things.length, shelf: shelves.length - 1, key: r.key, name: r.name, file: r.file, nums: Object.entries(r.value).flatMap(([k, v]): [string, number][] => (real(v) && !/(?:^|[_ ])(?:id|order)$/i.test(k) ? [[k.replace(/^_/, '').replaceAll('_', ' '), v]] : [])).slice(0, 12), ...(price !== undefined ? { price } : {}), ...(picture ? { picture } : {}), ...(bare ? {} : { elsewhere: words.has(byFile ? posix.basename(r.file) : r.key) || words.has(r.key) }) });
+      things.push({ id: things.length, shelf: shelves.length - 1, key: r.key, name: r.name, file: r.file, nums: Object.entries(r.value).flatMap(([k, v]): [string, number][] => (real(v) && !/(?:^|[_ ])(?:id|order)$/i.test(k) ? [[k.replace(/^_/, '').replaceAll('_', ' '), v]] : [])).slice(0, 12), ...(price !== undefined ? { price } : {}), ...(picture ? { picture } : {}), ...(bare ? {} : { elsewhere: words.has(byFile ? posix.basename(r.file) : r.key) || words.has(r.key), ...((said.get(byFile ? posix.basename(r.file) : r.key) ?? 0) > (byFile ? 0 : 1) ? { said: true as const } : {}) }) });
       its.push(r);
     }
   }
@@ -146,6 +151,19 @@ export function tieRows(rows: Row[], words: ReadonlySet<string>, files: Readonly
   return { shelves, things, ties, gone, odd, world: NOWHERE, mark: '' };
 }
 
+const WORD = /[\w-]+(?:\.(?:tres|asset))?/g;
+/** More names than this in several words, and each is taken as named somewhere: looking for all of them takes too long. */
+const LONG_NAMES = 400;
+/** A name of several words, such as "Iron Sword", is no word: it is looked for as it is. */
+async function longNames(rows: Row[], texts: ReadonlyMap<string, string>, used: ReadonlySet<string>, words: Set<string>, said: Map<string, number>, rest: () => Promise<void>) {
+  const names = [...new Set(rows.filter((r) => r.key !== r.file).map((r) => r.key))].filter((k) => !/^[\w-]+$/.test(k));
+  if (names.length > LONG_NAMES) { for (const n of names) words.add(n); return; }
+  if (names.length) for (const [f, t] of texts) {
+    for (const n of names) { let at = t.indexOf(n); if (at < 0) continue; if (!used.has(f)) { words.add(n); continue; } for (; at >= 0; at = t.indexOf(n, at + n.length)) said.set(n, (said.get(n) ?? 0) + 1); }
+    await rest();
+  }
+}
+
 const kept = new Map<string, { tree: string; made: Promise<Content> }>();
 /** What the game is filled with as it stands in the folder now, uncommitted work too. */
 export async function contentOf(project: string): Promise<Content> {
@@ -160,23 +178,30 @@ export async function contentOf(project: string): Promise<Content> {
 async function readContent(project: string, tree: string): Promise<Content> {
   const inside = (await git(project, ['rev-parse', '--show-prefix'])).trim(), sizes = new Map<string, number>(), odd: string[] = [];
   for (const l of (await git(project, ['ls-tree', '-r', '-l', '-z', '--full-tree', tree])).split('\0')) { const m = /^100\d+ blob \w+ +(\d+)\t([\s\S]+)$/.exec(l); if (m?.[2]!.startsWith(inside)) sizes.set(m[2]!.slice(inside.length), Number(m[1])); }
-  const files = [...sizes.keys()], small = (f: string) => sizes.get(f)! <= BIG, home = posix.dirname(files.filter((f) => /(?:^|\/)project\.godot$/.test(f)).sort((a, b) => a.length - b.length)[0] ?? 'x');
-  const isMeta = (f: string) => /\.(?:asset|cs)\.meta$/.test(f), data = files.filter(isData), big = data.filter((f) => !small(f));
-  if (!data.length && !files.some((f) => LEVELS.test(f) && !NOT.test(f))) return { ...NOTHING, odd };
+  const files = [...sizes.keys()], small = (f: string) => sizes.get(f)! <= (/\.(?:tmx|tmj|ldtkl?|tscn)$/i.test(f) ? BIG_LEVEL : BIG), home = posix.dirname(files.filter((f) => /(?:^|\/)project\.godot$/.test(f)).sort((a, b) => a.length - b.length)[0] ?? 'x');
+  const isMeta = (f: string) => /\.(?:asset|cs)\.meta$/.test(f), data = files.filter(isData), big = [...new Set([...data, ...files.filter((f) => /\.(?:tmx|tmj|ldtkl?|tscn)$/i.test(f) && !NOT.test(f))])].filter((f) => !small(f));
+  if (!data.length && !big.length && !files.some((f) => LEVELS.test(f) && !NOT.test(f))) return { ...NOTHING, odd };
   if (big.length) odd.push(`Too big to read here: ${big.slice(0, 3).join(', ')}${big.length > 3 ? ` and ${big.length - 3} more` : ''}.`);
   const own = (f: string) => (f.startsWith(inside) ? f.slice(inside.length) : ''), texts = new Map([...await filesAt(project, tree, (f) => { const o = own(f); return o !== '' && small(o) && (isData(o) || isRest(o) || isMeta(o)); })].map(([f, t]) => [own(f), t]));
   const unity = new Map([...texts].flatMap(([f, t]): [string, string][] => { const g = isMeta(f) && /^guid: (\w+)/m.exec(t)?.[1]; return g ? [[g, f.slice(0, -5)]] : []; }));
-  const rows: Row[] = [], used = new Set<string>(), wrong: string[] = [];
+  const rows: Row[] = [], used = new Set<string>(), wrong: string[] = [], levels: Level[] = [], isLevel = new Set<string>(), read = (f: string) => texts.get(f), rest = breather();
+  for (const [f, t] of texts) if (LEVELS.test(f) && !NOT.test(f)) { try { const l = levelsOf(t, f, home, read); levels.push(...l); if (l.length) isLevel.add(f); } catch { wrong.push(f); } await rest(); }
   for (const f of data) {
     const text = texts.get(f);
-    if (text === undefined) continue;
-    try { const l = rowsOf(text, f, { home, unity }); if (l.length) { rows.push(...l); used.add(f); } } catch { wrong.push(f); }
+    if (text === undefined || isLevel.has(f)) continue;
+    try { const l = rowsOf(text, f, { home, unity }); if (l.length) { rows.push(...l); used.add(f); } } catch { if (!wrong.includes(f)) wrong.push(f); }
+    await rest();
   }
-  const levels: Level[] = [], read = (f: string) => texts.get(f);
-  for (const [f, t] of texts) if (LEVELS.test(f) && !NOT.test(f)) try { levels.push(...levelsOf(t, f, home, read)); } catch { if (!wrong.includes(f)) wrong.push(f); }
   if (wrong.length) odd.push(`Can’t be read: ${wrong.slice(0, 3).join(', ')}${wrong.length > 3 ? ` and ${wrong.length - 3} more` : ''}. Ask your agent to look.`);
-  const words = new Set<string>();
-  for (const [f, t] of texts) if (!used.has(f) && !isMeta(f)) { for (const m of t.matchAll(/[\w-]+(?:\.(?:tres|asset))?/g)) words.add(m[0]); if (/\.(?:unity|prefab|asset)$/.test(f)) for (const m of t.matchAll(/guid: (\w+)/g)) { const to = unity.get(m[1]!); if (to) words.add(to); } }
-  const c = tieRows(rows, words, new Set(files), odd);
+  const words = new Set<string>(), said = new Map<string, number>();
+  for (const [f, t] of texts) {
+    if (isMeta(f)) continue;
+    for (const m of t.matchAll(WORD)) if (used.has(f)) said.set(m[0], (said.get(m[0]) ?? 0) + 1); else words.add(m[0]);
+    if (!used.has(f) && /\.(?:unity|prefab|asset)$/.test(f)) for (const m of t.matchAll(/guid: (\w+)/g)) { const to = unity.get(m[1]!); if (to) words.add(to); }
+    await rest();
+  }
+  await longNames(rows, texts, used, words, said, rest);
+  const c = tieRows(rows, words, new Set(files), odd, said);
+  await rest();
   return { ...c, world: worldOf(levels, c, texts) };
 }

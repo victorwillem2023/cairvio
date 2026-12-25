@@ -28,14 +28,14 @@ function useCodeOf(project: string | undefined) {
 
 /** What the files of a game hold. They are only read for a game, or when somebody opens that view. */
 function useContent(project: string | undefined, wanted: boolean) {
-  const [has, setHas] = useState<{ of: string; now: Content } | null>(null), kept = useRef(has);
-  kept.current = has;
+  const [has, setHas] = useState<{ of: string; now: Content } | null>(null), kept = useRef(has), asked = useRef(0), open = useRef(project);
+  kept.current = has; open.current = project;
   const readContent = useCallback(async () => {
     if (!project || !wanted) return;
-    const mark = kept.current?.of === project ? kept.current.now.mark : '';
+    const nth = ++asked.current, mark = kept.current?.of === project ? kept.current.now.mark : '';
     // without git nothing can be read, and then the view says that there is nothing
     const now = await cairvio.map.content(project, mark).catch(() => NOTHING);
-    if (now) setHas({ of: project, now });
+    if (now && open.current === project && nth === asked.current) setHas({ of: project, now });
   }, [project, wanted]);
   return { content: has?.of === project ? has?.now : undefined, readContent };
 }

@@ -136,6 +136,66 @@ describe('levels as their own files have them', () => {
   });
 });
 
+describe('what the review found', () => {
+  it('keeps an enemy on the map that stands in every level, and says so of a word that is in every text', async () => {
+    small(); grown();
+    for (let i = 0; i < 12; i++) put(`levels/l${i}.tscn`, level([['Wolf', 0, 0], ['Door', 50, 50]], 'say = "a troll is near"\n'));
+    const c = await contentOf(dir), id = (k: string) => c.things.find((t) => t.key === k)!.id;
+    expect(spot(c, 'wolf')).toHaveLength(12);
+    expect(spot(c, 'troll')).toEqual([]);
+    expect(c.world.common).toEqual([id('troll')]);
+  });
+  it('lays the ground of a level without an end under its things', () => {
+    const chunk = (x: number, y: number) => `<chunk x="${x}" y="${y}" width="2" height="2">1,0,0,1</chunk>`;
+    put('art/ground.tsx', '<tileset name="g" tilewidth="16" tileheight="16" columns="4"><image source="ground.png"/></tileset>');
+    put('maps/open.tmx', `<map orientation="orthogonal" width="4" height="4" tilewidth="16" tileheight="16" infinite="1"><tileset firstgid="1" source="../art/ground.tsx"/><layer name="g" width="4" height="4"><data encoding="csv">${chunk(-2, -2)}${chunk(8, 0)}</data></layer></map>`);
+    const g = groundOf(dir, 'maps/open.tmx')!;
+    expect([g.w, g.h]).toEqual([192, 96]);
+    expect([g.cells[3], g.cells[4], g.cells.at(-3), g.cells.at(-2)]).toEqual([0, 0, 176, 48]);
+  });
+  it('draws a tile that has a picture of its own, and none of a sheet that is gone', () => {
+    put('art/ground.tsx', '<tileset name="g" tilewidth="16" tileheight="16" columns="4"><image source="ground.png"/></tileset>');
+    put('art/trees.tsx', '<tileset name="t" tilewidth="32" tileheight="48" columns="0"><tile id="0"><image source="oak.png" width="32" height="48"/></tile></tileset>');
+    put('maps/a.tmx', '<map orientation="orthogonal" width="3" height="1" tilewidth="16" tileheight="16"><tileset firstgid="1" source="../art/ground.tsx"/><tileset firstgid="9" source="../art/trees.tsx"/><tileset firstgid="20" source="../art/none.tsx"/><layer name="g" width="3" height="1"><data encoding="csv">1,9,20</data></layer></map>');
+    const g = groundOf(dir, 'maps/a.tmx')!;
+    expect(g.sheets[g.cells[6]!]).toEqual({ file: 'art/oak.png', tw: 32, th: 48 });
+    expect(g.cells.slice(6)).toEqual([1, 0, 0, 16, -32, 0]);
+  });
+  it('leads a door to the level beside it, and stands on a level without a size', async () => {
+    const door = '<objectgroup name="o"><object id="1" name="exit" x="0" y="0"><properties><property name="to" value="cave.tmx"/></properties></object></objectgroup>', map = (w: number, o = '') => `<map orientation="orthogonal" width="${w}" height="4" tilewidth="16" tileheight="16">${o}</map>`;
+    put('w1/start.tmx', map(4, door)); put('w1/cave.tmx', map(4)); put('w2/cave.tmx', map(4)); put('w2/empty.tmx', map(0, door));
+    const { places, ways } = (await contentOf(dir)).world;
+    expect(ways.map((w) => places[w.to]!.file)).toEqual(['w1/cave.tmx']);
+    expect(places.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))).toBe(true);
+    expect(shapesOf(await contentOf(dir))).toEqual(['world']);
+  });
+  it('reads LDtk levels that stand in files of their own', async () => {
+    grown();
+    put('maps/world.ldtk', { externalLevels: true, worldLayout: 'Free', levels: [{ identifier: 'One', worldX: 0, worldY: 0, pxWid: 64, pxHei: 64, layerInstances: null, externalRelPath: 'world/One.ldtkl' }] });
+    put('maps/world/One.ldtkl', { identifier: 'One', layerInstances: [{ __gridSize: 16, entityInstances: [{ __identifier: 'Troll', px: [0, 0], width: 16, height: 16 }] }] });
+    expect(spot(await contentOf(dir), 'troll')).toEqual([['One', 8, 8]]);
+  });
+  it('calls nothing "named nowhere else" that another data file or the code names', async () => {
+    grown(); put('data/bosses.json', [{ id: 'Iron King', name: 'Iron King', drops: ['gem'] }, { id: 'Old Queen', name: 'The old queen', drops: ['gem'] }]);
+    put('src/main.rs', 'fn main() { give("Iron King"); spawn("sword_wall"); }\n'); put('data/notes.json', [{ id: 'n1', words: 'here comes a drake' }, { id: 'n2', words: 'x' }]);
+    const c = await contentOf(dir), t = (k: string) => c.things.find((x) => x.key === k)!;
+    expect([t('Iron King').elsewhere, t('Old Queen').elsewhere, t('drake').said, t('bear').said]).toEqual([true, false, true, undefined]);
+  });
+  it('takes a Tiled level kept as JSON for a level, and not for things', async () => {
+    grown(); put('maps/town.json', { width: 4, height: 4, tilewidth: 16, tileheight: 16, layers: [{ name: 'a', type: 'tilelayer', width: 4, height: 4, data: [] }, { name: 'o', type: 'objectgroup', objects: [{ id: 1, name: 'wolf', x: 8, y: 8, width: 0, height: 0 }] }], tilesets: [] });
+    const c = await contentOf(dir);
+    expect(c.shelves.map((s) => s.name).sort()).toEqual(['Enemies', 'Items', 'Shops']);
+    expect(spot(c, 'wolf')).toEqual([['Town', 8, 8]]);
+  });
+  it('says how many there are when it can’t draw them all, and which level is too big to read', async () => {
+    small(); grown();
+    put('levels/a.tscn', level(Array.from({ length: 90 }, (_, i): [string, number, number] => [`Wolf${i}`, i * 40, 0]))); put('levels/huge.ldtk', ' '.repeat((12 << 20) + 1));
+    const c = await contentOf(dir), wolves = c.world.stands.filter((s) => c.things[s.thing]!.key === 'wolf');
+    expect([wolves.length, wolves[0]!.many]).toEqual([40, 90]);
+    expect(c.odd.join()).toContain('levels/huge.ldtk');
+  });
+});
+
 describe('pictures of the game', () => {
   it('finds the one that belongs to a thing', async () => {
     grown();

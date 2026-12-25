@@ -24,6 +24,7 @@ import type { BrandApi } from './brand';
 import type { CompassApi } from './compass';
 import type { MapApi } from './partmap';
 import type { PathApi } from './path';
+import type { Divided } from './divided'; import type { BoardFigure, ChangeFigure, CostsFigure, JobsFigure, StackFigure, TroubleFigure, ViewsFigure } from './figures';
 
 export type Stage = 'plan' | 'build' | 'check' | 'commit' | 'push';
 
@@ -421,14 +422,16 @@ export interface ChatOption { name: string; says?: string; picture?: string; pie
 /** `page`: where it runs, closed off. `own`: the code of the project is in it; without that it is only an example. */
 export interface PieceOpen { page: string; own: boolean }
 /** What a card in the chat can be made of. `picture`: the name of a file in the folder of the session. `advise`: the option the agent would take, picked already. */
-export type ChatBlock = { is: 'text'; say: string } | { is: 'points'; points: string[] } | { is: 'picture'; picture: string; say: string } | { is: 'choose'; say: string; from: ChatOption[]; many?: true; why?: string; advise?: string } | { is: 'ask'; say: string };
+export type ChatBlock = { is: 'text'; say: string } | { is: 'points'; points: string[] } | { is: 'picture'; picture: string; say: string } | { is: 'choose'; say: string; from: ChatOption[]; many?: true; why?: string; advise?: string } | { is: 'ask'; say: string } | { is: 'shape'; shape: Divided } | { is: 'board'; board: BoardFigure } | { is: 'change'; change: ChangeFigure } | { is: 'trouble'; trouble: TroubleFigure } | ToldBlock;
+/** What only an agent can tell, drawn by the window. */
+export type ToldBlock = { is: 'views'; views: ViewsFigure } | { is: 'costs'; costs: CostsFigure } | { is: 'stack'; stack: StackFigure } | { is: 'jobs'; jobs: JobsFigure };
 /**
  * A card an agent put together for the chat. `button`: the one thing it does. `number`: its card on the board; `fresh`: it went there and the person said nothing
  * since. `into`: the session that builds it.
  */
 /** Where a new system of a game would live: only there, on the shelf for other games as well, or as a skill for the agent. */
 export type LivesIn = 'game' | 'shelf' | 'skill';
-export interface ChatCard { /** An idea of the agent itself. `why`: what in this game asks for it; `lives`: where the agent would put it. */ idea?: { why: string; lives: LivesIn; /** The session that tries it out. */ tried?: string; /** Built and on main: under this id it stands on "Found in your projects". */ found?: string }; id: string; title: string; blocks: ChatBlock[]; button: 'answer' | 'board'; kind?: NewCard['kind']; choice?: 'yes' | 'no'; number?: number; fresh?: true; into?: string; /** The person asked for this themselves, so it starts without a press. `on`: what it builds on, 'this' for the work of its own talk, or the title of another card there. */ asked?: { on?: string; /** Asked in the bar on this open game: a copy only has what is committed and on main. */ game?: string }; /** Why it hasn't started yet. */ waits?: CardWait; /** Cairvio made the card on the board for it. */ made?: true; /** The person wanted it in the talk after all. */ kept?: true }
+export interface ChatCard { /** An idea of the agent itself. `why`: what in this game asks for it; `lives`: where the agent would put it. */ idea?: { why: string; lives: LivesIn; /** The session that tries it out. */ tried?: string; /** Built and on main: under this id it stands on "Found in your projects". */ found?: string }; id: string; title: string; blocks: ChatBlock[]; button: 'answer' | 'board' | 'chosen' | /** A drawing, with nothing to answer. */ 'shown'; /** What a fresh agent found when the person doubted the shape on it. */ challenge?: Challenge; kind?: NewCard['kind']; choice?: 'yes' | 'no'; number?: number; fresh?: true; into?: string; /** The person asked for this themselves, so it starts without a press. `on`: what it builds on, 'this' for the work of its own talk, or the title of another card there. */ asked?: { on?: string; /** Asked in the bar on this open game: a copy only has what is committed and on main. */ game?: string }; /** Why it hasn't started yet. */ waits?: CardWait; /** Cairvio made the card on the board for it. */ made?: true; /** The person wanted it in the talk after all. */ kept?: true }
 /** What a card that starts by itself waits for: work that isn't on main yet, a free place, or room in the person's plan. */
 export interface CardWait { for: 'work' | 'room' | 'plan'; name?: string; /** Until when the plan is nearly used up. */ until?: number; /** Which limit of the plan that is, as Claude calls it. */ limit?: string }
 /** One way to draw it. `stamp` changes when the drawing changed without the person's own hand, so the window reads it again. */
@@ -1345,6 +1348,8 @@ export interface Api {
   wanted: { choose(session: string, id: string, choice: 'yes' | 'no'): Promise<void> };
   /** The cards an agent made for the chat. Only a press of the person does something. `given`: what they picked and typed, by the place of the block. */
   chatCard: { /** A key of the stage was pressed while a version had the keys: `Escape`, `1`, `2` or `3`. */ onKey(run: (key: string) => void): () => void; picture(session: string, id: string, name: string): Promise<string | null>; /** Puts a working version together, with the real parts of the project. */ piece(session: string, id: string, name: string): Promise<PieceOpen>; answer(session: string, id: string, given: ChatGiven): Promise<void>; /** `lives`: for an idea, where the person wants it. */ board(session: string, id: string, lives?: LivesIn): Promise<void>; /** Tries an idea in a session of its own. */ try(session: string, id: string): Promise<string | null>; later(session: string, id: string): Promise<void>; /** Has the agent ask in words what stood on a card that can't be shown. */ words(session: string): Promise<void>; /** Gives the session that builds it. */ start(session: string, id: string): Promise<string | null>; /** Takes a card that starts by itself back into the talk it came from. */ keep(session: string, id: string): Promise<void> };
+  /** The shape an agent chose for the code, on its card. */
+  chosen: { /** A fresh agent weighs what bothers the person. */ challenge(session: string, id: string, doubt: string): Promise<void>; keep(session: string, id: string): Promise<void>; /** Tells the agent which shape they want instead. */ other(session: string, id: string, to: string): Promise<void> };
   /** Tells the agent what the person changed in the brief. */
   brief: { correct(session: string, brief: Brief): Promise<void> };
   /** Has the agent take another way for a small choice it made. */

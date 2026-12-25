@@ -58,6 +58,8 @@ export function moreOf(view: Parameters<typeof quietOf>[0], calm: Pick<Effect, '
 export const heavyFolds = ({ question: q }: Pick<SessionView, 'question'>): boolean => Boolean(q && q.kind !== 'reply');
 
 /** An idea of the agent that the person hasn't answered. It has no hurry, so it never takes the place of something else. */
+/** A card that waits for the person. A choice the agent made waits for nothing, unless they doubted it and have yet to say what it will be. */
+export const waitsOn = (c: ChatCard): boolean => !c.choice && c.button !== 'shown' && (c.button !== 'chosen' || Boolean(c.challenge && !c.challenge.kept));
 export const ideaOf = ({ chatCards }: Pick<SessionView, 'chatCards'>): ChatCard | undefined => chatCards?.find((c) => c.idea && !c.choice);
 
 /**
@@ -65,7 +67,7 @@ export const ideaOf = ({ chatCards }: Pick<SessionView, 'chatCards'>): ChatCard 
  * they asked for it; `next`: there is a card to go on with. Then an idea of the agent, and then the rest: newer packages, a habit, a plugin.
  */
 export function offerNow(view: SessionView, { keep = false, next = false }: { keep?: boolean; next?: boolean }): 'keep' | 'next' | 'idea' | 'rest' | null {
-  if (view.state === 'working' || !view.stages.includes('commit') || view.cardLost || view.chatCards?.some((c) => !c.choice && !c.idea)) return null;
+  if (view.state === 'working' || !view.stages.includes('commit') || view.cardLost || view.chatCards?.some((c) => waitsOn(c) && !c.idea)) return null;
   if (keep) return 'keep';
   // the agent still asks something, so the rest can wait
   if (view.question || view.spike?.note) return null;

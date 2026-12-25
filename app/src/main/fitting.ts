@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, renameSync } from 'node:fs';
 import { candidatesOf, markOf, stillFits, type Judge, type Moment, type Work } from '../engine/fitting';
 import { saveFile } from '../engine/save';
+import { waitsOn } from '../shared/ending';
 import type { Fit, FitChoice, FreeTool, Plugin, SessionInfo } from '../shared/types';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
@@ -142,7 +143,7 @@ export function handleFitting(handle: Handle, { shelf, judge, known, mayChange, 
     after: (info: SessionInfo) => {
       const landed = info.stages.includes('commit') ? info.landed ?? '?' : undefined, first = !seen.has(info.id), was = seen.get(info.id);
       seen.set(info.id, landed);
-      if (first || !landed || landed === was || (info.first && !info.first.over) || info.cards?.some((c) => !c.choice) || (info.missing?.length && !info.missing.at(-1)!.choice)) return;
+      if (first || !landed || landed === was || (info.first && !info.first.over) || info.cards?.some(waitsOn) || (info.missing?.length && !info.missing.at(-1)!.choice)) return;
       void look(info.project, 'work', [info.title, info.brief?.for].filter(Boolean).join('. '), info.id);
     },
     /** They said no to it when an agent asked for it, so it doesn't come back from here either. */

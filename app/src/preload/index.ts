@@ -182,6 +182,7 @@ const api: Api = {
     why: (id, name, why) => ipcRenderer.invoke('likes-why', id, name, why),
     drop: (id, said) => ipcRenderer.invoke('likes-drop', id, said),
   },
+  chosen: { challenge: (session, id, doubt) => ipcRenderer.invoke('chosen-challenge', session, id, doubt), keep: (session, id) => ipcRenderer.invoke('chosen-keep', session, id), other: (session, id, to) => ipcRenderer.invoke('chosen-other', session, id, to) },
   chatCard: { onKey: on<string>('piece-key'), picture: (session, id, name) => ipcRenderer.invoke('chat-card-picture', session, id, name), piece: (session, id, name) => ipcRenderer.invoke('chat-card-piece', session, id, name), answer: (session, id, given) => ipcRenderer.invoke('chat-card-answer', session, id, given), board: (session, id, lives) => ipcRenderer.invoke('chat-card-board', session, id, lives), try: (session, id) => ipcRenderer.invoke('chat-card-try', session, id), words: (session) => ipcRenderer.invoke('chat-card-words', session), later: (session, id) => ipcRenderer.invoke('chat-card-later', session, id), start: (session, id) => ipcRenderer.invoke('chat-card-start', session, id), keep: (session, id) => ipcRenderer.invoke('chat-card-keep', session, id) },
   wanted: { choose: (session, id, choice) => ipcRenderer.invoke('wanted-choose', session, id, choice) },
   studio: {

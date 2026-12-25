@@ -14,7 +14,7 @@ Run `node workflow/scripts/session.mjs --sync; npm run updates -- --short`.
 - Mention a **security alert** first and ask whether to handle it before the card.
 - Note any update needing the owner in one line; skip quiet updates.
 
-**No card given**: run `npm run board -- --next 3`, show the full figure once, and ask which card(s) to start (add a reason only where it helps choose). Mention unrated/inbox notes in one line. Never read the whole board.
+**No card given**: run `npm run board -- --next 3 --draw`, show the full figure once (not when it says the window draws it), and ask which card(s) to start (add a reason only where it helps choose). Mention unrated/inbox notes in one line. Never read the whole board.
 
 ## 1. Read and group the card(s)
 
@@ -42,7 +42,7 @@ Do **not** write a local `workflow/specs/*.md` file — the GitHub card holds th
   2. **Saved GitHub plan (Step 3; in chat only for `technical`/`detailed` or `"details"`)**: `## Files that change` (backticked path + goal), `## Decisions` (`- Choice — reason`; `- Proposed: …` if unresolved; never add choices silently after approval), and checks/outcomes. In `technical`, keep the lead plain with no inline code pills and group large file lists by area.
   3. When `npm run models -- build` names another model for creative work, end the plan with `Kind of work:` code, creative (screens, pictures, music, stories) or both with what belongs to each. The owner can change it; save it with the plan.
   4. For multiple cards: state once whether they run combined, stacked, or side by side.
-  5. Include `npm run picture -- <topic> --files a,b` only when it adds structure or a warning.
+  5. Include `npm run picture -- <topic> --files a,b` only when it adds structure or a warning (nothing to copy when it says the window draws it).
   6. End with `Needed from you:` and one clear ask (or numbered choices, recommendation first).
 
 > **#42: the receipt shows a different total than the basket** (small bug)

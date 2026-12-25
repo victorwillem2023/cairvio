@@ -42,6 +42,8 @@ import { ghRun } from './lib/gh.mjs';
 import { readCard } from './lib/board.mjs';
 import { readConfig } from './lib/config.mjs';
 import { cmd, standalone, inMode } from './lib/standalone.mjs';
+import { IN_WINDOW, toWindow } from './lib/inwindow.mjs';
+import { builtShown, troubleShown } from './lib/windowdata.mjs';
 // core.quotePath off: a name with an accent comes back as written, not quoted
 const git = (...a) => { try { return execFileSync('git', ['-c', 'core.quotePath=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }).trim(); } catch { return ''; } };
 const root = standalone?.projectRoot ?? (git('rev-parse', '--show-toplevel') || process.cwd());
@@ -109,6 +111,7 @@ if (trouble !== null) {
   if (!parts.length) { console.log('figure: none, no shipped record says which part of the code that is'); process.exit(0); }
   // each file by its name, else its opening words; and every part of the app, to say the rest is quiet
   const titles = Object.fromEntries(parts.flatMap((p) => p.files.map((f) => { const x = read(f.file); return [f.file, ownNames.get(f.file) || (x ? openingWords(x.split('\n').map((l) => ['+', l])) : null)]; })).filter(([, w]) => w));
+  if (toWindow('trouble', troubleShown({ card: t.card ?? null, why: t.why ?? [], parts, names: partNames, titles, all: [...new Set(codeFiles.map(partOf))] }), t.card?.number)) { console.log(IN_WINDOW); process.exit(0); }
   showFigure(troubleText({ card: t.card ?? null, why: t.why ?? [], parts, names: partNames, titles, all: [...new Set(codeFiles.map(partOf))] }));
   process.exit(0);
 }
@@ -203,6 +206,7 @@ const quiet = built && args.includes('--handover') && cardSmall && pageLooks ===
 if (!data) console.log('figure: none, ' + (built ? 'nothing changed against ' + MAIN + ' yet' : 'no part of the app changes'));
 else if (args.includes('--json')) console.log('data: ' + JSON.stringify(data));
 else if (quiet) console.log('figure: none, a small change with nothing to look at');
+else if (!args.includes('--words') && toWindow('change', built ? builtShown(data) : data, topic)) console.log(IN_WINDOW);
 else showFigure(!built ? planText(data) : args.includes('--words') ? stepsText(data) : changeText(data));
 for (const f of pic.facts) console.log('  ' + f);
 

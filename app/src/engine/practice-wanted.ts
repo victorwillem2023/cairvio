@@ -57,6 +57,25 @@ function png(lines: Buffer): Buffer {
   const head = Buffer.from([0, 0, 1, 64, 0, 0, 0, 200, 8, 2, 0, 0, 0]);
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(lines)), chunk('IEND', Buffer.alloc(0))]);
 }
+/** The practice agent shows the shape it chose for the code. */
+export function chosenInPractice(options: Options) {
+  const folder = options.additionalDirectories?.[0];
+  if (!folder) return;
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, CARDS_FILE), JSON.stringify([{ title: 'How the code is divided', show: [{ shape: {
+    name: 'Sheets + drawers', rows: [{ as: 'sheets', parts: ['an idea', 'your changes', 'read from the plan'] }, { as: 'drawers', parts: ['sockets', 'lights', 'furniture'] }],
+    because: [
+      { want: 'You want to fix walls by hand', so: 'So your changes get their own sheet', why: 'What was read from the plan stays underneath. When the plan is read again, only that sheet is replaced.', parts: ['read from the plan', 'your changes'] },
+      { want: 'You want to try ideas', so: 'An idea is the same kind of sheet', why: 'It works just like your changes. Take it off, and it’s gone.', parts: ['an idea'] },
+      { want: 'You want sockets and lights', so: 'They each get a drawer', why: 'Loose things don’t cut into walls. A new kind, like furniture, is one more drawer.', parts: ['sockets', 'lights', 'furniture'] },
+    ],
+    instead: [
+      { name: 'See-through sheets', but: 'Every new kind of loose thing goes into the shared sheets, so they keep getting fuller.', rows: [{ as: 'sheets', parts: ['an idea', 'your changes', 'read from the plan'] }], parts: ['an idea', 'your changes', 'read from the plan'] },
+      { name: 'Strict floors', but: 'The most has to be moved around before you see anything new.', rows: [{ as: 'floors', parts: [['screens', '3D', 'saving'], 'the work', 'rules of a house'] }], parts: ['screens', '3D', 'saving', 'the work', 'rules of a house'] },
+      { name: 'A drawer per thing', but: 'Walls, doors and stairs cut into each other, so they don’t fit in separate drawers.', rows: [{ as: 'drawers', parts: ['wall', 'door', 'stair', 'socket', 'chair'], on: 'small middle' }], parts: ['wall', 'door', 'stair'] },
+    ],
+  } }], button: 'chosen' }]));
+}
 /** The practice agent lets the person choose between two ways, on a card. */
 export function choiceInPractice(options: Options) {
   const folder = options.additionalDirectories?.[0];

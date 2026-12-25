@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 import type { Options, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Advice, Advised, Agent, Card, Extra, Local, Model, Phase, Point, Promised, SessionInfo, Who } from '../shared/types';
 import { OTHERWISE } from './decided';
+import { aboutFigure, figureTurn } from './practice-figures';
 import { formatJson } from '../../../payload/workflow/tools/lib/jsonlayout.mjs';
 import { extrasIn } from './asking';
 import { patch, type Drawer, type DrawWork } from './draw';
@@ -453,6 +454,9 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
     } else if (text.startsWith('Let me feel this in three ways')) {
       waysInPractice(options);
       yield* talk('Here are three ways. Play each one for a minute, and keep the one that you want to go on with.');
+      yield done();
+    } else if (aboutFigure(text)) {
+      yield* figureTurn(text, options, use, talk);
       yield done();
     } else if (/start button/i.test(text)) {
       piecesInPractice(options);

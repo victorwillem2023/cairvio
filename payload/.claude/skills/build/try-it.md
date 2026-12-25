@@ -25,7 +25,7 @@ Aim for a one-minute check. Use everyday product words with no file paths, code/
 
 1. **Open**: the link or pasteable command.
 2. **Try this**: one concrete action + expected result (2–3 numbered steps for multiple cases/risk) with exact inputs and expected values from tests or running it yourself — never "check that it looks right". Put the owner's own numbers last.
-3. **What changed**: the full figure when supplied, plus plain-word check evidence (what ran and passed, skipped/unavailable checks, manual checks labelled separately; never count a planned check or owner step as a pass). Show each Watch finding once.
+3. **What changed**: the full figure when supplied (nothing when the window draws it), plus plain-word check evidence (what ran and passed, skipped/unavailable checks, manual checks labelled separately; never count a planned check or owner step as a pass). Show each Watch finding once.
 4. **Not in this card** (only when applicable): deferred items, one line each with its card.
 5. **Needed from you:** numbered *Questions* first (recommendation first, what each choice changes), then "say **done** when it works, or tell me what is wrong".
 

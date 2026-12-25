@@ -47,6 +47,7 @@ import { Heeds, styleKey } from './heeds';
 import { Looks } from './looks';
 import { AGAIN, endedBy, unreached } from './offline';
 import { markOf, Offers, oneLine } from './offers';
+import { SHOW } from './figures';
 import { Runs } from './runs';
 import { Pulls } from './pulling';
 import type { AgentQuery, Tools as AllTools } from './tools';
@@ -1183,7 +1184,7 @@ export class Session {
             return news ? { hookSpecificOutput: { hookEventName: 'PreToolUse' as const, additionalContext: news } } : {};
           }] }], Stop: [{ hooks: [async (h) => { if (this.run === run && h.hook_event_name === 'Stop' && h.session_crons) this.alarms(h.session_crons.length > 0); return {}; }] }] },
           ...(Object.keys(agents).length ? { agents } : {}),
-          ...(run.mine.toolbox ? { env: patient(this.tools.env ?? process.env) } : this.tools.env ? { env: this.tools.env } : {}),
+          ...(run.mine.toolbox || this.tools.env || notes ? { env: { ...(run.mine.toolbox ? patient(this.tools.env ?? process.env) : this.tools.env ?? process.env), ...(notes ? { [SHOW]: notes } : {}) } } : {}),
           ...extra,
           // it says when it reads what the person sent, so the page can say so too
           extraArgs: { ...extra?.extraArgs, 'replay-user-messages': null },

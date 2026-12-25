@@ -70,7 +70,7 @@ import { codeTest } from './lib/lang.mjs';
 import { matchesAny } from './lib/glob.mjs';
 import { areaFiles, calibrate, comingBack, sizedEffort as sizedEffortOf, smallAreas, withSized } from './lib/shipped.mjs';
 import { flowLine, flowsFor, flowsOf } from './lib/flows.mjs';
-import { boardBrief, boardColumns, boardText } from './lib/boardtext.mjs';
+import { boardBrief, boardColumns, boardText } from './lib/boardtext.mjs'; import { IN_WINDOW, toWindow } from './lib/inwindow.mjs';
 import { codeAdvice, feelLine, filesNamed, shapeEvidence } from './lib/cardcode.mjs'; import { onPhone, surfacesOf } from './lib/surfaces.mjs';
 import { together, togetherAnswer, togetherLines } from './lib/together.mjs'; import { claimOf, looksLikeFile, touchedPaths } from './lib/claims.mjs'; import { growthLine, growthOf, planLines, waveLine, wavesOf } from './lib/goalplan.mjs'; import { mainOf, neverIn, resolverFor, sessionClaims } from './lib/sessionclaims.mjs'; import { afterWords, besideLine, today, todayLines } from './lib/today.mjs'; import { currentPart, gatherFor, gatherLines, laterCards, laterLines, laterNotes, partLine, splitGoal, splitLines } from './lib/goalcards.mjs';
 import { balanceLine, expired, focusLine, focusState, goalCount, goalLine, healthGoal, HEALTH, labelGoal, proposeBlocks, renderBlocks, renderGoals, renderSweep, roomLines, roomToStart, sourcesFor, suggestGoals, sweepGroups, toSort, upkeepDue, urgentOutside, whereYouWere } from './lib/focus.mjs';
@@ -638,6 +638,8 @@ function boardFigure(config, all, ranked, plan, goal, lines, brief = false) {
     if (summary.length) console.log(['figure:', ...summary, 'end of figure'].join('\n'));
     return;
   }
+  // --draw: the answer shows the board, so Cairvio's window draws it when there is one
+  if (data && process.argv.includes('--draw') && toWindow('board', { ...data, goal: goal?.name ?? null, offers })) { console.log(IN_WINDOW); return; }
   console.log(data ? ['figure:', ...boardText({ ...data, goal: goal?.name ?? null, offers }), 'end of figure'].join('\n') : 'figure: none, no card is in progress or can start');
 }
 

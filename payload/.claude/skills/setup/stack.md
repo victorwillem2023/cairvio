@@ -30,7 +30,7 @@ About the product and the people using it, never about technology. Batches of fo
     keep it there, or room to grow without moving later? (The page then names the host for that, and the runner-up.)
 
 ## B. The page: *What I would build*
-One table, a row per part (the host with its two prices, and the AI model when there is one): the choice, why it follows from which answer ("phones and offline, so an installable web app with its
+One table (with cards in the chat that can hold "stack": the drawing of `.claude/skills/setup/shown.md`), a row per part (the host with its two prices, and the AI model when there is one): the choice, why it follows from which answer ("phones and offline, so an installable web app with its
 data in the browser first"), and what would make us change it. Aim at an app that is modern, grows without a rewrite and can
 swap a part: the rules below. Under the table: what was left out on purpose and when to add it (a queue, a cache, a second
 server), and what it costs per month now and at the size from question 1. The owner changes a line or says yes.

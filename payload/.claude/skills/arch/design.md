@@ -1,4 +1,4 @@
-# /arch design: the architecture, chosen with the owner in rounds
+# /arch design: the architecture, chosen for the owner and shown to them
 
 Propose a module map for owner approval without editing app code. Run during setup after shaping the product,
 or to introduce or revise a map when `npm run arch -- --fit` shows strain.
@@ -33,11 +33,16 @@ strategies per step); or another the forces call for (events, modules by domain)
 - on code that exists, the moves from today in refactor cards, lowest tier first;
 - its three biggest risks.
 
-Then a critic, a fourth subagent that sees only the three answers: it walks three likely future features (the later goals in
-`PRODUCT.md`, or the owner's) through each option and counts the files each would open outside its own new folder.
+Then a critic, a fourth subagent that sees only the three answers and any mix you consider: it walks three likely future features
+(the later goals in `PRODUCT.md`, or the owner's) through each option, names the parts each touches and counts the files it would open
+outside its own new folder.
 
-Show the owner a table (the options down; files opened per feature, cards to get there, the biggest risk across), each
-option's figure, and your recommendation. Explain only the deciding trade-off in prose. Ask once in AskUserQuestion using the option names and a mix choice.
+**You choose**, from the critic's counts, the cards to get there and the risks: only a programmer can judge this, so don't ask the
+owner to pick. Choose only what the critic walked. Ask only when the options differ in something the owner would notice, pay for or can't undo.
+Write the proposal (step 4), then show in the owner's words why this shape: each wish of theirs with what it did to the shape, and in one
+line per other option what it makes harder. Say what is an estimate. When you can show cards in the chat with a "shape", follow
+`.claude/skills/arch/shown.md`; else show the chosen option's figure and those lines, no table. A doubt of the owner is weighed
+honestly, and another shape they ask for is taken into the proposal.
 
 ## 4. The map, concrete
 
@@ -50,14 +55,14 @@ proposal; in *The case*, walk the selected examples through the map file by file
 (interface, implementations), added to `code.json` on the owner's yes. Draft the top of `docs/ARCHITECTURE.md` beside it:
 *The shape*, at most 30 lines, with the tiers' figure, the plug-in points and the rules below.
 
-**Objects or functions** (the default, unless the round chose otherwise): a rule or a calculation is a plain function over plain
+**Objects or functions** (the default, unless the shape asks otherwise): a rule or a calculation is a plain function over plain
 data; anything from outside is an interface the side that uses it owns, and the real service is a class that implements it
 (its fake in the tests too); a class holds a lifetime (a cache, a connection, an index); kinds differ by a small object behind
 one interface, never by a check on the kind in a shared step; no inheritance deeper than one level.
 
 ## 5. The owner decides
 
-They read it and run `npm run arch -- --approve <n>` in their own terminal (or `--decline <n> "<why>"`). After approval in a new repo with no departures, keep the map and return to setup. For existing departures:
+They can doubt the shape and approve the proposal: they read it and run `npm run arch -- --approve <n>` in their own terminal (or `--decline <n> "<why>"`). After approval in a new repo with no departures, keep the map and return to setup. For existing departures:
 `npm run gate -- --update-baseline --allow-growth "proposal <n>"` takes the code's departures once, and each group of them
 becomes a refactor card (lowest tier first; `npm run board -- --depends` between them). The first card moves the files into
 the modules' folders (`npm run arch` lists where the folders differ from the map; the gate holds that count): moves and import

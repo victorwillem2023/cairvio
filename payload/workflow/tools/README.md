@@ -515,7 +515,7 @@ which use a flat-priced option beats a per-use one. `/estimate` and `/advise buy
 ten users, the smallest version, the sign it worked, when to stop) and sets `value` and `first version`; `/spike <n>` tries the
 riskiest part in a `spike-<topic>` session with no spec, tests or gate, ends in `docs/decisions/spike-<topic>.md`, and
 `node workflow/scripts/session.mjs --drop spike-<topic>` throws the code away (the gate's *spikes* check fails when `spikes/` reaches main).
-`/next` shows the full figure from `--next 3` once and asks about one next step. `/next board` shows just the figure. The optional CLI flag `--brief` replaces the figure with counts and skips pairings.
+`/next` shows the full figure from `--next 3` once and asks about one next step. `/next board` shows just the figure. With `--draw`, Cairvio's window draws the figure itself and the command prints one line (`lib/inwindow.mjs`); a terminal still gets the text. The optional CLI flag `--brief` replaces the figure with counts and skips pairings.
 
 `/work` with no number runs `--next 3`. `npm run changelog` groups the commit subjects by area since the last tag.
 

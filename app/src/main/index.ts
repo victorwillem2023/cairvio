@@ -174,6 +174,7 @@ import { practiceRounds } from '../engine/practice-balance';
 import { handleGame } from './game';
 import { handleStyle } from './style';
 import { practiceStyles, styleMaker, StyleShelf } from '../engine/style-words';
+import { handleChosen } from './chosen';
 import { handleIdeas } from './ideas';
 import { handleStorm } from './storm';
 import { stormBoard } from './storm-board';
@@ -1027,6 +1028,7 @@ const startFrom = async (project: string, card: Card, from: string) => {
   return has?.id ?? start(project, words, card, undefined, (id) => along(words, id));
 };
 follows = followUps({ sessions: () => store.sessions, sessionOf, mayChange, list: cardsOf, put: putCard, start: startFrom, onMain, settled, advice: adviceOf, tight: () => room.tight, room: { get until() { return room.until; }, get limit() { return room.limit; }, knows: (limit) => room.knows(limit) }, shut: (id) => shutNow(id) });
+handleChosen(handle, sessionOf, minds.challenge);
 chatCards = handleChatCards(handle, {
   piece: async (s, folder, file) => { const topic = s.info.changes?.at(-1)?.topic; return working.open(folder, file, demo ? folder : (topic && await folderOf(s.info.project, topic).catch(() => undefined)) || s.cwd, s.info.project); },
   notes, sessionOf, mayChange, list: cardsOf, start: startFrom, shut: (id) => shutNow(id), drop: async (project, n, why) => { if (demo) practiceUncard(n); else await dropCard(project, program, n, why); advising.clear(); },

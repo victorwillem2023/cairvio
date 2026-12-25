@@ -14,8 +14,8 @@ Change no file or label. Start nothing until the owner answers. Offer only comma
 - Which command? Check `node workflow/tools/status.mjs --commands`, then *The commands, by stage* in
   `workflow/guides/WORKFLOW.md`. Give the command and one line explaining it.
   For a missing skill, explain that `node <kit>/install.mjs . --update --with <part>` adds it.
-- `/next board` or a request for the full board? Run `npm run board -- --next 3`. Show only the figure between
-  `figure:` and `end of figure` unchanged in a code block. If absent, give the reason in one line.
+- `/next board` or a request for the full board? Run `npm run board -- --next 3 --draw`. Show only the figure between
+  `figure:` and `end of figure` unchanged in a code block, or nothing when that line says the window draws it. If absent, give the reason in one line.
 - Which cards go together or can run side by side? Run `npm run board -- --together`. Return only its pairing
   lines before the figure, including "nothing says any of these go together" when applicable. Read no card.
 
@@ -27,7 +27,7 @@ Stop after answering a specific request.
    Ignore updates that merge themselves. Check any claim about git in the last session's note against git. If `status.mjs` or `board --next` reports linked-repo sessions, local links, or package version drift, factor them into the recommendation.
 2. Run `node workflow/tools/stage.mjs` and `npm run phase -- --next`. Consider a phase change only for
    `New:` or `The facts fit ...`. Explain the tradeoff if relevant. Only the owner changes `workflow/levels.json`.
-3. Run `npm run board -- --next 3`. Read the notes, current work, goal, unlocks and ranking together.
+3. Run `npm run board -- --next 3 --draw`. Read the notes, current work, goal, unlocks and ranking together.
    Ignore stale notes pointing at finished cards. Leave file churn and any reshape investigation to the card's
    `/work` plan. A `code:` line naming an existing prerequisite puts that card ahead of the affected one.
 4. With an app map, check `npm run board -- --gaps`. When `npm run levels -- --needs upkeep small` says no,
@@ -58,7 +58,7 @@ Stop after answering a specific request.
 ## Answer once
 
 Show the full board once, including the goal, lanes, commands, dependencies and pairings. Copy everything between
-`figure:` and `end of figure` unchanged into one code block. For `figure: none`, skip the block.
+`figure:` and `end of figure` unchanged into one code block. For `figure: none`, or when the window draws it, skip the block.
 
 Follow with one short question recommending one action (use `today:`'s `/work <cards>` to fill all free slots).
 Add at most one sentence if a reason or risk is missing from the figure. Put an urgent security warning before

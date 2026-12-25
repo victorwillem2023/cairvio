@@ -15,8 +15,9 @@ export function askFrom(text: string, id: string): Question | null {
     // another question before it needs words as well, so no button answers them both
     const more = /^\s*\d[.)].*\?\s*$/m.test(clean) || clean.split('\n').filter(Boolean).slice(-3).join(' ').slice(0, -1).includes('? ');
     const choices = approvals(title.toLowerCase()).filter((c) => !more || c.key !== 'yes');
+    const arch = choices.length ? [] : archProposal(clean);
     // "Reply "commit" to go ahead." asks as well, without a question mark
-    return last.endsWith('?') || (/^(?:just |please |then )*(?:say|reply|type|answer)\b/i.test(title) && choices.length) ? { kind: 'reply', id, title, choices } : null;
+    return last.endsWith('?') || arch.length || (/^(?:just |please |then )*(?:say|reply|type|answer)\b/i.test(title) && choices.length) ? { kind: 'reply', id, title, choices: choices.length ? choices : arch } : null;
   }
   const rest = clean.slice(at + 'needed from you:'.length).trim();
   const raw = ownLines(clean.slice(at + 'needed from you:'.length)), lines = raw.map((l) => l.trim());
@@ -39,7 +40,8 @@ export function askFrom(text: string, id: string): Question | null {
     return { kind: 'reply', id, title, choices, ...(whole ? { whole: true as const } : {}) };
   }
   const each = open || beside ? questionsIn(raw) : [];
-  return { kind: 'reply', id, title: open && each.length > 1 && !intro ? `${each.length} things need your answer` : title[0]!.toUpperCase() + title.slice(1), choices: yes, ...(each.length > 1 ? { each } : {}) };
+  const arch = yes.length || each.length > 1 ? [] : archProposal(clean);
+  return { kind: 'reply', id, title: open && each.length > 1 && !intro ? `${each.length} things need your answer` : title[0]!.toUpperCase() + title.slice(1), choices: yes.length ? yes : arch, ...(each.length > 1 ? { each } : {}) };
 }
 
 /** The lines, with numbers that stand deeper joined to the question above them: those are its options, and no questions. */
@@ -147,6 +149,12 @@ function words(ask: string): Set<string> {
     if (bare) out.add(bare);
   }
   return out;
+}
+
+/** An architecture proposal waiting for the owner's approval. */
+function archProposal(clean: string): Choice[] {
+  const n = /\barch\b[^\n]*--approve\s+(\d+)\b/i.exec(clean)?.[1] ?? (/\bterminal\b/i.test(clean) && /\bapprove\b/i.test(clean) ? /\bproposal\s+(\d+)\b/i.exec(clean)?.[1] : undefined);
+  return n ? [{ key: `arch-approve:${n}`, label: `Approve Proposal ${n}`, main: true }] : [];
 }
 
 /** The buttons for a question. The agent may only commit or push after those very words, and takes a bare yes for a commit too: so in doubt there is none, and the person types. */

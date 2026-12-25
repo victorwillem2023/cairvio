@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 import { handovers, Locals, seeker } from '../src/main/agents';
+import { approveProposal } from '../src/engine/arch';
 import { giveSteps } from '../src/engine/roles';
 import { putStopPoints } from '../src/engine/computer';
 import { Session, type AgentQuery, type Tools } from '../src/engine/session';
@@ -168,4 +169,17 @@ test('thinking level persists per agent and can be set per step in roles config'
   const saved = JSON.parse(readFileSync(roles, 'utf8')) as { models: Record<string, { model: string; effort: string }>; assignments: Record<string, string> };
   expect(saved.models[saved.assignments.build!]?.effort).toBe('medium');
   expect(saved.models[saved.assignments.work!]?.effort).toBe('high');
+});
+
+test('approveProposal approves a waiting proposal directly in Cairvio without a terminal', () => {
+  const dir = temp();
+  writeFileSync(join(dir, 'cairvio.json'), '{"schemaVersion":1}\n');
+  mkdirSync(join(dir, 'docs/architecture/proposals'), { recursive: true });
+  const file = join(dir, 'docs/architecture/proposals/001-shape.md');
+  const map = { list: [{ name: 'core', path: 'src/core', tier: 0, uses: [] }] };
+  writeFileSync(file, `# Proposal 1: Shape\n\nState: waiting\n\n## The new map\n\n\`\`\`json\n${JSON.stringify(map, null, 2)}\n\`\`\`\n`);
+  expect(approveProposal(dir, 1)).toBe('approved');
+  expect(JSON.parse(readFileSync(join(dir, '.cairvio/arch-modules.json'), 'utf8'))).toEqual(map);
+  expect(readFileSync(file, 'utf8')).toMatch(/State: approved \d{4}-\d\d-\d\d/);
+  expect(approveProposal(dir, 1)).toBe('already');
 });

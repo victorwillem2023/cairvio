@@ -24,6 +24,8 @@ export interface Tools<S> {
   history: (agentId: string, project: string) => Promise<Line[]>;
   /** Opens the agent in a terminal of the person's own, in the project. */
   terminal?: (info: SessionInfo) => void;
+  /** Opens a terminal in the project to approve an architecture proposal. */
+  approveArch?: (project: string, proposal: number) => void;
   /** Opens the agent's own sign-in page; true when the person is signed in afterwards. */
   signIn: () => Promise<boolean>;
   changed: (s: S) => void;

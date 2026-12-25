@@ -13,6 +13,21 @@ const { cairvio } = window;
 const mark = (m: Pickable) => `${m.agent} ${m.id}`;
 const effortItems = (levels: Effort[]): Item[] => [{ value: '', label: 'Default', hint: 'What it takes itself' }, ...levels.map((e) => ({ value: e, label: effortName(e)! }))];
 
+function AgentModelRow({ a, agents, onAgents }: { a: Agent; agents: All; onAgents: (a: All) => void }) {
+  const list = (agents.models[a] ?? []).filter((m) => m.value !== 'default');
+  const chosen = list.find((m) => m.value === agents.wants[a]);
+  const levels = chosen?.efforts?.length ? chosen.efforts : AGENT_EFFORTS[a] ?? [];
+  const items: Item[] = [{ value: '', label: 'What it takes itself' }, ...list.map((m) => ({ value: m.value, label: m.name, hint: m.about }))];
+  return (
+    <Line name={`Model of ${NAMES[a].full}`} about={list.length ? undefined : 'The list fills after its first session.'}>
+      <span className="row-picks">
+        {levels.length > 0 && <Menu label={`Thinking of ${NAMES[a].full}`} items={effortItems(levels)} value={agents.efforts?.[a] ?? ''} onPick={(v) => void cairvio.wantEffort(a, (v || null) as Effort | null).then(onAgents)} className="boxed effort" />}
+        {list.length > 0 ? <Menu label={`Model of ${NAMES[a].full}`} items={items} value={chosen ? agents.wants[a] : ''} onPick={(v) => void cairvio.wantModel(a, v || null).then(onAgents)} className="boxed model-pick" /> : <span className="model-pick" />}
+      </span>
+    </Line>
+  );
+}
+
 /** Who does the work, and with which model. */
 export function Agents({ project, agents, onAgents, uses }: { project: Project; agents: All; onAgents: (a: All) => void; /** The project uses Cairvio. */ uses: boolean }) {
   const [who, setWho] = useState<Who[] | null>(null);
@@ -56,20 +71,7 @@ export function Agents({ project, agents, onAgents, uses }: { project: Project; 
     ].filter(Boolean);
     const about = [...(what ? [says.length ? `${what}.` : what] : []), ...says].join(' ') || undefined;
     const levels = at ? AGENT_EFFORTS[at.agent] ?? [] : [];
-    return <Line key={id} name={name} about={about} inside={isBuild(id)}>{busy === id && <span className="spin" />}{now?.also && at && busy !== id && <button type="button" className="button" onClick={() => { if (!busy) void give(id, mark(at)); }}>Use it for all of it</button>}{at && levels.length > 0 && <Menu label={`Thinking for ${name}`} items={effortItems(levels)} value={isEffort(now?.effort) ? now.effort : ''} onPick={(v) => { if (!busy) void give(id, mark(at), (v || null) as Effort | null); }} className="boxed" />}<Menu label={name} items={items} value={at ? mark(at) : now ? 'now' : ''} onPick={(v) => { if (!busy) void give(id, v); }} className="boxed" /></Line>;
-  };
-  const models = (a: Agent) => {
-    // "default" is what it takes itself, and that is the first choice already
-    const list = (agents.models[a] ?? []).filter((m) => m.value !== 'default');
-    const chosen = list.find((m) => m.value === agents.wants[a]);
-    const levels = chosen?.efforts?.length ? chosen.efforts : AGENT_EFFORTS[a] ?? [];
-    const items: Item[] = [{ value: '', label: 'What it takes itself' }, ...list.map((m) => ({ value: m.value, label: m.name, hint: m.about }))];
-    return (
-      <Line key={a} name={`Model of ${NAMES[a].full}`} about={list.length ? undefined : 'The list fills after its first session.'}>
-        {levels.length > 0 && <Menu label={`Thinking of ${NAMES[a].full}`} items={effortItems(levels)} value={agents.efforts?.[a] ?? ''} onPick={(v) => void cairvio.wantEffort(a, (v || null) as Effort | null).then(onAgents)} className="boxed" />}
-        {list.length > 0 && <Menu label={`Model of ${NAMES[a].full}`} items={items} value={chosen ? agents.wants[a] : ''} onPick={(v) => void cairvio.wantModel(a, v || null).then(onAgents)} className="boxed" />}
-      </Line>
-    );
+    return <Line key={id} name={name} about={about} inside={isBuild(id)}>{busy === id && <span className="spin" />}{now?.also && at && busy !== id && <button type="button" className="button" onClick={() => { if (!busy) void give(id, mark(at)); }}>Use it for all of it</button>}<span className="row-picks">{at && levels.length > 0 && <Menu label={`Thinking for ${name}`} items={effortItems(levels)} value={isEffort(now?.effort) ? now.effort : ''} onPick={(v) => { if (!busy) void give(id, mark(at), (v || null) as Effort | null); }} className="boxed effort" />}<Menu label={name} items={items} value={at ? mark(at) : now ? 'now' : ''} onPick={(v) => { if (!busy) void give(id, v); }} className="boxed model-pick" /></span></Line>;
   };
   return (
     <>
@@ -89,7 +91,7 @@ export function Agents({ project, agents, onAgents, uses }: { project: Project; 
           </Line>
         )}
         {LESS[agents.pick] && <li className="missing"><span className="amber mark"><Icon name="alert" size={14} />{LESS[agents.pick]}</span></li>}
-        {agents.here.map(models)}
+        {agents.here.map((a) => <AgentModelRow key={a} a={a} agents={agents} onAgents={onAgents} />)}
         {agents.missing.map(({ agent, why }) => <Line key={agent} name={<span className="soft">{NAMES[agent].full}</span>} about={LACKS[agent]?.[why] ?? LACKS[agent]?.gone} />)}
       </ul>
       <OnThisComputer agents={agents} onAgents={onAgents} />

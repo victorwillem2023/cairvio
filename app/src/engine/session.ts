@@ -542,7 +542,7 @@ export class Session {
     if (q.kind === 'reply' && q.each && !q.choices.some((c) => c.key === keys[0])) { const said = answersTo(q.each, keys); if (said) { const pressed = [...this.answered, ...q.each.flatMap((e, i) => (keys.some((k) => k.startsWith(`${i}:`) || k.startsWith(`${i}=`)) ? [e.text] : []))]; this.say(said); this.answered = pressed; } return; }
     // a button that Cairvio added or kept answers nothing the agent asked last, so its words say themselves what they are for
     if (q.kind === 'reply' && (q.id === this.added || q.id === this.restored?.id) && (keys[0] === 'done' || keys[0] === 'push') && q.choices.some((c) => c.key === keys[0])) { this.say(keys[0] === 'done' ? COMMIT_IT : PUSH_IT); return; }
-    if (q.kind === 'reply') { if (q.choices.some((c) => c.key === keys[0])) this.say(keys[0]!); return; }
+    if (q.kind === 'reply') { const k = keys[0]; if (!k || !q.choices.some((c) => c.key === k)) return; if (k.startsWith('arch-approve:')) { const n = Number(k.slice(13)); this.tools.approveArch?.(this.info.project, n); this.say(`I approved Proposal ${n}. Please continue.`); } else this.say(k); return; }
     const p = this.pending[0];
     if (p) this.settle(p, keys);
   }

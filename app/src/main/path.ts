@@ -55,7 +55,7 @@ export function handlePath(handle: Handle, { file, known, about, facts = pathFac
   });
   handle('path-later', async (project: string, id: unknown, print: unknown) => {
     const is = await now(known(project)), { built } = is.facts;
-    if (typeof id === 'string' && id.length < 40 && typeof print === 'string' && print.length < 400) shelf.change(project, (k) => ({ ...k, later: { ...k.later, [id]: { print, built } }, rest: { print: printOf(is), built } }));
+    if (typeof id === 'string' && id.length < 120 && typeof print === 'string' && print.length < 400) shelf.change(project, (k) => ({ ...k, later: { ...k.later, [id]: { print, built } }, rest: { print: printOf(is), built } }));
     return now(project);
   });
   return shelf;

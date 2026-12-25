@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { stepsOf, suggest, type Act, type Door, type Goes, type PathNow, type Step, type StepKey, type Suggestion } from '../shared/path';
+import { nameOf, stepsOf, suggest, type Act, type Door, type Goes, type PathNow, type Step, type StepKey, type Suggestion } from '../shared/path';
 import type { Project } from '../shared/types';
 import { Icon } from './Icon';
 import { said } from './Notes';
@@ -26,7 +26,7 @@ export function usePath(path: string | undefined, places: readonly string[], car
     cover: now?.cover,
     putCover: (key: string) => { if (path) void take(path, cairvio.path.cover(path, key)); },
     ready: now !== null,
-    later: (s: Suggestion) => { if (path) void take(path, cairvio.path.later(path, s.id, s.print)); },
+    later: (s: Suggestion) => { if (path) void take(path, cairvio.path.later(path, nameOf(s), s.print)); },
   };
 }
 

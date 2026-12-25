@@ -46,7 +46,7 @@ export interface PathApi {
 export type Goes = 'storm' | 'story' | 'characters' | 'sounds' | 'balance' | 'studio' | 'brand' | 'board';
 /** What a button does: go to a page, open a step, open the app, or start work. */
 export type Act = { to: Goes } | { step: StepKey } | { app: true } | { start: { text: string; title?: string; ways?: true } };
-export interface Suggestion { id: string; step: StepKey; title: string; why: string; button: string; act: Act; /** What it depends on. */ print: string }
+export interface Suggestion { id: string; /** The part of the project it is about. Left out: the whole project. */ part?: string; step: StepKey; title: string; why: string; button: string; act: Act; /** What it depends on. */ print: string }
 export interface Door { label: string; act: Act; title?: string }
 /** `by`: who says that it is done. */
 export interface Step { key: StepKey; name: string; habit: string; now: string; facts: string[]; doors: Door[]; by?: 'read' | 'you'; /** What the person says when it is enough. Left out: that isn’t up to them. */ tick?: string }
@@ -81,6 +81,8 @@ export function stepsOf({ facts: f, ticked }: Pick<PathNow, 'facts' | 'ticked'>,
   });
 }
 
+/** The name under which "Not now" is kept: two parts can get the same suggestion. */
+export const nameOf = ({ id, part }: Pick<Suggestion, 'id' | 'part'>) => (part ? `${part}/${id}` : id);
 /** So many pieces of work later a suggestion may come back, also when nothing it depends on changed. */
 const AGAIN = 5;
 /** All that says how far the project is. Another suggestion waits until something in here is different. */
@@ -102,5 +104,5 @@ export function suggest(now: PathNow, pages: readonly string[], cards: number | 
     !on('people') && on('done') && cards === 0 && f.runs && { id: 'week', step: 'done', title: g ? 'Leave it for a week, then play it again' : 'Use it yourself for a week', why: g ? 'After a week you play it almost like somebody new. What bothers you then is what to change next.' : 'What you miss while you really use it is what to make next. Say it below when you notice something.', button: f.opens ? `Open your ${it}` : 'How to finish it', act: f.opens ? { app: true } : { step: 'done' }, print: '' },
     !on('people') && on('done') && (cards ?? 0) >= 8 && pages.includes('board') && { id: 'enough', step: 'done', title: 'Decide what is enough', why: `${cards} cards are open. Pick the few your ${it} can’t do without, and leave the rest for later.`, button: 'Look at the cards', act: { to: 'board' }, print: '' },
   ];
-  return all.find((s): s is Suggestion => s !== false && !quiet(now.later[s.id], s.print, f.built, AGAIN)) ?? null;
+  return all.find((s): s is Suggestion => s !== false && !quiet(now.later[nameOf(s)], s.print, f.built, AGAIN)) ?? null;
 }

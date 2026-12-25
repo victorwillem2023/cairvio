@@ -1,4 +1,5 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { nameOf } from './atop';
 import { powershell, scripted } from './apk-family';
@@ -59,6 +60,8 @@ export interface Use { program: Program; /** It said itself that no window comes
 const wordsIn = (v: unknown): string => (typeof v === 'string' ? v : v && typeof v === 'object' ? Object.values(v).map(wordsIn).join('\n') : '');
 /** Whether this step is done in a real program. */
 export function useOf(tool: string, input: Record<string, unknown>): Use | null {
+  // one that only reads the program's manual does nothing in it
+  if (/^mcp__(?:.*?[_-])?(?:docs?|documentation|reference|manual)(?:[_-].*?)?__/i.test(tool)) return null;
   const by = TOOL.exec(tool)?.[1]?.toLowerCase() as Program | undefined;
   // the tools of Blender's own makers that say this start one without a window
   if (by) return { program: by, unseen: /_for_cli$/.test(tool), words: wordsIn(input) };
@@ -93,21 +96,27 @@ export function namesFor(program: Program, folders: string[]): string[] {
 
 export interface Win { id: string; name: string }
 const plain = (path: string) => path.replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase();
+/** What a program calls a project by itself: the person can have more than one of those. */
+const UNNAMED = /^(?:my project(?: ?\(\d+\))?|new unity project(?: ?\(?\d+\)?)?|myproject\d*|new game project(?: ?\(\d+\))?)$/i;
+/** The file a window of Blender has open. Under the home folder it can be written with a ~. */
+export const fileOf = (w: Win) => /\[([^\]]*[\\/][^\]]*)\]/.exec(w.name)?.[1]?.replace(/^~(?=[\\/])/, homedir());
 /**
  * The window the agent works in. `many`: more than one can be it; `other`: the ones that are there have something else open.
  * A window of another project is never the one: the person can have their own work open in the same program.
+ * `saved`: what the agent works on was seen with its file, so one that isn't saved yet is somebody else's.
  */
-export function windowOf(program: Program, all: Win[], folders: string[], names: string[]): Win | 'many' | 'other' | null {
+export function windowOf(program: Program, all: Win[], folders: string[], names: string[], saved = false): Win | 'many' | 'other' | null {
   const those = all.filter((w) => PROGRAMS[program].title.test(w.name));
   if (!those.length) return null;
   const one = (fits: Win[]) => (fits.length > 1 ? 'many' : fits[0] ?? 'other');
   if (program === 'blender') {
     // the title says which file is open, and nothing of the kind before it is saved
-    const fileOf = (w: Win) => /\[([^\]]*[\\/][^\]]*)\]/.exec(w.name)?.[1];
     const here = those.filter((w) => { const file = fileOf(w); return file && folders.some((f) => `${plain(file)}/`.startsWith(`${plain(f)}/`)); });
-    return one(here.length ? here : those.filter((w) => !fileOf(w)));
+    return one(here.length ? here : saved ? [] : those.filter((w) => /^\*? ?\(Unsaved\) - /.test(w.name)));
   }
-  const mine = those.filter((w) => names.some((n) => (program === 'unity' ? w.name.includes(` - ${n} - `) : program === 'unreal' ? w.name === `${n} - Unreal Editor` || w.name.endsWith(` - ${n} - Unreal Editor`)
+  // "scene - project - platform - Unity 6.3": the project is what stands right before the platform
+  const beforePlatform = (title: string) => title.replace(/ - Unity \d.*$/, '').replace(/ - (?:(?! - ).)*$/, '');
+  const mine = those.filter((w) => names.some((n) => !UNNAMED.test(n) && (program === 'unity' ? beforePlatform(w.name).endsWith(` - ${n}`) : program === 'unreal' ? w.name === `${n} - Unreal Editor` || w.name.endsWith(` - ${n} - Unreal Editor`)
     : w.name === `${n} (DEBUG)` || w.name === `${n} - Godot Engine` || w.name.endsWith(` - ${n} - Godot Engine`))));
   // the game that runs says more than the editor behind it
   const played = mine.filter((w) => w.name.endsWith(' (DEBUG)'));
@@ -130,7 +139,8 @@ export function fileIn(words: string, kind: RegExp, folders: string[], since: nu
       if (!inside(folder, near) && !inside(root, near)) continue;
       try {
         const path = realpathSync(near), s = statSync(path);
-        if (!inside(root, path) || !s.isFile() || s.mtimeMs < since || (newest && newest.at >= s.mtimeMs)) continue;
+        // a link can be called after one thing and be another
+        if (!inside(root, path) || !kind.test(path) || !s.isFile() || s.mtimeMs < since || (newest && newest.at >= s.mtimeMs)) continue;
         newest = { at: s.mtimeMs, path };
       } catch { /* named, and not there */ }
     }

@@ -50,7 +50,7 @@ export const viteWord = (client: string): string | null => /\bwsToken = "([\w-]{
 export const heldName = (method: string, url: string): string => { try { const u = new URL(url); return `${method} ${u.host}${u.pathname}`.slice(0, 160); } catch { return method; } };
 
 /** The errors that are about the app itself: a request that was held back gives some too, and those say nothing about it. */
-export const ownErrors = (errors: string[], held: boolean): string[] => (held ? errors.filter((e) => !/ERR_BLOCKED_BY_CLIENT|Failed to (?:fetch|load resource)|NetworkError|Network Error|Load failed|WebSocket connection to/.test(e)) : errors);
+export const ownErrors = (errors: string[], held: boolean): string[] => (held ? errors.filter((e) => !/ERR_BLOCKED_BY_CLIENT|Failed to fetch|NetworkError|(?:^|: )(?:Network Error|Load failed)$|WebSocket connection to/.test(e.trim())) : errors);
 /** What a page has on it, for an agent that sees no pictures, and to find the names of things. */
 export interface Outline { text: string; parts: { kind: string; name: string; value?: string; state?: string[] }[]; more: number; below: number; drawn: number }
 

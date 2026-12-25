@@ -52,6 +52,8 @@ it('doesn’t blame the app for a request that was held back', () => {
   const all = ['Failed to load resource: net::ERR_BLOCKED_BY_CLIENT', 'Uncaught (in promise) TypeError: Failed to fetch', 'Upstairs has no floor plan yet'];
   expect(ownErrors(all, true)).toEqual(['Upstairs has no floor plan yet']);
   expect(ownErrors(all, false)).toEqual(all);
+  const own = ['Failed to load resource: the server responded with a status of 500 (Internal Server Error)', 'Uncaught Error: Load failed: floor plan is broken'];
+  expect(ownErrors([...own, 'TypeError: Load failed'], true)).toEqual(own);
 });
 
 it('keeps everything that comes out of the app behind the line that says so', () => {

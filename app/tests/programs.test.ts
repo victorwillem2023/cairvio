@@ -1,5 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fileIn, frontWith, MODEL, namesFor, PICTURE, pictureIn, placeIn, useOf, windowOf, type Win } from '../src/engine/programs';
@@ -50,6 +50,17 @@ describe('the window it works in', () => {
     expect(windowOf('blender', two, ['c:/work', 'c:/own'], [])).toBe('many');
     expect(windowOf('blender', wins('s [C:\\Work-secret\\s.blend] - Blender 5.1'), ['c:/work'], [])).toBe('other');
     expect(windowOf('blender', wins('(Unsaved) - Blender 5.1', two[0]!.name), ['c:/work'], [])).toMatchObject({ id: 'window:1:0' });
+  });
+
+  it('is not a saved file without its folder, and knows the home folder by its short name', () => {
+    for (const t of ['cake.blend - Blender 5.1', 'cake (Recovered) - Blender 5.1', 'Donut tutorial - Blender 4.2']) expect(windowOf('blender', wins(t), ['/work'], []), t).toBe('other');
+    expect(windowOf('blender', wins('tower [~/work/tower.blend] - Blender 5.0', '(Unsaved) - Blender 5.0'), [join(homedir(), 'work')], [])).toMatchObject({ id: 'window:1:0' });
+    expect(windowOf('blender', wins('(Unsaved) - Blender 5.0'), ['/work'], [], true)).toBe('other');
+    // a project that kept the name the program gave it can be any of theirs
+    expect(windowOf('unity', wins('Main - My project - Windows - Unity 6.3'), ['/work'], ['My project'])).toBe('other');
+    expect(windowOf('unity', wins('Main - Moon - Boss - Windows - Unity 6.3'), ['/work'], ['Moon'])).toBe('other');
+    for (const t of ['mcp__unity-docs__search', 'mcp__godot_docs__get_class', 'mcp__blender-reference__find']) expect(useOf(t, {}), t).toBeNull();
+    expect(useOf('mcp__plugin_unity-mcp__run', {})).toMatchObject({ program: 'unity' });
   });
 
   it('is never another project of the person', () => {

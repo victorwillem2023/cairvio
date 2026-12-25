@@ -1,9 +1,9 @@
 import { execFile } from 'node:child_process';
-import { mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { BrowserWindow, desktopCapturer, nativeImage, shell, systemPreferences } from 'electron';
-import { fileIn, frontWith, GONE, MANY, MODEL, namesFor, PICTURE, pictureIn, placeIn, PROGRAMS, textIn, useOf, windowOf, type Program, type Use, type Win } from '../engine/programs';
+import { fileIn, fileOf, frontWith, GONE, MANY, MODEL, namesFor, PICTURE, pictureIn, placeIn, PROGRAMS, textIn, useOf, windowOf, type Program, type Use, type Win } from '../engine/programs';
 import type { ProgramNow } from '../shared/types';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
@@ -11,13 +11,15 @@ interface With { keeps: string; /** Every folder the work of this session can be
   /** The person goes to that program now, so Cairvio's window goes out of the way. `where`: the program's window in real pixels, when that is known. */
   aside: (where?: Electron.Rectangle) => void }
 interface Step { use: Use; at: number }
-interface Follow { now: ProgramNow | null; window: Win | null; file: string | null; /** What the project is called in that program. */ names: Partial<Record<Program, string[]>>; steps: Map<string, Step>; /** Programs the agent started without a window. */ unseen: Set<Program>; ended: boolean; timer?: NodeJS.Timeout | undefined; turn: number }
+interface Follow { now: ProgramNow | null; window: Win | null; file: string | null; /** What the project is called in that program. */ names: Partial<Record<Program, string[]>>; steps: Map<string, Step>; /** Programs the agent started without a window. */ unseen: Set<Program>; ended: boolean; /** The agent's file was seen in the title of the window. */ saved: boolean; timer?: NodeJS.Timeout | undefined; turn: number }
 
 /** The program needs a moment to draw what the step did. */
 const DRAWS = 300;
 /** A long step gets a new picture this often. */
 const AGAIN = 5000;
 const WIDE = 1280;
+/** A program that was just started has no window yet, so it is looked for again after each of these. */
+const COMES = [3000, 7000, 20_000, 30_000];
 /** Without a picture to take for so long, the window that takes them closes. */
 const IDLE = 60_000;
 
@@ -69,15 +71,18 @@ class Eye {
     await page.loadFile(file);
     return page;
   }
-  take(win: Win): Promise<string | null> {
+  /** `still`: whether that window has the same thing open. It is asked right before and right after, because this can wait for other pictures. */
+  take(win: Win, still: (all: Win[]) => boolean): Promise<string | null | 'else'> {
     const next = this.queue.then(async () => {
       if (this.shut) return null;
       clearTimeout(this.idle);
       let late: NodeJS.Timeout | undefined;
       try {
         const page = await this.open();
+        if (!still(await this.windows())) return 'else';
         this.wants = win;
         const src = await Promise.race([page.webContents.executeJavaScript(TAKE, true) as Promise<string | null>, new Promise<null>((done) => { late = setTimeout(() => { this.close(); done(null); }, 4000); })]);
+        if (!still(await this.windows())) return 'else';
         return typeof src === 'string' && src.startsWith('data:image/jpeg;base64,') ? src : null;
       } catch { return null; } finally { clearTimeout(late); this.wants = null; this.idle = setTimeout(() => this.close(), IDLE); }
     });
@@ -94,7 +99,7 @@ export function handlePrograms(handle: Handle, w: With) {
   const show = (session: string, f: Follow, now: ProgramNow) => { f.now = now; w.tell(now); };
   function clear(session: string, f: Follow) {
     clearInterval(f.timer); f.timer = undefined; f.steps.clear();
-    f.turn++; f.window = null; f.file = null; f.unseen.clear(); f.names = {};
+    f.turn++; f.window = null; f.file = null; f.unseen.clear(); f.names = {}; f.saved = false;
     if (f.now) { f.now = null; w.tell({ session, gone: true }); }
   }
   const smaller = (file: string) => { const p = nativeImage.createFromPath(file); return p.isEmpty() ? null : `data:image/jpeg;base64,${(p.getSize().width > WIDE ? p.resize({ width: WIDE }) : p).toJPEG(84).toString('base64')}`; };
@@ -113,13 +118,15 @@ export function handlePrograms(handle: Handle, w: With) {
     const blind = !use.unseen && eye.blind;
     if (!use.unseen && !blind) {
       if (!f.names[program]?.length) f.names[program] = namesFor(program, folders);
-      const found = windowOf(program, await eye.windows(), folders, f.names[program]!);
+      const names = f.names[program]!, find = (list: Win[]) => windowOf(program, list, folders, names, f.saved), found = find(await eye.windows());
       if (f.turn !== turn) return;
       if (found === 'many' || (found === 'other' && about.open && !f.unseen.has(program) && !own)) { f.window = null; show(session, f, { session, program: about.name, at: 0, how: found }); return; }
       if (found && found !== 'other') {
         f.unseen.delete(program);
-        const picture = await eye.take(found), now = Date.now();
+        if (program === 'blender' && fileOf(found)) f.saved = true;
+        const picture = await eye.take(found, (list) => { const again = find(list); return typeof again === 'object' && again?.id === found.id; }), now = Date.now();
         if (f.turn !== turn) return;
+        if (picture === 'else') { f.window = null; show(session, f, { session, program: about.name, at: 0, how: 'other' }); return; }
         f.window = found;
         show(session, f, picture ? { session, program: about.name, how: 'window', at: now, picture } : { ...base, how: 'window' });
         return;
@@ -144,7 +151,9 @@ export function handlePrograms(handle: Handle, w: With) {
     if (!f || !now) return 'That program isn’t open anymore.';
     if (now.how === 'unseen') {
       if (!f.file) return '';
-      if (await shell.openPath(f.file)) return `Your computer couldn’t open ${basename(f.file)}. Is ${now.program} the program for such files?`;
+      let same = false;
+      try { same = MODEL.test(f.file) && realpathSync(f.file) === f.file; } catch { /* it is gone */ }
+      if (!same || await shell.openPath(f.file)) return `Your computer couldn’t open ${basename(f.file)}. Is ${now.program} the program for such files?`;
       w.aside();
       return '';
     }
@@ -167,7 +176,7 @@ export function handlePrograms(handle: Handle, w: With) {
         if (b.type === 'tool_use') {
           const use = useOf(b.name, (b.input ?? {}) as Record<string, unknown>);
           if (!use) continue;
-          if (!f) all.set(session, f = { now: null, window: null, file: null, names: {}, steps: new Map(), unseen: new Set(), ended: false, turn: 0 });
+          if (!f) all.set(session, f = { now: null, window: null, file: null, names: {}, steps: new Map(), unseen: new Set(), ended: false, saved: false, turn: 0 });
           if (use.unseen) f.unseen.add(use.program); else if (!b.name.startsWith('mcp__')) f.unseen.delete(use.program);
           f.steps.set(b.id, { use, at: Date.now() });
           often(session, f);
@@ -177,15 +186,19 @@ export function handlePrograms(handle: Handle, w: With) {
           f.steps.delete(b.tool_use_id);
           if (!f.steps.size) { clearInterval(f.timer); f.timer = undefined; }
           const follow = f, done = { content: b.content, failed: b.is_error === true }, { turn } = f;
-          setTimeout(() => { if (follow.turn === turn) void look(session, follow, s, done).catch(() => undefined); }, DRAWS);
+          const later = (ms: number, then: number) => setTimeout(() => {
+            if (follow.turn !== turn || (then && (follow.now?.how !== 'away' || follow.steps.size))) return;
+            void look(session, follow, s, done).then(() => { if (!done.failed && !s.use.unseen && follow.now?.how === 'away' && then < COMES.length) later(COMES[then]!, then + 1); }, () => undefined);
+          }, ms).unref();
+          later(DRAWS, 0);
         }
       }
     },
-    /** Whether the agent works now. While it waits for the person, or after it stopped halfway, nothing new happens there. */
-    works(session: string, busy: boolean) {
+    /** Whether the agent works now. While it waits for the person nothing new happens there. `asks`: it wants a yes in the middle of its work; without that it stopped, and its steps never end. */
+    works(session: string, busy: boolean, asks = false) {
       const f = all.get(session);
       if (!f) return;
-      if (busy) { if (f.steps.size) often(session, f); } else { clearInterval(f.timer); f.timer = undefined; }
+      if (busy) { if (f.steps.size) often(session, f); } else { clearInterval(f.timer); f.timer = undefined; if (!asks) { f.ended = true; f.steps.clear(); } }
     },
     letGo(session: string) { const f = all.get(session); if (f) { clear(session, f); all.delete(session); } },
     close() { for (const f of all.values()) { f.turn++; clearInterval(f.timer); } all.clear(); eye.end(); },

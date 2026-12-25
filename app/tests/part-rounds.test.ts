@@ -21,7 +21,7 @@ test('a part has a page of its own, and goes forward and back with what was said
   expect(makePiece(dir, { kind: 'mechanic', name: 'Cafe current' }).key).toBe('cafe_current_2');
   movePiece(dir, 'cafe_current', { from: 'dream', to: 'try', now: day(1) });
   expect(movePiece(dir, 'cafe_current', { from: 'try', to: 'good', now: day(2) }).tested).toBe('2026-12-02 09:05');
-  expect(() => movePiece(dir, 'cafe_current', { from: 'good', to: 'try' })).toThrow(/why/);
+  expect(movePiece(dir, 'cafe_current', { from: 'good', to: 'good', now: day(3) }).rounds).toHaveLength(2);
   const back = movePiece(dir, 'cafe_current', { from: 'good', to: 'try', why: 'It pushes\nyou under', now: day(3) });
   expect(back).toMatchObject({ step: 'try', tested: '2026-12-02 09:05' });
   expect(back.rounds).toEqual([{ at: '2026-12-01 09:05', step: 'try', why: '' }, { at: '2026-12-02 09:05', step: 'good', why: '' }, { at: '2026-12-03 09:05', step: 'try', why: 'It pushes you under' }]);
@@ -66,7 +66,7 @@ test('what helps most is what others stand on, then what changed below, then wha
   const round = (at: string) => ({ rounds: [{ at, step: 'try' as const, why: 'x' }] });
   const all = [piece('fish', 'test'), piece('sail', 'good', ['wind'], { tested: '2026-12-02 09:00' }), piece('wind', 'shape', [], round('2026-12-02 10:00')), piece('tide', 'try'), piece('pier', 'shape', ['tide']), piece('idea', 'dream')];
   expect(changedBelow(all, all[1]!).map((p) => p.key)).toEqual(['wind']);
-  expect(adviceOf(all, true).map((a) => [a.id, a.part])).toEqual([['first', 'tide'], ['again', 'sail'], ['test', 'fish']]);
+  expect(adviceOf(all, true).map((a) => [a.id, a.part])).toEqual([['first', 'tide'], ['again', 'sail'], ['test', 'fish'], ['dream', 'idea']]);
   expect(adviceOf(all, true)[0]!.title).toBe('Find out if “tide” is fun');
   expect(JSON.stringify(adviceOf(all, false))).not.toMatch(/fun|play/);
 });

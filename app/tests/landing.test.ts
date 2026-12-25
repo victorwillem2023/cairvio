@@ -35,14 +35,14 @@ describe('the one thing to go on with', () => {
     expect(goOn([session('a', 'quiet', { stages: ['commit'] })], online, null)).toBeNull();
   });
   it('is a step of the path before new work, and never before what has to be finished', () => {
-    const path = { id: 'people', step: 'people', title: 'Let one person play it', why: 'w', button: 'Open your game', act: { app: true }, print: '' } as const;
+    const path = { id: 'people', title: 'Let one person play it', why: 'w', button: 'Open your game', act: { app: true }, print: '' } as const;
     expect(goOn([], online, board, undefined, path)).toMatchObject({ tag: 'Cairvio suggests', path });
     expect(goOn([session('b', 'needs-you')], online, board, undefined, path)).toMatchObject({ session: 'b' });
     expect(goOn([session('a', 'working')], online, board, undefined, path)).toMatchObject({ session: 'a' });
     expect(goOn([session('a', 'quiet')], here, null, start, path)).toMatchObject({ tag: 'Where you left off' });
   });
   it('passes over finished work that only waits for a last look, when there is a step to take', () => {
-    const path = { id: 'people', step: 'people', title: 'x', why: 'w', button: 'b', act: { app: true }, print: '' } as const;
+    const path = { id: 'people', title: 'x', why: 'w', button: 'b', act: { app: true }, print: '' } as const;
     const over = session('b', 'needs-you', { stages: ['commit'] });
     expect(goOn([over], online, null, undefined, path)).toMatchObject({ path });
     expect(goOn([over], online, null)).toMatchObject({ session: 'b' });

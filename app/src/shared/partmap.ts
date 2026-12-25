@@ -1,0 +1,121 @@
+// The map of a project: every part a card that lies where the person put it, with smaller parts inside. A project begins with one part, and
+// the rest stays out of sight until the person turns it on, or until something in the project is a reason to offer it.
+import { changedBelow, inside, isBack, usedBy, type Piece, type PieceMore, type Pieces, type PartStep } from './rounds';
+
+/** Views beside the map, which is always there. Only what is really built stands here. */
+export const VIEWS = ['stages', 'days'] as const;
+export type ViewKey = (typeof VIEWS)[number];
+/** What can stand on the page of a part. Any other name is a heading of the person's own. */
+export const BLOCKS = ['is', 'inside', 'asks', 'needs', 'tests', 'days', 'near', 'versions'] as const;
+export type BlockKey = (typeof BLOCKS)[number];
+/** `b`: a block Cairvio knows, or `own:` with the heading on the page. */
+export interface Block { b: string; wide?: true; /** Taken off: it stands in the list so it doesn't come back by itself. */ off?: true }
+export type Spot = [number, number];
+/** How the person looks at the parts. It says nothing about the parts themselves, so it stays out of their pages. */
+export interface MapKept {
+  at: Record<string, Spot>;
+  blocks: Record<string, Block[]>;
+  on: ViewKey[];
+  /** What got "Not now", with what it was about then. */
+  later: Record<string, string>;
+  /** Groups the person named, also while nothing is in them. */
+  groups: { key: string; name: string }[];
+  /** The sessions that work on a part, the newest last. */
+  work: Record<string, string[]>;
+  /** The suggestions are folded away. */
+  quiet?: true;
+}
+export const NOTHING_KEPT: MapKept = { at: {}, blocks: {}, on: [], later: {}, groups: [], work: {} };
+export interface MapNow extends Pieces { game: boolean; kept: MapKept }
+export interface PartNow { piece: Piece; more: PieceMore; /** What was there before the last change can still come back. */ back: boolean }
+/** A part that Claude thought of. It is nothing yet, until the person keeps it. */
+export interface Thought { kind: string; name: string; is: string }
+export interface NewPart { kind: string; name: string; is?: string; not?: string; within?: string }
+/** What can be changed on the page of a part. `was`: how the person saw it, so what an agent wrote meanwhile isn't lost. */
+export type Edit =
+  | { step: PartStep; from: PartStep | undefined } | { why: string } | { still: true } | { uses: string[] } | { within: string | null }
+  | { line: 'What it is' | 'Must not become'; text: string; was: string } | { head: string; text: string; was: string }
+  | { ask: string } | { answer: string; to: string } | { made: string; done: boolean } | { grow: string } | { tried: string; people: number };
+/** `only` what is given changes; a spot or a list of null is forgotten. */
+export type KeptChange = { at?: Record<string, Spot | null>; blocks?: Record<string, Block[] | null>; on?: ViewKey[]; later?: Record<string, string>; group?: { key: string; name: string }; work?: { key: string; session: string }; quiet?: boolean };
+export interface MapApi {
+  get(project: string): Promise<MapNow>;
+  part(project: string, key: string): Promise<PartNow>;
+  make(project: string, part: NewPart): Promise<PartNow>;
+  edit(project: string, key: string, edit: Edit): Promise<PartNow>;
+  /** Puts the page back as it was before the last change here, or brings back a part that was thrown away. */
+  back(project: string, key: string): Promise<void>;
+  remove(project: string, key: string): Promise<void>;
+  keep(project: string, change: KeptChange): Promise<MapKept>;
+  /** A few parts to begin with, out of what the project says about itself. */
+  think(project: string): Promise<Thought[]>;
+  /** The person leaves the page: what they changed is committed. */
+  leave(project: string): Promise<void>;
+}
+
+const KINDS = {
+  game: { mechanic: 'What you do', system: 'What runs below', place: 'Places', quest: 'Story', character: 'Characters' },
+  app: { action: 'What you do', page: 'Screens', system: 'What runs below' },
+} as const;
+/** The groups a new part can go in, with the person's own after them. */
+export const kindsOf = (game: boolean, groups: MapKept['groups'] = []): [string, string][] => { const all = Object.entries(KINDS[game ? 'game' : 'app']); return [...all, ...groups.filter((g) => !all.some(([k]) => k === g.key)).map((g): [string, string] => [g.key, g.name])]; };
+export const kindName = (kind: string, kinds: readonly [string, string][]) => kinds.find(([k]) => k === kind)?.[1] ?? (kind === 'other' ? 'Other parts' : { ...KINDS.game, ...KINDS.app }[kind as 'system'] ?? `${kind.charAt(0).toUpperCase()}${kind.slice(1).replaceAll('_', ' ')}`);
+export const groupKey = (name: string) => name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^[_\d]+|_+$/g, '').slice(0, 40);
+
+export const STEP_NAMES: Record<string, string> = { dream: 'Dream', try: 'Try', shape: 'Shape', test: 'Test', good: 'Good for now' };
+export const stepName = (s: PartStep | undefined) => (s === undefined ? '' : Object.hasOwn(STEP_NAMES, s) ? STEP_NAMES[s]! : s);
+
+/** The parts around it, the outermost first. A page can name a part that is gone, or two can name each other: then it lies on top. */
+export function around(all: ReadonlyMap<string, Piece>, key: string): string[] {
+  const out: string[] = [];
+  for (let up = all.get(key)?.within; up && all.has(up); up = all.get(up)!.within) { if (up === key || out.includes(up)) return []; out.unshift(up); }
+  return out;
+}
+
+/** Who lies in whom, looked up once for all parts. */
+export function lookIn(pieces: readonly Piece[]) {
+  const of = new Map(pieces.map((p) => [p.key, p])), up = new Map(pieces.map((p) => [p.key, around(of, p.key)])), layers = new Map<string, Piece[]>();
+  for (const p of pieces) { const at = up.get(p.key)!.at(-1) ?? '', l = layers.get(at); if (l) l.push(p); else layers.set(at, [p]); }
+  return {
+    of, up: (key: string) => up.get(key) ?? [], in: (key: string) => layers.get(key) ?? [],
+    /** The card on a layer that holds a part. Empty: it lies somewhere else. */
+    on: (key: string, layer: string) => { const l = [...(up.get(key) ?? []), key], i = layer ? l.indexOf(layer) + 1 : 0; return layer && !i ? '' : l[i] ?? ''; },
+  };
+}
+export type Looked = ReturnType<typeof lookIn>;
+
+// the numbers at which something is worth an offer are guesses, so they stand together
+const LIMITS = { stages: 8, steps: 3, days: 3, more: 7 };
+/** So many suggestions at once: one as long as there is little, so the first day isn't a list. */
+export const mostIdeas = (parts: number) => (parts > LIMITS.more ? 3 : 1);
+/** Search and "Show all" come when there is something to search in. */
+export const NEEDS = { search: 8, all: 4 };
+export const isAgain = (p: Piece) => p.rounds.some((r, i) => i > 0 && isBack(p.rounds[i - 1]!.step, r.step));
+
+export interface Offer { view: ViewKey; title: string; why: string }
+export const VIEW_SAYS: Record<ViewKey, { name: string; says: string }> = {
+  stages: { name: 'By stage', says: 'All parts in a row, from dream to good for now.' },
+  days: { name: 'What happened', says: 'When a part moved, and why it was opened again.' },
+};
+export const offerName = (view: ViewKey) => `view ${view}`;
+/** One view that would help now, always with a reason out of this project. Once it got "Not now" it is only turned on by hand. */
+export function offerOf(pieces: readonly Piece[], kept: MapKept): Offer | null {
+  const free = (v: ViewKey) => !kept.on.includes(v) && kept.later[offerName(v)] === undefined;
+  const steps = new Set(pieces.flatMap((p) => (p.step ? [p.step] : []))).size, again = pieces.filter(isAgain).length;
+  if (free('stages') && pieces.length >= LIMITS.stages && steps >= LIMITS.steps) return { view: 'stages', title: `See your ${pieces.length} parts by stage`, why: `They are on ${steps} different stages by now. In a row you see which ones are still a dream.` };
+  if (free('days') && again >= LIMITS.days) return { view: 'days', title: 'Keep the reasons together', why: `${again} parts were opened again. This shows when, and why.` };
+  return null;
+}
+
+/** The blocks a page has: how the person left them, and otherwise the ones that have something in them. */
+export function blocksOf(p: Piece, more: PieceMore, all: readonly Piece[], kept: Block[] | undefined): Block[] {
+  const own = more.others.map((o): Block => ({ b: `own:${o.head}` }));
+  const full: Record<BlockKey, boolean> = {
+    is: true, inside: more.made.length > 0 || inside(all, p.key).length > 0, asks: more.questions.length > 0, needs: more.needs.length > 0, versions: more.versions.length > 0,
+    tests: more.tests.length > 0, days: p.rounds.some((r) => r.why), near: p.uses.some((u) => all.some((x) => x.key === u)) || usedBy(all, p.key).length > 0,
+  };
+  const now: Block[] = [...BLOCKS.filter((b) => full[b]).map((b): Block => (b === 'near' || b === 'needs' ? { b, wide: true } : { b })), ...own];
+  // what an agent added meanwhile comes behind, and a heading that is gone from the page falls off
+  return kept ? [...kept.filter((k) => !k.b.startsWith('own:') || own.some((o) => o.b === k.b)), ...now.filter((n) => !kept.some((k) => k.b === n.b))] : now;
+}
+export const isOld = (all: readonly Piece[], p: Piece) => changedBelow(all, p).length > 0;

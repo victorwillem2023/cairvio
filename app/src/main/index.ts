@@ -157,7 +157,7 @@ import { handleBackup } from './backup';
 import { handleBin } from './bin';
 import { handleBrand, photoOf } from './brand';
 import { handleCompass } from './compass';
-import { handlePath } from './path';
+import { handleProjectPage, partFinder, practicePartFinder } from './projectpage';
 import { CARDS_FILE } from '../engine/chatcards';
 import { compassHint, compassOf, guesser, keepingLines, practiceGuesser } from '../engine/compass';
 import { handleCast } from './cast';
@@ -744,7 +744,7 @@ const thrownAway = handleBin(handle, {
     starts.forget(project);
     try { habits?.forget(project); } catch { /* the same */ }
     try { fitting?.forget(project); } catch { /* the same */ }
-    try { pathShelf.forget(project); } catch { /* the same */ }
+    try { projectPage.forget(project); } catch { /* the same */ }
     try { panes?.forget(project); } catch { /* it says nothing without its project */ }
     try { sharing.forget(project); } catch { /* a file is held now; the page itself stays on claude.ai */ }
     try { worthShelf.forget(project); } catch { /* the list can't be written now; it says nothing without its project */ }
@@ -981,9 +981,10 @@ handleBrand(handle, {
     return withChoices(words, file);
   }),
 });
-const pathShelf = handlePath(handle, { file: join(app.getPath('userData'), 'path.json'), known, show: (file) => shell.showItemInFolder(file), about: async (project) => ({
-  start: starts.list().find((s) => s.path === project), cairvio: projectAt(project).cairvio, pages: await pagesOn(project).catch(() => []), ideas: stormShelf.get(project).thoughts.length, sessions: store.sessions, drawings: studio.list(project),
-}) });
+const projectPage = handleProjectPage(handle, {
+  data: app.getPath('userData'), known, mayChange, game: isForGame, show: (file) => shell.showItemInFolder(file), start: (project) => starts.list().find((s) => s.path === project), think: demo ? practicePartFinder : partFinder(query, cleanEnv()),
+  about: async (project) => ({ cairvio: projectAt(project).cairvio, pages: await pagesOn(project).catch(() => []), ideas: stormShelf.get(project).thoughts.length, sessions: store.sessions, drawings: studio.list(project) }),
+});
 handleCompass(handle, { guess: demo ? practiceGuesser : guesser(query, cleanEnv()), known, mayChange });
 const stormFolder = join(app.getPath('userData'), 'storm'), stormShelf = new StormShelf(stormFolder), looseBoards = new LooseBoards(stormFolder, stormShelf);
 const board = stormBoard({

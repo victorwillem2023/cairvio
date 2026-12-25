@@ -141,7 +141,7 @@ export function handleBeside(handle: Handle, w: With) {
       told.add(rules);
       const file = join(folder, RULES_FILE);
       const sees = canLook(info);
-      await writeFile(file, playing ? firstRules({ ...info.beside, sees, others: w.others(info) }) : houseRules({ ...info.beside, cairvio: isCairvio(info.beside.folder), sees }));
+      await writeFile(file, playing ? firstRules({ ...info.beside, sees, others: w.others(info), made: info.first?.made, game: info.first?.game }) : houseRules({ ...info.beside, cairvio: isCairvio(info.beside.folder), sees }));
       files.push(file);
     }
     const now = await (w.sure(id) ? w.live(id) : null)?.now().catch(() => null);

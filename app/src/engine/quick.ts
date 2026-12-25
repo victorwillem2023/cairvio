@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { cp } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { FirstCard, QuickLook, QuickWay, Start } from '../shared/types';
+import type { FirstCard, MadeWith, QuickLook, QuickWay, Start } from '../shared/types';
 import { promisesIn, wayOfLook } from '../shared/quick';
 import { git } from './changes';
 import { boardPart } from './given';
@@ -15,7 +15,7 @@ import { DATA, fence, readOnce, rows, words, type OneShot } from './reader';
  */
 
 /** What the agent has to know, in a file, because these are not the person's words. */
-export const firstRules = ({ folder, topic, sees, others }: { folder: string; topic: string; sees: boolean; /** The folders of the versions before this one. */ others: string[] }) => `# How we work on this first version
+export const firstRules = ({ folder, topic, sees, others, made, game }: { folder: string; made?: MadeWith | undefined; game?: boolean | undefined; topic: string; sees: boolean; /** The folders of the versions before this one. */ others: string[] }) => `# How we work on this first version
 
 I want something to try as soon as possible. What I wrote is all there is: make a first version of the whole idea in one go.
 
@@ -25,8 +25,7 @@ I want something to try as soon as possible. What I wrote is all there is: make 
 - Don't commit or push, and don't ask me about it.
 - The app opens beside this talk by itself, as soon as package.json has a "dev" script and its packages are there. That script starts all of it with one command, listens on 127.0.0.1, on the port in the environment variable PORT, and takes in changes by itself while it runs. Don't start or stop it yourself.
 - Do that early: first the smallest screen that runs, then the rest, so I can watch it grow.
-- You may add well-known packages with npm, and only in this folder.
-- What I fill in is still there after a restart. Keep that in a folder called \`data\`, and put that one in .gitignore. Never use real accounts, keys or money.
+${made === 'godot' ? '- It is a game in Godot, in the folder `game`, and it stays that. package.json has its "dev" script already: leave that and tools/preview.mjs as they are. Make real scenes with nodes in them, so I can move things by hand in Godot, and draw nothing from code that can be a node.\n' : '- You may add well-known packages with npm, and only in this folder.\n'}${game ? `${made === 'godot' ? '' : '- It is made from code and plays in a browser, also where my words name another program.\n'}- Keep the numbers that decide how it plays, such as speeds, sizes and places, together in one JSON file. Then I can have the same made in another way.\n` : ''}- What I fill in is still there after a restart. Keep that in a folder called \`data\`, and put that one in .gitignore. Never use real accounts, keys or money.
 - It works on a phone and on a computer, and it looks cared for: real words and a few good examples in it, no placeholders.
 ${sees ? '- `look` (a tool of `cairvio`) shows you the app, and `use` presses, types and turns things in a copy of it. Use them before you say it is done: press through what I asked for.\n' : ''}${others.length ? `- There is an earlier version in ${others.map((o) => `\`${o}\``).join(' and ')}. Change nothing there. This one starts anew: do what I asked to be different, and don't copy its code.\n` : ''}- When it is done, say so in one line. Then a line "You didn’t say, so I chose:" with at most five short points, in plain words, of what I could want differently. No technical words, and no list of files.
 - After that I say what should change, and you change it directly, in small steps.
@@ -93,10 +92,17 @@ export function toFound(out: unknown, said: string[]): Found {
 }
 
 const CODE = /\.(?:[cm]?[jt]sx?|vue|svelte|astro|py|gd|css|html)$/, TEST = /(?:^|\/)(?:tests?|__tests__)\/|\.(?:test|spec)\.\w+$/;
+async function codeIn(folder: string) {
+  const files = (await git(folder, ['ls-files', '--cached', '--others', '--exclude-standard'])).split('\n').filter((f) => CODE.test(f) && !/^(?:\.claude|\.codex|\.cairvio|workflow|docs)\//.test(f) && existsSync(join(folder, f)));
+  return { files, tall: files.filter((f) => !TEST.test(f)).map((f) => ({ f, lines: readFileSync(join(folder, f), 'utf8').split('\n').length })).sort((a, b) => b.lines - a.lines) };
+}
+/** A file with more lines than this is a package that was copied in. */
+const MOST_OWN = 5000;
+/** The lines of code of a version, without its tests, copied packages and the preview that Cairvio put there. */
+export const linesIn = async (folder: string) => (await codeIn(folder)).tall.reduce((n, x) => n + (x.f === 'tools/preview.mjs' || x.lines > MOST_OWN || /(?:^|\/)(?:vendor|libs?)\/|\.min\./.test(x.f) ? 0 : x.lines), 0);
 /** What can be counted without reading: how much there is, what is big, and whether anything tests it. */
 export async function measure(folder: string): Promise<string> {
-  const files = (await git(folder, ['ls-files', '--cached', '--others', '--exclude-standard'])).split('\n').filter((f) => CODE.test(f) && !/^(?:\.claude|\.codex|\.cairvio|workflow|docs)\//.test(f) && existsSync(join(folder, f)));
-  const tall = files.filter((f) => !TEST.test(f)).map((f) => ({ f, lines: readFileSync(join(folder, f), 'utf8').split('\n').length })).sort((a, b) => b.lines - a.lines);
+  const { files, tall } = await codeIn(folder);
   return `${tall.length} files with code, ${tall.reduce((n, x) => n + x.lines, 0)} lines together. ${files.length - tall.length} files with tests.\nThe biggest: ${tall.slice(0, 5).map((x) => `${x.f} (${x.lines} lines)`).join(', ') || 'none'}.`;
 }
 

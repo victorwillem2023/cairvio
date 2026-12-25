@@ -6,6 +6,8 @@ import { Composer } from './Composer';
 import { FromBoard } from './NewProject';
 import { Say } from './Say';
 import { said } from './Studio';
+import { MayAdd } from './Ways';
+import { canCompare, madeWith, otherWay, pairOf, WAY_NAME, wayOf } from '../shared/ways';
 import './first.css';
 
 const { cairvio } = window;
@@ -98,28 +100,33 @@ function Next({ s, nth, onSession, onWhy }: { s: Started; nth: number; onSession
 export function Versions({ s, at, onSession }: { s: Started; at: string; onSession: (id: string) => void }) {
   const { versions } = s.quick!;
   if (versions.length < 2) return null;
-  return <div className="switch" role="group" aria-label="Versions">{versions.map((v, i) => <button key={v.session} aria-pressed={v.session === at} title={v.asked} onClick={() => onSession(v.session)}>Version {i + 1}</button>)}</div>;
+  return <div className="switch" role="group" aria-label="Versions">{versions.map((v, i) => <button key={v.session} aria-pressed={v.session === at} title={v.asked} onClick={() => onSession(v.session)}>{versions.some((x) => wayOf(s, x) !== wayOf(s, v)) && versions.length === 2 ? WAY_NAME[wayOf(s, v)] : `Version ${i + 1}`}</button>)}</div>;
 }
 
 /** Under the talk of a first version: another one, or building on this one. */
-export function PlayBar({ s, view, asking, setAsking, onStart, onSession }: { /** The person says what the next one should do differently: then that is the only box. */ asking: boolean; setAsking: (on: boolean) => void; s: Started; view: SessionView; onStart: () => void; onSession: (id: string) => void }) {
-  const [why, setWhy] = useState('');
+export function PlayBar({ s, view, asking, setAsking, onStart, onSession, onBoth }: { /** Puts two versions beside each other. */ onBoth: () => void; /** The person says what the next one should do differently: then that is the only box. */ asking: boolean; setAsking: (on: boolean) => void; s: Started; view: SessionView; onStart: () => void; onSession: (id: string) => void }) {
+  const [why, setWhy] = useState(''), [may, setMay] = useState(false);
+  const here = s.quick!.versions.find((v) => v.session === view.id)?.made ?? madeWith(s), to = otherWay(here), had = s.quick!.versions.some((v) => (v.made ?? madeWith(s)) === to);
   const { look, versions } = s.quick!, busy = view.state === 'working' || Boolean(view.wakeAt);
   const open = look?.open && look.session === view.id ? look.key : '';
   const was = useRef(open);
   useEffect(() => { if (open && open !== was.current) onStart(); was.current = open; }, [open]);
   if (!isPlaying(s)) return null;
   if (s.doing) return <p className="thinking soft"><span className="spin" />{s.doing}</p>;
-  const again = async (t: string) => { setWhy(''); try { const id = await cairvio.starting.another(s.id, t); setAsking(false); onSession(id); } catch (e) { setWhy(said(e)); throw e; } };
+  const again = async (t: string) => { setWhy(''); try { const id = await cairvio.starting.another(s.id, t, view.id); setAsking(false); onSession(id); } catch (e) { setWhy(said(e)); throw e; } };
+  const other = async (made: Parameters<typeof cairvio.starting.other>[2]) => { setWhy(''); const id = await cairvio.starting.other(s.id, view.id, made); setMay(false); onSession(id); };
+  if (may) return <MayAdd blender={false} go="Add and build it there too" no="No, stay with this one" onBack={() => setMay(false)} onNo={() => setMay(false)} onYes={other} />;
   return (
     <>
-      {why && <p className="notice" role="alert">{why}</p>}
+      {(why || s.why) && <p className="notice" role="alert">{why || s.why}</p>}
       {asking ? (
         <div className="ask tall"><div className="words"><strong>What should the next one do differently?</strong><span className="soft">This version stays, so you can compare.</span></div>
           <Composer focus placeholder="A calmer look, for example" onSend={again} /><button className="button quiet" onClick={() => setAsking(false)}>Not now</button></div>
       ) : (
         <div className="play-bar">{busy && <span className="soft">You can do something else meanwhile.</span>}
           {versions.length < MOST_VERSIONS && <button className="button" disabled={busy} onClick={() => setAsking(true)}>Try again</button>}
+          {pairOf(s, view.id) ? <button className="button" onClick={onBoth}>Play both</button> : null}
+          {canCompare(s) && !had && versions.length < MOST_VERSIONS && <button className="button" disabled={busy} title="The same once more, so you can compare. This version stays." onClick={() => { if (to === 'godot') setMay(true); else other({ with: 'code', add: [] }).catch((e) => setWhy(said(e))); }}>{to === 'godot' ? 'Feel it in Godot' : 'Feel it from code'}</button>}
           <button className={`button ${view.question ? '' : 'main'}`} disabled={busy} onClick={() => { setWhy(''); if (open) onStart(); else cairvio.starting.buildOn(s.id, view.id).catch((e) => setWhy(said(e))); }}>Build on this</button></div>
       )}
     </>

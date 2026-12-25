@@ -50,7 +50,9 @@ import { LearnedCard, SpikeTop } from './Spike';
 import { Concepts, useDrawing } from './Concepts';
 import { agentSaid } from '../shared/plain';
 import { Easel, said as saidWhy } from './Studio';
+import { Both } from './Both';
 import { PlayBar, Versions } from './First';
+import { pairOf } from '../shared/ways';
 import { isPlaying } from '../shared/quick';
 
 const { cairvio } = window;
@@ -73,6 +75,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
   /** Their yes is being carried out: nothing can be said to a version anymore. */
   const saving = Boolean(first && isPlaying(first) && (first.quick!.going || (first.doing && first.quick!.look?.open)));
   const [again, setAgain] = useState(false);
+  const [both, setBoth] = useState(false);
   const q = view.question;
   const [finds, setFinds] = useFinds();
   const next = useNext(view, sessions, view.stages.includes('commit') && !busy && !view.first && !view.spike && !view.chatCards?.some((c) => c.asked));
@@ -169,6 +172,8 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
     const waits = plan?.kind === 'plan' && plan.state === 'open';
     return <Easel key={version} d={drawing} first={version} use={!waits ? (view.concepts?.by ? 'Use this one' : 'Build it like this') : view.concepts?.plan === plan.text ? 'Yes, build it like this' : ''} {...(view.concepts?.by ? { notYet: 'Answer the plan first' } : {})} onBack={() => setVersion(null)} onSession={onSession} {...(view.stages.includes('commit') ? {} : { onUse: async (v: string, made?: { name: string; bytes: Uint8Array }[]) => { await cairvio.concepts.pick(view.id, v, made); setVersion(null); } })} />;
   }
+  const pair = both && first ? pairOf(first, view.id) : null;
+  if (pair && first && isPlaying(first)) return <Both s={first} pair={pair} busy={sessions.filter((s) => s.state === 'working').map((s) => s.id)} onBack={() => setBoth(false)} onTake={async (id) => { await cairvio.both.close(); void cairvio.starting.buildOn(first.id, id).catch((e: unknown) => setWhy(String((e as Error).message))); setBoth(false); onStart(); }} />;
   const firstWords = view.items.find((it) => it.kind === 'you');
   const trying = view.trying && <TryIt session={view.id} trying={view.trying} promises={promised?.rows} first={!q && view.verdict?.state !== 'look'} onWatch={watch} />;
   return (
@@ -236,7 +241,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
       <footer className="dock"><div className="column">
         {q && <Ask key={q.id} q={q} session={view.id} onAnswer={(keys) => cairvio.answer(view.id, q.id, keys)} />}
         {why && <p className="notice" role="alert">{why}</p>}
-        {bar && <PlayBar s={bar} view={view} asking={again} setAsking={setAgain} onStart={onStart} onSession={onSession} />}
+        {bar && <PlayBar s={bar} view={view} asking={again} setAsking={setAgain} onBoth={() => setBoth(true)} onStart={onStart} onSession={onSession} />}
         {!(again && bar) && !saving && <Composer keep={mixed ? foreign : `session ${view.id}`} onFiles={add} adding={coming} before={<><AddButton into={into} got={pointed.filter((p) => p.scan).length} onFiles={add} />{app && !panel && <PointButton onPointed={(p) => setPointed((l) => [...l, p])} />}</>} under={<><HowFree session={view.id} project={view.project} asks={view.asks} agent={view.agent ?? 'claude'} onChecks={onChecks} /><ModelNow view={view} uses={uses} onSettings={onAgents} onWhy={setWhy} /></>} draft={draft} onDraft={() => setDraft(undefined)} placeholder={q ? 'Or say it in your own words' : view.first ? 'What should be different?' : live && !view.items.length ? 'What should feel different?' : app && view.app ? 'Say what should change, or point at it' : 'Say what should change'} pointed={pointed} onDrop={(id) => { if (pointed.some((p) => p.id === id && p.scan)) void cairvio.scan.drop(id); setPointed((l) => l.filter((p) => p.id !== id)); }}
           onSend={(t) => { follow.current = true; const going = cairvio.say(view.id, t, pointed.map((p) => p.id), !mixed), was = mixes.current; setWhy(''); going.then(() => { if (mixes.current === was) setMixed(false); }, () => { if (mixed) { mixes.current++; setMixed(true); } }); setPointed(unsent); return going; }} onStop={busy ? () => cairvio.stop(view.id) : undefined} />}
         {view.account === 'key' && <p className="foot amber">Uses an API key, billed per use</p>}

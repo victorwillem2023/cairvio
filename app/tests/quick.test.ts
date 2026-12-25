@@ -90,6 +90,13 @@ test('one that stops halfway goes on where it was, also after the program closed
   expect(made).toHaveBeenCalledTimes(1);
 });
 
+test('trying again follows the version that was played, not the newest one', async () => {
+  const ways: (string | undefined)[] = [], q = quick({ make: async (_s, nth, _asked, made) => { ways.push(made); return { session: `s${nth}`, folder: q.dir, topic: 'live-x', made: made ?? 'code' }; } }), id = await begun(q);
+  await q.all.another(id, 'the same in Godot', 's1', 'godot');
+  await q.all.another(id, 'calmer', 's1');
+  expect(ways).toEqual([undefined, 'godot', 'code']);
+});
+
 test('another version stands beside the first, and starts from the same wish', async () => {
   const q = quick(), id = await begun(q);
   await expect(q.all.another(id, ' ')).rejects.toThrow('Say first');

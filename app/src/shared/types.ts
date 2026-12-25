@@ -565,12 +565,20 @@ export interface Start {
   why?: string;
   /** The first card was started, so from here it is a project like the others. */
   done?: true;
+  /** What the person picked to make it with, and the plugins they said yes to. Left out: their words say it. */
+  made?: MadeHow;
   /** It began with a first version, made in one go. */
   quick?: Quick;
 }
 
+/** What a new project is made with. The person can change their mind: a first version can be made once more in the other way. */
+export type MadeWith = 'code' | 'godot';
+/** A plugin the person said yes to before there was a project. `print`: exactly the one they were shown. */
+export interface AddFirst { name: string; print: string }
+export interface MadeHow { with: MadeWith; add: AddFirst[] }
+
 /** A first version of an app, made in one go without questions. Each one has a talk and a folder of its own. */
-export interface QuickVersion { session: string; folder: string; topic: string; /** What had to be different from the ones before it. */ asked?: string }
+export interface QuickVersion { session: string; folder: string; topic: string; /** What had to be different from the ones before it. */ asked?: string; /** Left out in one from before this was kept. */ made?: MadeWith }
 /** `said`: the person asked for it; `liked`: they said it is good as it is; `kept`: they never asked for it, and want to keep it. */
 export interface QuickKeep { id: string; say: string; from: 'said' | 'liked' | 'kept'; /** The person's own words it comes from. */ quote?: string; /** The person said this is no promise. */ off?: true }
 export interface QuickExtra { id: string; say: string; choice?: 'keep' | 'out' }
@@ -650,6 +658,9 @@ export type ScanInto = { session: string } | { project: string }
 
 /** Where the window leaves room for the app, in its own pixels. */
 export interface Place { x: number; y: number; width: number; height: number; phone: boolean }
+
+/** One of two versions beside each other. `why`: it can't be shown now; `lines`: how much code there is. */
+export interface BothSide { session: string; ok: boolean; why?: string; lines: number }
 
 export interface AppState { url: string; loading: boolean; canBack: boolean; errors: number; pointing: boolean; /** The person draws on top of it. */ drawing?: boolean; /** They move the app between two drawings. */ turning?: boolean; /** Earlier views with lines that go along. */ views?: number; /** Its size changed under the lines. */ moved?: boolean; /** The app tells Cairvio what goes on inside it. */ inside?: boolean }
 /** How the real program stands that this session's work is open in. `ready`: the bar can be used; `unsaved`: something in it isn't in the files yet. */
@@ -900,7 +911,7 @@ export interface SessionInfo {
   /** The app is open beside it from the start: the folder that app runs from, and its branch. */
   beside?: { folder: string; topic: string };
   /** It makes a first version of an app in one go: the start it belongs to, and which version it is, from 1. */
-  first?: { start: string; nth: number; /** The person built on one of them, so from here this is a talk like any other. */ over?: true };
+  first?: { start: string; nth: number; /** How it is made, and whether it is a game. */ made?: MadeWith; game?: true; /** The person built on one of them, so from here this is a talk like any other. */ over?: true };
   updated: number;
 }
 
@@ -1393,6 +1404,14 @@ export interface Api {
     taste(id: string, version: string): Promise<string>;
     onChange(cb: (d: Drawing) => void): () => void;
   };
+  /** Two versions beside each other, both running, both steered by the same keys. */
+  both: {
+    open(sessions: string[]): Promise<BothSide[]>;
+    put(places: (Place | null)[]): Promise<void>;
+    again(): Promise<void>;
+    close(): Promise<void>;
+    onKey(run: (key: string) => void): () => void;
+  };
   choices: {
     /** The big and small choices on the page of a project. */
     of(project: string): Promise<Chosen>;
@@ -1402,15 +1421,23 @@ export interface Api {
   starting: {
     list(): Promise<Start[]>;
     /** `board`: the ideas board it starts from. */
-    begin(words: string, board?: string): Promise<string>;
+    begin(words: string, board?: string, made?: MadeHow): Promise<string>;
     /** Makes a first version in one go, without questions. */
-    quick(words: string, board?: string): Promise<string>;
+    quick(words: string, board?: string, made?: MadeHow): Promise<string>;
+    /** The programs a game can be made with, and whether they are on this computer. No project is needed for it. */
+    tools(): Promise<FreeTool[]>;
+    /** What a game is made with, and the programs beside it. Null for anything else. */
+    madeWith(project: string): Promise<{ with: string; along: string[] } | null>;
+    /** Gets one of those programs, after the person's press. */
+    get(tool: string, need: string): Promise<boolean>;
+    /** Makes this version once more in the other way, beside it. Gives its session. */
+    other(id: string, session: string, made: MadeHow): Promise<string>;
     /** Takes over what changed on its ideas board. */
     board(id: string, words: string): Promise<void>;
     /** Goes on with one that stopped before there was a version. */
     quickOn(id: string): Promise<void>;
     /** Makes another version beside the ones there are. Gives its session. */
-    another(id: string, asked: string): Promise<string>;
+    another(id: string, asked: string, from: string): Promise<string>;
     /** Looks at a version before it is built on, or shows what was found when nothing changed since. */
     buildOn(id: string, session: string): Promise<void>;
     /** Goes on without a look that didn't work: nothing is promised then, and nothing is known to be weak. */

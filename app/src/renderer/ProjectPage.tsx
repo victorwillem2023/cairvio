@@ -6,6 +6,7 @@ import { Refused } from './FirstCommit';
 import { useWhileHere } from './here';
 import { remembered, sum, type Known } from './Cards';
 import { Thumb } from './Collection';
+import { MadeLine } from './Ways';
 import { CompassCard } from './Compass';
 import { FitCard } from './Fitting';
 import { HabitCard } from './Habits';
@@ -109,6 +110,7 @@ export function ProjectPage({ project, start, places, linked, whole, sessions, o
           ) : !known.list ? <section className="goon plain"><p className="thinking soft"><span className="spin" />Looking for what comes next</p></section>
             : <section className="goon plain"><div><h2>What do you want to make?</h2><p className="soft">Say it below, or look at what’s next.</p></div>{places.includes('board') && <button className="button main-one" onClick={() => onPlace('board')}>What’s next</button>}</section>}
           {why && <Refused why={why} project={project.path} onDone={openApp} />}
+          <MadeLine project={project.path} onSession={onOpen} />
           <CompassCard key={project.path} project={project.path} />
           <HabitCard project={project.path} />
           <FitCard project={project.path} />

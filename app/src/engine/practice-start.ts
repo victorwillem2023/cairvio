@@ -55,7 +55,7 @@ export function practiceMaker(): Maker {
       if (existsSync(path)) throw Error(`There is already a folder “${folderFor(s.name)}” there. Give it another name.`);
       write(path, {
         '.claude/settings.json': STOP,
-        '.codex/hooks.json': STOP, '.cairvio/levels.json': '{\n  "phase": "prototype"\n}\n', 'cairvio.json': '{ "schemaVersion": 1, "version": "6.7.0" }\n',
+        '.codex/hooks.json': STOP, '.cairvio/levels.json': '{\n  "phase": "prototype"\n}\n', 'cairvio.json': '{ "schemaVersion": 1, "version": "6.8.0" }\n',
         ...pagesOf(s),
       });
       git(path, 'init', '-b', 'main'); git(path, 'add', '-A'); git(path, 'commit', '-m', `Start ${s.name}`);

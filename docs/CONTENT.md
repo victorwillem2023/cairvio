@@ -44,4 +44,4 @@ Choose Post, Story or Banner. Click a part to change its words, colour or size y
 
 ## What is coming
 
-A plugin for Shorts, trailers and ads is planned. It isn't in 6.7.0. Cairvio doesn't post anything online for you.
+A plugin for Shorts, trailers and ads is planned. It isn't in 6.8.0. Cairvio doesn't post anything online for you.

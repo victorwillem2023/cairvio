@@ -2,6 +2,23 @@
 
 What changed in each version of the kit, newest first. Build on the latest tag (the README says which).
 
+- **6.8.0**: **A first version from one sentence, your open app as something the agent can look at, Godot with Cairvio's bar on top, and one yes per plan.**
+  1. *Making something new (`app/`)*: "Just build it" makes a first version from one sentence, to play with and build on. With "Plan it first", Cairvio can look up whether your idea is worth building. A new project can start from parts you already have in your others.
+  2. *Story and Brand*: Story is a plugin with cards, choices and reading it as a player. Every project has a Brand page for names, logos, slogans and what is still free.
+  3. *Your open app*: the agent looks at it to answer you, and tries things in a hidden copy that can't save or send. "Try a look" lays a whole style over it before anything changes. Draw and keep several views, open a window on one part, and try small working versions on a card.
+  4. *Less to do*: one yes per plan. Small choices are made for you, and one press changes them. One list shows everything that waits for you, over all projects. Cards that fit side by side start together, and the side of a finished app closes by itself. The window says when it can't save its list of projects and sessions.
+  5. *One long chat per piece of work*, and a model for each part of it. The ready lists also set "Harder work", so an older list shows "Fill it in for me".
+  6. *Learning*: a correction you repeat becomes a rule after your yes, and a plugin that fits is offered.
+  7. *Games*: "Open in Godot" puts Cairvio's bar on the real editor. It saves by itself and can be undone. Games in Unity and Unreal get their own checks and plugin. Your agent can make wind, water, rain, thunder and wood sounds, and at the end of a piece of work Cairvio has ideas for your game.
+  8. *Together*: "Share" makes your app one page on claude.ai, after you looked at it and said yes. Agents of several projects take turns with heavy work.
+  9. *Stop points (`src/`, `payload/`)*: they see more ways to remove guarded files, through another shell or a wildcard, and more ways to force a push. A change that only removes files is checked too.
+  10. *How it works* opens on a map, and you come closer from there to one step with its code.
+  **What may stop you after updating to 6.8.0 (and why):**
+  - **Games in Unity, Unreal and Godot that you switch on or make with 6.8.0**: update Cairvio on every computer first. 6.7.0 and older stop on such a project with "unsupported language", and `cairvio setup --version` alone doesn't solve that. Godot projects you made earlier are fine.
+  - **Forced pushes with `+branch`, `-fu` or `--mirror`, and taking the main branch away online**: an agent can't do these any more, also not after your yes. Do them in your own terminal.
+  - **Removing another session's folder or the stop point files, through another shell or with a wildcard**: this went through before and is refused now. A commit or push between backticks waits for your word.
+  - **A change that only removes files**: `cairvio gate` runs the type check and the tests on it, so a forgotten import fails there.
+  After updating: first update the `cairvio` command itself, with the Windows installer or `npm install --global <tarball>`. Then run `cairvio update --to 6.8.0` in each project you want to upgrade.
 - **6.7.0**: **Every step from the plan to your yes in one line, a page for each project, sessions you can close, and one list for who does what.**
   1. *A session (`app/`)*: one line shows every step, where it stands still and the button that solves it. What shows each promise, the checks and the review stand beside the talk. Finished work is tried out of sight in a clean app that can't change your data.
   2. *Fewer rounds*: each promise says when it must still hold, the other agent looks for mistakes before the hand-over, and they are repaired first. After Stop nothing starts until you say something.

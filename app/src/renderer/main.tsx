@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import type { Api } from '../shared/types';
 import { App } from './App';
 import { keepOffStrays } from './twice';
-import './styles.css';
+import './sheets';
 
 declare global { interface Window { cairvio: Api } }
 

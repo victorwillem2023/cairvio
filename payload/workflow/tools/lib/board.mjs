@@ -9,6 +9,7 @@ import { BoardError } from './board-error.mjs';
 import * as ownBoard from './board-own.mjs';
 import { cardDates } from './gh.mjs';
 import { cmd, inMode } from './standalone.mjs';
+import { cachedListCards, clearBoardCache } from './boardcache.mjs';
 
 export { BoardError };
 
@@ -90,6 +91,7 @@ function setColumn(board, run, itemId, column, cache) {
   }
   gh(run, 'setting the column', ['project', 'item-edit', '--id', itemId, '--project-id', projectId(board, run, cache),
     '--field-id', field.id, '--single-select-option-id', option.id]);
+  clearBoardCache(board.cacheDir, board.repo);
 }
 
 const repoLabels = (board, run, cache) => cache.labels ??= new Set(ghJson(run, 'reading the labels',
@@ -134,6 +136,7 @@ export function createCard(board, run, { title, body = '', labels = [], column }
   ensureLabels(board, run, labels, cache);
   const url = gh(run, 'making the card', ['issue', 'create', '--repo', board.repo, '--title', title, '--body-file', '-',
     ...labels.flatMap((l) => ['--label', l])], body).trim().split('\n').pop().trim();
+  clearBoardCache(board.cacheDir, board.repo);
   const number = Number(url.match(/\/issues\/(\d+)$/)?.[1]);
   if (!number) throw new BoardError(`gh made the card but did not say its number (it said "${url}").`);
   try {
@@ -153,8 +156,9 @@ export function adoptCard(board, run, number, { labels = [], column }, cache = b
   oneType(board, labels);
   if (own(board)) { ownBoard.editCard(board, number, { add: labels, column }); return { number: Number(number), itemId: String(number) }; }
   ensureLabels(board, run, labels, cache);
-  if (labels.length) gh(run, `labelling card #${number}`, ['issue', 'edit', String(number), '--repo', board.repo, ...labels.flatMap((l) => ['--add-label', l])]);
+  if (labels.length) { gh(run, `labelling card #${number}`, ['issue', 'edit', String(number), '--repo', board.repo, ...labels.flatMap((l) => ['--add-label', l])]); clearBoardCache(board.cacheDir, board.repo); }
   const item = ghJson(run, 'putting the card on the board', ['project', 'item-add', ...project(board), '--url', `https://github.com/${board.repo}/issues/${Number(number)}`, '--format', 'json']);
+  clearBoardCache(board.cacheDir, board.repo);
   setColumn(board, run, item.id, column, cache);
   return { number: Number(number), itemId: item.id };
 }
@@ -193,6 +197,7 @@ function extractCommentId(url) {
 export function commentCard(board, run, number, text) {
   if (own(board)) return ownBoard.commentCard(board, number, text);
   const out = gh(run, `commenting on card #${number}`, ['issue', 'comment', String(number), '--repo', board.repo, '--body-file', '-'], text).trim();
+  clearBoardCache(board.cacheDir, board.repo);
   const url = out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).pop() || null;
   return { url, commentId: extractCommentId(url) };
 }
@@ -227,7 +232,7 @@ export function relabelCard(board, run, number, { add = [], remove = [], oneOf =
   if (oneOf.length) remove = off(readCard(board, run, number).labels);
   ensureLabels(board, run, add, {}, colorFor(board));
   gh(run, `labelling card #${number}`, ['issue', 'edit', String(number), '--repo', board.repo, ...add.flatMap((l) => ['--add-label', l]), ...remove.flatMap((l) => ['--remove-label', l])]);
-  return remove;
+  clearBoardCache(board.cacheDir, board.repo); return remove;
 }
 
 /** Every comment on card #number, oldest first: [{ id, body, createdAt, url }]. */
@@ -273,13 +278,13 @@ export function rateCard(board, run, number, group, word) {
   const drop = card.labels.filter((l) => names.includes(l) && l !== label);
   ensureLabels(board, run, [label], {}, colorFor(board));
   gh(run, `rating card #${number}`, ['issue', 'edit', String(number), '--repo', board.repo, '--add-label', label, ...drop.flatMap((l) => ['--remove-label', l])]);
-  return label;
+  clearBoardCache(board.cacheDir, board.repo); return label;
 }
 
 /** Writes card #number's whole text (a card sized for its area gets its line: lib/shipped.mjs withSized). */
 export function writeBody(board, run, number, body, what = `writing the text of #${number}`) {
   if (own(board)) { ownBoard.editCard(board, number, { body }); return; }
-  gh(run, what, ['issue', 'edit', String(number), '--repo', board.repo, '--body-file', '-'], body);
+  gh(run, what, ['issue', 'edit', String(number), '--repo', board.repo, '--body-file', '-'], body); clearBoardCache(board.cacheDir, board.repo);
 }
 
 /** Changes card #number's text with `make(body)` and returns the new one. On the own board nobody can change it in between. */
@@ -293,7 +298,7 @@ export function changeBody(board, run, number, make, what) {
 /** Takes `label` off card #number (the owner let a card an agent made onto the list: board --accept). */
 export function unlabelCard(board, run, number, label) {
   if (own(board)) { ownBoard.editCard(board, number, { remove: [label] }); return; }
-  gh(run, `taking "${label}" off card #${number}`, ['issue', 'edit', String(number), '--repo', board.repo, '--remove-label', label]);
+  gh(run, `taking "${label}" off card #${number}`, ['issue', 'edit', String(number), '--repo', board.repo, '--remove-label', label]); clearBoardCache(board.cacheDir, board.repo);
 }
 
 /** Card #number depends on the cards `on` (they must be done first): a "Depends on: #a, #b" line in its text, kept in one line. */
@@ -386,11 +391,11 @@ const EVERY = '100000';
 
 /** Every card (open and closed): number, title, state (lower case), labels, column, and when it was made and last
  *  changed, for the worksheet, the ranking and the triage. `wholeText`: the card's whole text (the stage check reads it). */
-export function listCards(board, run, { wholeText = false } = {}) {
-  const all = own(board) ? ownBoard.listCards(board) : ghJson(run, 'reading the cards', ['issue', 'list', '--repo', board.repo, '--state', 'all', '--limit', EVERY,
+export function listCards(board, run, { wholeText = false, fresh = false } = {}) {
+  const all = own(board) ? ownBoard.listCards(board) : cachedListCards(board, fresh, () => ghJson(run, 'reading the cards', ['issue', 'list', '--repo', board.repo, '--state', 'all', '--limit', EVERY,
     '--json', 'number,title,state,labels,projectItems,createdAt,updatedAt,closedAt,body'])
     .map((c) => ({ number: c.number, title: c.title, state: String(c.state).toLowerCase(), labels: (c.labels ?? []).map((l) => l.name),
-      column: (c.projectItems ?? []).find((p) => p.status?.name)?.status.name ?? null, createdAt: c.createdAt ?? null, updatedAt: c.updatedAt ?? null, closedAt: c.closedAt ?? null, body: c.body }));
+      column: (c.projectItems ?? []).find((p) => p.status?.name)?.status.name ?? null, createdAt: c.createdAt ?? null, updatedAt: c.updatedAt ?? null, closedAt: c.closedAt ?? null, body: c.body })));
   // unless asked for whole, only the "Depends on: #n" lines are kept from the text (lib/cardgraph.mjs)
   // (and its "Touches" line: what it changes, for today's plan, lib/today.mjs; and its "Sized up for its area" line, for the ranking)
   // (a card that names this repo in a dependency, "owner/repo#852", means its own board's #852: ownRefs)
@@ -446,7 +451,7 @@ function withElsewhere(board, run, cards) {
 export function closeCard(board, run, number, reason) {
   if (!String(reason ?? '').trim()) throw new BoardError(`Say why #${number} is closed, for example --close ${number} "duplicate of #12".`);
   if (own(board)) { ownBoard.closeCard(board, number, reason); return; }
-  gh(run, `closing card #${number}`, ['issue', 'close', String(number), '--repo', board.repo, '--comment', reason]);
+  gh(run, `closing card #${number}`, ['issue', 'close', String(number), '--repo', board.repo, '--comment', reason]); clearBoardCache(board.cacheDir, board.repo);
 }
 
 /** Every card's number, state and whole text as the board has it (nothing rewritten), for a change written back to many cards. */
@@ -459,7 +464,7 @@ export function rawCards(board, run, { state = 'all' } = {}) {
 /** Takes card #number off the board (the issue itself stays). */
 export function removeFromBoard(board, run, number, cache = boardCache()) {
   if (own(board)) { ownBoard.editCard(board, number, { column: null }); return; }
-  gh(run, `taking card #${number} off the board`, ['project', 'item-delete', String(board.project), '--owner', board.owner, '--id', itemId(board, run, number, cache)]);
+  gh(run, `taking card #${number} off the board`, ['project', 'item-delete', String(board.project), '--owner', board.owner, '--id', itemId(board, run, number, cache)]); clearBoardCache(board.cacheDir, board.repo);
 }
 
 /** The boards (projects) linked to a repo: [{ number, title, owner }] (owner: the user or organisation the board belongs to). */

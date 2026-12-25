@@ -48,3 +48,9 @@ export function repoAt(project: string, path: string): string[] {
 
 /** Everything in this folder is committed. One that can't be read may hold work. */
 export const allCommitted = (folder: string) => git(folder, ['status', '--porcelain']).then((s) => !s.trim(), () => false);
+
+/** Normalizes a closed session's persisted state so its in-memory Session instance can be evicted instead of re-instantiated. */
+export function settleClosed(info: SessionInfo): void {
+  if (info.glancing) { delete info.glancing; info.state = 'needs-you'; }
+  if (info.state === 'working' || info.wakeAt) { delete info.wakeAt; info.broken = true; info.state = 'needs-you'; }
+}

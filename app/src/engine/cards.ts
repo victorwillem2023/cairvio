@@ -43,17 +43,47 @@ export function boardRepo(project: string): string | null {
   } catch { return null; }
 }
 
+const TITLE_TTL = 10 * 60_000;
+const CARDS_TTL = 15_000;
+const titleCache = new Map<string, { at: number; value: Promise<string | undefined> }>();
+const cardsCache = new Map<string, { at: number; list: CardList }>();
+const inFlightCards = new Map<string, Promise<CardList>>();
+const cardsGen = new Map<string, number>();
+
+/** Clears cached cards and board title for `project` (or all projects when omitted). */
+export function invalidateCards(project?: string): void {
+  if (project) {
+    cardsGen.set(project, (cardsGen.get(project) ?? 0) + 1);
+    cardsCache.delete(project);
+    inFlightCards.delete(project);
+    titleCache.delete(project);
+  } else {
+    for (const k of new Set([...cardsCache.keys(), ...inFlightCards.keys(), ...cardsGen.keys()])) cardsGen.set(k, (cardsGen.get(k) ?? 0) + 1);
+    cardsCache.clear();
+    inFlightCards.clear();
+    titleCache.clear();
+  }
+}
+
 /** The title of the board Cairvio uses here. The list of cards names boards by title, and Cairvio knows its own by number. */
 function boardTitle(project: string): Promise<string | undefined> {
+  const hit = titleCache.get(project);
+  if (hit && Date.now() - hit.at < TITLE_TTL) return hit.value;
   let board: { owner?: unknown; repo?: unknown; project?: unknown } = {};
   try { board = (JSON.parse(readFileSync(join(project, 'cairvio.json'), 'utf8')) as { board?: typeof board }).board ?? {}; } catch { /* no board of its own */ }
   const owner = typeof board.owner === 'string' ? board.owner : boardRepo(project)?.split('/')[0];
   if (typeof board.project !== 'number' || !owner || !/^[\w-]+$/.test(owner)) return Promise.resolve(undefined);
-  return new Promise((done) => {
+  const value = new Promise<string | undefined>((done) => {
     execFile('gh', ['project', 'view', String(board.project), '--owner', owner, '--format', 'json'], { cwd: project, windowsHide: true, timeout: 30_000 }, (error, out) => {
       try { done(error ? undefined : (JSON.parse(out) as { title?: string }).title); } catch { done(undefined); }
     });
+  }).then((title) => {
+    // Never cache transient failures/undefined titles for 10 minutes
+    if (title === undefined && titleCache.get(project)?.value === value) titleCache.delete(project);
+    return title;
   });
+  titleCache.set(project, { at: Date.now(), value });
+  return value;
 }
 
 /** Whether the cards are on this computer, on Cairvio's own board: the rule of every Cairvio command (lib/boarduse.mjs), but a
@@ -81,12 +111,13 @@ export async function addCard(project: string, program: string, { title, kind, b
   if (!words) throw Error('Say what the card is about.');
   if (!cardsHere(project)) throw Error('The cards of this project are on GitHub.');
   const labelled = ['--label', kind === 'bug' ? 'bug' : 'feature'];
-  if (words.length <= TITLE && !body) { await board(project, program, ['--add', words, ...labelled]); return; }
+  if (words.length <= TITLE && !body) { await board(project, program, ['--add', words, ...labelled]); invalidateCards(project); return; }
   // a long one gets a short title, and all of it stands in the card
   const dir = mkdtempSync(join(tmpdir(), 'cairvio-card-'));
   try {
     writeFileSync(join(dir, 'card.md'), body ?? title.trim());
     await board(project, program, ['--add', words.length <= TITLE ? words : `${words.slice(0, TITLE - 1).replace(/\s+\S*$/, '')}…`, ...labelled, '--body-file', join(dir, 'card.md')]);
+    invalidateCards(project);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -98,6 +129,7 @@ export async function offerCard(project: string, program: string, { title, kind,
     const out = await board(project, program, ['--add', title, '--label', kind, '--body-file', join(dir, 'card.md')]);
     const number = Number(/#(\d+) made in/.exec(out)?.[1]);
     if (!number) throw Error('The board didn’t say whether the card is there. Look at it before you try again.');
+    invalidateCards(project);
     return number;
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
@@ -106,11 +138,24 @@ export async function offerCard(project: string, program: string, { title, kind,
 export const dropCard = (project: string, program: string, number: number, why: string): Promise<void> => board(project, program, ['--close', String(number), why]).then(() => undefined);
 
 /** The project's open cards and their column: from the board on this computer, or from GitHub with the person's own `gh`. */
-export async function listCards(project: string, program: string): Promise<CardList> {
-  try {
-    if (!cardsHere(project)) return await fromGithub(project);
-    return { ok: true, here: true, cards: ownCards(await board(project, program, ['--list', '--json'])) };
-  } catch { return { ok: false, why: whyNot('') }; }
+export function listCards(project: string, program: string): Promise<CardList> {
+  const pending = inFlightCards.get(project);
+  if (pending) return pending;
+  const gen = cardsGen.get(project) ?? 0;
+  const run = (async (): Promise<CardList> => {
+    try {
+      if (!cardsHere(project)) {
+        const hit = cardsCache.get(project);
+        if (hit && Date.now() - hit.at < CARDS_TTL) return hit.list;
+        const list = await fromGithub(project);
+        if (list.ok && (cardsGen.get(project) ?? 0) === gen) cardsCache.set(project, { at: Date.now(), list });
+        return list;
+      }
+      return { ok: true, here: true, cards: ownCards(await board(project, program, ['--list', '--json'])) };
+    } catch { return { ok: false, why: whyNot('') }; }
+  })().finally(() => { if (inFlightCards.get(project) === run) inFlightCards.delete(project); });
+  inFlightCards.set(project, run);
+  return run;
 }
 
 function fromGithub(project: string, fields = `${FIELDS},projectItems`): Promise<CardList> {

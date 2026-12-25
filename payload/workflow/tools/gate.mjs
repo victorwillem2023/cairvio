@@ -30,7 +30,8 @@ import { errorRuleFindings, notRead } from './lib/errorrules.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { buildGraph, affectedTests, keepsTypeBraces, projectAliases } from './lib/graph.mjs';
+import { affectedTests, keepsTypeBraces, projectAliases } from './lib/graph.mjs';
+import { buildGraphFromCache, cleanBlobShas, copiedFunctionsFromCache, deepFunctionsFromCache, longFunctionsFromCache, openAnalysisCache, sizeSetupFromCache } from './lib/gatecache.mjs';
 import { bare } from './lib/docblocks.mjs'; import { flakyNow, recordPaths, runTests, testTimeLines } from './lib/testrun.mjs'; import { inTurn } from './lib/turns.mjs'; import { addedLineNumbers, fixedWaits } from './lib/waits.mjs';
 import { findViolations, newViolations, violationLine } from './lib/boundaries.mjs';
 import { mapProblems, moduleLine, moduleViolations, ownsRatchets, shapeLine, shapeProblems, staleNotes } from './lib/modules.mjs';
@@ -43,7 +44,7 @@ import { codeFiles } from './lib/flows.mjs';
 import { commentRefs, findStaleRefs, placesOf, newStaleRefs, staleKey } from './lib/docrefs.mjs';
 import { diagramProblems, diagramsIn } from './lib/diagram.mjs';
 import { codeTest } from './lib/lang.mjs';
-import { longFunctions, copiedFunctions, deepFunctions, copiedTests } from './lib/funclen.mjs';
+import { copiedTests } from './lib/funclen.mjs';
 import { folderCycles, groupKey, importCycles, untestedDiagnostic, untestedFiles } from './lib/structure.mjs'; import { appSteps } from './lib/apps.mjs';
 import { clashAdvice, clashes, claimOf, stackOf } from './lib/claims.mjs'; import { changedIn, mainOf, neverIn, sessionClaims, specOf } from './lib/sessionclaims.mjs'; import { settleAhead } from './lib/ahead.mjs'; import { gatePassAdvice, gatePassOf, isTreeish, recordGatePass, recordShipPass, recordShipTime, shipPassAdvice, shipPassOf, takePasses, treeOf, unchanged, untrackedInputs } from './lib/shippass.mjs'; import { onlyCheck, onlyFiles } from './lib/only.mjs'; import { longRowLine, longRuleRows, newLongRuleRows, ruleTestProblems } from './lib/rulerows.mjs';
 import { parseScore, qualityVerdict } from './lib/quality.mjs';
@@ -181,7 +182,10 @@ for (const f of listFiles()) {
   else others.push(f);
 }
 const readIf = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : null);
-const graph = buildGraph(files, others, { aliases: projectAliases(config.apps, readIf), keepBraces: keepsTypeBraces(config.apps, readIf) }); // @/ imports followed too
+const keepBraces = keepsTypeBraces(config.apps, readIf), commonDir = gitOk('rev-parse', '--path-format=absolute', '--git-common-dir');
+const analysisCache = openAnalysisCache(commonDir ? `${commonDir}/cairvio-analysis-cache.json` : null, { keepBraces }), blobShas = cleanBlobShas(root, config.roots);
+const getAnalysis = (f) => analysisCache.get(f, blobShas.get(f), () => files.get(f));
+const graph = buildGraphFromCache([...files.keys()], others, { aliases: projectAliases(config.apps, readIf), keepBraces, getAnalysis, readText: (f) => files.get(f), files }); // @/ imports followed too
 const isTest = (f) => globToRegExp(config.tests).test(f);
 // a test the settings don't know would never be picked: then the project's own command runs them all
 const allTests = standalone?.language === 'typescript' && config.testPicking ? cantPick('.', config.commands.testAll, (f) => graph.files.has(f) && isTest(f)) : null;
@@ -194,9 +198,9 @@ const baseline = standalone ? { ...emptyBaseline, ...recorded } : recorded;
 // the stylesheets and pages a size or ratchet glob names by their ending, read beside the code (lib/size.mjs)
 const textFiles = new Map([...files, ...namedTextFiles(others, [...(config.size?.include ?? []), ...(config.ratchets ?? []).flatMap((r) => r.include ?? [])], matchesAny)
   .filter((f) => statSync(f).size < 1_000_000).map((f) => [f, readFileSync(f, 'utf8')])]);
-const { sizeFiles, sizes, limit: SIZE_LIMIT, allow: ALLOW } = sizeSetup(textFiles, config.size, baseline, matchesAny, isCode); // work lines and the allowance (lib/size.mjs)
+const { sizeFiles, sizes, limit: SIZE_LIMIT, allow: ALLOW } = sizeSetupFromCache(textFiles, config.size, baseline, matchesAny, getAnalysis, isCode); // work lines and the allowance (lib/size.mjs)
 // long functions (only when `functions` is set in the config): name -> lines, kept by the same ratchet as the file sizes
-const funcs = config.functions ? longFunctions(new Map([...files].filter(([f]) => matchesAny(f, config.functions.include))), config.functions.maxLines) : null;
+const funcs = config.functions ? longFunctionsFromCache([...files.keys()].filter((f) => matchesAny(f, config.functions.include)), config.functions.maxLines, getAnalysis) : null;
 const counts = countPatterns(textFiles, config.ratchets, isCode);
 if (standalone) baseline.ratchets = { ...Object.fromEntries(Object.keys(counts).map(name => [name, 0])), ...baseline.ratchets };
 // each seam's asks ("which kind is this?") outside its own files (lib/seams.mjs): name -> count, a ratchet in every phase
@@ -207,7 +211,7 @@ const shapes = shapeList.length ? optionalCounts(files, shapeList) : null;
 const wide = config.width ? wideFolders([...files.keys()], { max: config.width.max ?? 25, include: config.width.include ?? config.size?.include }) : null;
 const only = (globs) => new Map([...files].filter(([f]) => matchesAny(f, globs)));
 // `if`s and loops nested too deep (only when `functions.maxDepth` is set): name -> depth, the same ratchet as the long functions
-const depths = config.functions?.maxDepth ? deepFunctions(only(config.functions.include), config.functions.maxDepth) : null;
+const depths = config.functions?.maxDepth ? deepFunctionsFromCache([...files.keys()].filter((f) => matchesAny(f, config.functions.include)), config.functions.maxDepth, getAnalysis) : null;
 // files that import each other in a circle: one line per circle
 const cycles = importCycles(graph.imports).map((g) => g.join(' <-> '));
 // folders side by side that import each other in a circle through their files, with no file circle to show it
@@ -218,8 +222,9 @@ const known = (list, k) => (list ?? []).some((b) => groupKey(b) === groupKey(k))
 // source files no test reaches (only when `untested` is set, and only where the gate can follow imports into the tests)
 const untested = config.untested && (config.testPicking !== false || standalone?.langSupportsPicking) ? untestedFiles(graph, (f) => matchesAny(f, config.untested.include) && !matchesAny(f, config.untested.ignore ?? []), isTest) : null;
 // functions with the same body in two places (only when `copies` is set): one line per group, a new line fails
-const copies = config.copies ? copiedFunctions(new Map([...files].filter(([f]) => matchesAny(f, config.copies.include ?? config.functions?.include ?? config.size.include))), config.copies.minLines ?? 6).map((g) => [...g].sort().join(' = '))
+const copies = config.copies ? copiedFunctionsFromCache([...files.keys()].filter((f) => matchesAny(f, config.copies.include ?? config.functions?.include ?? config.size.include)), config.copies.minLines ?? 6, getAnalysis).map((g) => [...g].sort().join(' = '))
   .concat(config.copies.tests ? copiedTests(only(config.copies.tests), config.copies.minLines ?? 6).map((g) => g.join(' ~ ')) : []).sort() : null;
+analysisCache.save();
 const violations = findViolations(graph, [...(config.boundaries ?? []), ...doorRules(config.seams, { tests: config.tests })]); // a seam's door is a layer rule
 // the module map the owner chose (`modules`, /arch design; lib/modules.mjs): imports outside a module's `uses`, past a door, or of a package it may not load
 const moduleMap = config.modules?.list?.length ? config.modules : null;

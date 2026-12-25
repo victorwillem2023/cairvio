@@ -29,7 +29,7 @@ export interface GameApi {
   /** Lets go of it, and goes on keeping what is played. */
   on(): Promise<void>;
   /** This moment for the agent: pictures around it, the keys, and what the game said about itself. `spot`: where in the picture, from 0 to 1. */
-  moment(whose: Whose, n: number, spot: { x: number; y: number } | null): Promise<import('./types').Pointed | null>;
+  moment(whose: Whose, n: number, spot: { x: number; y: number } | null): Promise<import('./types/studio').Pointed | null>;
   feel(session: string): Promise<Feel | null>;
   /** `done`: the person let go of the slider, so the keys go to the game again. */
   turn(key: string, value: number, done: boolean): Promise<void>;
@@ -39,7 +39,7 @@ export interface GameApi {
   play(session: string): Promise<string | null>;
   stop(): Promise<void>;
   /** What the playtester found, for the agent. */
-  picked(ids: string[]): Promise<import('./types').Pointed | null>;
+  picked(ids: string[]): Promise<import('./types/studio').Pointed | null>;
   onNow(cb: (now: GameNow) => void): () => void;
 }
 

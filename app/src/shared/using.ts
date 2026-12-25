@@ -12,6 +12,10 @@ export interface Used { kind: 'look' | 'use'; page: string; steps: UsedStep[]; s
 /** How much the copy looked like the person's screen when it began. `new`: it began at the start of a page, on purpose or because nothing was open. */
 export type Near = 'same' | 'differs' | 'new';
 
+const WAITED = 'Waited a moment';
+/** What was held back at a step, as the person reads it. While it only waits, that came from the app itself and not from the step. */
+export const heldSays = (s: UsedStep): string => (!s.sends ? '' : s.say === WAITED ? 'your app wanted to save or send something by itself, and a copy doesn’t do that' : 'held back: this could save or send');
+
 const cut = (s: string, most = 50) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > most ? `${t.slice(0, most - 1)}…` : t; };
 const part = (s: UseStep) => (s.on ? `“${cut(s.on)}”` : s.at ? 'a spot in the picture' : 'the page');
 /** A field for a secret, by its name: what is typed there is kept nowhere. */
@@ -24,7 +28,7 @@ export function useSays(s: UseStep): string {
     case 'key': return `Pressed the key ${keyOf(s.on ?? '')?.name ?? cut(s.on ?? '', 20)}`;
     case 'scroll': return s.on ? `Scrolled to ${part(s)}` : `Scrolled ${(s.by ?? 0) < 0 ? 'up' : 'down'}`;
     case 'drag': return s.right ? 'Dragged with the right button' : 'Dragged';
-    case 'wait': return 'Waited a moment';
+    case 'wait': return WAITED;
     case 'back': return 'Went back a page';
   }
 }

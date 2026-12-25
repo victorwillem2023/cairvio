@@ -339,6 +339,8 @@ export interface Learned {
 
 /** Something a session made. `page`: in the project's docs, at `path`; `link`: on claude.ai. */
 export interface Made { id: string; kind: 'picture' | 'plan' | 'page' | 'link'; name: string; path?: string; url?: string }
+/** A game that is ready to give away: one program, made from the project. */
+export interface Exported { name: string; at: number; size: number }
 export interface MadeBy { session: string; title: string; at: number; things: Made[] }
 
 /** How hard a check is: it stops the work, it only says so, or it doesn't look. */
@@ -1323,7 +1325,7 @@ export interface Api {
     settle(project: string, path: string, points: Point[]): Promise<string>;
   };
   /** What the sessions made, and one of those things itself. */
-  made: { looks(project: string): Promise<Look[]>; list(project: string): Promise<MadeBy[]>; open(session: string, id: string): Promise<string> };
+  made: { looks(project: string): Promise<Look[]>; list(project: string): Promise<MadeBy[]>; open(session: string, id: string): Promise<string>; /** The games that start with a double click. */ games(project: string): Promise<Exported[]>; /** Shows one in its folder on this computer. */ show(project: string, name: string): Promise<void> };
   /** What an agent suggests to add. Nothing is made before a yes. */
   wanted: { choose(session: string, id: string, choice: 'yes' | 'no'): Promise<void> };
   /** The cards an agent made for the chat. Only a press of the person does something. `given`: what they picked and typed, by the place of the block. */

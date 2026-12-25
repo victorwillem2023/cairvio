@@ -174,7 +174,7 @@ export function FeelPanel({ session, busy, onMake }: { session: string; busy: bo
     return (
       <aside className="inside" aria-label="How your game feels"><div className="goings">
         <section className="none"><h2>How it feels</h2>
-          {asked || busy ? <p className="soft">{asked ? 'Your agent is making them. They come here by themselves.' : 'Your agent is busy. Ask for sliders when it is done.'}</p> : (
+          {asked ? <p className="soft">{busy ? 'Your agent makes them with what it is doing now, or right after. They come here by themselves.' : 'Your agent is making them. They come here by themselves.'}</p> : (
             <><p className="soft">Speed, gravity, jump height: with sliders you change them while you play. Your agent looks for the numbers in your game and makes them.</p>
               {onMake && <button className="button main" onClick={() => { setAsked(true); onMake(MAKE_FEEL); }}>Make the sliders</button>}</>
           )}

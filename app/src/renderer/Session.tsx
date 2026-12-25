@@ -47,6 +47,8 @@ import { ChatCardRow, keptOf, KeepSystem, LostCard } from './ChatCard';
 import { useFinds } from './Worth';
 import { WantedCard } from './Wanted';
 import { LearnedCard, SpikeTop } from './Spike';
+import { Games } from './Exported';
+import { saysGame } from '../shared/exported';
 import { Concepts, useDrawing } from './Concepts';
 import { agentSaid } from '../shared/plain';
 import { Easel, said as saidWhy } from './Studio';
@@ -216,6 +218,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
           {!flow && !view.spike && Boolean(view.changes?.length) && !busy && ((view.verdict && !(view.verdict.state === 'busy' && view.verdict.lines.some((l) => l.tone === 'busy' && l.id !== 'guards'))) || view.stages.includes('commit')) && <li><ProofLine session={view.id} /></li>}
           {heavy.length > 0 && <DecidedCard session={view.id} all={heavy} done={view.stages.includes('commit')} busy={busy} />}
           {view.chatCards?.filter((c) => c !== idea).map((c) => <ChatCardRow key={c.id} view={view} now={c} sessions={sessions} onSession={onSession} />)}
+          {!busy && saysGame(view.items.flatMap((it) => (it.kind === 'say' ? [it.text] : []))) && <li><Games project={view.project} turn={turn} /></li>}
           {view.cardLost && !busy && <LostCard session={view.id} />}
           {system && !busy && (system.find.into || offer === 'keep') && <KeepSystem key={system.card.id} card={system.card} find={system.find} onNow={setFinds} onSession={onSession} />}
           {offer === 'idea' && ideaCard}

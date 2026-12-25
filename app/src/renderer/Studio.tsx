@@ -15,6 +15,7 @@ import { Menu } from './Menu';
 import { Others } from './Others';
 import { Timeline } from './Reel';
 import { Sketching } from './Sketching';
+import { Listen } from './Listen';
 import { useSaved } from './saved';
 import { Stage, viewOf } from './Stage';
 import { faceOf, waitsFor } from '../shared/face';
@@ -215,7 +216,7 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', notYe
               {(shown?.three || !shown ? ['A', 'B', 'C'] : [shown.versions[0]?.letter ?? 'A']).map((letter) => {
                 const x = shown?.versions.find((y) => y.letter === letter);
                 if (!x) return drawing && shown === last ? <li key={letter} className="waiting" style={{ aspectRatio: `${mainSize(d).width} / ${mainSize(d).height * (d.shape === 'screen' ? SHARE : 1)}` }}><Sketching /></li> : null;
-                return <li key={letter}><button onClick={() => setPicked(x.id)}><Sheet d={d} v={x} dark={dark} /><span className="words"><strong>{x.name}</strong><span className="soft">{x.idea}</span></span></button></li>;
+                return <li key={letter}><button onClick={() => setPicked(x.id)}><Sheet d={d} v={x} dark={dark} /><span className="words"><strong>{x.name}</strong><span className="soft">{x.idea}</span></span></button>{d.shape === 'music' && <Listen key={x.stamp} d={d} v={x} />}</li>;
               })}
             </ul>
           </div></div>

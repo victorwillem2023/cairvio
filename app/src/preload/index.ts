@@ -166,7 +166,7 @@ const api: Api = {
     compare: (project, path) => ipcRenderer.invoke('doc-compare', project, path),
     settle: (project, path, points) => ipcRenderer.invoke('doc-settle', project, path, points),
   },
-  made: { looks: (project) => ipcRenderer.invoke('looks', project), list: (project) => ipcRenderer.invoke('made', project), open: (session, id) => ipcRenderer.invoke('made-open', session, id) },
+  made: { looks: (project) => ipcRenderer.invoke('looks', project), list: (project) => ipcRenderer.invoke('made', project), open: (session, id) => ipcRenderer.invoke('made-open', session, id), games: (project) => ipcRenderer.invoke('made-games', project), show: (project, name) => ipcRenderer.invoke('made-show', project, name) },
   decided: { change: (session, id, to) => ipcRenderer.invoke('decided-change', session, id, to) },
   brief: { correct: (session, brief) => ipcRenderer.invoke('brief-correct', session, brief) },
   likes: {

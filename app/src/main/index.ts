@@ -122,6 +122,7 @@ import { maker, ownCairvio, ownPackages, Starts, thinker } from '../engine/start
 import { closedBy, Closer, comesBack, mainWay, startHint } from '../engine/closing';
 import { clearAway, isOver, letGoOf } from '../engine/finished';
 import { forPhone, ownersHint } from '../engine/owners';
+import { handleExported } from './exported';
 import { isPicture, USE_PICTURE, workNow } from '../engine/use-picture';
 import { choicesHint, chosenIn, LOOK_AGAIN, WRITE_DOWN } from '../engine/choices';
 import { NO_OTHERS } from '../shared/starting';
@@ -1079,6 +1080,7 @@ handle('made-open', async (id: string, thing: string) => {
   if (saved.size > 6) saved.delete(saved.keys().next().value!);
   return reopen(await lines.catch(() => []), thing);
 });
+handleExported(handle, known);
 handle('studio', (project: string) => studio.list(known(project)));
 handle('studio-game', async (project: string) => {
   const parts = [known(project), ...(await family(project).catch(() => [])).flatMap((l) => l.path ?? [])];

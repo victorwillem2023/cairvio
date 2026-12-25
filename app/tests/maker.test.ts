@@ -7,6 +7,9 @@ import { forPhone, outside } from '../src/engine/owners';
 import { Studio } from '../src/engine/studio';
 import { faceOf, waitsFor } from '../src/shared/face';
 import { shortName } from '../src/shared/short';
+import { exportedIn } from '../src/engine/exported';
+import { heldSays, useSays } from '../src/shared/using';
+import { saysGame } from '../src/shared/exported';
 import { pastStart } from '../src/shared/starting';
 import type { Drawing, Round, SessionInfo, Start, Version } from '../src/shared/types';
 import { behindSaid, heldBack } from '../src/engine/plain-run';
@@ -95,4 +98,27 @@ it('leaves the start of a project behind once work in it was saved', () => {
   const start = { id: 's', path: '/p' } as Start, talk = (more: object) => ({ id: 't', project: '/p', stages: ['commit'], ...more }) as SessionInfo;
   expect(pastStart([start], [talk({})])[0]!.done).toBe(true);
   for (const x of [talk({ stages: ['build'] }), talk({ project: '/other' }), talk({ first: { start: 's', nth: 1 } })]) expect(pastStart([start], [x])[0]!.done).toBeUndefined();
+});
+
+describe('a game that is ready to give away', () => {
+  it('is found where the skill for Godot puts it, the newest first', () => {
+    const p = mkdtempSync(join(tmpdir(), 'game-'));
+    expect(exportedIn(p)).toEqual([]);
+    mkdirSync(join(p, 'dist/windows'), { recursive: true }); mkdirSync(join(p, '.git')); mkdirSync(join(p, 'game'));
+    for (const f of ['Firefly.exe', 'Firefly.console.exe', 'Firefly.pck']) writeFileSync(join(p, 'dist/windows', f), 'x');
+    expect(exportedIn(p).map((g) => g.name)).toEqual(['Firefly']);
+    // a game in a part of the repository
+    expect(exportedIn(join(p, 'game')).map((g) => g.name)).toEqual(['Firefly']);
+  });
+  it('has its button in the talk that made it', () => {
+    expect(saysGame(['It stands in dist/windows.'])).toBe(true);
+    expect(saysGame(['Start Firefly.exe'])).toBe(true);
+    expect(saysGame(['I made the light brighter.'])).toBe(false);
+  });
+});
+
+it('doesn’t blame a wait for what the app does by itself', () => {
+  expect(heldSays({ say: useSays({ do: 'wait' }), sends: true })).toContain('by itself');
+  expect(heldSays({ say: useSays({ do: 'press', on: 'Save' }), sends: true })).toContain('held back');
+  expect(heldSays({ say: useSays({ do: 'wait' }) })).toBe('');
 });

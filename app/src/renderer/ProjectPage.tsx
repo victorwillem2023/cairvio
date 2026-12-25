@@ -7,6 +7,7 @@ import { useWhileHere } from './here';
 import { remembered, sum, type Known } from './Cards';
 import { Thumb } from './Collection';
 import { CompassCard } from './Compass';
+import { Games } from './Exported';
 import { FitCard } from './Fitting';
 import { HabitCard } from './Habits';
 import { Icon } from './Icon';
@@ -120,6 +121,7 @@ export function ProjectPage({ project, start, places, linked, whole, sessions, o
               {last.map((s) => <li key={s.key}><button className="tile" aria-pressed={s === now} onClick={() => setAt(s.key)}><span className="face"><Small seen={s} onGone={() => lost(s.key)} /></span><span className="name">{s.name}</span></button></li>)}
               {all && last.length < LAST && <li><span className="lands">What you make next lands here</span></li>}
             </ul>
+            <Games project={project.path} />
           </section>
           {behind.length > 0 && <nav className="further" aria-label="More of this project">{behind.map(([to, , label]) => <button key={to} onClick={() => onPlace(to)}>{label}{news[to] && <small className="amber">{news[to]}</small>}</button>)}</nav>}
         </div>

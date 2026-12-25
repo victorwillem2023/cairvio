@@ -28,6 +28,7 @@ import './panes.css';
 import './worth.css';
 import './parts.css';
 import './partmap.css';
+import './journey.css';
 import './landing.css';
 import './turns.css';
 import './toolask.css';

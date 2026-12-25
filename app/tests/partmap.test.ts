@@ -88,7 +88,7 @@ describe('what is on and where it lies', () => {
     writeFileSync(join(dir, 'a.txt'), 'a'); git('add', '-A'); git('commit', '-qm', 'Begin');
     const run = new Map<string, (...a: unknown[]) => unknown>();
     const kept = mkdtempSync(join(tmpdir(), 'cairvio kept '));
-    handlePartMap((name, f) => { run.set(name, f as never); }, { file: join(kept, 'map.json'), written: join(kept, 'written.json'), known: (p) => p, mayChange: (p) => p, words: () => 'A game about the sea', game: () => Promise.reject(new Error('no')), think: () => Promise.resolve([]), family: (path) => Promise.resolve([{ name: 'app', path, root: true }]) });
+    handlePartMap((name, f) => { run.set(name, f as never); }, { file: join(kept, 'map.json'), written: join(kept, 'written.json'), known: (p) => p, mayChange: (p) => p, plays: () => [], words: () => 'A game about the sea', game: () => Promise.reject(new Error('no')), think: () => Promise.resolve([]), family: (path) => Promise.resolve([{ name: 'app', path, root: true }]) });
     writeFileSync(join(dir, 'theirs.txt'), 'x');
     await run.get('map-make')!(dir, { kind: 'mechanic', name: 'Swim' });
     expect(await run.get('map')!(dir) as MapNow).toMatchObject({ game: true, pieces: [{ key: 'swim' }] });

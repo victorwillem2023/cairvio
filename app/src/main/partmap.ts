@@ -4,6 +4,7 @@ import { groundOf, picturesOf } from '../engine/ground';
 import { codeOfParts } from '../engine/partcode';
 import { doneNext, editPart, isLook, keepNext, keepParts, makePart, partBack, partNow, removePart, wroteParts, type PartFinder } from '../engine/partpages';
 import { pageOfPiece, readNext, readPieces } from '../engine/rounds';
+import { handleJourney, type PlaysOf } from './journey';
 import { readKept, saveFile } from '../engine/save';
 import { isGameIdea } from '../shared/starting';
 import type { NextVersion } from '../shared/rounds';
@@ -57,10 +58,10 @@ export class MapShelf {
 }
 
 /** `mayChange`: refuses where nothing may be written. `words`: the idea it began with. `game`: whether its files are those of a game, which gives the groups their names. */
-interface Needs { file: string; written: string; known: (project: string) => string; mayChange: (project: string) => string; words: (project: string) => string | undefined; /** The project with the repos it is built on. */ family: (project: string) => Promise<Parameters<typeof codeOfParts>[1]>; game: (project: string) => Promise<boolean>; think: PartFinder }
+interface Needs { file: string; written: string; known: (project: string) => string; mayChange: (project: string) => string; words: (project: string) => string | undefined; /** The project with the repos it is built on. */ family: (project: string) => Promise<Parameters<typeof codeOfParts>[1]>; game: (project: string) => Promise<boolean>; think: PartFinder; plays: PlaysOf }
 
 /** The map of a project and the pages of its parts. */
-export function handlePartMap(handle: Handle, { file, written, known, mayChange, words, game: files, think, family }: Needs): MapShelf {
+export function handlePartMap(handle: Handle, { file, written, known, mayChange, words, game: files, think, family, plays }: Needs): MapShelf {
   // the parts say it best: a game doesn't turn into an app when it gets more files
   const byParts = (project: string) => { const kinds = new Set(readPieces(project).pieces.map((p) => p.kind)); return ['mechanic', 'place', 'quest'].some((k) => kinds.has(k)) || (['action', 'page'].some((k) => kinds.has(k)) ? false : null); };
   const game = async (project: string) => byParts(project) ?? (isGameIdea(words(project) ?? '') || files(project).catch(() => false));
@@ -74,6 +75,7 @@ export function handlePartMap(handle: Handle, { file, written, known, mayChange,
   handle('map-content', async (project: string, mark: string) => { const now = await contentOf(known(project)); return now.mark === mark ? null : now; });
   handle('map-ground', (project: string, file: string, part?: string) => groundOf(known(project), String(file), part));
   handle('map-pictures', (project: string, files: string[]) => picturesOf(known(project), Array.isArray(files) ? files.map(String) : []));
+  handleJourney(handle, { known, mayChange, plays });
   handle('map-next', (project: string, to: NextVersion, was: NextVersion | null) => keepNext(mayChange(project), to, was));
   handle('map-finish', (project: string, was: NextVersion) => doneNext(mayChange(project), was));
   handle('map-part', (project: string, key: string) => partNow(known(project), key));

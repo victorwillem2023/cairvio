@@ -1,5 +1,6 @@
 import type { Options, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import { WHY, type Drawer, type Shot } from './draw';
+import type { Drawer, Shot } from './draw';
+import { WHY } from './why';
 
 /** Looks at pictures of a screen and says what is wrong with it. It never sees the page, or who made it. */
 export type Critic = (w: { words: string; shots: Shot[] }, signal: AbortSignal) => Promise<string[]>;

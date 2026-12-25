@@ -17,6 +17,7 @@ import { ScoutLine, ScoutPage } from './Scout';
 import { toChoose } from '../shared/again';
 import { Sketching } from './Sketching';
 import { Others } from './Others';
+import { ShowLikes } from './ShowLikes';
 import { Easel, said, Sheet } from './Studio';
 
 const { cairvio } = window;
@@ -189,6 +190,7 @@ export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /*
       <footer className="dock"><div className="column">
         {(why || s.why || (d?.state === 'stopped' && !s.taste && d.why)) && <p className="notice" role="status">{why || s.why || (look ? `${d!.why} Your pick is still there.` : d!.why)}</p>}
         {scouted > saw && !s.scout?.busy && !s.done && <p className="notice" role="status">The look at what exists already is ready. <button className="link" onClick={weigh}>See it</button></p>}
+        {!s.done && !s.doing && !s.taste && !drawing && !asked && !builds && !weighing && !(big && !s.path) && <ShowLikes start={s.id} drawn={!!round} />}
         {s.done ? null : s.doing ? <p className="thinking soft"><span className="spin" />{s.doing}</p>
           : asked ? <Ask key={asked.id} s={s} q={asked} onAnswer={(a) => run(cairvio.starting.answer(s.id, asked.id, a))} />
           : builds ? <AskAgain s={s} off={off} onAnswer={(keys) => run(cairvio.starting.again(s.id, keys))} />

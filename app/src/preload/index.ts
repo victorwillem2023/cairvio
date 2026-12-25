@@ -214,6 +214,7 @@ const api: Api = {
     of: (project) => ipcRenderer.invoke('choices', project),
     look: (project, about) => ipcRenderer.invoke('choices-look', project, about),
   },
+  examples: { list: (start) => ipcRenderer.invoke('examples', start), add: (start, x, jpg) => ipcRenderer.invoke('examples-add', start, x, jpg), link: (start, link) => ipcRenderer.invoke('examples-link', start, link), take: (start, id, take) => ipcRenderer.invoke('examples-take', start, id, take), drop: (start, id) => ipcRenderer.invoke('examples-drop', start, id), onChange: on('examples') },
   starting: {
     list: () => ipcRenderer.invoke('starting'),
     begin: (words, board) => ipcRenderer.invoke('starting-begin', words, board),

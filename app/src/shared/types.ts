@@ -1,5 +1,6 @@
 import type { Pull, WorkWay } from './pull-types';
 /** What the window shows. The engine makes these; the window only draws them. */
+import type { ExamplesApi } from './examples';
 import type { PaneOpen, PanesNow } from './pane';
 import type { Used } from './using';
 import type { ClipHow, ClipNow } from './clip';
@@ -1399,6 +1400,7 @@ export interface Api {
     /** Starts a session that writes them down, or with a name one that looks at that choice again. */
     look(project: string, about?: string): Promise<string>;
   };
+  examples: ExamplesApi;
   starting: {
     list(): Promise<Start[]>;
     /** `board`: the ideas board it starts from. */

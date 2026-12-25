@@ -221,6 +221,7 @@ import { LiveApp, type PointedAt } from './live';
 import { handleScans } from './scan';
 import { ScanWay } from '../engine/scanway';
 import { peekAt } from './peek';
+import { handleExamples } from './examples';
 import type { Advice, Advised, Agent, Agents, Begin, Card, CardList, PartCards, Changes, CodePlace, Drawing, Learned, MadeBy, Nearby, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, QuickVersion, QuickWay, Start, Rule, Rules, SessionInfo, SessionState, Shape, Story, Note, TryRun, TryTest, Version } from '../shared/types';
 import { Proofs } from './proof';
 
@@ -300,7 +301,7 @@ const studio = new Studio(join(app.getPath('userData'), 'studio'), demo ? practi
   const script = godotScript('play.mjs');
   // without Godot the looks of a game are drawn, like those of any app
   return !demo && await hasGodot(script) ? { make: godotEngine(script, (name, what) => models.placeOf(name, what)), jpeg: (png) => nativeImage.createFromBuffer(png).toJPEG(90) } : null;
-});
+}, undefined, (project) => examples.given(project));
 const open = new Map<string, Session>();
 
 /** The agent's own program. It comes with the SDK, so the person installs nothing extra, and it shares their sign-in. */
@@ -1312,6 +1313,7 @@ handle('choices-look', (project: string, about?: string) => {
   return startAbout(project, LOOK_AGAIN, `Look again: ${one.about}`, one);
 });
 handle('starting', () => starts.list());
+const examples = handleExamples(handle, { data: app.getPath('userData'), starts: () => starts?.list() ?? [], tell: (now) => win?.webContents.send('examples', now) });
 handle('starting-begin', (words: string, board?: string) => fromBoard(board, (given) => starts.begin(words, given)));
 handle('starting-board', (id: string, words: string) => { const key = starts.get(id).board?.key; if (key) fromBoard(key, (given) => { starts.board(id, words, given!); return id; }); });
 handle('starting-choose', (id: string, choice: string, answer: string | null) => starts.choose(id, String(choice), answer));
@@ -1375,7 +1377,7 @@ handle('starting-build', async (id: string, card: number) => {
   starts.started(id, card, session);
   return session;
 });
-handle('starting-drop', (id: string) => starts.drop(id));
+handle('starting-drop', (id: string) => { starts.drop(id); examples.tidy(); });
 handle('settings', (project: string) => readSettings(known(project)));
 handle('settings-save', async (project: string, rules: Rules, stamp: string) => {
   await saveRules(mayChange(project), rules, stamp);
@@ -2354,6 +2356,7 @@ function run(): Promise<void> {
     for (const s of store.sessions) if (s.beside && existsSync(besideOf(s.beside.folder))) void rm(besideOf(s.beside.folder), { recursive: true, force: true }).catch(() => undefined);
     // a session can have stopped or gone while the program was closed
     starts.standing(worth!.copying);
+    examples.tidy();
     // Sessions that wait for the plan to open again keep their alarm, and a session cut off by closing the program says so.
     for (const s of store.sessions) if (s.wakeAt || s.state === 'working') sessionOf(s.id);
     const stills = new Stills((id, version) => studio.file(id, version), stillOf, (scene) => models.has(readScene(scene)));

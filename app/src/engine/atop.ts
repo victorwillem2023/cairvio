@@ -3,7 +3,7 @@ import { OWN_WORK, SAME_WORK } from '../shared/followup';
 import { closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { zstdDecompressSync } from 'node:zlib';
-import { WHY } from './draw';
+import { WHY } from './why';
 import type { Options, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 
 // Cairvio's bar on top of a real program, so far the editor of Godot. Everything here works without a window.

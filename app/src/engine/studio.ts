@@ -11,6 +11,7 @@ import { keepLast, TIDY } from '../shared/kinds';
 import { besideIn, godotIn, type Engine } from './engine';
 import { clean, MOST_OF_APP, type Drawer, type DrawWork, type Sheet, type Shot } from './draw';
 import { fromGoogle, withLetters, type Get } from './letters';
+import type { Given } from './examples';
 import { saveFile } from './save';
 
 const ID = /^[\da-f-]{36}$/;
@@ -31,7 +32,7 @@ export class Studio {
   /** What a version was before each change by hand, as long as the program is open. */
   private readonly before = new Map<string, string[]>();
 
-  constructor(private readonly folder: string, private readonly draw: Drawer, private readonly shots: (id: string, version: string, shape: Shape, night: boolean, own?: OwnKind) => Promise<Shot[]>, private readonly changed: (d: Drawing) => void, private readonly fonts: (project: string) => Promise<string[]> = async () => [], /** What the person likes that matters for a new drawing. */ private readonly likes: (d: Drawing, words: string) => string = () => '', /** The engine a game of this project is made in, when its first look can be a picture from it. */ private readonly engine: (project: string) => Promise<{ make: Engine; jpeg: (png: Buffer) => Buffer } | null> = async () => null, /** Fetches letters from the web. */ private readonly web: Get = fromGoogle) {
+  constructor(private readonly folder: string, private readonly draw: Drawer, private readonly shots: (id: string, version: string, shape: Shape, night: boolean, own?: OwnKind) => Promise<Shot[]>, private readonly changed: (d: Drawing) => void, private readonly fonts: (project: string) => Promise<string[]> = async () => [], /** What the person likes that matters for a new drawing. */ private readonly likes: (d: Drawing, words: string) => string = () => '', /** The engine a game of this project is made in, when its first look can be a picture from it. */ private readonly engine: (project: string) => Promise<{ make: Engine; jpeg: (png: Buffer) => Buffer } | null> = async () => null, /** Fetches letters from the web. */ private readonly web: Get = fromGoogle, /** What they showed as examples for the looks of this project. */ private readonly examples: (project: string) => Promise<Given[]> = async () => []) {
     if (!existsSync(folder)) return;
     for (const id of readdirSync(folder).filter((f) => ID.test(f))) {
       try {
@@ -202,7 +203,9 @@ export class Studio {
     try {
       const engine = now.looks && godotIn(now.project) ? await this.engine(now.project).catch(() => null) : null;
       const fonts = looks ? [] : await this.fonts(now.project).catch(() => []);
+      const examples = looks ? await this.examples(now.project).catch(() => []) : [];
       await this.draw({
+        ...(examples.length ? { examples } : {}),
         folder: now.project, fonts, ...(engine ? { engine: this.engineFor(id, engine, from) } : {}), shape: now.shape, ...(now.style ? { style: now.style } : {}), ...(now.own ? { own: now.own } : {}), words: asked, notes: await Promise.all(notes.map(async ({ part, at, text, like }) => ({ part, at, text, ...(like ? { like: { ...like, picture: like.file ? await this.picture(id, like.file) : null } } : {}) }))), three, stop, ...(from ? { from } : {}), ...(looks ? { looks } : {}),
         ...(more?.better && version ? { better: { seen: () => this.shots(id, version, now.shape, false, now.own) } } : {}),
         letters: (html) => withLetters(html, (bytes) => { if (!this.all.has(id)) throw Error('This drawing is gone.'); return this.keep(id, bytes, 'font/woff2'); }, this.web),

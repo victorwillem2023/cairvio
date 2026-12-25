@@ -11,7 +11,9 @@ import { heard } from '../shared/sound';
 import { reelPrompt } from './reel';
 import { redrawn, spritePrompt } from './sprite-prompt';
 import { betterPrompt, firstLooksPrompt, pageNotes } from './first-looks';
+import { WHY } from './why';
 import type { Lettered } from './letters';
+import { examplesPart, looking, type Given } from './examples';
 
 export interface Size { width: number; height: number; phone?: boolean }
 /** How big each kind of drawing is, in pixels: first the one it is judged by. */
@@ -45,6 +47,8 @@ export interface DrawWork {
   style?: Style;
   /** For a new project: the versions differ in their look. Holds the names of the looks there were already. */
   looks?: string[];
+  /** What they like, shown before the first looks. */
+  examples?: Given[];
   /** One look the person picked, to take further. `seen`: how it looks now. `gaps`: what someone who saw it says is wrong. */
   better?: { seen(): Promise<Shot[]> };
   gaps?: string[];
@@ -230,13 +234,6 @@ When you are done, answer with one word: done.`;
 
 export type Ask = (p: { prompt: string; options?: Options }) => AsyncIterable<SDKMessage>;
 
-export const WHY: Record<string, string> = {
-  authentication_failed: 'Claude doesn’t know you anymore. Sign in first, then try again.',
-  oauth_org_not_allowed: 'Claude doesn’t know you anymore. Sign in first, then try again.',
-  rate_limit: 'Your Claude plan is used up for now. Try again when it opens.',
-  billing_error: 'Your Claude account has a billing problem.',
-};
-
 /** The agent that draws. It can read the project and put drawings on the easel; it has no way to change a file or run anything. */
 export function drawer(ask: Ask, env?: Record<string, string | undefined>, shelf?: Models, keep?: Keep): Drawer {
   return async (w) => {
@@ -257,8 +254,10 @@ export function drawer(ask: Ask, env?: Record<string, string | undefined>, shelf
     const letter = z.string().describe(`One of: ${letters.join(', ')}`);
     const known = (l: string) => { if (!letters.includes(l)) throw Error(`Use one of these letters: ${letters.join(', ')}`); return l; };
     const scene = w.shape === 'scene', sprite = w.shape === 'sprite', reel = w.shape === 'video' || w.shape === 'music', finds = scene || Boolean(w.engine), scenes = new Map(w.engine?.scenes.map((x) => [x.address, x.scene])), tidy = TIDY[w.shape];
+    const examples = looking(w.examples ?? [], w.doing);
     let failed = 0, missing: string[] = [];
     const checked = async (text: string) => {
+      examples.all();
       if (!tidy) {
         const own = w.letters && (w.looks || w.gaps) ? await w.letters(text) : { html: text, missing: [] };
         missing = own.missing;
@@ -290,7 +289,7 @@ export function drawer(ask: Ask, env?: Record<string, string | undefined>, shelf
             if (!s) throw Error('This version is not on the easel yet. Use "show" first.');
             return put({ ...s, ...(a.idea?.trim() ? { idea: a.idea.trim().slice(0, 200) } : {}), html: await checked(patch(s.html, a.changes)) });
           })),
-        ...(w.notes.some((n) => n.like?.picture) ? [tool('look', 'Shows the picture that came with a note.', { note: z.number().int().describe('The number of the note') }, async ({ note }) => {
+        ...examples.tools, ...(w.notes.some((n) => n.like?.picture) ? [tool('look', 'Shows the picture that came with a note.', { note: z.number().int().describe('The number of the note') }, async ({ note }) => {
           const like = w.notes[note - 1]?.like;
           if (!like?.picture) return { isError: true, content: [{ type: 'text' as const, text: 'No picture came with this note.' }] };
           w.doing('Looking at your picture');
@@ -299,7 +298,7 @@ export function drawer(ask: Ask, env?: Record<string, string | undefined>, shelf
         ...(w.engine ? [tool('picture', 'Has the game engine make a picture of a scene, and gives back its address for the page and how it looks. Send a whole scene, or change one that has a picture already.', { scene: z.string().optional().describe('The whole scene, as JSON text'), of: z.string().optional().describe('The address of an earlier picture, to go on from its scene'), changes: z.array(z.object({ find: z.string(), replace: z.string() })).optional().describe('Places to change in that scene. Each "find" must stand in it exactly once') },
           async (a) => {
             try {
-              if (failed > 2) throw Error('Godot makes no pictures now.');
+              examples.all(); if (failed > 2) throw Error('Godot makes no pictures now.');
               const was = a.of ? scenes.get(a.of) : undefined;
               if (a.of && was === undefined) throw Error(`There is no picture at ${a.of}.`);
               const scene = was === undefined ? a.scene : patch(was, a.changes ?? []);
@@ -331,11 +330,11 @@ export function drawer(ask: Ask, env?: Record<string, string | undefined>, shelf
     try {
       w.doing(w.looks ? 'Thinking of three looks' : w.gaps ? 'Making your pick better' : quick ? 'Working out the change' : 'Looking at your app');
       for await (const m of ask({
-        prompt: w.likes ? `${w.likes}\n\n${drawPrompt(w)}` : drawPrompt(w),
+        prompt: `${w.likes ? `${w.likes}\n\n` : ''}${examplesPart(w.examples ?? [], fence, !!w.engine)}${drawPrompt(w)}`,
         options: {
           cwd: w.folder, abortController: w.stop, maxTurns: w.engine ? 160 : 80,
           // Reading this folder needs no permission; everything that isn't named here is refused.
-          tools: ['Read', 'Grep', 'Glob'], allowedTools: ['mcp__easel__show', sprite ? 'mcp__easel__redraw' : 'mcp__easel__fix', ...(finds && shelf ? ['mcp__easel__find'] : []), ...(w.engine ? ['mcp__easel__picture'] : []), ...(w.notes.some((n) => n.like?.picture) ? ['mcp__easel__look'] : [])], permissionMode: 'dontAsk',
+          tools: ['Read', 'Grep', 'Glob'], allowedTools: ['mcp__easel__show', sprite ? 'mcp__easel__redraw' : 'mcp__easel__fix', ...(finds && shelf ? ['mcp__easel__find'] : []), ...(w.engine ? ['mcp__easel__picture'] : []), ...(w.examples?.length ? ['mcp__easel__example'] : []), ...(w.notes.some((n) => n.like?.picture) ? ['mcp__easel__look'] : [])], permissionMode: 'dontAsk',
           includePartialMessages: true, mcpServers: { easel }, strictMcpConfig: true, settingSources: [], persistSession: false,
           ...(env ? { env } : {}), ...(quick ? { effort: 'medium' as const } : {}),
         },

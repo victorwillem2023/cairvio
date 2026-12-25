@@ -6,7 +6,7 @@ const FRESH = 60_000, PATIENCE = 9000, MOST = 40;
 const SIZE = { width: 1280, height: 800 };
 const kept = new Map<string, { at: number; peek: Promise<Peek | null> }>();
 /** Addresses inside the person's own network. A page from the web has no business there. */
-const INSIDE = /^(?:localhost|0\.|10\.|127\.|169\.254\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|\[(?:::1?|f[cde]|::ffff))|\.(?:local|internal|home|lan)$/i;
+export const INSIDE = /^(?:localhost|0\.|10\.|127\.|169\.254\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|\[(?:::1?|f[cde]|::ffff))|\.(?:local|internal|home|lan)$/i;
 
 const inHand = (title: string, shot: Electron.NativeImage): Peek => ({ title: title.slice(0, 120), picture: `data:image/jpeg;base64,${shot.resize({ width: 760 }).toJPEG(82).toString('base64')}` });
 
@@ -30,7 +30,7 @@ export async function peekAt(link: string, live: (link: string) => Promise<{ tit
 
 const guarded = new Set<string>();
 /** A place that keeps nothing, where no page can ask for something or leave a file. */
-function guard(partition: string, web: boolean) {
+export function guard(partition: string, web: boolean) {
   if (guarded.has(partition)) return;
   guarded.add(partition);
   const s = sessions.fromPartition(partition);

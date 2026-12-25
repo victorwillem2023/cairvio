@@ -85,6 +85,19 @@ Add **Characters** under Settings, Plugins. Your project then has a Characters p
 
 A drawing always says "Concept". When you change the sheet later, Cairvio says that the game still has the older look. The sheets stand in `characters/` in your project, in the same files that Story uses.
 
+## Find out how hard your game is
+
+Add **Balance** under Settings, Plugins. A project with a Godot game then has a Balance page.
+
+1. Press "Let your agent set it up". It puts the numbers that decide how hard your game is in one file, `balance.json`, and teaches four AI players to play it.
+2. Press "Play rounds". The players play hundreds of whole rounds on your own computer, usually in a minute or two. That uses nothing of your Claude or Codex plan.
+3. See who wins, how rounds end, what stands out, and on a map where they were lost.
+4. Change a number and play again. The page says what changed, and when a difference can be luck.
+5. Not sure which number to change? "What does one number do?" plays one lower and higher.
+6. Press "Keep in my game" to put your numbers in the game. Until then your game stays as it is. If your project folder is on main, Cairvio commits those files and nothing else.
+
+How well the players play is a guess, so trust what changes between two sets of numbers more than the count itself. The rounds don't say whether your game is fun.
+
 ## Work with the real programs
 
 ![Settings, Plugins: free tools, each with an Add button.](assets/app-tools.webp)
@@ -102,6 +115,7 @@ For levels, models and animation you use the real program, and your agent works 
 | `music` | Music and sounds as WAV files | Yes, but nobody has judged the sound |
 | `characters` | How everyone in the game looks, from every side | On Linux, with a 3D model in a small Godot game |
 | `story` | The story of a game on a storyboard, for [Ink](https://www.inklestudios.com/ink/) | On Linux, with the dialogue in a small Godot game |
+| `balance` | How hard a Godot game is, with AI players that play rounds | On Linux, with one small Godot game |
 
 For a video of a web app or a game in the browser, there is also [`shorts`](CONTENT.md#film-your-own-app).
 

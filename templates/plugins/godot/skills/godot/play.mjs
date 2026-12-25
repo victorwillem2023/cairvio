@@ -2,6 +2,7 @@
 // Plays a Godot game without the person: to look at it at any spot, or many whole games in seconds to see how hard it is.
 //   node play.mjs look <folder with project.godot> Right:2 Right+Space:0.5 wait:1 go:300 by:careful:3 click:0.5,0.4 turn:engine=1.2
 //   node play.mjs runs <folder with project.godot> --by careful,bold --turn engine=0.8,1,1.2 --times 5
+//   node play.mjs who <folder with project.godot>     the players its play.gd has, and what stands where, as JSON
 //   node play.mjs speed <folder with project.godot> by:careful:30     the slowest moments, and what costs the most to draw
 //   node play.mjs scene scene.json picture.png [--scans <folder with fetched models>] [--size 1280x720]     a scene written down as data, scene.gd says how
 // Nothing the person saved in the game is read or changed. It needs Godot 4.5 or newer.
@@ -75,6 +76,12 @@ export const place = name => { const dir = mkdtempSync(join(tmpdir(), name)); pl
 export const clear = dir => { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); places.delete(dir); };
 process.on('exit', () => { running.forEach(end); for (const dir of places) try { clear(dir); } catch { /* still held */ } });
 for (const how of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(how, () => process.exit(1));
+
+/** A program that shows the rounds holds this line open. Once it lets go, or is gone, the games end here and take their folders along: Windows has no gentler way to ask. */
+function heldBy() {
+  process.stdin.on('close', () => process.exit(1)).on('error', () => process.exit(1)).resume();
+  process.stdin.unref?.();
+}
 
 /** The memory of a program and what it started, in MB. 0 when the computer doesn't say. */
 function memory(pid) {
@@ -196,7 +203,7 @@ export function slow(plays) {
   return out;
 }
 
-const USE = 'Use: node play.mjs look <folder> [steps] [--web] [--size 1280x720] [--out folder], or node play.mjs speed <folder> steps [--web], or node play.mjs runs <folder> [--by way,way] [--turn key=1,2] [--times 5] [--most 300] [--from spot]. All: [--scene res://x.tscn] [--helper play.gd] [--seed 1].';
+const USE = 'Use: node play.mjs look <folder> [steps] [--web] [--size 1280x720] [--out folder], or node play.mjs speed <folder> steps [--web], or node play.mjs runs <folder> [--by way,way] [--turn key=1,2] [--times 5] [--most 300] [--from spot] [--each], or node play.mjs who <folder>. All: [--scene res://x.tscn] [--helper play.gd] [--seed 1].';
 async function main([what, folder, ...rest]) {
   if (what === 'where') { console.log(godot()); return; }
   if (what === 'scene') {
@@ -209,15 +216,16 @@ async function main([what, folder, ...rest]) {
     console.log([resolve(list[1]), ...trouble.map(t => `- ${t}`)].join('\n'));
     return;
   }
-  if (!['look', 'speed', 'runs'].includes(what) || !folder) throw Error(USE);
+  if (!['look', 'speed', 'runs', 'who'].includes(what) || !folder) throw Error(USE);
+  if (process.env.CAIRVIO_HELD) heldBy();
   const root = resolve(folder);
   if (!existsSync(join(root, 'project.godot'))) throw Error(`There is no project.godot in ${root}.`);
-  const o = { turn: [] }, steps = [], known = what === 'look' ? ['web', 'size', 'out'] : what === 'speed' ? ['web'] : ['by', 'turn', 'times', 'most', 'from'];
+  const o = { turn: [] }, steps = [], known = what === 'look' ? ['web', 'size', 'out'] : what === 'speed' ? ['web'] : what === 'who' ? [] : ['each', 'by', 'turn', 'times', 'most', 'from'];
   for (let i = 0; i < rest.length; i++) {
     const name = /^--(.+)$/.exec(rest[i])?.[1];
-    if (!name) { if (what === 'runs') throw Error(`"${rest[i]}" isn't known here. ${USE}`); steps.push(stepOf(rest[i])); continue; }
+    if (!name) { if (what === 'runs' || what === 'who') throw Error(`"${rest[i]}" isn't known here. ${USE}`); steps.push(stepOf(rest[i])); continue; }
     if (![...known, 'scene', 'helper', 'seed'].includes(name)) throw Error(`--${name} isn't known here. ${USE}`);
-    if (name === 'web') { o.web = true; continue; }
+    if (name === 'web' || name === 'each') { o[name] = true; continue; }
     const value = rest[++i];
     if (value === undefined) throw Error(`--${name} needs something after it.`);
     if (name === 'turn') o.turn.push(value); else o[name] = value;
@@ -235,6 +243,13 @@ async function main([what, folder, ...rest]) {
 
   await ready(root);
   const own = join(root, '.godot');
+
+  if (what === 'who') {
+    const { ours, wrong } = await playOnce(root, { ...job, pictures: false, who: true }, { limit: 60_000 }), who = ours.find(x => x.kind === 'who');
+    if (wrong.length || !who) throw Error(wrong[0] ?? 'The game ended by itself before it was over.');
+    console.log(JSON.stringify(who.what));
+    return;
+  }
 
   if (what === 'look') {
     const out = resolve(o.out ?? join(own, 'play'));
@@ -283,7 +298,11 @@ async function main([what, folder, ...rest]) {
       got.errors.forEach(e => errors.add(e));
       const run = got.ours.find(x => x.kind === 'run');
       if (got.wrong.length || !run) wrong.push(...(got.wrong.length ? got.wrong : ['A game ended by itself before it was over.']));
-      else one.g.runs.push(run.what);
+      else {
+        one.g.runs.push(run.what);
+        // for a program that shows the rounds while they come in
+        if (o.each) console.log(`@round ${JSON.stringify({ by: one.g.by, turns: Object.fromEntries(one.g.turns), seed: one.seed, ...run.what })}`);
+      }
     }
   }));
   if (wrong.length) throw Error([wrong[0], ...errors].join('\n'));

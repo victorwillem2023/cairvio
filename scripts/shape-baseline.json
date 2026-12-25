@@ -14,15 +14,15 @@
     "app/src/main/atop.ts": 415,
     "app/src/main/copy.ts": 354,
     "app/src/main/game.ts": 403,
-    "app/src/main/index.ts": 1652,
+    "app/src/main/index.ts": 1654,
     "app/src/main/live.ts": 323,
     "app/src/main/touch.ts": 249,
-    "app/src/preload/index.ts": 403,
+    "app/src/preload/index.ts": 415,
     "app/src/renderer/Pixels.tsx": 265,
     "app/src/renderer/Reel.tsx": 277,
     "app/src/renderer/Storm.tsx": 276,
     "app/src/renderer/Studio.tsx": 328,
-    "app/src/renderer/Tale.tsx": 250,
+    "app/src/renderer/Tale.tsx": 252,
     "app/src/shared/reel.ts": 331,
     "app/src/shared/types.ts": 750,
     "modules/ui/payload/workflow/scripts/ui-loop-overlay.mjs": 352,
@@ -103,7 +103,7 @@
     "app/src/pane/page.ts:start": 102,
     "app/src/reel/page.ts:screen": 86,
     "app/src/reel/page.ts:start": 107,
-    "app/src/renderer/App.tsx:App": 278,
+    "app/src/renderer/App.tsx:App": 280,
     "app/src/renderer/Architecture.tsx:Architecture": 69,
     "app/src/renderer/Brand.tsx:Brand": 72,
     "app/src/renderer/Cards.tsx:Cards": 130,
@@ -241,6 +241,7 @@
     "Starting a card that was asked for hangs on the places that hold the talks and the open games; the rest stands in followup.ts, barcards.ts and swap.ts",
     "Six lines that wire builders.ts to the running program; the choosing itself is in builders.ts",
     "The version after 6.8.0: eight parts made next to each other were joined; the new code stands in files of its own, and these places only connect it",
-    "The Characters page adds its calls to the preload list, and useKept is the hook of Story, moved out of Tale.tsx so that both pages use it"
+    "The Characters page adds its calls to the preload list, and useKept is the hook of Story, moved out of Tale.tsx so that both pages use it",
+    "The Balance page asks the program seven things, and the preload is one list of them"
   ]
 }

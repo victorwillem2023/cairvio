@@ -105,6 +105,14 @@ const api: Api = {
     keep: (project, name, song) => ipcRenderer.invoke('sounds-keep', project, name, song),
     loud: (project, name, loud) => ipcRenderer.invoke('sounds-loud', project, name, loud), leave: (project) => ipcRenderer.invoke('sounds-leave', project),
   },
+  balance: {
+    get: (project) => ipcRenderer.invoke('balance', project),
+    play: (project, job) => ipcRenderer.invoke('balance-play', project, job),
+    stop: (project) => ipcRenderer.invoke('balance-stop', project),
+    keep: (project, values, mark) => ipcRenderer.invoke('balance-keep', project, values, mark),
+    make: (project) => ipcRenderer.invoke('balance-make', project),
+    onRound: on('balance-round'),
+  },
   pages: { list: (project) => ipcRenderer.invoke('pages', project), onChange: on('pages') },
   storm: {
     get: (project) => ipcRenderer.invoke('storm', project),

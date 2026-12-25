@@ -31,6 +31,7 @@ import { Studio } from './Studio';
 import { Cast } from './Cast';
 import { Sounds } from './Sounds';
 import { Tale } from './Tale';
+import { Balance } from './Balance';
 import { silent } from './twice';
 
 const { cairvio } = window;
@@ -302,6 +303,7 @@ export function App() {
           : place === 'characters' ? <Cast key={project.path} project={project} onBack={toProject} onBoard={() => visitPlace('board')} />
           : place === 'story' ? <Tale key={project.path} project={project} sounds={pages.includes('sounds')} onBack={toProject} onBoard={() => visitPlace('board')} />
           : place === 'sounds' ? <Sounds key={project.path} project={project} onBack={toProject} onStory={pages.includes('story') ? () => visitPlace('story') : undefined} />
+          : place === 'balance' ? <Balance key={project.path} project={project} onBack={toProject} onSession={setOpenId} />
           : place === 'ideas' ? <Ideas key={`${project.path} ${visit}`} project={project} onBack={toProject} onSession={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} />
           : place === 'architecture' ? <Architecture key={`${project.path} ${visit}`} project={project} start={start} linked={family} onLinked={openLinked} onSession={setOpenId} onBack={toProject} />
           : place === 'project' ? <ProjectPage key={`${project.path} ${visit}`} project={named(project)} start={start} places={placesIn(project, open, pages)} linked={!project.path || looked === project.path || family.length ? family : null} whole={all} sessions={family.length ? inSight(sessions, project.path, family) : here} onPlace={visitPlace} onOpen={setOpenId} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} />

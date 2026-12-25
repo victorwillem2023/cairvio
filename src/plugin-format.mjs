@@ -19,7 +19,7 @@ const TOOL = /^[\w.-]{1,64}$/;
 const MOST_FILES = 20_000, MOST_BYTES = 200 * 1024 * 1024;
 
 /** The pages Cairvio has ready for a plugin. A plugin only names one: it never brings a page of its own. */
-const PAGES = ['story', 'characters', 'sounds'];
+const PAGES = ['story', 'characters', 'sounds', 'balance'];
 
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isText = v => typeof v === 'string';

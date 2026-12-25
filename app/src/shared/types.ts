@@ -16,6 +16,7 @@ import type { StormApi } from './storm';
 import type { CastApi } from './cast';
 import type { SoundsApi } from './sounds';
 import type { TaleApi } from './tale';
+import type { BalanceApi } from './balance';
 import type { BrandApi } from './brand';
 import type { CompassApi } from './compass';
 
@@ -1285,6 +1286,8 @@ export interface Api {
   cast: CastApi;
   /** The sounds of a game, on the page that the Music plugin brings. */
   sounds: SoundsApi;
+  /** The numbers of a game and the AI players that try them, on the page that the Balance plugin brings. */
+  balance: BalanceApi;
   /** The pages that the plugins of this project bring. */
   pages: { list(project: string): Promise<string[]>; onChange(cb: () => void): () => void };
   /** The board to brainstorm on. */

@@ -152,6 +152,9 @@ import { compassHint, compassOf, guesser, keepingLines, practiceGuesser } from '
 import { handleCast } from './cast';
 import { handleTale } from './tale';
 import { handleSounds } from './sounds';
+import { handleBalance } from './balance';
+import { gameRounds } from '../engine/balance';
+import { practiceRounds } from '../engine/practice-balance';
 import { handleGame } from './game';
 import { handleStyle } from './style';
 import { practiceStyles, styleMaker, StyleShelf } from '../engine/style-words';
@@ -921,6 +924,7 @@ const shots = new Shots(join(app.getPath('userData'), 'in-game'), (args) => new 
 handleCast(handle, { dresser: demo ? practiceDresser() : dresser(query, cleanEnv()), known, mayChange, put: onBoard, seen: (project, key, scene, make) => shots.of(project, key, scene, make) });
 const sounds = handleSounds(handle, { folder: join(dirname(dirname(program)), 'templates', 'plugins', 'music', 'skills', 'music'), maker: (rules) => (demo ? practiceSounds() : soundMaker(query, rules, cleanEnv())), known, mayChange });
 handleTale(handle, { sounds: sounds.leave, writer: demo ? practiceWriter() : writer(query, cleanEnv()), known, mayChange, put: onBoard });
+const stopRounds = handleBalance(handle, { rounds: demo ? practiceRounds() : gameRounds(godotScript('play.mjs'), cleanEnv), known, mayChange, start: (project, words, title) => start(project, words, null, title), tell: (now) => win?.webContents.send('balance-round', now) });
 const brandMaker = demo ? practiceBrand() : designer(query, cleanEnv(), photoOf);
 handleBrand(handle, {
   shelf: new BrandShelf(join(app.getPath('userData'), 'brand')), designer: brandMaker, known, letters: fontFile,
@@ -2269,7 +2273,7 @@ else void (demo ? Promise.resolve(true) : alone()).then((mine) => (mine ? run() 
 function run(): Promise<void> {
   app.on('second-instance', () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); });
   // what runs for this window ends with it, whichever way the program closes
-  app.on('will-quit', () => { store?.saveNow(); gate?.shut(); stopScripts(); endApps(); stopRuns(); stopGuards(); apk.stopNow(); });
+  app.on('will-quit', () => { store?.saveNow(); gate?.shut(); stopScripts(); endApps(); stopRuns(); stopRounds(); stopGuards(); apk.stopNow(); });
   app.on('window-all-closed', () => { stopScripts(); endApps(); if (sendSoon) { clearTimeout(sendSoon); sendNews(); } app.quit(); });
   void leftover.clear();
   return app.whenReady().then(() => {

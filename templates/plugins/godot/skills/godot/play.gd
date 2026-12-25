@@ -24,7 +24,8 @@ func _initialize() -> void:
 	_go.call()
 
 func _say(kind: String, what: Variant) -> void:
-	print("@play ", JSON.stringify({ "kind": kind, "what": what }))
+	# in the order the game gave them
+	print("@play ", JSON.stringify({ "kind": kind, "what": what }, "", false))
 
 func _stop(why: String) -> void:
 	_say("wrong", why)
@@ -59,7 +60,10 @@ func _go() -> void:
 	for t: Array in job["turns"]:
 		if not _turn(t[0], t[1]):
 			return
-	if job["pictures"] or job.get("speed"):
+	if job.get("who"):
+		_say("who", { "players": helper.call("players", current_scene) if _has("players") else {}, "map": helper.call("map", current_scene) if _has("map") else [] })
+		quit()
+	elif job["pictures"] or job.get("speed"):
 		await _look()
 	else:
 		await _run()

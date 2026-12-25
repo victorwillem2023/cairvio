@@ -1,8 +1,10 @@
+import { execFileSync } from 'node:child_process';
+import { isDeepStrictEqual } from 'node:util';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { readConfig, updateConfig } from '../../../payload/workflow/tools/lib/config.mjs';
 import { OK_FILE, acceptText, looserRules } from '../../../payload/workflow/tools/lib/loosened.mjs';
-import { mapProblems, staleNotes, withModuleNote } from '../../../payload/workflow/tools/lib/modules.mjs';
+import { mapProblems, moduleOf, staleNotes, type Module, withModuleNote } from '../../../payload/workflow/tools/lib/modules.mjs';
 import { PROPOSALS_DIR, listProposals, setState } from '../../../payload/workflow/tools/lib/proposals.mjs';
 
 interface Proposal { number: number; title: string; path: string; state: string; map: unknown }
@@ -21,21 +23,31 @@ const proposal = (project: string, n: number): Proposal => {
   return p;
 };
 
-/** What a proposal is called, and the rules it makes looser. */
-export function looserBy(project: string, n: number): { title: string; looser: string[] } {
-  const p = proposal(project, n);
-  return { title: p.title, looser: p.state === 'waiting' && p.map ? looserThan(mapNow(project), p.map) : [] };
+export interface Proposed { title: string; looser: string[]; /** Files that go to another part, which no rule says. */ moved: string[]; /** The map that was shown. */ map: unknown }
+/** What a proposal does, for the person to see before they say yes. */
+export function proposed(project: string, n: number): Proposed {
+  const p = proposal(project, n), now = mapNow(project);
+  if (p.state !== 'waiting' || !p.map) return { title: p.title, looser: [], moved: [], map: p.map };
+  const part = (f: string, map: unknown) => moduleOf(f, (map as { list?: Module[] } | null)?.list ?? [])?.name ?? 'no part';
+  let files: string[] = [];
+  try { files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: project, encoding: 'utf8', maxBuffer: 64 << 20, windowsHide: true }).split('\0').filter(Boolean); } catch { /* no git, no files */ }
+  const moved = files.flatMap((f) => { const [was, will] = [part(f, now), part(f, p.map)]; return was === will ? [] : [`${f}: from ${was} to ${will}`]; });
+  return { title: p.title, looser: looserThan(now, p.map), moved, map: p.map };
 }
+/** Whether a proposal stands in this folder: an agent writes it in the folder of its session. */
+export const holdsProposal = (folder: string, n: number) => { try { proposal(folder, n); return true; } catch { return false; } };
 
 /**
  * Approves a waiting architecture proposal directly from the Cairvio window (never callable by an agent).
  * Writes the approved module map, any loosened-rule acceptance, module notes, and marks the proposal approved.
+ * `shown`: the map the person saw. When the file changed since, nothing is approved.
  */
-export function approveProposal(project: string, n: number): 'approved' | 'already' {
+export function approveProposal(project: string, n: number, shown?: unknown): 'approved' | 'already' {
   const p = proposal(project, n);
   if (p.state.startsWith('approved')) return 'already';
   if (p.state !== 'waiting') throw Error(`Proposal ${n} is ${p.state} already.`);
   if (!p.map) throw Error(`Proposal ${n} holds no map to approve.`);
+  if (shown !== undefined && !isDeepStrictEqual(shown, p.map)) throw Error(`Proposal ${n} changed while you looked at it. Look at it again.`);
   const bad = (mapProblems as (m: unknown) => string[])(p.map);
   if (bad.length) throw Error(`Proposal ${n} has problems and can’t be approved: ${bad.join('; ')}`);
   const today = new Date().toISOString().slice(0, 10);

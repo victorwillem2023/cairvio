@@ -8,7 +8,7 @@ import { basename, delimiter, dirname, extname, isAbsolute, join, relative, reso
 import { fileURLToPath } from 'node:url';
 import { getSessionMessages, query as askClaude } from '@anthropic-ai/claude-agent-sdk';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, shell, type IpcMainInvokeEvent } from 'electron';
-import { acceptLoosened } from '../engine/arch';
+import { acceptLoosened, holdsProposal } from '../engine/arch';
 import { askAdvice } from '../engine/advice';
 import { ask, askings, before, drawn, extras, who } from '../engine/asking';
 import { lookAtExtra, switchExtra } from '../engine/extras';
@@ -445,7 +445,11 @@ const tools: Tools = {
   },
   shelve: (session, id, src) => shelf.keep(session, id, src),
   around,
-  approveArch: async (project, n) => { const yes = demo || await approve(win, mayChange(project), n); measured.delete(project); return yes; },
+  approveArch: async (project, n, topic) => {
+    const own = topic && await folderOf(project, topic), yes = demo || await approve(win, own && holdsProposal(own, n) ? own : mayChange(project), n);
+    measured.delete(project);
+    return yes;
+  },
   acceptLoosened: async (project, topic) => demo || accept(win, (topic && await folderOf(project, topic)) || mayChange(project), askCairvio),
   startCard: async (project, n) => {
     const list = await cardsOf(project), card = list.ok ? list.cards.find((c) => c.number === n) : undefined;

@@ -117,7 +117,7 @@ function keptFlow(view: SessionView, mine: PromiseRow[]): Flow {
   const last = viaPull(view) ? pullStep(view) : null;
   // a new round goes through the other steps first
   if (last) return { steps: [...steps, step('pull', view.round?.at && (goesOn(view) || asks) ? 'later' : last.state)], stop: last.stop };
-  const yes = q?.choices.find((c) => c.key === 'done'), where = stages.includes('push') ? 'It is on GitHub.' : 'It is kept on this computer.';
+  const yes = q?.choices.find((c) => c.key === 'done' || c.key === 'commit-push'), where = stages.includes('push') ? 'It is on GitHub.' : 'It is kept on this computer.';
   const stop: FlowStop | null = asks ? asking(asks) : goesOn(view) ? null
     : view.loose ? { tone: 'look', say: 'It changed again after your yes', more: 'That part isn’t committed yet.', ...(yes ? { button: { label: yes.label, act: { do: 'answer', question: q!.id, key: yes.key } } } : {}) }
     : { tone: 'good', say: 'You said yes to this', more: missing ? `${where} ${missing}` : where, ...(missing ? { button: { label: 'Show me', act: { do: 'show', step: 'proof' } } } : {}) };
@@ -161,7 +161,7 @@ export function flowOf(view: SessionView): Flow | null {
   const told = (['checks', 'proof', 'review'] as const).map((id) => step(id, state(id), id === 'proof' ? count : undefined));
   const held = told.find((s) => s.state === 'stuck');
   const asks = q && q.kind !== 'reply' ? q : null;
-  const yes = q?.kind === 'reply' ? q.choices.find((c) => c.key === 'done') : undefined;
+  const yes = q?.kind === 'reply' ? q.choices.find((c) => c.key === 'done' || c.key === 'commit-push') : undefined;
   const unshown = mine.length - done;
   const stop = ((): FlowStop => {
     const going: FlowStop | null = trying?.now ? { tone: 'busy', say: `${trying.now.hidden ? 'Trying it out of sight' : 'Trying it in your app'}: ${tests[trying.now.test]?.name ?? ''}`, button: { label: 'Stop', act: { do: 'stop' } } } : null;

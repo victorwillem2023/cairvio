@@ -11,7 +11,7 @@ import { Agreed, alarmsIn, serves } from './rest';
 import { buttonSaid } from '../shared/plain';
 import { NO_OTHERS } from '../shared/starting';
 import { ACTIONS_HINT, asksPlan, answersTo, askFrom, asksMore, agreed, plainYes, runReplyAction, stripActions } from './ask';
-import { isYes } from './actions';
+import { givesOver, isYes } from './actions';
 import { confirming } from './confirming';
 import { goesAlong } from './along';
 import { heldBy, keepPart, keptPart, tooFull, writeNotes } from './onward';
@@ -140,7 +140,7 @@ interface Ask { question: string; multiSelect?: boolean; options: { label: strin
 
 /** The question without the buttons that agree to something the person hasn't seen yet. */
 function unanswered(q: Question): Question {
-  const open = (all: Choice[]) => all.filter((c) => c.key !== 'done' && c.key !== 'push' && c.key !== 'yes' && !isYes(c.key));
+  const open = (all: Choice[]) => all.filter((c) => !isYes(c.key));
   return { ...q, choices: open(q.choices), ...(q.kind === 'reply' && q.each ? { each: q.each.map((e) => ({ ...e, choices: open(e.choices) })) } : {}) } as Question;
 }
 const line1 = (text: string) => text.trim().split('\n')[0]!.slice(0, 200);
@@ -319,7 +319,7 @@ export class Session {
     this.added = '';
     // a first version is only played with: nothing of it is asked for a yes yet
     if (this.playing) return null;
-    if (this.spiking || this.trouble || this.helped.length || this.info.wakeAt || (q && (q.kind !== 'reply' || q.choices.some((c) => c.key !== 'yes')))) return q;
+    if (this.spiking || this.trouble || this.helped.length || this.info.wakeAt || (q && (q.kind !== 'reply' || q.choices.some((c) => c.key !== 'yes' && !c.key.startsWith('reply:'))))) return q;
     const { stages } = this.t, { due } = this.info;
     const commit = !stages.includes('commit') && this.work.planned && Boolean(this.info.changes?.length) && !this.work.halfway && (due === 'commit' || this.work.checkedWork);
     // a push while there is newer work would leave that work behind
@@ -332,7 +332,7 @@ export class Session {
   /** Its checks still run, out of sight of the talk. */
   private get checking() { return Boolean(this.t.afar && !this.t.afar.stale && this.run && behind(this.run)); }
   /** The commit is on offer, by the agent or because it still was. */
-  private get stillOn() { return !this.helped.length && this.closing?.kind === 'reply' && this.closing.choices.some((c) => c.key === 'done'); }
+  private get stillOn() { return !this.helped.length && this.closing?.kind === 'reply' && this.closing.choices.some((c) => givesOver(c.key)); }
   /** What the agent asked itself, without that button. */
   private ownAsk: Question | null = null;
   /** What is known about the work comes in after the agent stopped. So its commit can stand there a moment later, and goes when nothing is left to commit or the checks were about older code. */
@@ -358,7 +358,7 @@ export class Session {
   }
   /** Work with a failed check can't be committed, so repairing it comes first. */
   private mending(q: Question): Question {
-    if (q.kind !== 'reply' || !this.work.planned || !q.choices.some((c) => c.key === 'done' || c.key === 'push' || c.key === 'commit-push') || !this.work.failing.length || this.checking) return q;
+    if (q.kind !== 'reply' || !this.work.planned || !q.choices.some((c) => givesOver(c.key) || c.key === 'push') || !this.work.failing.length || this.checking) return q;
     return { ...q, choices: [...q.choices.map(({ main: _main, ...c }) => c), { key: 'repair', label: 'Repair it', main: true }] };
   }
 
@@ -817,7 +817,7 @@ export class Session {
     return !this.helped.length && (this.handsOver || Boolean(openLine(this.lastSaid)) || this.t.stages.includes('check'));
   }
   /** The agent itself asks for the commit or the push. The button Cairvio keeps there when the talk goes on is no hand-over. */
-  private get handsOver() { const { closing } = this; return closing?.kind === 'reply' && closing.id !== this.added && closing.choices.some((c) => c.key === 'done' || c.key === 'push'); }
+  private get handsOver() { const { closing } = this; return closing?.kind === 'reply' && closing.id !== this.added && closing.choices.some((c) => givesOver(c.key) || c.key === 'push'); }
   /** The hand-over holds a question that nobody answered. Once it stands again after words they typed, those were the answer; after buttons only what they pressed is. */
   private get asksOwn() { return Boolean(this.closing && !(this.info.stands && !this.answered.length) && asksMore(this.closing, this.lastSaid, this.answered)); }
   /** The question that got its button from Cairvio, and not from the agent. */
@@ -1457,8 +1457,8 @@ export class Session {
     if (left) this.t = { ...this.t, items: this.t.items.map((it) => (it.kind === 'seen' ? { ...it, looks: it.looks.map((l) => (l.id === left.id ? { ...l, state: 'shown' as const } : l)) } : it)) };
     this.keepLooks();
     const asked = askFrom(this.lastSaid, this.nextId()), offers = asked?.kind === 'reply' ? asked.choices.map((c) => c.key) : [];
-    if (offers.includes('done')) delete this.info.halfway;
-    if (this.work.planned && offers.includes('done')) this.info.due = 'commit'; else if (offers.includes('push')) this.info.due = 'push';
+    if (offers.some(givesOver)) delete this.info.halfway;
+    if (this.work.planned && offers.some(givesOver)) this.info.due = 'commit'; else if (offers.includes('push')) this.info.due = 'push';
     this.closing = this.withCommit(asked);
     this.restored = back && this.closing ? { id: this.closing.id, key: standing.key } : null;
     this.offers.takeCards();

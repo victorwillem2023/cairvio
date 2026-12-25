@@ -30,9 +30,9 @@ export interface Tools<S> {
   history: (agentId: string, project: string) => Promise<Line[]>;
   /** Opens the agent in a terminal of the person's own, in the project. */
   terminal?: (info: SessionInfo) => void;
-  /** Approves a proposal for the map, or accepts looser rules, after a press of the person. They see what gets looser first: false when they said no to that. */
-  approveArch?: (project: string, proposal: number) => Promise<boolean>;
-  acceptLoosened?: (project: string, topic?: string) => Promise<boolean>;
+  /** Approves a proposal for the map, or accepts looser rules, after a press of the person. They see first what they say yes to: false when they said no, `none` when there was nothing to accept anymore. */
+  approveArch?: (project: string, proposal: number, topic?: string) => Promise<boolean>;
+  acceptLoosened?: (project: string, topic?: string) => Promise<boolean | 'none'>;
   /** Starts a card in a session of its own. */
   startCard?: (project: string, card: number) => Promise<void>;
   /** Opens the agent's own sign-in page; true when the person is signed in afterwards. */

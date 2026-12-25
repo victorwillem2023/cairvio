@@ -114,6 +114,17 @@ describe('finished work that is not committed', () => {
     expect(buttons()).toEqual(['done']);
     s.close();
   });
+  it('knows the agent’s own “commit and push” button as the same hand-over, and keeps the commit under its other buttons', async () => {
+    const block = (...actions: object[]) => `\n\`\`\`cairvio-actions\n${JSON.stringify({ title: 'What next?', actions })}\n\`\`\``;
+    const { s, say, buttons } = working([`It is built.${block({ kind: 'ship' })}`, 'It draws less light.', `Two ways.${block({ kind: 'reply', label: 'Rounder' }, { kind: 'reply', label: 'Flatter' })}`]);
+    await say('Make it darker');
+    expect([s.info.due, buttons()]).toEqual(['commit', ['commit-push']]);
+    await say('What does it do at night?');
+    expect(buttons()).toEqual(['commit-push']);
+    await say('And the roof?');
+    expect(buttons()).toEqual(['reply:Rounder', 'reply:Flatter', 'done']);
+    s.close();
+  });
   it('has it when a stop point held the commit for their word, however the agent asks', async () => {
     const { s, say, buttons } = working(['Cairvio wants your word once more before this can go in.'], HELD);
     await say('Yes, but first tell me what it does');

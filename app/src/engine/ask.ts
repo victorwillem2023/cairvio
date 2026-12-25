@@ -1,17 +1,24 @@
 import type { Asks, Choice, Question } from '../shared/types';
-import { actionsFrom, stripActions } from './actions';
+import { actionsFrom, besides, stripActions } from './actions';
 export { ACTIONS_HINT, runReplyAction, stripActions } from './actions';
 
-const plain = (s: string) => s.replace(/[*_`]/g, '').replace(/^>\s?/gm, '').trim();
+const plain = (s: string) => stripActions(s).replace(/[*_`]/g, '').replace(/^>\s?/gm, '').trim();
 
 /**
  * The question at the end of a turn. Cairvio's skills close with "Needed from you:", so that line leads;
  * without it, a closing question counts. The buttons only ever send words the person could have typed.
  */
 export function askFrom(text: string, id: string): Question | null {
-  const dynamic = actionsFrom(text, id);
-  if (dynamic) return dynamic;
-  const clean = plain(text);
+  const buttons = actionsFrom(text, id), own = inWords(plain(text), id);
+  if (!buttons) return own;
+  // the words lead where they ask for a yes, or for more than one answer
+  if (own?.kind === 'reply' && (own.each || own.choices.some(isOwn))) return { ...own, choices: besides(own.choices, { ...buttons, title: own.title }) };
+  const asked = inWords(plain(`Needed from you: ${buttons.title}`), id);
+  return { ...buttons, choices: besides(asked?.kind === 'reply' ? asked.choices.filter(isOwn) : [], buttons) };
+}
+const isOwn = (c: Choice) => c.key === 'done' || c.key === 'push' || c.key === 'yes';
+
+function inWords(clean: string, id: string): Question | null {
   const at = clean.toLowerCase().lastIndexOf('needed from you:');
   if (at < 0) {
     const last = clean.split('\n').filter(Boolean).at(-1) ?? '';
@@ -19,7 +26,7 @@ export function askFrom(text: string, id: string): Question | null {
     // another question before it needs words as well, so no button answers them both
     const more = /^\s*\d[.)].*\?\s*$/m.test(clean) || clean.split('\n').filter(Boolean).slice(-3).join(' ').slice(0, -1).includes('? ');
     const choices = approvals(title.toLowerCase()).filter((c) => !more || c.key !== 'yes');
-    const arch = choices.length ? [] : archProposal(clean);
+    const arch = choices.length ? [] : archProposal(last);
     // "Reply "commit" to go ahead." asks as well, without a question mark
     return last.endsWith('?') || arch.length || (/^(?:just |please |then )*(?:say|reply|type|answer)\b/i.test(title) && choices.length) ? { kind: 'reply', id, title, choices: choices.length ? choices : arch } : null;
   }
@@ -166,7 +173,7 @@ function archProposal(clean: string): Choice[] {
 /** Offers to commit/push (or open a PR) and/or start a named card in its own separate session. */
 function nextSteps(rest: string): Choice[] {
   const out: Choice[] = [];
-  if (/\b(?:whether you (?:would like|want) (?:me )?to|would you like (?:me )?to)\s+commit\b/i.test(rest) && !/\b(?:before|until|not|don['’]?t)\s+(?:you\s+|i\s+)?commit/i.test(rest)) {
+  if (/\b(?:whether you (?:would like|want) (?:me )?to|would you like (?:me )?to)\s+commit\b(?!\s+to\b)/i.test(rest) && !/\b(?:before|until|not|don['’]?t)\s+(?:you\s+|i\s+)?(?:commit|push)|\blocally\b|\b(?:no|without)\s+(?:a\s+)?push/i.test(rest)) {
     out.push({ key: 'commit-push', label: 'Commit and push', main: true });
   }
   const card = /\b(?:start(?:ing)?(?:\s+working)?\s+on|work(?:ing)?\s+on|begin)\s+card\s*#?(\d+)\b/i.exec(rest)?.[1];

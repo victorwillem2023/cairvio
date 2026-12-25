@@ -16,6 +16,8 @@ interface Props {
   adding?: boolean;
   /** Stands at the left of the words. */
   before?: ReactNode;
+  /** Stands on a line of its own under the box, so the words keep the width: how the agent works and with which model. */
+  under?: ReactNode;
   /** Stands in the box already, to read and change before it is sent. */
   first?: string;
   /** Words that came in from elsewhere while it is open, added to what stands there. */
@@ -41,7 +43,7 @@ export const hasUnsent = (name: string) => unsent.has(name);
 /** The box that stands there now under a name, for words that come back after the page changed. */
 const boxes = new Map<string, (back: string) => void>();
 
-export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, onFiles, adding = false, before, first = '', draft, onDraft, keep, focus, onWords }: Props) {
+export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, onFiles, adding = false, before, under, first = '', draft, onDraft, keep, focus, onWords }: Props) {
   const [text, setText] = useState(() => first || (keep && unsent.get(keep)) || '');
   const back = (was: string) => setText((now) => (now.trim() ? `${was}\n${now}` : was));
   useEffect(() => { if (!keep) return; boxes.set(keep, back); return () => { if (boxes.get(keep) === back) boxes.delete(keep); }; });
@@ -76,7 +78,7 @@ export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, on
     return () => { window.removeEventListener('dragover', on); window.removeEventListener('dragleave', off); window.removeEventListener('drop', drop); };
   }, [takes]);
   const hint = over ? 'Drop it here' : pointed.length ? (pointed.every((p) => p.scan) ? 'Say what to do with it' : 'Say what should change about it') : placeholder;
-  return (
+  return (<>
     <div className={over ? 'composer over' : 'composer'}>
       {(pointed.length > 0 || adding) && (
         <ul className="points">
@@ -93,8 +95,9 @@ export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, on
         onPaste={(e) => { const all = [...e.clipboardData.files]; if (onFiles && all.length && !e.clipboardData.types.includes('text/plain')) { e.preventDefault(); onFiles(all); } }}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !onWords) { e.preventDefault(); send(); } }}
       />
-      {onStop && <button className={text.trim() ? 'round halt' : 'round'} onClick={() => { send(); onStop(); }} aria-label="Stop" title={text.trim() ? 'Stop it, and let it hear this first' : 'Stop'}><Icon name="stop" /></button>}
+      {onStop && <button className={text.trim() ? 'round second' : 'round'} onClick={() => { send(); onStop(); }} aria-label="Stop" title={text.trim() ? 'Stop it, and let it hear this first' : 'Stop'}><Icon name="stop" /></button>}
       {!onWords && (!onStop || text.trim()) && <button className="round" onClick={send} disabled={!text.trim() || adding} aria-label="Send" title="Send"><Icon name="up" /></button>}
     </div>
-  );
+    {under && <div className="boxline">{under}</div>}
+  </>);
 }

@@ -34,7 +34,8 @@ export function Say({ project, onOpen, onAgents }: { project: Project; onOpen: (
     <>
       {why && <p className="notice" role="alert">{why}</p>}
       <Composer keep={`project ${project.path}`} placeholder={becomes?.needs ?? (box === WAYS ? 'What do you want to feel? Like “how the boat steers”' : undefined) ?? SKILLS.find((s) => s.name === box)?.needs ?? 'Say what you want to make'} pointed={scans} onDrop={(id) => void cairvio.scan.drop(id)} onFiles={add} adding={adding}
-        before={<>{project.cairvio && <Menu label="What to do with it" items={WITH_WORDS} value={box} onPick={setBox} className="quiet" />}<AddButton into={into} got={scans.length} onFiles={add} /><ModelNext project={project.path} uses={Boolean(project.cairvio)} onSettings={onAgents} onWhy={setWhy} /></>} onSend={send} />
+        before={<AddButton into={into} got={scans.length} onFiles={add} />}
+        under={<>{project.cairvio && <Menu label="What to do with it" items={WITH_WORDS} value={box} onPick={setBox} className="quiet" />}<ModelNext project={project.path} uses={Boolean(project.cairvio)} onSettings={onAgents} onWhy={setWhy} /></>} onSend={send} />
     </>
   );
 }

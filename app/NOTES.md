@@ -39,6 +39,7 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   checks and phases, so the window can't know a check the gate doesn't. The file keeps only what you chose yourself, also when you go to another phase. Saving commits that
   one file on main, because sessions start from there, and undoes itself when git refuses. "How it goes" runs commands that only read, and
   draws the answer. What it doesn't recognise is shown whole, with everyday names in place of the commands.
+- **The message box holds only your words**, with the plus, Point and the send button. How freely the agent works, which model it uses and what your words become stand on a line under it (`under` in `Composer.tsx`), so a long text keeps the whole width.
 - **What the agent can do has one list.** `src/shared/skills.ts` names each skill in everyday words, and says where it is offered: on a card, beside the box
   under the board and in Search. A press starts a session with it. `src/shared/plain.ts` holds the everyday name of every command, and the window
   shows that name instead of the command: what a button sends to the agent stays the same, and what you typed stays as you typed it. Switching an extra on or off goes the same way, so you see the change before it is committed.
@@ -249,7 +250,7 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   word, one small reading, at most three a day, says whether they ask for the same. The offer is one folded line, and nothing holds before "Remember it". A rule that could decide something for the person is never offered.
   It all stands in `habits.json` in the program's own folder, under "What it learned", with a switch for each and one that stops the noticing.
 - **You see what your words become, and can decide it.** When you type what you want, the agent says whether it makes a part of the app, a card, a script,
-  a skill or a plugin, as a small label under your words. Press it to change that. Or decide it first: in the menu beside the box, or by starting with
+  a skill or a plugin, as a small label under your words. Press it to change that. Or decide it first: in the menu under the box, or by starting with
   `/app`, `/card`, `/script`, `/skill` or `/plugin` (`src/shared/becomes.ts`). Nothing reads along while you type.
 - **Cairvio suggests a plugin that fits.** Each plugin says when it is useful (`when` in its `plugin.json`, read by `src/plugin-when.mjs`). When a
   project starts, a card is added or work is committed, Cairvio lays the words beside that (`src/engine/fitting.ts`), which uses no AI. Only when

@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest';
 import { borneOut, join, withLines } from '../src/engine/idea-lines';
 import { practiceProject } from '../src/engine/practice';
 import { practiceMinds } from '../src/engine/practice-ideas';
-import { layout, twoLines } from '../src/renderer/atlas-layout';
 import type { Actor, Idea } from '../src/shared/types';
 
 const idea = (name: string, steps: [who: string, kind: Actor, where?: string][], sure?: (boolean | null)[]): Idea => ({ name, idea: 'why', decisions: [], steps: steps.map(([who, kind, where]) => ({ who, kind, say: `${who}.`, ...(where ? { where } : {}) })), ...(sure ? { sure } : {}) });
@@ -76,53 +75,10 @@ describe('a line on the map', () => {
   it('says nothing about lines when nobody could look, which isn’t a no', async () => {
     const all = await withLines(mkdtempSync(path(tmpdir(), 'cairvio-none-')), [idea('x', [['You', 'you'], ['Out', 'result', 'a.ts:1']], [true])]);
     expect(all[0]!.sure).toBeUndefined();
-    expect(layout(all)).toMatchObject({ lines: [], gone: 0, unread: 1 });
   });
   it('reads the practice project from git, with a few lines it can’t find', async () => {
     const project = practiceProject(path(mkdtempSync(path(tmpdir(), 'cairvio-lines-')), 'practice'));
     const all = await withLines(project, await practiceMinds(0).ideas(project, []));
     expect(all.map((i) => i.sure)).toEqual([[true, true, true, true], [true, true], [true, false, false], [true, true, true]]);
-  });
-});
-
-describe('the map', () => {
-  it('stands every part right of what leads to it, once, with every idea it serves', () => {
-    const { nodes, lines, gone } = layout([
-      idea('One', [['You', 'you'], ['Scores', 'rule'], ['List', 'screen'], ['Out', 'result']], [true, true, false]),
-      idea('Two', [['Map', 'screen'], ['Maps', 'outside'], ['scores', 'rule'], ['Out', 'result']], [true, true, true]),
-    ]);
-    const x = (k: string) => nodes.get(k)!.x;
-    expect(nodes.get('scores')!.ideas).toEqual([{ name: 'One', step: 1 }, { name: 'Two', step: 2 }]);
-    expect([x('map'), x('maps'), x('scores'), x('list'), x('result One')]).toEqual([...[x('map'), x('maps'), x('scores'), x('list'), x('result One')]].sort((a, b) => a - b));
-    expect(x('result One')).toBe(x('result Two'));
-    expect([lines.length, gone]).toEqual([5, 1]);
-  });
-  it('ends, and stays inside its room, when ways go round or are very long', () => {
-    const round = layout([idea('A', [['P', 'rule'], ['Q', 'rule'], ['R', 'result']]), idea('B', [['Q', 'rule'], ['P', 'rule'], ['R', 'result']])]);
-    expect(round.nodes.size).toBe(4);
-    const chain = Array.from({ length: 4 }, (_, i) => idea(`I${i}`, [[`p${i * 3}`, 'rule'], [`p${i * 3 + 1}`, 'rule'], [`p${i * 3 + 2}`, 'rule'], [`p${i * 3 + 3}`, 'rule'], ['Out', 'result']]));
-    const long = layout(chain);
-    expect(long.wide).toBeGreaterThan(130);
-    for (const n of long.nodes.values()) expect(n.x + long.wide).toBeLessThanOrEqual(1100.01);
-    expect(new Set([...long.nodes.values()].map((n) => `${Math.round(n.x)} ${Math.round(n.y)}`)).size).toBe(long.nodes.size);
-  });
-  it('fits a narrow page, and is wider than its page only when that is tiny', () => {
-    const all = [idea('A', Array.from({ length: 6 }, (_, i) => [`p${i}`, i === 5 ? 'result' : 'rule'] as [string, 'rule']))];
-    for (const page of [939, 620, 470]) {
-      const { nodes, wide, room, slim } = layout(all, page);
-      expect([slim, room]).toEqual([true, page]);
-      expect(wide).toBeGreaterThan(65);
-      const x = [...nodes.values()].map((n) => n.x).sort((a, b) => a - b);
-      expect(x.at(-1)! + wide).toBeLessThanOrEqual(page + 0.01);
-      x.slice(1).forEach((v, i) => expect(v - x[i]!).toBeGreaterThan(wide));
-    }
-    expect(layout(all, 300).room).toBe(470);
-    expect(layout(all, 940)).toEqual(layout(all));
-  });
-  it('writes a long name over two lines', () => {
-    expect(twoLines('The best one stands out', 14)).toEqual(['The best one', 'stands out']);
-    expect(twoLines('Unbreakablyverylong', 8)).toEqual(['Unbreak…']);
-    // an m is wider than an i
-    expect(twoLines('Mmmmmm iiiiii', 8, (t) => [...t].reduce((n, c) => n + (/m/i.test(c) ? 2 : 1), 0))).toEqual(['Mmm…', 'iiiiii']);
   });
 });

@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { CodeAtlas } from '../shared/code-map';
 import type { CodeAt, Idea, IdeaStep, Ideas as All, Project } from '../shared/types';
-import { Atlas, comeCloser } from './Atlas';
 import { Choice } from './Choice';
+import { CodeMap, type CodeSpot } from './CodeMap';
 import { Flow, LOOK } from './Flow';
 import { Icon } from './Icon';
 import { still, useZoom } from './zoom';
@@ -15,11 +16,31 @@ const checked = (i: Idea): (boolean | null)[] => i.sure ?? i.steps.slice(1).map(
 /** Where the person is: in one idea, at one of its steps, and `near` when that step fills the page with its code. `led`: they chose this step, so it doesn't play by itself. */
 interface Spot { idea: string; step: number; near: boolean; led: boolean }
 
-/** What the app does for people, as a map. You come closer from the whole app to one thing it does, and from there to one step with its code. */
-export function Ideas({ project, onSession, onPage, onBack }: { project: Project; onBack: () => void; onSession: (id: string) => void; onPage: (path: string) => void }) {
+/** What the map says about the ideas, and what a press there does. Until the ones that were read before are here, it asks for nothing. */
+function askOf(all: All | null, busy: boolean, why: string, read: () => void): { asking?: string; ask?: string; onAsk?: () => void } {
+  if (!all) return { asking: 'Looking up what it does for people.' };
+  if (busy) return { asking: 'Reading what it does for people. This takes a few minutes.' };
+  if (why) return { asking: why, ask: 'Try again', onAsk: read };
+  if (!all.ideas.length) return { asking: 'What it does for people isn’t on the map yet. Reading that uses a little of your plan.', ask: 'Show it', onAsk: read };
+  return all.ideas.some((i) => i.old) ? { asking: 'Some code changed since these were read. Reading them again uses a little of your plan.', ask: 'Read again', onAsk: read } : {};
+}
+
+/** The map of a project's code. Null while it is being read, 'none' when there is no code to draw. */
+function useCodeMap(path: string): CodeAtlas | 'none' | null {
+  const [ground, setGround] = useState<CodeAtlas | 'none' | null>(null);
+  useEffect(() => {
+    let here = true;
+    cairvio.codeMap.get(path).then((m) => { if (here) setGround(m.places.some((p) => p.file) || m.repos.some((r) => r.unread) ? new CodeAtlas(m) : 'none'); }, () => { if (here) setGround('none'); });
+    return () => { here = false; };
+  }, [path]);
+  return ground;
+}
+
+/** How the app works: the map of everything it is made of, and what it does for people as rows of steps. You come closer from one thing it does to one step with its code. */
+export function Ideas({ project, from, onSession, onPage, onBack }: { project: Project; /** The part of the code the map opens at. */ from?: CodeSpot; onBack: () => void; onSession: (id: string) => void; onPage: (path: string) => void }) {
   const [all, setAll] = useState<All | null>(null);
   const [spot, setSpot] = useState<Spot | null>(null);
-  const [picked, setPicked] = useState<string | null>(null);
+  const ground = useCodeMap(project.path);
   const [busy, setBusy] = useState(false);
   const [listed, setListed] = useState(false);
   const [why, setWhy] = useState('');
@@ -39,16 +60,17 @@ export function Ideas({ project, onSession, onPage, onBack }: { project: Project
   const idea = ideas.find((i) => i.name === spot?.idea);
   const at = Math.min(spot?.step ?? 0, (idea?.steps.length ?? 1) - 1);
   const near = Boolean(idea && spot?.near);
-  const map = ideas.length > 1 && !listed;
-  const open = (name: string, step?: number) => { setPicked(null); setSpot({ idea: name, step: step ?? 0, near: false, led: step !== undefined }); };
+  const map = !listed && ground !== 'none';
+  const onMap = map && !idea;
+  const open = (name: string) => setSpot({ idea: name, step: 0, near: false, led: false });
   const goTo = (step: number, close: boolean) => setSpot((s) => s && { ...s, step, near: close, led: true });
   const out = near ? () => goTo(at, false) : idea ? () => setSpot(null) : null;
-  const into = near ? null : idea ? (to: string) => goTo(Number(to), true) : map ? (to: string) => comeCloser(ideas, to, setPicked, open) : (to: string) => open(to);
+  const into = near ? null : idea ? (to: string) => goTo(Number(to), true) : (to: string) => open(to);
   const room = useZoom<HTMLDivElement>({ key: `${idea?.name ?? ''} ${near}`, deep: near ? 2 : idea ? 1 : 0 }, into, out);
 
   let title = 'How it works', back = 'Back to the project', wide = 'column wide', inside: ReactNode = null;
   if (idea) {
-    [title, back, wide] = [idea.name, near ? `Back to ${idea.name}` : 'Back to the whole app', 'column idea'];
+    [title, back, wide] = [idea.name, near ? `Back to ${idea.name}` : map ? 'Back to the map' : 'Back to what it does', 'column idea'];
     inside = <One key={idea.name} project={project.path} idea={idea} at={at} play={!spot?.led} away={near} onAt={(step) => setSpot((s) => s && { ...s, step })} onNear={(i) => goTo(i, true)} onAll={setAll} onSession={onSession} onPage={onPage} />;
   } else if (all) inside = (
     <>
@@ -62,7 +84,7 @@ export function Ideas({ project, onSession, onPage, onBack }: { project: Project
           <span className="soft">{busy ? 'This takes a few minutes. You can go on with something else.' : 'Takes a few minutes and a little of your plan.'}</span>
         </section>
       )}
-      {map ? <Atlas ideas={ideas} picked={picked} onPick={setPicked} onOpen={open} /> : ideas.length > 0 && <ul className="ideas">{ideas.map((i) => (
+      {ideas.length > 0 && <ul className="ideas">{ideas.map((i) => (
         <li key={i.name}><button data-zoom={i.name} onClick={() => open(i.name)}>
           <Flow steps={i.steps} sure={checked(i)} />
           <strong>{i.name}{i.old && <span className="amber" title="The code changed since this was drawn"><Icon name="clock" size={14} /><span className="unseen">The code changed since</span></span>}</strong>
@@ -78,11 +100,13 @@ export function Ideas({ project, onSession, onPage, onBack }: { project: Project
   return (
     <main className="main">
       <header className="top"><button className="tool" aria-label={back} title={back} onClick={out ?? onBack}><Icon name="back" /></button><h1 className={idea ? 'grow' : undefined}>{title}</h1>
-        {!idea && ideas.length > 1 && <div className="switch" role="group" aria-label="Show">{([[false, 'Map'], [true, 'List']] as const).map(([l, label]) => <button key={label} aria-pressed={listed === l} onClick={() => setListed(l)}>{label}</button>)}</div>}
-        {!idea && all?.at && <span className="soft when">{busy ? <><span className="spin" />Reading the code again</> : `Read on ${day(all.at)}`}</span>}
-        {!idea && all?.at && <button className="button quiet" aria-label="Read again" title="Read the code again. Uses a little of your plan." disabled={busy} onClick={read}><Icon name="reload" size={14} /><span className="long">Read again</span></button>}
+        {!idea && ground !== 'none' && <div className="switch" role="group" aria-label="Show">{([[false, 'Map'], [true, 'What it does']] as const).map(([l, label]) => <button key={label} aria-pressed={listed === l} onClick={() => setListed(l)}>{label}</button>)}</div>}
+        {!idea && !onMap && all?.at && <span className="soft when">{busy ? <><span className="spin" />Reading the code again</> : `Read on ${day(all.at)}`}</span>}
+        {!idea && !onMap && all?.at && <button className="button quiet" aria-label="Read again" title="Read the code again. Uses a little of your plan." disabled={busy} onClick={read}><Icon name="reload" size={14} /><span className="long">Read again</span></button>}
       </header>
-      <div className="scroll" ref={room}>
+      {map && !ground && !idea && <p className="thinking soft reading"><span className="spin" />Reading how everything hangs together</p>}
+      {ground && ground !== 'none' && <CodeMap map={ground} project={project.path} {...(from ? { from } : {})} ideas={ideas} away={!onMap} {...askOf(all, busy, why, read)} onIdea={open} onFile={(folder, path) => cairvio.codeMap.file(project.path, folder, path)} />}
+      <div className="scroll" ref={room} hidden={onMap}>
         {/* a step comes in front of its idea, so a half-written doubt is still there on the way back */}
         <div className={wide} hidden={near}>{inside}</div>
         {idea && near && <div className="column closer"><Near key={`${idea.name} ${at}`} project={project.path} idea={idea} at={at} onStep={(i) => goTo(i, true)} /></div>}

@@ -66,6 +66,12 @@ const api: Api = {
     keep: (project, idea, about) => ipcRenderer.invoke('idea-keep', project, idea, about),
     change: (project, idea, about, to) => ipcRenderer.invoke('idea-change', project, idea, about, to),
   },
+  codeMap: { get: (project) => ipcRenderer.invoke('code-map', project), file: (project, folder, path) => ipcRenderer.invoke('code-map-file', project, folder, path) },
+  map: {
+    get: (project) => ipcRenderer.invoke('map', project), part: (project, key) => ipcRenderer.invoke('map-part', project, key), make: (project, part) => ipcRenderer.invoke('map-make', project, part), edit: (project, key, edit) => ipcRenderer.invoke('map-edit', project, key, edit),
+    back: (project, key) => ipcRenderer.invoke('map-back', project, key), remove: (project, key) => ipcRenderer.invoke('map-remove', project, key), keep: (project, change) => ipcRenderer.invoke('map-keep', project, change), think: (project) => ipcRenderer.invoke('map-think', project), code: (project) => ipcRenderer.invoke('map-code', project), next: (project, to, was) => ipcRenderer.invoke('map-next', project, to, was), finish: (project, was) => ipcRenderer.invoke('map-finish', project, was), leave: (project) => ipcRenderer.invoke('map-leave', project),
+  },
+  path: { cover: (project, key) => ipcRenderer.invoke('path-cover', project, key), show: (project) => ipcRenderer.invoke('path-show', project), get: (project) => ipcRenderer.invoke('path', project), done: (project, id, print) => ipcRenderer.invoke('path-done', project, id, print), later: (project, id, print) => ipcRenderer.invoke('path-later', project, id, print) },
   compass: { get: (project) => ipcRenderer.invoke('compass', project), guess: (project) => ipcRenderer.invoke('compass-guess', project), save: (project, lines, was) => ipcRenderer.invoke('compass-save', project, lines, was) },
   brand: {
     get: (project) => ipcRenderer.invoke('brand', project),

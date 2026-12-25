@@ -1,14 +1,16 @@
 /* The page a project opens on: one big picture, one thing to go on with, and what was made last. */
-.landing .top h1 .soft { margin-left: 12px; font-size: 13px; }
-.hero { --high: clamp(220px, 44vh, 520px); display: grid; place-items: center; width: 100%; height: var(--high); padding: 24px 34px 62px; border: 0; border-radius: 0; overflow: hidden; background: #0a0a0c; animation: come 200ms ease-out; }
-.hero > img { max-width: 100%; max-height: calc(var(--high) - 86px); border-radius: var(--in); }
-.hero.full { padding: 0; } .hero.full > img { width: 100%; height: var(--high); max-height: none; object-fit: cover; object-position: top; border-radius: 0; }
-.hero .drawn { display: block; height: calc(var(--high) - 86px); max-width: 100%; }
-.hero.bare { height: auto; min-height: 66px; padding: 40px 34px 76px; background: none; color: var(--soft); font-size: 15px; } .hero.bare:empty { padding: 0; } .hero.bare p { max-width: 60ch; text-align: center; overflow-wrap: anywhere; }
-.landing .scroll { scrollbar-gutter: auto; } .landing .column.wide { padding-top: 0; }
-.goon { position: relative; display: flex; align-items: center; gap: 24px; min-height: 84px; margin-top: -42px; padding: 14px 22px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--card); } .goon > div { flex: 1; min-width: 0; }
+.landing .column.wide { max-width: 1200px; padding-top: 24px; } .landing .scroll { scrollbar-gutter: auto; }
+.front { position: relative; display: grid; gap: 14px; animation: come 200ms ease-out; } .idea-words { max-width: 68ch; font-size: 15px; overflow-wrap: anywhere; }
+.hero { --high: clamp(300px, 52vh, 560px); position: relative; display: grid; place-items: center; width: 100%; height: var(--high); padding: 46px 34px 140px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #0a0a0c; }
+.hero > img { max-width: 100%; max-height: calc(var(--high) - 188px); border-radius: var(--in); }
+.hero.full { padding: 0; } .hero.full > img { width: 100%; height: 100%; max-height: none; object-fit: cover; object-position: top; border-radius: 0; }
+.hero .drawn { display: block; height: calc(var(--high) - 188px); max-width: 100%; }
+.what-it-is { position: absolute; top: 12px; left: 12px; display: flex; gap: 8px; max-width: calc(100% - 24px); padding: 4px 11px; border-radius: 99px; background: rgb(14 14 16 / 85%); } .what-it-is b { font-weight: 500; }
+.goon { display: flex; align-items: center; gap: 12px; min-height: 84px; padding: 16px 22px; border: 1px solid var(--edge); border-radius: 14px; background: var(--card); } .goon > div { flex: 1; min-width: 0; margin-right: 12px; }
+/* on a picture it lets a little of it through, and only its first line has a colour */
+.pictured .goon { position: absolute; inset: auto 16px 16px; border-color: rgb(255 255 255 / 14%); background: rgb(14 16 24 / 90%); backdrop-filter: blur(14px); }
 .goon h2 { color: var(--text); font-size: 18px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; } .goon .soft { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .goon .why { font-weight: 600; }
-.goon.amber { border-color: #6b5226; background: #1a160d; } .goon.amber .why { color: var(--amber); } .goon.green { border-color: #34533f; background: #12261c; } .goon.green .why { color: var(--green); } .goon.blue { border-color: #2c4468; background: #142033; } .goon.blue .why { color: var(--blue); } .goon.plain .why { color: var(--soft); }
+.front:not(.pictured) .goon.amber { border-color: #6b5226; background: #1a160d; } .goon.amber .why { color: var(--amber); } .front:not(.pictured) .goon.green { border-color: #34533f; background: #12261c; } .goon.green .why { color: var(--green); } .front:not(.pictured) .goon.blue { border-color: #2c4468; background: #142033; } .goon.blue .why { color: var(--blue); } .goon.plain .why { color: var(--soft); }
 .button.main-one { flex: none; min-height: 40px; padding: 0 18px; border-color: var(--text); background: var(--text); color: #141416; font-weight: 600; } .button.main-one:hover:enabled { background: #fff; } .goon.green .button.main-one { border-color: var(--green); background: var(--green); }
 .lately { margin-top: 24px; } .lately h2 { display: flex; align-items: center; min-height: 32px; margin-bottom: 10px; font-size: 15px; font-weight: 600; } .lately .link { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 400; }
 .lately ul { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; } .lately .face { height: 118px; } .lately [aria-pressed='true'] .face { outline: 2px solid var(--blue); outline-offset: 2px; } .lately .face .sheet-of { align-self: start; }
@@ -17,5 +19,8 @@
 /* everything that was made, each as high as it is */
 .wall { columns: 280px 3; column-gap: 18px; } .wall li { break-inside: avoid; padding: 6px 0 14px; } .wall .face { height: auto; min-height: 96px; align-items: start; } .wall .face > svg, .wall .face > .spin { align-self: center; } .wall .face img { height: auto; max-height: 520px; } .wall .face:has(.sheet-of) { min-height: 0; border: 0; background: none; } .wall .note { max-height: 200px; overflow: hidden; }
 @media (max-width: 1000px) { .lately ul { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.landing .goon + .notice { margin-top: 14px; }
+.landing .front + .notice { margin-top: 14px; }
+@media (max-width: 1000px) { .hero { --high: 420px; } .goon { flex-wrap: wrap; } .goon > div { flex-basis: 100%; margin: 0; } }
+.front .as-cover { position: absolute; top: 12px; right: 12px; background: rgb(14 14 16 / 85%); } .what-it-is > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.column > .front + .goodtoknow, .column > .front + p { margin-top: 16px; }
 .exported { margin-top: 14px; }

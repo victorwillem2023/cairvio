@@ -9,6 +9,11 @@ The owner's rule for all software Cairvio works with, such as game engines, Blen
 - **In the real program: the deep work**, such as levels, bones, animation and fine pixel work. Reach it through a connection that exists (MCP), free and maintained. Build one only when it adds to what exists and works with more than one program.
 - **Between them: the bridge.** What was made here opens there, and the result comes back into the project. Nobody's change by hand is overwritten: with the program open, change things through it and never in its files.
 
+## What Cairvio shows stays true
+The owner's rules (25 December 2026), for everything we build:
+- **Nothing goes out of sync.** What Cairvio shows is read from the project itself each time: the code, git, the game. What has to be written down, such as a choice, is checked against the project, and Cairvio says so when the two differ. The same fact is never kept by hand in two places. What can't be checked is shown as "written down", not as true.
+- **Scripts before AI.** A script finds, counts and compares; the content comes from the product itself. AI is for what a script can't do, such as clear words and a better look, and what it proposes looks like a proposal.
+
 ## Every change
 - **Scripts first, checks that fit the risk**: run `npm run test:quick` (seconds) and `node scripts/text-sizes.mjs` before judging by hand. Pick the smallest reliable check for each risk; test behaviour rather than grepping prompt wording. Text agents read may not grow without a reason: `node scripts/text-sizes.mjs`
   says which grew and how to record why (`--accept <file> "<why>"`). Shorten first.

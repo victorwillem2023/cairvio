@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readFile, realpath } from 'node:fs/promises';
+import { isAbsolute, join, relative } from 'node:path';
 import type { Actor, Challenge, CodeAt, Decision, Idea, Ideas, IdeaStep, Option, Way } from '../shared/types';
 import { git } from './changes';
 import { movedSince } from './docs';
@@ -68,7 +68,7 @@ ${fence('choice', JSON.stringify({ partOf: idea.name, idea: idea.idea, question:
 type Raw = Record<string, unknown>;
 const inner = (v: unknown): Raw[] => (Array.isArray(v) ? v.filter((x): x is Raw => typeof x === 'object' && x !== null) : []);
 /** A place inside the project, or nothing. */
-const place = (v: unknown) => { const w = words(v, 200).replaceAll('\\', '/').replace(/^\.\//, ''); return /^(?:\/|[a-z]:)|(?:^|\/)\.\.(?:\/|$)/i.test(w) ? '' : w; };
+const place = (v: unknown, most = 200) => { const w = words(v, most).replaceAll('\\', '/').replace(/^\.\//, ''); return /^(?:\/|[a-z]:)|(?:^|\/)\.\.(?:\/|$)/i.test(w) ? '' : w; };
 const once = <T>(l: T[], key: (x: T) => string) => l.filter((x, i) => l.findIndex((y) => key(y) === key(x)) === i);
 
 function toSteps(v: unknown): IdeaStep[] {
@@ -157,10 +157,13 @@ export const withAge = (project: string, at: number, ideas: Idea[]): Promise<Ide
 
 const AROUND = 4, LINES = 16;
 /** The lines a step points at, only out of a file the project keeps. */
-export async function codeAt(project: string, where: string, also: string[] = []): Promise<CodeAt> {
-  const [, path = '', line] = /^(.+?)(?::(\d+).*)?$/.exec(place(where)) ?? [];
-  if (!path || !(await git(project, ['ls-files', ...also, '--', `:(top,literal)${path}`])).trim()) throw Error('This code isn’t in the project anymore.');
-  const all = (await readFile(join(project, path), 'utf8')).split('\n');
+export async function codeAt(project: string, where: string, also: string[] = [], lines = LINES): Promise<CodeAt> {
+  const [, path = '', line] = /^(.+?)(?::(\d+).*)?$/.exec(place(where, 4000)) ?? [];
+  if (!path || !(await git(project, ['ls-files', ...also, '--', `:(literal)${path}`])).trim()) throw Error('This code isn’t in the project anymore.');
+  // a link in the project can point at anything on this computer, or at a file here that is kept out of it
+  const [root, file] = await Promise.all([realpath(project), realpath(join(project, path))]), real = relative(root, file).replaceAll('\\', '/');
+  if (real.startsWith('../') || isAbsolute(real) || (real !== path && !(await git(project, ['ls-files', ...also, '--', `:(literal)${real}`])).trim())) throw Error('This code isn’t in the project anymore.');
+  const all = (await readFile(file, 'utf8')).split('\n');
   const from = Math.max(0, Math.min(Number(line ?? 1) - 1, all.length - 1) - AROUND);
-  return { path, from: from + 1, text: all.slice(from, from + LINES).join('\n').trimEnd() };
+  return { path, from: from + 1, text: all.slice(from, from + lines).join('\n').trimEnd(), ...(all.slice(from + lines).some(Boolean) ? { more: true as const } : {}) };
 }

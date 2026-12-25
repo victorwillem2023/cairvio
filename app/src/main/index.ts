@@ -161,7 +161,7 @@ import { handleOpened } from './opened';
 import { handleBackup } from './backup';
 import { handleBin } from './bin';
 import { handleBrand, photoOf } from './brand';
-import { handleCompass } from './compass';
+import { handleProjectPage, partFinder, practicePartFinder } from './projectpage';
 import { CARDS_FILE } from '../engine/chatcards';
 import { compassHint, compassOf, guesser, keepingLines, practiceGuesser } from '../engine/compass';
 import { handleCast } from './cast';
@@ -748,6 +748,7 @@ const thrownAway = handleBin(handle, {
     starts.forget(project);
     try { habits?.forget(project); } catch { /* the same */ }
     try { fitting?.forget(project); } catch { /* the same */ }
+    try { projectPage.forget(project); } catch { /* the same */ }
     try { panes?.forget(project); } catch { /* it says nothing without its project */ }
     try { sharing.forget(project); } catch { /* a file is held now; the page itself stays on claude.ai */ }
     try { worthShelf.forget(project); } catch { /* the list can't be written now; it says nothing without its project */ }
@@ -983,7 +984,9 @@ handleBrand(handle, {
     return withChoices(words, file);
   }),
 });
-handleCompass(handle, { guess: demo ? practiceGuesser : guesser(query, cleanEnv()), known, mayChange });
+const projectPage = handleProjectPage(handle, {
+  data: app.getPath('userData'), known, mayChange, game: isForGame, show: (file) => shell.showItemInFolder(file), start: (project) => starts.list().find((s) => s.path === project), family: async (project) => { const all = await family(project); return all.length ? all : [{ name: basename(known(project)), path: known(project), root: true }]; }, think: demo ? practicePartFinder : partFinder(query, cleanEnv()),
+  plugins: (project) => listPlugins(askQuick, project), about: (project) => ({ cairvio: projectAt(project).cairvio, ideas: stormShelf.get(project).thoughts.length, sessions: store.sessions, drawings: studio.list(project) }), guess: demo ? practiceGuesser : guesser(query, cleanEnv()) });
 const stormFolder = join(app.getPath('userData'), 'storm'), stormShelf = new StormShelf(stormFolder), looseBoards = new LooseBoards(stormFolder, stormShelf);
 const board = stormBoard({
   shelf: stormShelf, known: (project) => { if (!isLoose(project)) return known(project); if (!looseBoards.has(project)) throw Error('This board isn’t there anymore.'); return project; },
@@ -1642,7 +1645,6 @@ fitting = handleFitting(handle, {
   tight: () => room.tight, quiet: (project) => wantedShelf.resting(project), tell: (project) => win?.webContents.send('fits', project),
 });
 handle('plugins', (project: string) => listPlugins(askPlugin, known(project)));
-handle('pages', async (project: string) => (await listPlugins(askQuick, known(project))).flatMap((p) => (p.state === 'on' && p.page) || []));
 /** What is on now also counts in talks that are open already. */
 const renewed = (project: string, only = false) => { for (const s of open.values()) if (!only || s.info.project === project) s.renew(); win?.webContents.send('pages'); return listPlugins(askPlugin, project); };
 handle('plugin-add', async (project: string) => {

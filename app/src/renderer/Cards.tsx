@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import type { Advice, Agent, Agents, Card, CardList, Linked, NewCard, PartCards, Pointed, Project, SessionInfo, Start } from '../shared/types';
 import { NAMES } from '../shared/agents';
 import { ask, SKILLS } from '../shared/skills';
-import { firstCards, groupOf, keyOf, layBoard, sideBySide, only, planned as isPlanned, together, type Spot } from './board';
+import { firstCards, groupOf, openCards, keyOf, layBoard, sideBySide, only, planned as isPlanned, together, type Spot } from './board';
 import { Refused } from './FirstCommit';
 import { useWhileHere } from './here';
 import { Composer } from './Composer';
@@ -16,7 +16,7 @@ import { Together } from './Together';
 import { isPlaying, isSettled } from '../shared/quick';
 import { Icon } from './Icon';
 import { Menu, type Item } from './Menu';
-import { Mark } from './Sidebar';
+import { Mark, type Where } from './Sidebar';
 import { TryCard } from './Spike';
 
 const { cairvio } = window;
@@ -129,7 +129,7 @@ function FirstCards({ start, sessions, onOpen }: { start: Start; sessions: Sessi
 }
 
 /** `linked`: the project and its parts, null as long as they are looked up. `whole`: the cards of all of them, not only of this one. */
-export function Cards({ project, linked, whole, start, sessions, onOpen: opened, onPage, onIdeas, onDrawing, onSwitched, onAgents }: { /** To the agents in Settings. */ onAgents: () => void; onIdeas: () => void; onDrawing: (id: string) => void; project: Project; linked: Linked[] | null; whole: boolean; start?: Start | undefined; sessions: SessionInfo[]; onOpen: (id: string) => void; onPage: (path: string) => void; onSwitched: () => void }) {
+export function Cards({ project, linked, whole, start, sessions, onOpen: opened, onPage, onIdeas, onDrawing, onSwitched, onAgents, pages, onPlace }: { /** The pages this project has. */ pages: Where[]; onPlace: (to: Where) => void; /** To the agents in Settings. */ onAgents: () => void; onIdeas: () => void; onDrawing: (id: string) => void; project: Project; linked: Linked[] | null; whole: boolean; start?: Start | undefined; sessions: SessionInfo[]; onOpen: (id: string) => void; onPage: (path: string) => void; onSwitched: () => void }) {
   const { group, top } = groupOf(project.path, linked, whole);
   const onOpen = useWhileHere(opened);
   const [{ of, list, advice, parts }, setKnown] = useState(() => remembered(top));
@@ -210,7 +210,7 @@ export function Cards({ project, linked, whole, start, sessions, onOpen: opened,
           {whyNot && <Refused why={whyNot} project={project.path} onDone={() => void openApp()} />}
           {!project.cairvio && <SwitchOn project={project} onDone={onSwitched} />}
           {agents && project.without?.includes(agents.pick) && <NotHeld project={project} agent={agents.pick} onDone={onSwitched} />}
-          {!words && <GoodToKnow key={project.path} project={project} onOpen={onOpen} onPage={onPage} onDrawing={onDrawing} onCards={(l) => take(l, project.path)} />}
+          {!words && <GoodToKnow key={project.path} project={project} cards={list?.ok ? openCards(list.cards) : null} places={pages} walks={linked && (!group || whole || top === project.path) ? top : undefined} onPlace={onPlace} onOpen={onOpen} onPage={onPage} onDrawing={onDrawing} onCards={(l) => take(l, project.path)} />}
           {!list && <p className="soft">Reading your cards…</p>}
           {list && planned && <FirstCards start={start} sessions={sessions} onOpen={onOpen} />}
           {start && isPlaying(start) ? <p className="soft">{start.quick!.versions.length ? <>You are still trying out your first version. <button className="link" onClick={() => onOpen((start.quick!.versions.find((v) => v.session === start.quick!.look?.session) ?? start.quick!.versions.at(-1)!).session)}>Go on with it</button></> : 'Your first version isn’t made yet.'}</p> : list && !list.ok && !planned && <p className="notice">{list.why} You can still say below what you want.</p>}

@@ -203,11 +203,13 @@ export class Store {
     this.writing = saveFileAsync(this.file, payload, () => this.gen !== stamp, this.shut ? 1 : undefined).then(
       (wrote) => { if (wrote && this.gen === stamp) this.onSaved(); },
       (e) => {
-        if (held(e)) { this.onHeld(e); return; }
+        if (this.gen !== stamp) return;
+        if (held(e)) { this.dirtyAsync = true; this.onHeld(e); return; }
         // such as a full disk: the person hears it at once, and it is tried again now and then
         this.dirtyAsync = true;
+        const told = this.shut?.told;
         this.shut = { since: Date.now(), wait: Math.min((this.shut?.wait ?? 1000) * 2, 30_000), told: true };
-        this.unsaved(this.file);
+        if (!told) this.unsaved(this.file);
         this.later ??= setTimeout(() => { this.later = undefined; void this.flushAsync(); }, this.shut.wait).unref();
       },
     ).finally(() => {
@@ -222,7 +224,13 @@ export class Store {
     this.dirtyAsync = false;
     if (this.soon) { clearTimeout(this.soon); this.soon = undefined; }
     // the window stands still while it waits for the file, so that is done once and not at each try
-    try { saveFile(this.file, JSON.stringify(this.data, null, 2), this.shut ? 1 : undefined); } catch (e) { this.onHeld(e); return; }
+    try { saveFile(this.file, JSON.stringify(this.data, null, 2), this.shut ? 1 : undefined); } catch (e) {
+      // it still waits, also when what went wrong is something else, such as a full disk
+      this.dirtyAsync = true;
+      if (!held(e)) this.saveSoon();
+      this.onHeld(e);
+      return;
+    }
     this.onSaved();
   }
   /** Before the program ends: what still waited to be written. */

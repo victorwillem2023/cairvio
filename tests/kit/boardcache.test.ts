@@ -75,5 +75,8 @@ it('leaves out a list that was asked for before a card changed, also when it com
     assert.equal(readBoardCache(dir, 'me/app', 30_000, 3000), null);
     writeBoardCache(dir, 'me/app', [{ number: 2 }], 2500);
     assert.deepEqual(readBoardCache(dir, 'me/app', 30_000, 3000), [{ number: 2 }]);
+    // the clock was set back in between
+    clearBoardCache(dir, 'me/app', 500);
+    assert.equal(readBoardCache(dir, 'me/app', 30_000, 3000), null);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

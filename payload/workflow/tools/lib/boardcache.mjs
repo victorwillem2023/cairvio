@@ -47,7 +47,7 @@ export function readBoardCache(cacheDir, repo, ttlMs = DEFAULT_TTL_MS, now = Dat
     try {
       const parsed = JSON.parse(readFileSync(file, 'utf8'));
       if (parsed?.version !== VERSION || parsed.repo !== repo || !Array.isArray(parsed.cards)) continue;
-      if (typeof parsed.fetchedAt === 'number' && parsed.fetchedAt > changed && now - parsed.fetchedAt <= ttlMs) {
+      if (typeof parsed.fetchedAt === 'number' && parsed.fetchedAt > changed && parsed.fetchedAt <= now && now - parsed.fetchedAt <= ttlMs) {
         if (!best || parsed.fetchedAt > best.fetchedAt) best = parsed;
       }
     } catch { /* ignore corrupt cache */ }
@@ -60,8 +60,12 @@ export const writeBoardCache = (cacheDir, repo, cards, asked = Date.now()) =>
   put(targetsFor(cacheDir, repo), JSON.stringify({ version: VERSION, repo, fetchedAt: asked, cards }));
 
 /** After every change to the board: no list from before it counts any more, also one that is still on its way. */
-export const clearBoardCache = (cacheDir, repo, now = Date.now()) =>
-  put(targetsFor(cacheDir, repo).map((file) => `${file}.changed`), String(now), true);
+export function clearBoardCache(cacheDir, repo, now = Date.now()) {
+  const files = targetsFor(cacheDir, repo);
+  put(files.map((file) => `${file}.changed`), String(now), true);
+  // gone as well: a clock that is set back would make the old list look newer than the change
+  for (const file of files) try { rmSync(file, { force: true }); } catch { /* then the time of the change holds it off */ }
+}
 
 /** Serves cached GitHub cards when fresh, else runs `fetch()` and populates the cache. */
 export function cachedListCards(board, fresh, fetch) {

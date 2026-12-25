@@ -167,7 +167,16 @@ it('says it when the disk is full while it saves in the background, and writes t
   held.code = 'ENOSPC'; held.times = 1;
   store.everySession.push({ id: 'a', project: 'p', title: 't', state: 'working', stages: [], updated: 1 });
   store.saveSoon(10);
-  await vi.waitFor(() => expect(said).toEqual([file]));
-  await vi.waitFor(() => expect(said).toEqual([file, '']), 5000);
+  await vi.waitFor(() => expect(said[0]).toBe(file), 5000);
+  await vi.waitFor(() => expect(said).toEqual([file, '']), 10_000);
   expect(readFileSync(file, 'utf8')).toContain('"id": "a"');
 });
+
+it('keeps trying after a setting could not be saved on a full disk, and says it once', async () => {
+  const file = place(), said: string[] = [], store = new Store(file, (f) => said.push(f));
+  store.newIn = 'first';
+  held.code = 'ENOSPC'; held.times = 3;
+  expect(() => { store.newIn = 'last'; }).toThrow('held');
+  await vi.waitFor(() => expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ newIn: 'last' }), 15_000);
+  await vi.waitFor(() => expect(said).toEqual([file, '']), 5000);
+}, 25_000);

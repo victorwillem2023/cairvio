@@ -10,7 +10,7 @@ import { DEFAULTS, readConfig } from '../../payload/workflow/tools/lib/config.mj
 const WF = existsSync(resolve(import.meta.dirname, '..', 'tools'))
   ? resolve(import.meta.dirname, '..')
   : resolve(import.meta.dirname, '../../payload/workflow');
-const SCRIPTS = ['session.mjs', 'session-pr.mjs', 'session-list.mjs', 'session-core.mjs', 'session-extras.mjs', 'session-live.mjs', 'session-stop.mjs', 'session-adopt.mjs', 'session-claims.mjs', 'schedule.mjs', 'notes.mjs', 'packages.mjs'].map((f) => resolve(WF, 'scripts', f));
+const SCRIPTS = ['session.mjs', 'session-pr.mjs', 'session-list.mjs', 'session-core.mjs', 'session-extras.mjs', 'session-live.mjs', 'session-stop.mjs', 'session-game.mjs', 'session-adopt.mjs', 'session-claims.mjs', 'schedule.mjs', 'notes.mjs', 'packages.mjs'].map((f) => resolve(WF, 'scripts', f));
 export const ENV = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' };
 export const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env: ENV, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 export const roots: string[] = [];

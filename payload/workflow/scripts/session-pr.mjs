@@ -11,7 +11,8 @@ import { git, gitQuiet, gh, ghRun, folderOf, main, FLOW, mainState, catchUp, car
 import { readConfig } from '../tools/lib/config.mjs';
 import { MAIN, ORIGIN_MAIN } from '../tools/lib/branch.mjs';
 import { orcaNote } from './session-adopt.mjs';
-import { heldMessage, refuseOpenGame, removeFolder } from './session-stop.mjs';
+import { heldMessage, removeFolder } from './session-stop.mjs';
+import { refuseOpenGame } from './session-game.mjs';
 import { inMode } from '../tools/lib/standalone.mjs';
 import { checksOf, needsApproval, reviewsOf } from '../tools/lib/protect.mjs';
 import { shareProof } from '../tools/lib/proof.mjs';

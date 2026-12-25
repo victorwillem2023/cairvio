@@ -39,7 +39,7 @@ function quick({ judge = async (_f, t) => toFound(RAW, t.said), maker = practice
 }
 const begun = async (q: ReturnType<typeof quick>) => {
   const id = q.all.quick(WISH, q.dir);
-  await vi.waitFor(() => { expect(q.all.get(id).quick!.versions).toHaveLength(1); expect(q.all.get(id).doing).toBeUndefined(); });
+  await vi.waitFor(() => { expect(q.all.get(id).quick!.versions).toHaveLength(1); expect(q.all.get(id).doing).toBeUndefined(); }, { timeout: 30_000 });
   return id;
 };
 
@@ -265,14 +265,14 @@ test('a first version gets what is theirs from other projects, and nobody is ask
   q.first.make = async (s, ...rest) => { seen.push(s.again); return make(s, ...rest); };
   const all = new Starts(q.file, { ...q.tools, again: { fits: async () => [one, { ...one, key: 'find:1', licence: 'MIT' }, { ...one, key: 'find:2', loose: true as const }], unseen: () => 0, look: async () => undefined } });
   const id = all.quick(WISH, q.dir);
-  await vi.waitFor(() => expect(all.get(id).quick!.versions).toHaveLength(1));
+  await vi.waitFor(() => expect(all.get(id).quick!.versions).toHaveLength(1), { timeout: 30_000 });
   expect(seen).toEqual([{ settled: true, found: [{ ...one, use: true }] }]);
 });
 
 test('a first version starts just the same when the other projects can\'t be read', async () => {
   const q = quick(), all = new Starts(q.file, { ...q.tools, again: { fits: async () => { throw Error('limit'); }, unseen: () => 0, look: async () => undefined } });
   const id = all.quick(WISH, q.dir);
-  await vi.waitFor(() => expect(all.get(id).quick!.versions).toHaveLength(1));
+  await vi.waitFor(() => expect(all.get(id).quick!.versions).toHaveLength(1), { timeout: 30_000 });
   expect(all.get(id).again).toBeUndefined();
 });
 

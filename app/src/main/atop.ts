@@ -56,7 +56,7 @@ interface Job { session: string; words: string; say: string; level: string; send
 /** A change that went in. `gone`: they took it back, `heard` from the bar only or `seen` in Godot too. */
 interface Done extends Before { id: string; session: string; gone?: 'heard' | 'seen'; /** The agent knows that it is gone. */ knows?: boolean }
 /** One program with the bar on top of it. */
-interface Open { root: string; name: string; session: string; line: Line; settled: () => void; bar: BrowserWindow | null; layer: BrowserWindow | null; tall: number; drawing: boolean; moving: boolean; drawn: Drawn | null; before: Done[]; busy: AbortController | null; jobs: Job[]; timer: ReturnType<typeof setInterval>; shut: boolean; away: number; /** This one stepped aside for the other version of the game, and comes back when that closes. */ instead?: Open; /** The levels that were there, and when each was last changed. */ levels: Map<string, number>; /** What ran by itself in it when it opened, or was said yes to since. */ ran: Runs['each']; /** The bar itself takes something back now. */ taking?: boolean; looking?: ReturnType<typeof setTimeout>; /** Cairvio went out of the way once it was there. */ stepped: boolean; /** Why the level couldn't be saved by itself. */ stays: AtopNow['stays'] | null }
+interface Open { root: string; name: string; session: string; line: Line; settled: () => void; bar: BrowserWindow | null; layer: BrowserWindow | null; tall: number; drawing: boolean; moving: boolean; drawn: Drawn | null; before: Done[]; busy: AbortController | null; jobs: Job[]; timer: ReturnType<typeof setInterval>; shut: boolean; away: number; /** This one stepped aside for the other version of the game, and comes back when that closes. */ instead?: Open; behind?: boolean; /** The levels that were there, and when each was last changed. */ levels: Map<string, number>; /** What ran by itself in it when it opened, or was said yes to since. */ ran: Runs['each']; /** The bar itself takes something back now. */ taking?: boolean; looking?: ReturnType<typeof setTimeout>; /** Cairvio went out of the way once it was there. */ stepped: boolean; /** Why the level couldn't be saved by itself. */ stays: AtopNow['stays'] | null }
 
 /** Open in Godot: the real editor, with Cairvio's bar on top of it. */
 export function handleAtop(handle: Handle, w: With) {
@@ -118,7 +118,8 @@ export function handleAtop(handle: Handle, w: With) {
     unasked(o); cards.gone(o);
     for (const x of windowsOf(o)) x.destroy();
     all.delete(o.root);
-    if (o.instead && !o.instead.shut) void swaps.comes(o.instead, o.line.now ?? undefined).catch(() => undefined);
+    const back = swaps.after(o);
+    if (back) void swaps.comes(back, o.line.now ?? undefined).catch(() => undefined);
     o.settled();
     takeOut(o.root);
     try { rmSync(o.line.folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* the next start of Cairvio takes it away */ }
@@ -178,10 +179,10 @@ export function handleAtop(handle: Handle, w: With) {
     } catch { return null; }
   }
   /** It needs more than the quick one can do: the agent in the chat makes it, while they stay here. One at a time, and never in between other work. */
-  async function passOn(o: Open, words: string, now: string) {
+  async function passOn(o: Open, words: string, now: string, drawn = o.drawn) {
     const level = await o.line.ask<Level>('look');
     if (level.wrong) throw Error(level.wrong);
-    const note = noteOf(o, words, { parts: level.parts, ...(level.cut ? { more: 'There are more parts than these.' } : {}) });
+    const note = noteOf(o, words, { parts: level.parts, ...(level.cut ? { more: 'There are more parts than these.' } : {}) }, drawn);
     o.jobs.push({ session: o.session, words, say: now, level: level.level, send: { how: howFor(note.files, readyFile(o.session)), words, note }, ready: null, still: 0, again: false, after: w.work(o.session).halted, away: false, told: '', busy: false });
     offer(o);
   }
@@ -311,8 +312,8 @@ export function handleAtop(handle: Handle, w: With) {
   }
 
   /** What they drew, as files the agent in the chat can read. */
-  function noteOf(o: Open, words: string, more: object = {}): PointedAt {
-    const { drawn } = o, id = randomUUID();
+  function noteOf(o: Open, words: string, more: object = {}, drawn = o.drawn): PointedAt {
+    const id = randomUUID();
     const at = join(w.notes(o.session), `godot-${id.slice(0, 8)}`);
     mkdirSync(w.notes(o.session), { recursive: true });
     writeFileSync(`${at}.json`, JSON.stringify({ what: 'This is about the game as it is open in Godot.', level: o.line.now?.level, unsavedInGodot: o.line.now?.unsaved, selected: o.line.now?.selected, ...(drawn ? { mark: drawn.mark ?? 'not on the level', picture: 'the yellow line is theirs' } : {}), words, ...more }, null, 2));
@@ -447,7 +448,7 @@ export function handleAtop(handle: Handle, w: With) {
   }
 
   const swaps = swapping<Open>({ all, open, front, say, keep, folder: w.folder });
-  const cards = barCards<Open>({ all: () => all.values(), say, keep, passOn, ...w, swap: swaps.swap });
+  const cards = barCards<Open>({ all: () => all.values(), say, keep, ...w, passOn: (o, words, now, drawn) => passOn(o, words, now, drawn as Drawn | null), swap: swaps.swap });
 
   handle('atop-open', (session: string, sure?: string) => open(session, typeof sure === 'string' ? sure : ''));
   handle('atop-now', async (session: string): Promise<AtopNow | null> => {
@@ -525,7 +526,7 @@ export function handleAtop(handle: Handle, w: With) {
       const id = randomUUID(), before = o.before.filter((d) => !d.gone).slice(-5).map(({ words, say, changes }) => ({ words, say, changes }));
       const did = await carryOut(o.line, w.plan, { id, words, before, ...(drawn?.mark ? { mark: drawn.mark } : {}), ...(drawn?.bytes.length ? { picture: drawn.bytes } : {}) }, stop.signal);
       const big = bigIn(did);
-      if (big) { cards.offer(o, { ...big, words, say: did.say }); o.drawn = null; say(o, 'said', { text: '' }); return; }
+      if (big) { cards.offer(o, { ...big, words, say: did.say, drawn }); o.drawn = null; say(o, 'said', { text: '' }); return; }
       if (did.chat === true && !did.changes.length) { await passOn(o, words, did.say); o.drawn = null; say(o, 'said', { text: '' }); return; }
       const note = drawn ? noteOf(o, words) : null;
       w.heard(o.session, words, did.say, note);

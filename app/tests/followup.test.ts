@@ -12,6 +12,7 @@ import { Session, type Tools } from '../src/engine/session';
 import { barCards } from '../src/main/barcards';
 import { handleChatCards } from '../src/main/chatcards';
 import { broughtAlong, followUps } from '../src/main/followup';
+import { swapping } from '../src/main/swap';
 import { comingUp } from '../src/shared/followup';
 import type { Advice, Card, CardList, SessionInfo } from '../src/shared/types';
 
@@ -23,7 +24,7 @@ const ALONE = card('A dark look', { asked: true });
 /** House Twin: one floor is being built in the talk "floor", and its agent writes `writes` in each turn. */
 function twin(writes: (unknown[] | null)[]) {
   const notes = mkdtempSync(join(tmpdir(), 'cairvio follow ')), sent: string[] = [], main = new Set<string>(), board: Card[] = [], bodies: string[] = [], dropped: number[] = [], shut: string[] = [];
-  const on = { down: false, tight: false, advice: null as Advice | null, says: 'Fine.', clean: false };
+  const on = { down: false, breaks: 0, slow: null as Promise<void> | null, tight: false, advice: null as Advice | null, says: 'Fine.', clean: false };
   let after = () => {};
   const tools = {
     query: (p: { options: Options; prompt: AsyncIterable<unknown> }) => Object.assign((async function* () {
@@ -48,11 +49,13 @@ function twin(writes: (unknown[] | null)[]) {
   const start = async (project: string, c: Card, from: string) => {
     const along = await broughtAlong(notes, s, c.title), id = `s${c.number}`;
     expect(from).toBe('floor');
+    if (on.breaks-- > 0) throw Error('git is away');
     started.push({ id, card: c.number, words: along(`/work ${c.number}`, id) });
     all.push({ id, project, title: c.title, card: c.number, state: 'working', stages: [], updated: 0 });
+    await on.slow;
     return id;
   };
-  const runner = followUps({ sessions: () => all, sessionOf: () => s, mayChange: (p) => p, list, put, start, onMain, settled: async () => on.clean, advice: async () => on.advice, tight: () => on.tight, soon: 5, every: 20 });
+  const runner = followUps({ sessions: () => all, sessionOf: () => s, mayChange: (p) => p, list, put, start, onMain, settled: async () => on.clean, advice: async () => on.advice, tight: () => on.tight, shut: async (id) => { shut.push(id); }, soon: 5, every: 20 });
   after = runner.after;
   const calls = new Map<string, (...a: never[]) => unknown>();
   handleChatCards((name, run) => { calls.set(name, run as never); }, {
@@ -173,6 +176,65 @@ describe('something new the person asks for in a talk', () => {
     quiet.mockRestore();
     t.s.close();
   });
+  it('tries again after the yes when something was away for a moment, and not forever', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const t = twin([[ALONE]]);
+    t.on.breaks = 2;
+    typed(t.s, 'make a dark look too');
+    await vi.waitFor(() => expect(t.of(ALONE.title)?.into).toBe('s13'));
+    expect(t.started).toHaveLength(1);
+    t.s.close();
+    const no = twin([[ALONE]]);
+    no.on.breaks = 99;
+    typed(no.s, 'make a dark look too');
+    await vi.waitFor(() => expect(no.of(ALONE.title)).toMatchObject({ choice: 'yes', asked: undefined, waits: undefined }));
+    expect(no.on.breaks).toBe(94);
+    quiet.mockRestore();
+    no.s.close();
+  });
+  it('is not made twice when it is kept in the talk just as it starts', async () => {
+    const t = twin([[ALONE]]);
+    let go = () => {};
+    t.on.slow = new Promise((r) => { go = r; });
+    typed(t.s, 'make a dark look too');
+    await vi.waitFor(() => expect(t.started).toHaveLength(1));
+    await vi.waitFor(() => expect(t.s.info.state).toBe('quiet'));
+    await t.press('keep', t.of(ALONE.title)!.id);
+    go();
+    await vi.waitFor(() => expect(t.shut).toEqual(['s13']));
+    expect(t.of(ALONE.title)).toMatchObject({ choice: 'no', kept: true, into: undefined });
+    t.s.close();
+  });
+  it('makes no card that starts by itself of what they wanted in the open level', async () => {
+    const t = twin([null, [ALONE]]);
+    typed(t.s, 'hello');
+    await vi.waitFor(() => expect(t.sent).toHaveLength(1));
+    await vi.waitFor(() => expect(t.s.info.state).toBe('quiet'));
+    expect(t.s.fromBar('how', 'make a dark look')).toBe(true);
+    await vi.waitFor(() => expect(t.cards()).toHaveLength(1));
+    await still();
+    expect(t.cards()[0]).not.toHaveProperty('asked');
+    expect(t.started).toEqual([]);
+    t.s.close();
+  });
+  it('waits for what the board says, for a pull request that was left, and for the plan after a restart', async () => {
+    const from: SessionInfo = { id: 'a', project: '/a', title: 'A', card: 12, state: 'quiet', stages: ['commit'], landed: 'main', updated: 0 };
+    const says = (more: Partial<Advice>) => async (): Promise<Advice> => ({ order: [], urgent: [], unlocked: [], waits: {}, elsewhere: {}, ...more });
+    const c = { ...toCard(ALONE, '/n')!, number: 20 }, around = { sessions: [from], onMain: async (_p: string, at: string) => at === 'main', settled: async () => true, advice: says({}), cards: [{ number: 19, title: 'The door', labels: [], summary: '' }], tight: false };
+    expect(await holdsBack(from, c, around)).toBeNull();
+    expect(await holdsBack(from, c, { ...around, advice: says({ waits: { 20: [19] } }) })).toEqual({ for: 'work', name: 'The door' });
+    expect(await holdsBack(from, c, { ...around, advice: says({ elsewhere: { 20: 'route' } }) })).toEqual({ for: 'work', name: 'route' });
+    // its own card can stay open after a part of it, and that was looked at already
+    expect(await holdsBack(from, { ...c, asked: { on: 'this' } }, { ...around, advice: says({ waits: { 20: [12] } }) })).toBeNull();
+    const left = { ...from, landed: 'x', closed: 1, pull: { url: 'u', state: 'merged' as const } };
+    expect(await holdsBack(left, { ...c, asked: { on: 'this' } }, around)).toBe('never');
+    // the game was thrown away
+    expect(await holdsBack({ ...from, stages: ['plan'], loose: true, closed: 1 }, { ...c, asked: { game: '/g' } }, { ...around, settled: async () => 'gone' })).toBe('never');
+    expect(await holdsBack(from, { ...c, asked: { game: '/g' } }, { ...around, settled: async () => 'gone' })).toBeNull();
+    const plan = { ...c, waits: { for: 'plan' as const, until: 1000 } };
+    expect(await holdsBack(from, plan, { ...around, until: 0, now: 900 })).toEqual({ for: 'plan', until: 1000 });
+    expect(await holdsBack(from, plan, { ...around, until: 0, now: 1100 })).toBeNull();
+  });
   it('stops waiting for work that was closed without coming on main', async () => {
     const from: SessionInfo = { id: 'a', project: '/a', title: 'A', state: 'quiet', stages: ['plan'], loose: true, closed: 1, updated: 0 };
     const c = toCard(BOX, '/n')!, around = { sessions: [from], onMain: async () => false, settled: async () => true, advice: async () => null, cards: [], tight: false };
@@ -211,6 +273,29 @@ describe('something big asked in the bar on top of Godot', () => {
     its.stages = ['commit'];
     expect(now()).toBeNull();
     t.s.close();
+  });
+  it('never leaves a version of the game out of sight', async () => {
+    const all = new Map<string, Game>(), errors: { note?: string } = {};
+    interface Game { root: string; session: string; name: string; bar: unknown; shut: boolean; min: boolean; line: never; instead?: Game; behind?: boolean }
+    const game = (id: string) => { const g: Game = { root: id, session: id, name: 'Game', bar: {}, shut: false, min: false, line: { now: { x: 0, y: 0, width: 9, height: 9, min: false, level: 'a' }, ask: async (what: string) => { if (what === 'aside') g.min = true; return {}; } } as never }; all.set(id, g); return g; };
+    const a = game('a'), b = game('b'), c = game('c');
+    const swaps = swapping<Game>({ all, open: async () => ({ ok: true }), front: async (o) => { o.min = false; }, say: () => {}, keep: async () => errors, folder: async (s) => s });
+    const cards = barCards<Game>({ all: () => all.values(), say: () => {}, keep: async () => ({}), swap: (o, s) => swaps.swap(o, s), passOn: async () => {}, cardIn: () => null, ask: () => {}, title: () => '', heard: () => {}, back: () => {} });
+    vi.spyOn(await import('../src/engine/engine'), 'godotIn').mockImplementation((f) => f);
+    const close = async (o: Game) => { const back = swaps.after(o); o.shut = true; all.delete(o.root); if (back) await swaps.comes(back); };
+    errors.note = 'That level can’t be saved.';
+    await expect(swaps.swap(a, 'b')).rejects.toThrow(errors.note);
+    expect(a.min).toBe(false);
+    delete errors.note;
+    await swaps.swap(a, 'b'); await swaps.swap(b, 'a'); await swaps.swap(a, 'c');
+    expect([a.min, b.min, c.min]).toEqual([true, true, false]);
+    // Switch goes round all of them
+    await cards.press(c, 'swap'); expect(a.min).toBe(false);
+    await cards.press(a, 'swap'); expect(b.min).toBe(false);
+    await cards.press(b, 'swap'); expect(c.min).toBe(false);
+    await close(c); await close([a, b].find((g) => !g.min)!);
+    expect([...all.values()].map((g) => g.min)).toEqual([false]);
+    vi.restoreAllMocks();
   });
   it('starts nothing before the yes, and keeps what got no answer in the talk', async () => {
     const said: [string, unknown][] = [], heard: string[] = [], asked: string[] = [], passed: string[] = [], o = { root: '/g', session: 'a', name: 'Game', bar: {} };

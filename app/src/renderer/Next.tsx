@@ -7,19 +7,21 @@ import './followup.css';
 const { cairvio } = window;
 
 /** The card Cairvio would take after this one. `done`: this one is finished, so it is looked up. */
-export function useNext({ project, card }: Pick<SessionView, 'project' | 'card'>, sessions: SessionInfo[], done: boolean): Card | undefined {
+export function useNext({ project, card, chatCards = [] }: Pick<SessionView, 'project' | 'card' | 'chatCards'>, sessions: SessionInfo[], done: boolean): Card | undefined {
   const [next, setNext] = useState<Card>();
   // what runs decides which card fits, so it is asked again when that changes
   const running = sessions.filter((s) => s.project === project && s.card !== undefined && !s.closed).map((s) => `${s.card} ${s.state}`).sort().join();
+  // one with a Start button of its own in this talk is no other card
+  const here = chatCards.flatMap((c) => (c.number !== undefined && !c.into ? [c.number] : [])).join();
   useEffect(() => {
     setNext(undefined);
     if (!done) return;
-    let here = true;
+    let there = true; const skip = new Set(here.split(',').filter(Boolean).map(Number));
     void Promise.all([cairvio.cards(project), cairvio.advice(project)]).then(([list, advice]) => {
-      if (here && list.ok && advice) setNext(layBoard(list.cards.filter((c) => c.number !== card), advice, sessions.filter((s) => s.project === project)).next.find((s) => s.glow === 'start' && !s.session)?.card);
+      if (there && list.ok && advice) setNext(layBoard(list.cards.filter((c) => c.number !== card && !skip.has(c.number)), advice, sessions.filter((s) => s.project === project)).next.find((s) => s.glow === 'start' && !s.session)?.card);
     }, () => undefined);
-    return () => { here = false; };
-  }, [project, card, running, done]);
+    return () => { there = false; };
+  }, [project, card, running, done, here]);
   return next;
 }
 

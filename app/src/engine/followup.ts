@@ -7,13 +7,16 @@ import { alikeName } from './wanted';
 export interface Around {
   sessions: SessionInfo[];
   onMain: (project: string, commit: string) => Promise<boolean>;
-  /** Everything in the folder of this open game is committed and on main. */
-  settled: (project: string, game: string) => Promise<boolean>;
+  /** Everything in the folder of this open game is committed and on main. `gone`: the folder isn't there anymore, after a finish or because the work was thrown away. */
+  settled: (project: string, game: string) => Promise<boolean | 'gone'>;
   /** What Cairvio says about the order and the free places. Only asked when nothing else holds the card back. */
   advice: (project: string) => Promise<Advice | null>;
   cards: Card[];
   /** The person's plan is nearly used up. */
   tight: boolean;
+  /** Until when, as far as Claude said. */
+  until?: number;
+  now?: number;
 }
 
 /** All work of this talk is on main. After a commit the agent can still ask about the push. */
@@ -21,27 +24,42 @@ async function allIn(s: SessionInfo, onMain: Around['onMain']): Promise<boolean>
   return (s.state === 'quiet' || (s.state === 'needs-you' && s.due === 'push')) && !s.loose && s.stages.includes('commit') && Boolean(s.landed) && onMain(s.project, s.landed!);
 }
 /** A closed talk whose work is committed can still come on main, for example through GitHub. */
-const mayCome = (s: SessionInfo) => !s.closed || (Boolean(s.landed) && s.stages.includes('commit') && !s.loose);
+// but not of a pull request: that puts it on main as another commit, and nobody asks GitHub about a closed talk
+const mayCome = (s: SessionInfo) => !s.closed || (Boolean(s.landed) && s.stages.includes('commit') && !s.loose && !s.pull);
 /** It only talked, so there is nothing of it to wait for. */
 const onlyTalk = (s: SessionInfo) => s.state === 'quiet' && s.card === undefined && !s.promises && !s.stages.length && !s.changes?.length && !s.loose && !s.ran;
 
 /** Why this card can't start yet, null when it can, or 'never' when what it builds on was closed or thrown away without coming on main. */
-export async function holdsBack(from: SessionInfo, card: ChatCard, { sessions, onMain, settled, advice, cards, tight }: Around): Promise<CardWait | 'never' | null> {
-  if (card.asked?.game && !(await settled(from.project, card.asked.game))) return { for: 'work', name: from.title };
+export async function holdsBack(from: SessionInfo, card: ChatCard, { sessions, onMain, settled, advice, cards, tight, until, now = Date.now() }: Around): Promise<CardWait | 'never' | null> {
+  // cards that were looked at here already: the board can still show one as open after a part of it came on main
+  const known = new Set<Card['number']>();
+  if (card.asked?.game) {
+    const game = await settled(from.project, card.asked.game);
+    if (game === 'gone' && !onlyTalk(from) && !(await allIn(from, onMain)) && !mayCome(from)) return 'never';
+    if (!game || (game === 'gone' && !onlyTalk(from) && !(await allIn(from, onMain)))) return { for: 'work', name: from.title };
+  }
   const on = card.asked?.on;
   if (on) {
     const other = on === 'this' ? undefined : from.cards?.find((c) => c.id !== card.id && c.button === 'board' && alikeName(c.title, on));
     // a card the person kept in the talk is work of that talk now, and a name nobody knows can only mean that work
     if (!other || other.kept) {
       if (!onlyTalk(from) && !(await allIn(from, onMain))) return mayCome(from) ? { for: 'work', name: from.title } : 'never';
+      if (from.card !== undefined) known.add(from.card);
     } else if (other.choice !== 'no') {
       const child = other.into ? sessions.find((s) => s.id === other.into) : undefined;
       if (other.into && !child) return 'never';
       if (!child || !(await allIn(child, onMain))) return !child || mayCome(child) ? { for: 'work', name: other.title } : 'never';
+      if (other.number !== undefined) known.add(other.number);
     }
   }
-  if (tight) return { for: 'plan' };
+  // after a restart nobody has said anything about the plan yet, so what was heard before still counts
+  const said = Math.max(until ?? 0, card.waits?.for === 'plan' ? card.waits.until ?? 0 : 0);
+  if (tight || said > now) return { for: 'plan', ...(said > now ? { until: said } : {}) };
   const says = await advice(from.project);
+  const open = card.number === undefined ? undefined : says?.waits[card.number]?.find((n) => !known.has(n as Card['number']));
+  if (open !== undefined) return { for: 'work', name: cards.find((c) => (c.key ?? c.number) === open)?.title ?? (typeof open === 'number' ? `card ${open}` : open) };
+  const away = card.number === undefined ? undefined : says?.elsewhere[card.number];
+  if (away) return { for: 'work', name: away };
   const after = says?.order.find((o) => o.number === card.number)?.after;
   if (after !== undefined) return { for: 'work', name: cards.find((c) => (c.key ?? c.number) === after)?.title ?? (typeof after === 'number' ? `card ${after}` : after) };
   // a session that just started isn't counted by Cairvio yet

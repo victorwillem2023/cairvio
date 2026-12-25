@@ -15,5 +15,7 @@ export class Room {
     const at = r.resetsAt === undefined ? 0 : r.resetsAt < 1e12 ? r.resetsAt * 1000 : r.resetsAt;
     this.full.set(which, at > this.now() ? at : this.now() + HOUR);
   }
+  /** Until when it is tight, 0 when it isn't. */
+  get until(): number { const last = Math.max(0, ...this.full.values()); return last > this.now() ? last : 0; }
   get tight(): boolean { return [...this.full.values()].some((until) => until > this.now()); }
 }

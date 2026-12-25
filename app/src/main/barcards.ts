@@ -4,7 +4,8 @@ import { shortTitle } from '../shared/followup';
 import type { AtopOpened, BarCard, ChatCard } from '../shared/types';
 
 interface Game { root: string; session: string; name: string; bar: unknown }
-type Asked = Big & { words: string; say: string };
+/** `drawn`: what they drew with it. */
+type Asked = Big & { words: string; say: string; drawn?: unknown };
 interface With<O extends Game> {
   all: () => Iterable<O>;
   say: (o: O, name: string, v: unknown) => void;
@@ -13,7 +14,7 @@ interface With<O extends Game> {
   /** Puts the game of that talk in the place of this one. */
   swap: (o: O, session: string) => Promise<AtopOpened>;
   /** To the agent of the talk this game is open from. */
-  passOn: (o: O, words: string, say: string) => Promise<void>;
+  passOn: (o: O, words: string, say: string, drawn?: unknown) => Promise<void>;
   cardIn: (session: string, away: (key: string) => boolean) => BarCard | null;
   ask: (session: string, card: ChatCard) => void;
   title: (session: string) => string;
@@ -50,12 +51,12 @@ export function barCards<O extends Game>(w: With<O>) {
     offer(o: O, asked: Asked) { gone(o); of(o).offer = asked; show(o, true); },
     async press(o: O, what: unknown) {
       const n = of(o), { offer, card } = n;
-      if (what === 'swap') { const other = [...w.all()].findLast((x) => x !== o && x.name === o.name); if (other) await w.swap(o, other.session); return; }
+      if (what === 'swap') { const same = [...w.all()].filter((x) => x.name === o.name), other = same.length > 1 ? same[(same.indexOf(o) + 1) % same.length] : undefined; if (other) await w.swap(o, other.session); return; }
       if (offer) {
         if (what !== 'yes' && what !== 'here') return;
         n.offer = null;
         try {
-          if (what === 'here') await w.passOn(o, offer.words, offer.say);
+          if (what === 'here') await w.passOn(o, offer.words, offer.say, offer.drawn);
           else {
             const { note } = await w.keep(o, { all: true });
             if (note) throw Error(note);

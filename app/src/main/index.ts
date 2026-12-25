@@ -415,7 +415,7 @@ const tools: Tools = {
   worked: (info, from) => { beside.worked(info, from); atop.worked(); },
   see: { before: (info, about) => { wakeApp(info); seen.see.before(info, about); }, after: (info, about, stop) => seen.see.after(info, about, stop) },
   wrote: (id, live) => { writes.set(id, live); writeSoon ??= setTimeout(sendWrites, 50); },
-  changed: (s) => { programs.works(s.info.id, s.info.state === 'working'); tell(s); finishing(s); worth?.after(s.info); if (worth) starts?.standing(worth.copying, s.info.id); panes?.after(s.info); fitting?.after(s.info); becomes?.after(s.info); void chatCards?.after(s.info); follows?.after(); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
+  changed: (s) => { programs.works(s.info.id, s.info.state === 'working', s.atWork.asks); tell(s); finishing(s); worth?.after(s.info); if (worth) starts?.standing(worth.copying, s.info.id); panes?.after(s.info); fitting?.after(s.info); becomes?.after(s.info); void chatCards?.after(s.info); follows?.after(); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
 };
 
 /** Looks whether an engine that some work waits for is ready: when its session stands still, and every minute, because a version can come from elsewhere. */
@@ -939,15 +939,15 @@ const working = pieces(DRAWING, join(app.getPath('userData'), 'pieces'));
 // without it the cards still work, with pictures
 try { piecesWith(working.command()); } catch { /* the folder can't be written */ }
 const onMain = async (project: string, at: string) => at === 'main' || (demo && at === '?') || git(project, ['merge-base', '--is-ancestor', at, await mainOf(project)]).then(() => true, () => false);
-/** The bar's own files stand in an open game, and go again with it. A folder that is gone is finished work. */
-const settled = async (project: string, game: string) => !existsSync(game) || (!(await git(game, ['status', '--porcelain', '--', '.', ':(exclude)addons/cairvio_bar', ':(exclude).godot'])).trim() && await onMain(project, (await git(game, ['rev-parse', 'HEAD'])).trim()));
+/** The bar's own files stand in an open game, and go again with it. */
+const settled = async (project: string, game: string) => (!existsSync(game) ? 'gone' as const : !(await git(game, ['status', '--porcelain', '--', '.', ':(exclude)addons/cairvio_bar', ':(exclude).godot'])).trim() && await onMain(project, (await git(game, ['rev-parse', 'HEAD'])).trim()));
 const putCard = async (project: string, card: NewCard & { body: string }) => { const n = demo ? practiceCard(card) : await offerCard(project, program, card); advising.clear(); void fitting?.look(project, 'card', card.title); return n; };
 /** The work on a card that came up in a talk, with what was said there. */
 const startFrom = async (project: string, card: Card, from: string) => {
   const along = await broughtAlong(notes, sessionOf(from), card.title), has = store.sessions.find((s) => s.card === card.number && !s.closed && !s.spike && s.project === known(project)), words = `/work ${card.number}`;
   return has?.id ?? start(project, words, card, undefined, (id) => along(words, id));
 };
-follows = followUps({ sessions: () => store.sessions, sessionOf, mayChange, list: cardsOf, put: putCard, start: startFrom, onMain, settled, advice: adviceOf, tight: () => room.tight });
+follows = followUps({ sessions: () => store.sessions, sessionOf, mayChange, list: cardsOf, put: putCard, start: startFrom, onMain, settled, advice: adviceOf, tight: () => room.tight, until: () => room.until, shut: (id) => shutNow(id) });
 chatCards = handleChatCards(handle, {
   piece: async (s, folder, file) => { const topic = s.info.changes?.at(-1)?.topic; return working.open(folder, file, demo ? folder : (topic && await folderOf(s.info.project, topic).catch(() => undefined)) || s.cwd, s.info.project); },
   notes, sessionOf, mayChange, list: cardsOf, start: startFrom, shut: (id) => shutNow(id), drop: async (project, n, why) => { if (demo) practiceUncard(n); else await dropCard(project, program, n, why); advising.clear(); },

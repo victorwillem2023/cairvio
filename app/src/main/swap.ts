@@ -2,13 +2,13 @@ import type { Line, Now } from '../engine/atop';
 import { godotIn } from '../engine/engine';
 import type { AtopOpened } from '../shared/types';
 
-interface Game { root: string; line: Line; bar: unknown; shut: boolean; stepped?: boolean; instead?: Game }
+interface Game { root: string; line: Line; bar: unknown; shut: boolean; name: string; stepped?: boolean; /** Minimized, because another version came in its place. */ behind?: boolean; instead?: Game }
 interface With<O extends Game> {
   all: Map<string, O>;
   open: (session: string) => Promise<AtopOpened>;
   front: (o: O) => Promise<void>;
   say: (o: O, name: string, v: unknown) => void;
-  keep: (o: O, how: { all: true }) => Promise<unknown>;
+  keep: (o: O, how: { all: true }) => Promise<{ note?: string }>;
   folder: (session: string) => Promise<string>;
 }
 
@@ -16,6 +16,7 @@ interface With<O extends Game> {
 export function swapping<O extends Game>({ all, open, front, say, keep, folder }: With<O>) {
   /** Comes up, and says `where` when that isn't where it was. */
   async function comes(o: O, where?: Now) {
+    o.behind = false;
     if (where && !where.min) await o.line.ask('place', { x: where.x, y: where.y, width: where.width, height: where.height, full: where.full === true });
     await front(o);
   }
@@ -33,7 +34,9 @@ export function swapping<O extends Game>({ all, open, front, say, keep, folder }
   async function swap(o: O, session: string): Promise<AtopOpened> {
     const root = godotIn(await folder(session));
     if (!root || root === o.root) throw Error('It is made in this same game, so you have it open already.');
-    await keep(o, { all: true });
+    // what couldn't be saved would stand in a window that is out of sight
+    const { note } = await keep(o, { all: true });
+    if (note) throw Error(note);
     let other = all.get(root);
     const starts = !other;
     if (!other) {
@@ -52,8 +55,14 @@ export function swapping<O extends Game>({ all, open, front, say, keep, folder }
     other.instead = o;
     if (o.instead === other) delete o.instead;
     await o.line.ask('aside');
+    o.behind = true;
     if (starts && where && !where.min) void settle(other, where).catch(() => undefined);
     return { ok: true };
   }
-  return { comes, swap };
+  /** One closed: what it came in the place of comes back, or another version that would stay out of sight. */
+  const after = (o: O): O | undefined => {
+    if (o.instead && !o.instead.shut) return o.instead as O;
+    return o.behind ? undefined : [...all.values()].findLast((x) => x !== o && !x.shut && x.name === o.name && x.behind);
+  };
+  return { comes, swap, after };
 }

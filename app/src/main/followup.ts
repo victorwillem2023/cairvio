@@ -18,6 +18,8 @@ interface Needs {
   settled: Around['settled'];
   advice: Around['advice'];
   tight: () => boolean;
+  until?: () => number;
+  shut?: (id: string) => Promise<unknown>;
   /** So long after something changed it looks, and so often while a card waits. */
   soon?: number; every?: number;
 }
@@ -38,8 +40,10 @@ export async function broughtAlong(notes: string, from: Session, title: string):
 
 const waiting = (s: SessionInfo) => (s.cards ?? []).filter((c) => c.asked && !c.into && c.choice !== 'no');
 
+const TRIES = 5;
 /** Puts what the person asked for on the board, and starts each once nothing holds it back. One look at a time, so nothing starts twice. */
-export function followUps({ sessions, sessionOf, mayChange, list, put, start, onMain, settled, advice, tight, soon = 300, every = 60_000 }: Needs) {
+export function followUps({ sessions, sessionOf, mayChange, list, put, start, onMain, settled, advice, tight, until, shut, soon = 300, every = 60_000 }: Needs) {
+  const failed = new Map<string, number>();
   let looking: Promise<void> | null = null, again = false, timer: ReturnType<typeof setTimeout> | undefined, due = Infinity;
   const one = async (info: SessionInfo, id: string) => {
     const s = sessionOf(info.id), now = () => s.info.cards?.find((c) => c.id === id && c.asked && !c.into && c.choice !== 'no');
@@ -56,19 +60,27 @@ export function followUps({ sessions, sessionOf, mayChange, list, put, start, on
       if (!there) all.cards.push({ number, title: card.title, labels: [], summary: '' });
     }
     if (!(card = now())) return;
-    const why = await holdsBack(s.info, card, { sessions: sessions(), onMain, settled, advice, cards: all.cards, tight: tight() });
+    const why = await holdsBack(s.info, card, { sessions: sessions(), onMain, settled, advice, cards: all.cards, tight: tight(), ...(until ? { until: until() } : {}) });
     if (!(card = now())) return;
     const on = all.cards.find((c) => c.number === card!.number);
     // closed on the board, or what it builds on never came: it doesn't start by itself anymore
     if (!on || why === 'never') { s.settleCard(id, { asked: undefined, waits: undefined }); return; }
     if (why) { if (JSON.stringify(why) !== JSON.stringify(card.waits)) s.settleCard(id, { waits: why }); return; }
-    s.settleCard(id, { choice: 'yes', into: await start(project, on, info.id), waits: undefined });
+    const into = await start(project, on, info.id);
+    // they said meanwhile that it stays in the talk
+    if (!now()) { if (s.info.cards?.find((c) => c.id === id)?.into !== into) await shut?.(into); return; }
+    s.settleCard(id, { choice: 'yes', into, waits: undefined });
+    failed.delete(id);
   };
   const look = async () => {
     for (const info of [...sessions()]) {
       if (info.state === 'working' && !waiting(info).some((c) => c.choice)) continue;
       for (const { id } of waiting(info)) await one(info, id).catch((e: unknown) => {
         console.error('Cairvio could not start a card by itself:', e instanceof Error ? e.message : e);
+        // after a yes it is tried again a few times: git or the board can be away for a moment
+        const card = sessionOf(info.id).info.cards?.find((c) => c.id === id), times = (failed.get(id) ?? 0) + 1;
+        failed.set(id, times);
+        if ((card?.choice || card?.asked?.game) && times < TRIES) return;
         // it stays in the talk with its buttons, so the person can still press
         sessionOf(info.id).settleCard(id, { asked: undefined, waits: undefined });
       });

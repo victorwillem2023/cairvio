@@ -65,8 +65,8 @@ export interface SessionView {
   };
 }
 
-export function sessionIdOf(mainDir: string, topic: string): string | null;
-export function ensureSessionId(mainDir: string, topic: string): string;
+export function sessionIdOf(mainDir: string, topic: string, read?: (cwd: string, ...args: string[]) => string): string | null;
+export function ensureSessionId(mainDir: string, topic: string, read?: (cwd: string, ...args: string[]) => string): string;
 
 export function captureWorkingSpec(
   projectRoot: string,

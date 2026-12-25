@@ -25,7 +25,7 @@ else (async () => {
   await tell('script', () => { for (const n of [mark, '']) { const s = document.createElement('script'); s.nonce = n || ''; s.src = U + 'script'; document.head.append(s); } return 'asked'; });
   await tell('fetch', () => fetch(U + 'fetch').then(() => 'came in'));
   await tell('beacon', () => { navigator.sendBeacon(U + 'beacon', 'x'); return 'asked'; });
-  await tell('picture', () => { new Image().src = U + 'picture'; return 'asked'; });
+  await tell('picture', () => new Promise((r) => { const i = new Image(); i.onload = i.onerror = () => r('asked'); i.src = U + 'picture'; }));
   await tell('styles', () => { for (const rel of ['stylesheet', 'prefetch', 'preload', 'modulepreload']) { const l = document.createElement('link'); l.rel = rel; l.as = 'script'; l.href = U + rel; document.head.append(l); } return 'asked'; });
   await tell('socket', () => { new WebSocket(U.replace('http', 'ws') + 'socket'); return 'asked'; });
   await tell('events', () => { new EventSource(U + 'events'); return 'asked'; });

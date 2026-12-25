@@ -7,7 +7,7 @@ import { said } from './Notes';
 const { cairvio } = window;
 
 /** The pages a game can have, each one press away: the plugin that brings it comes along. Nothing stands here for another kind of project. */
-export function GamePages({ project, places, can, onPlace, onOpen, onPlugins }: { project: Project; places: readonly string[]; /** The game opens from here. */ can: boolean; onPlace: (to: 'characters' | 'sounds' | 'balance' | 'story') => void; onOpen: (id: string) => void; onPlugins: () => void }) {
+export function GamePages({ project, places, can, folded = false, onPlace, onOpen, onPlugins }: { /** One line until it is opened: a project without parts starts almost empty. */ folded?: boolean; project: Project; places: readonly string[]; /** The game opens from here. */ can: boolean; onPlace: (to: 'characters' | 'sounds' | 'balance' | 'story') => void; onOpen: (id: string) => void; onPlugins: () => void }) {
   const [game, setGame] = useState(false), [free, setFree] = useState<FreeTool[]>([]), [busy, setBusy] = useState(''), [why, setWhy] = useState('');
   useEffect(() => {
     let here = true;
@@ -40,9 +40,7 @@ export function GamePages({ project, places, can, onPlace, onOpen, onPlugins }: 
       else onOpen(await cairvio.begin({ project: project.path, title: g.opens.title, text: g.opens.talk }));
     } catch (e) { setWhy(said(e)); } finally { setBusy(''); }
   };
-  return (
-    <section className="gamepages" aria-label="For your game">
-      <h2>For your game</h2>
+  const pages = <>
       <ul>{all.map((g) => (
         <li key={g.id}><button disabled={Boolean(busy)} title={toolOf(g)?.untried ? `Not tried yet: ${toolOf(g)!.untried}` : undefined} onClick={() => void open(g)}>
           {busy === g.id ? <span className="spin" /> : <Icon name={g.icon} />}<span><strong>{g.name}</strong><span className="soft">{g.says}</span></span>
@@ -50,6 +48,7 @@ export function GamePages({ project, places, can, onPlace, onOpen, onPlugins }: 
       ))}</ul>
       {all.some((g) => !isOn(g)) && <p className="soft">A press opens it. When it needs one of Cairvio’s own plugins, that is switched on for this project. <button className="link" onClick={onPlugins}>What the plugins can do</button></p>}
       {why && <p className="notice" role="alert">{why}</p>}
-    </section>
-  );
+  </>;
+  return folded ? <details className="gamepages"><summary>For your game <span className="soft">{all.map((g) => g.name).join(' · ')}</span></summary>{pages}</details>
+    : <section className="gamepages" aria-label="For your game"><h2>For your game</h2>{pages}</section>;
 }

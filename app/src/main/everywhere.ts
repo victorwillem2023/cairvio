@@ -1,3 +1,4 @@
+import type { droppingOf } from './drop-drawing';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -7,6 +8,7 @@ import type { BrowserWindow } from 'electron';
 import type { BrandShelf } from '../engine/brand';
 import { git } from '../engine/changes';
 import type { IdeaShelf } from '../engine/ideas';
+import { boardAt } from '../../../payload/workflow/tools/lib/boarduse.mjs';
 import { boards, brands, looks, newest } from '../engine/meeting';
 import type { StyleShelf } from '../engine/style-words';
 import { addressOf, keyOfAddress, putOnline, readJson, stepsOf } from '../engine/online';
@@ -30,7 +32,7 @@ interface Needs {
   newIn: () => string; known: (path: string) => string; mayChange: (path: string) => string;
   /** Puts it in the list of projects. */ open: (path: string) => Promise<Project>;
   cairvio: Ask; start: (project: string, words: string, title: string) => string;
-  storm: StormShelf; ideas: IdeaShelf; brand: BrandShelf; styles: StyleShelf; studio: Studio; boardChanged: (project: string) => void;
+  storm: StormShelf; ideas: IdeaShelf; brand: BrandShelf; styles: StyleShelf; studio: Studio; dropping: ReturnType<typeof droppingOf>; boardChanged: (project: string) => void;
 }
 const EVERY = 5 * 60_000, SOON = 20_000;
 
@@ -57,7 +59,7 @@ export function handleEverywhere(handle: Handle, n: Needs): { begin: () => void 
   const tell = () => { void now().then((v) => send('everywhere', v), () => undefined); };
   const place: PrivatePlace = new PrivatePlace(folder, { id: id(), name: hostname().replace(/\.local$/, '') }, gh, {
     projects: placed, papers: papers as unknown as Paper<never>[], own: [{ name: 'looks', called: 'your own looks', read: () => n.styles.shared(), broken: () => n.styles.broken(), write: (_p, k) => n.styles.share(k), meet: looks } satisfies Paper<Style[]>] as unknown as Paper<never>[], cards: cardsOf(n.cairvio),
-    drawings: { folder: join(n.data, 'studio'), list: (p) => n.studio.list(p), busy: (d) => n.studio.isBusy(d), thrown: (d) => n.studio.thrown.has(d), take: (d) => n.studio.arrived(d), drop: (d) => n.studio.drop(d) },
+    drawings: { folder: join(n.data, 'studio'), list: (p) => n.studio.list(p), busy: (d) => n.studio.isBusy(d), thrown: (d) => n.studio.thrown.has(d), needed: (d) => n.dropping.needed(d) !== null, take: (d) => n.studio.arrived(d), drop: (d) => n.dropping.drop(d) },
     unfinished: async (path, key) => (await work(path, key)).map(({ session: _session, ...w }) => w),
   }, tell);
 
@@ -102,9 +104,11 @@ async function inFolder<T>(run: (at: string) => Promise<T>): Promise<T> {
 /** The cards on Cairvio's own board as text, the same each time while no card changes. */
 const cardsOf = (cairvio: Ask) => ({
   async takes(path: string) {
-    return existsSync(join(path, 'cairvio.json')) && (JSON.parse(await cairvio(path, ['code', '--json'])) as { cards: string | null }).cards !== 'github';
+    return boardAt(path)?.use === 'cairvio';
   },
   async read(path: string) {
+    // cards at GitHub are on every computer already, and asking for them can need a version of Cairvio's checks that isn't here yet
+    if (boardAt(path)?.use === 'github') return null;
     if (!existsSync(join(path, 'cairvio.json')) || !(JSON.parse(await cairvio(path, ['board', '--where', '--json'])) as { here: unknown }).here) return null;
     return inFolder(async (at) => { const file = join(at, 'cards.json'); await cairvio(path, ['board', '--export', file]); return `${JSON.stringify({ ...JSON.parse(await readFile(file, 'utf8')) as object, exportedAt: '' }, null, 1)}\n`; });
   },

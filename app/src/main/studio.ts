@@ -42,6 +42,8 @@ interface Needs {
   store: () => Store;
   known: (path: string) => string;
   family: (project: string) => Promise<Linked[]>;
+  /** Why this drawing can't be thrown away yet. */ needed: (id: string) => string | null;
+  drop: (id: string) => void;
   /** They go on with this version: it stands for the drawing from now on, and says what they like. */
   took: (d: Drawing, version: string) => void;
   /** Says this in a talk that is there already, open or not. */
@@ -121,7 +123,7 @@ async function makeFilesOf(n: Needs, id: string, version: string, made: ReelFile
 }
 
 function registerStudioCore(handle: Handle, n: Needs): void {
-  const { studio, models, kept, likes, wantedShelf, known, family } = n;
+  const { studio, models, kept, likes, wantedShelf, known, family, needed, drop } = n;
   handle('studio', (project: string) => studio.list(known(project)));
   handle('studio-game', async (project: string) => {
     const parts = [known(project), ...(await family(project).catch(() => [])).flatMap((l) => l.path ?? [])];
@@ -146,7 +148,7 @@ function registerStudioCore(handle: Handle, n: Needs): void {
   });
   handle('studio-redo', (id: string) => studio.redo(id));
   handle('studio-stop', (id: string) => studio.stop(id));
-  handle('studio-drop', (id: string) => studio.drop(id));
+  handle('studio-drop', (id: string) => { const why = needed(id); if (why) throw Error(why); drop(id); });
   handle('studio-note', (id: string, note: Omit<Note, 'id'>) => studio.note(id, note));
   handle('studio-unnote', (id: string, note: string) => studio.unnote(id, note));
   handle('studio-read', (id: string, version: string) => studio.html(id, version));

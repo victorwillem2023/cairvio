@@ -5,7 +5,7 @@ import { basename, join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Brand } from '../src/shared/brand';
 import { boards, brands, looks, newest, type Ideas } from '../src/engine/meeting';
-import { addressOf, bring, fetchable, keyOfAddress, keysOf, listOnline, makeKeys, putOnline, stepsOf } from '../src/engine/online';
+import { addressOf, bring, fetchable, keyOfAddress, keysOf, listOnline, makeKeys, putOnline, stepsOf, withKey } from '../src/engine/online';
 import { freshPackages } from '../src/engine/fresh-packages';
 import { ownSettings, secretIn } from '../src/engine/keys-sent';
 import { PrivatePlace, type Paper } from '../src/engine/private-place';
@@ -70,6 +70,10 @@ describe('bringing a project here', () => {
     expect((await listOnline(async () => { throw Error('spawn gh ENOENT'); })).state).toBe('none');
     expect((await listOnline(async () => { throw Error('To get started with GitHub CLI, please run:  gh auth login'); })).state).toBe('out');
     expect((await listOnline(async () => { throw Error('error connecting to api.github.com'); })).state).toBe('away');
+  });
+  it('knows a project of the list in a folder that isn’t open in Cairvio', async () => {
+    const at = project(join(top, 'pc/other name'), { a: '1' }, 'me/app'), alone = project(join(top, 'pc/alone'), { a: '1' });
+    expect(await withKey([{ path: at }, { path: alone }])).toEqual([{ path: at, key: (await listOnline(hubAsk)).list[0]!.key }, { path: alone }]);
   });
   it('comes with what it is built on, and leaves the keys to the person', async () => {
     project(join(top, 'pc/engine'), { a: '1' }, 'me/engine');
@@ -193,7 +197,7 @@ describe('one board changed on two computers', () => {
   });
   it('keeps a logo that was changed on both twice', () => {
     const b = (svg: string) => ({ logos: [{ name: 'Leaf', svg }], colours: [], slogans: [], tone: [], names: [], picked: {}, letters: '' }) as unknown as Brand, now = brands(b('1'), b('2'), b('3'));
-    expect(now.logos.map((x) => x.name)).toEqual(['Leaf', 'Leaf (from the other computer)']); expect(brands(b('3'), b('3'), now)).toEqual(now);
+    expect(now.logos.map((x) => x.name)).toEqual(['Leaf', 'Leaf (other version)']); expect(brands(b('3'), b('3'), now)).toEqual(now);
   });
   it('throws no look away when both have many', () => {
     const many = (n: string) => Array.from({ length: 20 }, (_, i) => ({ ...STYLES[1]!, id: `${n}${i}` }));
@@ -207,11 +211,11 @@ function computer(name: string) {
   const data = join(top, name), studio = join(data, 'studio'), kept = new Map<string, Kept>(), cards = new Map<string, string>(), all = new Map<string, Drawing>();
   const paths: string[] = [], busy = new Set<string>(), thrown = new Set<string>(), work: string[] = [];
   mkdirSync(studio, { recursive: true });
-  const me = { broken: 0, during: () => undefined as void, list: (p: string) => [...all.values()].filter((d) => d.project === p) };
+  const me = { broken: 0, needed: '', during: () => undefined as void, list: (p: string) => [...all.values()].filter((d) => d.project === p) };
   const paper: Paper<Kept> = { name: 'board', called: 'the ideas board', read: (p) => kept.get(p) ?? null, broken: () => me.broken, write: (p, k) => { kept.set(p, k); }, meet: boards };
   const place = () => new PrivatePlace(join(data, 'everywhere'), { id: name, name }, hubAsk, {
     projects: async () => { me.during(); return paths.map((path) => ({ path, name: basename(path), key: `github.com/me/${basename(path)}` })); }, papers: [paper as unknown as Paper<never>],
-    drawings: { folder: studio, list: (p) => me.list(p), busy: (id) => busy.has(id), thrown: (id) => thrown.has(id), take: (d) => { all.set(d.id, d); }, drop: (id) => { all.delete(id); execFileSync('rm', ['-r', join(studio, id)]); } },
+    drawings: { folder: studio, list: (p) => me.list(p), busy: (id) => busy.has(id), thrown: (id) => thrown.has(id), needed: (id) => me.needed === id, take: (d) => { all.set(d.id, d); }, drop: (id) => { all.delete(id); execFileSync('rm', ['-r', join(studio, id)]); } },
     cards: { read: async (p) => cards.get(p) ?? null, write: async (p, t) => { cards.set(p, t); } },
     unfinished: async (_p, key) => work.map((topic) => ({ key, topic, title: topic, steps: 1, files: 0 })),
   });
@@ -258,7 +262,7 @@ describe('the private place', { timeout: 60_000 }, () => {
     for (const [c, p] of [[pc, a], [mac, b]] as const) {
       expect(c.kept.get(p)!.thoughts.map((t) => t.id).sort()).toEqual(['a', 'mac', 'pc']);
       expect([...c.all.keys()].map((id) => c.page(id)).sort()).toEqual(['three', 'two']);
-      expect(c.all.size).toBe(2);
+      expect([...c.all.values()].map((d) => d.name).sort()).toEqual(['Harbour', 'Harbour (from pc)']);
     }
   });
   it('takes a thrown away drawing along, but not one of a project that is only closed here or stands elsewhere now', async () => {
@@ -272,6 +276,12 @@ describe('the private place', { timeout: 60_000 }, () => {
     pc.all.delete(ID); pc.thrown.add(ID); execFileSync('rm', ['-r', join(pc.studio, ID)]);
     await onPc.sync(); await onMac.sync();
     expect(mac.all.size).toBe(0);
+  });
+  it('keeps a drawing here that something still waits for, until it no longer does', async () => {
+    const { pc, mac, onPc, onMac } = await two();
+    mac.needed = ID; pc.all.delete(ID); pc.thrown.add(ID); execFileSync('rm', ['-r', join(pc.studio, ID)]);
+    await onPc.sync(); await onMac.sync(); expect(mac.all.size).toBe(1);
+    mac.needed = ''; await onMac.sync(); expect([mac.all.size, pc.all.size]).toEqual([0, 0]);
   });
   it('asks which cards count when both changed them', async () => {
     const { pc, mac, a, b, onPc, onMac } = await two();
@@ -389,7 +399,7 @@ describe('the private place', { timeout: 60_000 }, () => {
   });
   it('takes the looks of the person along, and gives them back when the file here is gone', async () => {
     const shelf = (n: string) => new StyleShelf(join(top, `${n}.json`)), s1 = shelf('s1'), s2 = shelf('s2'), look = { ...STYLES[1]!, id: 'own-1', name: 'Mine' };
-    const place = (n: string, s: StyleShelf) => new PrivatePlace(join(top, n), { id: n, name: n }, hubAsk, { projects: async () => [], papers: [], drawings: { folder: top, list: () => [], busy: () => false, thrown: () => false, take: () => undefined, drop: () => undefined }, cards: { read: async () => null, write: async () => undefined }, unfinished: async () => [],
+    const place = (n: string, s: StyleShelf) => new PrivatePlace(join(top, n), { id: n, name: n }, hubAsk, { projects: async () => [], papers: [], drawings: { folder: top, list: () => [], busy: () => false, thrown: () => false, needed: () => false, take: () => undefined, drop: () => undefined }, cards: { read: async () => null, write: async () => undefined }, unfinished: async () => [],
       own: [{ name: 'looks', called: 'looks', read: () => s.shared(), write: (_p: string, k: Style[]) => s.share(k), meet: looks }] as unknown as Paper<never>[] });
     const one = place('p1', s1), other = place('p2', s2);
     s1.keep(look); await one.turnOn(); await one.sync(); await other.turnOn(); await other.sync();

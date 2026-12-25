@@ -57,7 +57,7 @@ export class PrivatePlace {
   private failed: string[] = [];
 
   constructor(private readonly folder: string, private readonly computer: { id: string; name: string }, private readonly ask: Gh, private readonly from: Sources, private readonly tell: () => void = () => undefined) {
-    this.drawings = new PrivateDrawings(folder, from.drawings, () => { this.again = true; });
+    this.drawings = new PrivateDrawings(folder, from.drawings, () => { this.again = true; }, async (at) => /^From (.+)/.exec(await this.git(['log', '-1', '--format=%s', '--', at]))?.[1] ?? 'the other computer');
     this.clone = join(folder, 'place');
     this.state = readJson<State>(join(folder, 'state.json')) ?? { projects: {} };
   }

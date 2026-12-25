@@ -45,9 +45,9 @@ export function Connect({ online: { now, connect, get }, busy, about }: { online
   );
 }
 
-/** The person's projects at GitHub that aren't on this computer. */
-export function OnlineRows({ words, way, onMany }: { words: string[]; way: Way; onMany: (n: number) => void }) {
-  const online = useOnline(way), { now } = online, list = now?.list ?? [];
+/** The person's projects at GitHub that aren't on this computer. `here`: what was found on it there. One that got another name at GitHub isn't recognised. */
+export function OnlineRows({ here, words, way, onMany }: { here: { key?: string }[]; words: string[]; way: Way; onMany: (n: number) => void }) {
+  const online = useOnline(way), { now } = online, has = new Set(here.map((f) => f.key)), list = (now?.list ?? []).filter((p) => !has.has(p.key));
   useEffect(() => onMany(list.length), [list.length]);
   const seen = list.filter((p) => words.every((w) => p.repo.toLowerCase().includes(w)));
   return (
@@ -57,7 +57,7 @@ export function OnlineRows({ words, way, onMany }: { words: string[]; way: Way; 
       {now?.state === 'away' && <p className="soft">GitHub gives no answer now, so your projects there aren’t in this list.</p>}
       <Connect online={online} busy={way.busy} about="Your projects on GitHub can stand here too" />
       {seen.length > 0 && <>
-        <h3>On GitHub, not on this computer yet</h3>
+        <h3>On GitHub</h3>
         <ul className="online">{seen.map((p) => (
           <li key={p.repo}><Icon name="web" /><span className="name">{p.name}<small title={p.repo}>{[p.repo.split('/')[0] === now?.who ? '' : p.repo.split('/')[0], p.open ? 'Public' : 'Private', p.at ? `changed ${day(p.at)}` : ''].filter(Boolean).join(' · ')}</small></span>
             <button className="button small" disabled={way.busy} aria-label={`Bring ${p.name} here`} onClick={() => void way.bring(p.address)}>Bring it here</button></li>
@@ -97,7 +97,7 @@ export function Arrived({ came, onOpen }: { came: Brought; onOpen: (path: string
     <section className="nearby arrived" aria-label={`${came.name} is here`}>
       <h3 className="big-line">{came.name} is here</h3>
       <ul>{lines.map(([ok, text]) => <li key={text}><Icon name={ok ? 'ok' : 'alert'} size={16} /><span className={ok ? '' : 'soft'}>{text}</span></li>)}</ul>
-      {came.keys && <div className="connect"><Icon name="alert" /><span className="name">Your own settings stayed on your other computer<small>They stand in a file called .env, which can hold keys, so it never goes along. {came.name} says it can use {row(came.keys.names.slice(0, 3))}{came.keys.names.length > 3 ? ` and ${came.keys.names.length - 3} more` : ''}.</small></span>
+      {came.keys && <div className="connect"><Icon name="alert" /><span className="name">This project can use settings of your own<small>They go in a file called .env. That can hold keys, so it doesn’t come along. {came.name} says it can use {row(came.keys.names.slice(0, 3))}{came.keys.names.length > 3 ? ` and ${came.keys.names.length - 3} more` : ''}.</small></span>
         <button className="button" onClick={() => cairvio.everywhere.keys(came.path).catch((e) => setWhy(said(e)))}>Fill them in</button></div>}
       {why && <p className="notice" role="alert">{why}</p>}
       <div className="choices"><button className="button main" autoFocus onClick={() => onOpen(came.path).catch((e) => setWhy(said(e)))}>Open {came.name}</button></div>

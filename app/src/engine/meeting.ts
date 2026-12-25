@@ -48,8 +48,8 @@ export function boards(was: Kept | null, here: Kept, there: Kept): Kept {
 }
 
 export function brands(was: Brand | null, here: Brand, there: Brand): Brand {
-  // a logo changed on both stays twice, the other one under a name of its own
-  const both = (_w: Logo | undefined, h: Logo, t: Logo) => [h, { ...t, name: `${t.name} (from the other computer)` }], names = new Set<string>();
+  // a logo changed on both stays twice, the other version under a name of its own
+  const both = (_w: Logo | undefined, h: Logo, t: Logo) => [h, { ...t, name: `${t.name} (other version)` }], names = new Set<string>();
   const all = <T extends object>(k: (b: Brand) => T[]) => lists(was ? k(was) : [], k(here), k(there), (x) => { const o = x as { name?: string; text?: string; rule?: string }; return o.name ?? o.text ?? o.rule ?? ''; }, (_w, h) => [h]);
   return { ...parts(was ?? undefined, here, there), logos: lists(was?.logos ?? [], here.logos, there.logos, (l) => l.name, both).filter((l) => !names.has(l.name) && names.add(l.name)), colours: all((b) => b.colours), slogans: all((b) => b.slogans), tone: all((b) => b.tone), names: all((b) => b.names), picked: parts(was?.picked, here.picked, there.picked) };
 }

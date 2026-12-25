@@ -342,7 +342,7 @@ export interface Project {
   without?: Agent[];
 }
 /** A folder with git in it. `at`: when it last got a commit or another branch. */
-export interface Nearby { path: string; name: string; at: number }
+export interface Nearby { path: string; name: string; at: number; /** Which project online it is, when it has a place there. */ key?: string }
 /** Which agents are on this computer, and the one the person picked last. */
 export interface Agents { here: Agent[]; pick: Agent; /** They ask before each step. */ asks: boolean; /** The models each one offered last, and the one the person picked. */ models: Partial<Record<Agent, Model[]>>; wants: Partial<Record<Agent, string>>; efforts?: Partial<Record<Agent, Effort>>; /** What can't be picked, and why: it isn't on this computer, or is too old for Cairvio. */ missing: { agent: Agent; why: 'gone' | 'old' }[] }
 /** A model that runs on this computer. `held`: it was started here, so it can be stopped here too. */

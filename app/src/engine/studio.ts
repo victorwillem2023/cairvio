@@ -39,9 +39,11 @@ export class Studio {
 
   constructor(private readonly folder: string, private readonly draw: Drawer, private readonly shots: (id: string, version: string, shape: Shape, night: boolean, own?: OwnKind) => Promise<Shot[]>, private readonly changed: (d: Drawing) => void, private readonly fonts: (project: string) => Promise<string[]> = async () => [], /** What the person likes that matters for a new drawing. */ private readonly likes: (d: Drawing, words: string) => string = () => '', /** The engine a game of this project is made in, when its first look can be a picture from it. */ private readonly engine: (project: string) => Promise<{ make: Engine; jpeg: (png: Buffer) => Buffer } | null> = async () => null, /** Fetches letters from the web. */ private readonly web: Get = fromGoogle, /** What they showed as examples for the looks of this project. */ private readonly examples: (project: string) => Promise<Given[]> = async () => [], /** Opens a version with its script running, and presses parts of it. */ private readonly presses?: (id: string, version: string, parts: string[], phone: boolean, film?: Film) => Promise<Pressed>) {
     if (!existsSync(folder)) return;
+    try { for (const id of JSON.parse(readFileSync(join(folder, 'thrown.json'), 'utf8')) as string[]) this.thrown.add(id); } catch { /* none yet */ }
     for (const id of readdirSync(folder).filter((f) => ID.test(f))) {
       try {
         const d = JSON.parse(readFileSync(join(folder, id, 'drawing.json'), 'utf8')) as Drawing;
+        this.thrown.delete(id); // it came back from another computer
         const { doing: _doing, ...rest } = d;
         // a round that was cut off before its first drawing goes, or it hides the earlier ones
         const rounds = d.rounds.some((r) => r.versions.length) ? d.rounds.filter((r) => r.versions.length) : d.rounds;
@@ -53,12 +55,14 @@ export class Studio {
   /** Something is being drawn, in any project. */
   get working(): boolean { return this.busy.size > 0; }
 
-  /** Thrown away since Cairvio opened, which isn't the same as gone from its folder. */
+  /** Thrown away here, which isn't the same as gone from its folder. Kept, so another computer hears it also when Cairvio closed first. */
   readonly thrown = new Set<string>();
   isBusy(id: string): boolean { return this.busy.has(id); }
   /** One that another computer of the person made or changed. Its files stand in its folder already. */
-  arrived(d: Drawing) { this.all.set(d.id, d); for (const r of d.rounds) for (const v of r.versions) this.before.delete(v.id); this.changed(d); }
+  arrived(d: Drawing) { this.thrown.delete(d.id); this.all.set(d.id, d); for (const r of d.rounds) for (const v of r.versions) this.before.delete(v.id); this.changed(d); }
 
+  /** Nothing when it was thrown away meanwhile. */
+  find(id: string): Drawing | undefined { return this.all.get(id); }
   list(project: string): Drawing[] { return [...this.all.values()].filter((d) => d.project === project).sort((a, b) => b.at - a.at); }
 
   get(id: string): Drawing {
@@ -292,6 +296,8 @@ export class Studio {
 
   drop(id: string) {
     this.get(id);
+    // first, so nothing is half gone when this can't be written
+    saveFile(join(this.folder, 'thrown.json'), JSON.stringify([...this.thrown, id].slice(-500)));
     this.stop(id);
     this.all.delete(id);
     this.thrown.add(id);

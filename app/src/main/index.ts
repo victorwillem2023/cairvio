@@ -36,6 +36,8 @@ import { handovers, isNewer, Locals, newerAgents, seeker } from './agents';
 import { arrived, forApp } from '../engine/legs';
 import { linkedRepos, newer } from '../engine/linked';
 import { nearby, rootsHere, samePlace } from '../engine/nearby';
+import { withKey } from '../engine/online';
+import { droppingOf } from './drop-drawing';
 import { Shelf } from '../engine/made';
 import { noticeFor } from '../engine/notice';
 import { moveTo, practiceWay } from '../engine/scandesk';
@@ -779,7 +781,7 @@ handle('nearby', async () => {
   const { found, all } = await searching;
   near = found.map((f) => f.path);
   const here = new Set(store.projects.map((p) => samePlace(p.path)));
-  return { found: found.filter((f) => !here.has(samePlace(f.path))), all };
+  return { found: await withKey(found.filter((f) => !here.has(samePlace(f.path)))), all };
 });
 handle('add-project', async (path?: string) => {
   if (path !== undefined) {
@@ -924,7 +926,8 @@ handleDocs(handle, { store: () => store, open, shelf, eyes, notes, known, toolsF
 handleExported(handle, known);
 /** They go on with this version: it stands for the drawing from now on, and says what they like. */
 const took = (d: Drawing, version: string) => { studio.pick(d.id, version); likes.picked(d, version); };
-const { filesOf } = handleStudio(handle, { studio, models, kept, likes, wantedShelf, notes, win: () => win, live: () => live, wanted: () => wanted, store: () => store, known, family, start, took,
+const dropping = droppingOf({ studio, starts: () => starts.list(), store: () => store, sessionOf });
+const { filesOf } = handleStudio(handle, { studio, models, kept, likes, wantedShelf, notes, win: () => win, live: () => live, wanted: () => wanted, store: () => store, known, family, start, took, ...dropping,
   say: async (id, words) => { await shutting.get(id); unshut(id); const s = sessionOf(id); await s.load(); s.say(words, [], true); } });
 handleLikes(handle, likes);
 handle('decided-change', (id: string, choice: string, to: string) => sessionOf(id).otherwise(String(choice), String(to)));
@@ -1002,7 +1005,7 @@ const both = handleWays(handle, {
 handleStarting(handle, { starts: () => starts, store: () => store, win: () => win, fitting: () => fitting, again, demo, known, mayChange, start, fromBoard, tidy: () => examples.tidy() });
 const everywhere = handleEverywhere(handle, {
   demo, data: app.getPath('userData'), win: () => win, env: cleanEnv, projects: () => store.projects, sessions: () => store.sessions, topics: (s) => open.get(s.id)?.topics ?? [...(s.changes ?? []).map((c) => c.topic), ...(s.beside ? [s.beside.topic] : [])], newIn: () => newIn(store), known, mayChange,
-  open: (path) => thrownAway.open(path), cairvio: ownProgram, start: (project, words, title) => start(project, words, null, title), storm: stormShelf, ideas: ideaShelf, brand: brandShelf, styles: styleShelf, studio, boardChanged: board.tell,
+  open: (path) => thrownAway.open(path), cairvio: ownProgram, start: (project, words, title) => start(project, words, null, title), storm: stormShelf, ideas: ideaShelf, brand: brandShelf, styles: styleShelf, studio, dropping, boardChanged: board.tell,
 });
 handlePlaces(handle, { ask: ownProgram, data: app.getPath('userData'), demo, known, mayChange, saved: () => { invalidateCards(); clearAdvice(); } });
 const rolesFile = join(home, 'config.json');

@@ -14,7 +14,7 @@ export function practiceEverywhere(handle: Handle, { folder, open, doing, change
   const gone = new Set<string>(), here = [{ path: 'practice/lantern-boat', name: 'lantern-boat', steps: 3 }, { path: 'practice/frog-climb', name: 'frog-climb', steps: 4 }];
   const at = Date.now();
   const online = (): Online => (!signed ? { state: 'out', list: [] } : { state: 'in', who: 'practice', list: ([['dinner-planner', 0, false], ['garden-diary', 3, false], ['quiz-night', 9, true]] as const)
-    .filter(([name]) => !gone.has(name)).map(([name, days, all]) => ({ repo: `practice/${name}`, name, address: `https://github.com/practice/${name}.git`, open: all, at: at - days * DAY })) });
+    .filter(([name]) => !gone.has(name)).map(([name, days, all]) => ({ key: `github.com/practice/${name}`, repo: `practice/${name}`, name, address: `https://github.com/practice/${name}.git`, open: all, at: at - days * DAY })) });
   const now = (): EverywhereNow => ({
     together: { on, busy: false, ...(on ? { repo: 'practice/cairvio-boards', at: Date.now() } : {}), stayed: on ? ['a film or file of over 95 MB in the drawing “Harbour at night”'] : [], clash: [] },
     here: [{ key: 'github.com/practice/practice', topic: 'shorter-loops', title: 'Shorter loops near water', steps: 2, files: 1, session: 'practice', path: 'practice', project: 'Practice', open: false, ...(sent ? { sent: true as const } : {}) }],

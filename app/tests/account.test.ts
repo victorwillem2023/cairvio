@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
@@ -25,6 +25,16 @@ test.skipIf(process.platform === 'win32')('the agent’s own program says whethe
   expect(await claudeKnows(() => { throw Error('not here'); }, () => process.env).known()).toBeNull();
   const open = (code: number) => says('', code).open(new AbortController().signal);
   expect([await open(0), await open(1)]).toEqual([true, false]);
+});
+
+test.skipIf(process.platform === 'win32')('a sign-in that isn’t finished ends with the window', async () => {
+  const f = join(temp(), 'claude'), pid = join(temp(), 'pid');
+  writeFileSync(f, `#!/bin/sh\necho $$ > '${pid}'\nexec sleep 60\n`); chmodSync(f, 0o755);
+  const a = new Account(claudeKnows(() => f, () => process.env), () => undefined), did = a.signIn();
+  await vi.waitFor(() => { expect(Number(readFileSync(pid, 'utf8'))).toBeGreaterThan(0); }, { timeout: 10_000 });
+  a.close();
+  expect(await did).toBe(false);
+  await vi.waitFor(() => { expect(() => process.kill(Number(readFileSync(pid, 'utf8')), 0)).toThrow(); }, { timeout: 10_000 });
 });
 
 test('what Claude refuses is said the same everywhere, and after signing in the window hears it once', async () => {

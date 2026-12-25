@@ -68,6 +68,8 @@ export class Account {
     if (did) this.onIn();
     return did;
   }
+  /** The window closes: the agent's program would wait for the browser on its own. */
+  close(): void { this.stop?.abort(); }
   /** Claude refused work because it doesn't know who asks. */
   refuse(): Error {
     if (!this.at.refused) { this.set({ refused: true }); void this.look(); }

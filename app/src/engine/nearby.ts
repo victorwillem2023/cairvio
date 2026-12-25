@@ -9,11 +9,13 @@ import type { Nearby } from '../shared/types';
 const NEVER = new Set(['node_modules', 'appdata', 'application data', 'venv', '__pycache__', 'site-packages', 'system volume information', 'onedrivetemp']);
 /** On a Mac these are the system's, in a person's own folder and at the top of a drive. Deeper down they are names like any other. */
 const TOP = new Set(['library', 'applications']);
+/** A Mac asks the person before a program may look in these, and that question would come out of nothing. The person picks a project there, and the ones beside it are found from then on. */
+const ASKED = new Set(['documents', 'desktop', 'downloads', 'music', 'movies', 'pictures']);
 /** At the top of a drive these are Windows itself, or people's own folders, which are looked through from the top of their own. */
 const SYSTEM = new Set(['windows', 'windows.old', 'program files', 'program files (x86)', 'programdata', 'users', 'recovery', 'perflogs', 'msocache', 'intel', 'amd', 'nvidia']);
 const skipped = (name: string) => /^[.$]/.test(name) || NEVER.has(name.toLowerCase());
 
-export interface Root { path: string; /** Looked through also when it has git itself. */ top?: true; /** The top of a drive. */ drive?: true }
+export interface Root { path: string; /** Looked through also when it has git itself. */ top?: true; /** The top of a drive. */ drive?: true; /** The person's own folder on a Mac. */ mac?: true }
 interface Limits { /** How many folders below a root. */ deep?: number; /** Milliseconds. */ patience?: number; /** Folders read side by side; few, because the rest of the program reads files too. */ wide?: number }
 
 /** When this repo last got a commit or another branch, or null when git doesn't know it as a repo. */
@@ -26,7 +28,7 @@ async function workedOn(folder: string): Promise<number | null> {
 /**
  * The folders with git in them, the one last worked on first. Only names of folders are read, never what is in a file, and git itself
  * isn't started. It looks no further inside a project, and a second copy that git made of one (a worktree) isn't one of its own.
- * `all` is false when the time was up before everything was looked through.
+ * `all` is false when the time was up before everything was looked through, or when a folder was left alone that a Mac asks about.
  */
 export async function nearby(roots: Root[], { deep = 5, patience = 15_000, wide = 3 }: Limits = {}): Promise<{ found: Nearby[]; all: boolean; folders: number }> {
   const until = Date.now() + patience;
@@ -36,7 +38,7 @@ export async function nearby(roots: Root[], { deep = 5, patience = 15_000, wide 
   const once = (path: string) => { const key = samePlace(path); return !seen.has(key) && Boolean(seen.add(key)); };
   // the ones closest to the top first, so what is found before the time is up is the most likely
   let row: Root[] = roots.filter((r) => once(r.path));
-  let folders = 0;
+  let folders = 0, left = false;
   // a disk that doesn't answer must not hold up what was found on the others
   let bell: NodeJS.Timeout | undefined;
   const late = new Promise<void>((done) => { bell = setTimeout(done, patience); });
@@ -45,7 +47,7 @@ export async function nearby(roots: Root[], { deep = 5, patience = 15_000, wide 
     let i = 0;
     const walk = async () => {
       for (let here = row[i++]; here && Date.now() < until; here = row[i++]) {
-        const { path, drive, top } = here;
+        const { path, drive, top, mac } = here;
         const inside: Dirent[] = await readdir(path, { withFileTypes: true }).catch(() => []);
         folders++;
         if (!top && inside.some((d) => d.name === '.git' && d.isDirectory())) {
@@ -54,6 +56,7 @@ export async function nearby(roots: Root[], { deep = 5, patience = 15_000, wide 
         }
         for (const d of inside) {
           const to = join(path, d.name);
+          if (mac && ASKED.has(d.name.toLowerCase())) { left = true; continue; }
           if (skipped(d.name) || (top && TOP.has(d.name.toLowerCase())) || (drive && SYSTEM.has(d.name.toLowerCase()))) continue;
           // A link is no folder of its own: it leads to one that is found where it is, or round in a circle. A folder that
           // OneDrive keeps can look like a link in this list, and only a closer look tells them apart.
@@ -66,7 +69,7 @@ export async function nearby(roots: Root[], { deep = 5, patience = 15_000, wide 
     row = next;
   }
   clearTimeout(bell);
-  return { found: found.sort(latest), all: true, folders };
+  return { found: found.sort(latest), all: !left, folders };
 }
 const latest = (a: Nearby, b: Nearby) => b.at - a.at;
 /** Windows calls the same folder by small and capital letters. */
@@ -85,5 +88,5 @@ export async function rootsHere(known: string[] = []): Promise<{ roots: Root[]; 
   // an opened project can be on the network too, and its drive can be away
   const near = (path: string) => !windows || [parse(home).root, ...(here ?? [])].some((d) => samePlace(d) === samePlace(parse(path).root));
   const beside = known.map((p) => dirname(p)).filter((p) => dirname(p) !== p && near(p));
-  return { roots: [{ path: home, top: true }, ...beside.map((path) => ({ path })), ...(here ?? []).map((path) => ({ path, top: true as const, drive: true as const }))], all: here !== null };
+  return { roots: [{ path: home, top: true, ...(process.platform === 'darwin' ? { mac: true as const } : {}) }, ...beside.map((path) => ({ path })), ...(here ?? []).map((path) => ({ path, top: true as const, drive: true as const }))], all: here !== null };
 }

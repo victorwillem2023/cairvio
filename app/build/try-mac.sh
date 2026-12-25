@@ -26,7 +26,17 @@ try() {
   kill $pid; wait $pid || true
 }
 try practice --demo
+# a person gets a question from the Mac for each of these folders that a program looks in, so a start stays out of them
+mkdir -p "$HOME"/{Documents,Desktop,Downloads,Music,Movies,Pictures,lookhere}
+sudo fs_usage -w -f pathname > /tmp/files.txt 2>&1 &
+sleep 3
 try real
+sudo pkill -INT fs_usage || true; sleep 2
+grep -E '(Cairvio|claude|node|git)[^/]*\.[0-9]+ *$' /tmp/files.txt > /tmp/ours.txt
+wc -l /tmp/files.txt /tmp/ours.txt
+# the search for projects did run, or the next line says nothing
+grep -E "$HOME/lookhere.*Cairvio" /tmp/ours.txt | head -3 | grep .
+if grep -E "$HOME/(Documents|Desktop|Downloads|Music|Movies|Pictures)" /tmp/ours.txt; then echo 'The start looked in a folder that a Mac asks about.'; exit 1; fi
 [ ! -e "$HOME/Library/Application Support/cairvio-app/didnt-start.txt" ]
 # a new terminal finds the command
 env -i HOME="$HOME" /bin/zsh -lc 'command -v cairvio && cairvio --version'

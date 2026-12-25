@@ -65,6 +65,9 @@ mac:
   signIgnore: [claude-agent-sdk-darwin]
   extendInfo:
     NSAppleEventsUsageDescription: Cairvio opens a session in Terminal, and brings a program such as Godot or Blender to the front.
+    NSDocumentsFolderUsageDescription: One of your projects is in Documents, or you are starting a new one there.
+    NSDesktopFolderUsageDescription: One of your projects is on your Desktop.
+    NSDownloadsFolderUsageDescription: Something you opened in Cairvio is in Downloads.
     NSLocalNetworkUsageDescription: Cairvio shows your app on your own phone, on the same Wi-Fi.
 linux:
   target: dir

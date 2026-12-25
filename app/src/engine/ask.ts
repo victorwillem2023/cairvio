@@ -151,10 +151,12 @@ function words(ask: string): Set<string> {
   return out;
 }
 
-/** An architecture proposal waiting for the owner's approval. */
+/** Owner-only Cairvio confirmations that should be a button right in Cairvio instead of a terminal command. */
 function archProposal(clean: string): Choice[] {
   const n = /\barch\b[^\n]*--approve\s+(\d+)\b/i.exec(clean)?.[1] ?? (/\bterminal\b/i.test(clean) && /\bapprove\b/i.test(clean) ? /\bproposal\s+(\d+)\b/i.exec(clean)?.[1] : undefined);
-  return n ? [{ key: `arch-approve:${n}`, label: `Approve Proposal ${n}`, main: true }] : [];
+  if (n) return [{ key: `arch-approve:${n}`, label: `Approve Proposal ${n}`, main: true }];
+  if (/--ok-loosened\b/i.test(clean)) return [{ key: 'ok-loosened', label: 'Accept looser rules', main: true }];
+  return [];
 }
 
 /** The buttons for a question. The agent may only commit or push after those very words, and takes a bare yes for a commit too: so in doubt there is none, and the person types. */

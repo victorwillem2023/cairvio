@@ -8,7 +8,7 @@ import { basename, delimiter, dirname, extname, isAbsolute, join, relative, reso
 import { fileURLToPath } from 'node:url';
 import { getSessionMessages, query as askClaude } from '@anthropic-ai/claude-agent-sdk';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, shell, type IpcMainInvokeEvent } from 'electron';
-import { approveProposal } from '../engine/arch';
+import { acceptLoosened, approveProposal } from '../engine/arch';
 import { askAdvice } from '../engine/advice';
 import { ask, askings, before, drawn, extras, who } from '../engine/asking';
 import { lookAtExtra, switchExtra } from '../engine/extras';
@@ -390,12 +390,12 @@ const tools: Tools = {
     },
     left: async (project, c) => leftIn(project, c, await folderOf(project, c.topic).catch(() => null)),
     loose: async (project, topic) => { const folder = await folderOf(project, topic); return folder ? looseIn(folder, askCairvio) : null; },
-    // Cairvio takes a yes to looser rules only from someone who types it, so that no agent can give it
-    type: async (project, topic) => { const folder = await folderOf(project, topic); if (!folder) return; if (demo) void askCairvio(folder, ['practice-yes'], 1); else terminalWith(folder, [...inTerminal(), 'gate', '--ok-loosened']); },
+    // Cairvio takes a yes to looser rules only from the owner's click here, never from an agent
+    type: async (project, topic) => { const folder = await folderOf(project, topic); if (!folder) return; if (demo) void askCairvio(folder, ['practice-yes'], 1); else await acceptLoosened(folder, askCairvio); },
     yes: (project, host) => allowShelf.keep(project, { yes: [...new Set([...(allowShelf.get(project).yes ?? []), host])] }),
   },
   shelve: (session, id, src) => shelf.keep(session, id, src),
-  around, approveArch: (project, n) => { if (!demo) approveProposal(mayChange(project), n); measured.delete(project); },
+  around, approveArch: (project, n) => { if (!demo) approveProposal(mayChange(project), n); measured.delete(project); }, acceptLoosened: async (project, topic) => { const folder = (topic && await folderOf(project, topic)) || mayChange(project); if (!demo) await acceptLoosened(folder, askCairvio); },
   quiet: {
     has: (project, spot) => !worse(spot, store.aside(project, `card in ${spot.part}`)),
     keep: (project, spot) => store.setAside(project, `card in ${spot.part}`, spot),
@@ -827,8 +827,8 @@ handle('review-draw', async (project: string, id: string) => {
 handle('review-start', async (project: string, id: string, other?: boolean): Promise<string | null> => {
   const a = (await reviews(project)).find((r) => r.id === id);
   if (!a) throw Error('This is not up to date anymore. Open “What’s next” again.');
-  // Only the person can change the map, by typing yes in a terminal of their own. The window only opens it.
-  if (a.do === 'decide') { terminalWith(mayChange(project), [...inTerminal(), 'arch', '--approve', String(a.proposal)]); measured.delete(project); return null; }
+  // Only the person can change the map, by clicking here; never an agent.
+  if (a.do === 'decide') { if (!demo && a.proposal !== undefined) approveProposal(mayChange(project), a.proposal); measured.delete(project); return null; }
   const own = begunBy(a, other === true);
   const words = own?.words ?? STARTS[a.do as keyof typeof STARTS];
   const name = a.do === 'review-part' && a.id.includes('/') ? nameOf(a.id, await namesIn(project)) : a.id;

@@ -1,11 +1,13 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { readConfig, updateConfig } from '../../../payload/workflow/tools/lib/config.mjs';
 import { OK_FILE, acceptText, looserRules } from '../../../payload/workflow/tools/lib/loosened.mjs';
 import { mapProblems, staleNotes, withModuleNote } from '../../../payload/workflow/tools/lib/modules.mjs';
 import { PROPOSALS_DIR, listProposals, setState } from '../../../payload/workflow/tools/lib/proposals.mjs';
 
 interface Proposal { number: number; title: string; path: string; state: string; map: unknown }
+
+const isStandalone = (folder: string) => existsSync(join(folder, 'cairvio.json')) && !existsSync(join(folder, 'workflow', 'config'));
 
 /**
  * Approves a waiting architecture proposal directly from the Cairvio window (never callable by an agent).
@@ -23,7 +25,7 @@ export function approveProposal(project: string, n: number): 'approved' | 'alrea
   if (bad.length) throw Error(`Proposal ${n} has problems and can’t be approved: ${bad.join('; ')}`);
   const today = new Date().toISOString().slice(0, 10);
   const read = (rel: string) => { const f = join(project, rel); return existsSync(f) ? readFileSync(f, 'utf8') : null; };
-  const standalone = existsSync(join(project, 'cairvio.json')) && !existsSync(join(project, 'workflow', 'config'));
+  const standalone = isStandalone(project);
   const archFile = join(project, '.cairvio', 'arch-modules.json');
   const before = standalone ? (existsSync(archFile) ? JSON.parse(readFileSync(archFile, 'utf8')) : null) : ((readConfig as (d: string) => { modules?: unknown })(project).modules ?? null);
   const looser = (looserRules as (a: unknown, b: unknown, keys: string[]) => string[])({ modules: before }, { modules: p.map }, ['modules']);
@@ -39,9 +41,32 @@ export function approveProposal(project: string, n: number): 'approved' | 'alrea
   }
   if (looser.length) {
     const okRel = standalone ? '.cairvio/loosened-ok.json' : (OK_FILE as string);
-    if (standalone) mkdirSync(join(project, '.cairvio'), { recursive: true });
+    mkdirSync(dirname(join(project, okRel)), { recursive: true });
     writeFileSync(join(project, okRel), (acceptText as (l: string[], cur: string | null, d: string) => string)(looser, read(okRel), today));
   }
   writeFileSync(p.path, (setState as (t: string, s: string) => string)(readFileSync(p.path, 'utf8'), `approved ${today}`));
   return 'approved';
+}
+
+const LOOSENED_HEAD = 'This change loosens the code rules:';
+
+/**
+ * Accepts loosened rules directly from the Cairvio window (never callable by an agent), equivalent to `cairvio gate --ok-loosened`.
+ */
+export async function acceptLoosened(folder: string, ask: (cwd: string, args: string[], seconds: number) => Promise<string>): Promise<'accepted' | 'already'> {
+  const out = await ask(folder, ['gate', '--ok-loosened'], 40);
+  const lines = out.split(/\r?\n/);
+  const from = lines.indexOf(LOOSENED_HEAD);
+  if (from < 0) {
+    if (lines.some((l) => l.startsWith('nothing loosened'))) return 'already';
+    throw Error('Cairvio couldn’t read what rules were loosened.');
+  }
+  const open: string[] = [];
+  for (const l of lines.slice(from + 1)) { if (!l.startsWith('  ')) break; open.push(l.slice(2)); }
+  if (!open.length) return 'already';
+  const okFile = join(folder, isStandalone(folder) ? '.cairvio/loosened-ok.json' : (OK_FILE as string));
+  mkdirSync(dirname(okFile), { recursive: true });
+  const current = existsSync(okFile) ? readFileSync(okFile, 'utf8') : null;
+  writeFileSync(okFile, (acceptText as (l: string[], cur: string | null, d: string) => string)(open, current, new Date().toISOString().slice(0, 10)));
+  return 'accepted';
 }

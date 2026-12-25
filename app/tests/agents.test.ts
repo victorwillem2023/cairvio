@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 import { handovers, Locals, seeker } from '../src/main/agents';
-import { approveProposal } from '../src/engine/arch';
+import { acceptLoosened, approveProposal } from '../src/engine/arch';
 import { giveSteps } from '../src/engine/roles';
 import { putStopPoints } from '../src/engine/computer';
 import { Session, type AgentQuery, type Tools } from '../src/engine/session';
@@ -182,4 +182,14 @@ test('approveProposal approves a waiting proposal directly in Cairvio without a 
   expect(JSON.parse(readFileSync(join(dir, '.cairvio/arch-modules.json'), 'utf8'))).toEqual(map);
   expect(readFileSync(file, 'utf8')).toMatch(/State: approved \d{4}-\d\d-\d\d/);
   expect(approveProposal(dir, 1)).toBe('already');
+});
+
+test('acceptLoosened writes loosened-ok.json directly in Cairvio without a terminal', async () => {
+  const dir = temp();
+  writeFileSync(join(dir, 'cairvio.json'), '{"schemaVersion":1}\n');
+  const ask = async () => 'This change loosens the code rules:\n  baseline modules: 34 files\nOnly the owner accepts this.';
+  expect(await acceptLoosened(dir, ask)).toBe('accepted');
+  const ok = JSON.parse(readFileSync(join(dir, '.cairvio/loosened-ok.json'), 'utf8')) as { ok: unknown[] };
+  expect(JSON.stringify(ok.ok)).toContain('baseline modules: 34 files');
+  expect(await acceptLoosened(dir, async () => 'nothing loosened that you have not accepted')).toBe('already');
 });

@@ -545,9 +545,10 @@ describe('the question at the end of a turn', () => {
       'Does this look broken on your phone too?', 'Which approval screen do you mean?', 'Who approves a new rider?', '1. Which colour should late rides get?\n2. Shall I go ahead?', 'Shall I build it? Or do you want me to draw it first?',
     ]) expect([ask, keys(ask) ?? []]).toEqual([ask, []]);
   });
-  it('offers a button to approve an architecture proposal right in Cairvio', () => {
+  it('offers buttons to approve an architecture proposal or accept looser rules right in Cairvio', () => {
     expect(keys('Please run this command in the project folder:\n`cairvio arch --approve 1`\n\nNeeded from you: let me know once you have run that command.')).toEqual(['arch-approve:1']);
     expect(keys('Needed from you: read Proposal 2 and approve or decline it in your terminal.')).toEqual(['arch-approve:2']);
+    expect(keys('Cairvio asks you to confirm that once in your own terminal:\n`cairvio gate --ok-loosened`\n\nNeeded from you: run that confirmation in your terminal when ready.')).toEqual(['ok-loosened']);
   });
   it('sends the word a commit or a push waits for, never a bare yes', () => {
     expect(keys('Do you want me to commit this change to the ring?')).toEqual(['done']);

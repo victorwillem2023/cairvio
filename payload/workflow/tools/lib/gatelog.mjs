@@ -1,6 +1,6 @@
 // What each check of the gate stopped and what it cost in time, a line per run in git's common folder (cairvio-gate-runs.jsonl):
 // no commit, and every session folder of the project writes to the same file. So "does this check still help?" is answered with
-// numbers. Only names, times and the branch are kept, never what a check printed: that could hold a secret.
+// numbers. Only names, times, the branch and git's mark of the files are kept, never what a check printed: that could hold a secret.
 import { appendFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 
 export const FILE = 'cairvio-gate-runs.jsonl';
@@ -13,7 +13,7 @@ const linesOf = (file) => (existsSync(file) ? readFileSync(file, 'utf8').split('
 export const readRuns = (file) => linesOf(file).slice(-KEEP)
   .map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(isRun);
 
-/** Adds one run: { at, branch, ship, took: { check: seconds }, stopped: check or null, advised: [check] }. `took`: the checks that really ran. */
+/** Adds one run: { at, branch, ship, took: { check: seconds }, stopped: check or null, advised: [check], tree: git's mark of the files }. `took`: the checks that really ran. */
 export function recordRun(file, run) {
   appendFileSync(file, `${JSON.stringify(run)}\n`);
   // shortened once in thousands of runs, in one step: session folders add lines at the same time

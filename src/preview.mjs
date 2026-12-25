@@ -18,7 +18,7 @@ function status(context, project) {
   console.log('Main      ' + context.mainWorktreeRoot);
   console.log('Branch    ' + branch);
   console.log('Changes   ' + changes.length);
-  console.log('Guided setup: ask your agent to run cairvio skill show setup and follow it with you.');
+  if (context.worktreeRoot === context.mainWorktreeRoot) console.log('Guided setup: ask your agent to run cairvio skill show setup and follow it with you.');
 }
 
 export function search(project, words) {
@@ -31,6 +31,15 @@ export function search(project, words) {
     if (!(error instanceof BoardError && error.gh)) throw error;
     console.log(`board (warning): ${error.message} Carrying on without the board.`);
   }
+}
+
+/** The second half of `cairvio status`: where the work in this folder stands. What can't be read is said, and never costs the rest. */
+export async function whereIs(context, project) {
+  if (project.profile === 'minimal') return;
+  (await import('./runtime.mjs')).bind(context, project, { noRecordPass: true });
+  const { whereLines } = await import('../payload/workflow/tools/lib/whereami.mjs');
+  try { for (const line of whereLines({ dir: context.worktreeRoot, main: context.mainWorktreeRoot })) console.log(line); }
+  catch (error) { console.log(`Where this work stands couldn't be read: ${error.message.split('\n')[0]}`); }
 }
 
 export function run(command, context, project) {

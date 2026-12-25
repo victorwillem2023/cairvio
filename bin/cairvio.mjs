@@ -213,7 +213,11 @@ async function main(rawArgs) {
 
   process.chdir(stay || context.projectRoot);
 
-  if (verb === 'status' && !rest.length) return (await import('../src/preview.mjs')).run('status', context, project);
+  if (verb === 'status' && !rest.length) {
+    const preview = await import('../src/preview.mjs');
+    preview.run('status', context, project);
+    return preview.whereIs(context, project);
+  }
   if (verb === 'status') return (await import('../src/runtime.mjs')).runTool('status', context, project, rest);
   if (verb === 'doctor' && !rest.length) return (await import('../src/runtime.mjs')).doctor(context, project);
   if (verb === 'levels') return (await import('../src/runtime.mjs')).levels(context, project, rest);

@@ -1,6 +1,8 @@
 import { expect, it, vi } from 'vitest';
 import { lastWords } from '../src/engine/glance';
 import { markOf } from '../src/engine/offers';
+import { practice, practiceSignIn } from '../src/engine/practice';
+import { Session } from '../src/engine/session';
 import type { Line } from '../src/engine/timeline';
 import { handleGlance } from '../src/main/glance';
 import { inShort, readsIn, shotsIn } from '../src/shared/glance';
@@ -12,30 +14,51 @@ const typed = (...all: string[]) => all.map(markOf);
 
 it('says what the person typed last, and never what a button sent for them', async () => {
   const lines = [line('user', 'Make the steep part red'), line('assistant', 'The steep part is **red** now.'), line('user', 'Go on with the plan of the agent')];
-  expect(await lastWords(of({ typed: typed('Make the steep part red') }), [], async () => lines)).toEqual({ you: 'Make the steep part red', it: 'The steep part is red now.' });
-  // from before Cairvio kept what was typed, nobody knows whose words they are
+  expect(await lastWords(of({ said: 'And thicker' }), [], async () => lines)).toEqual({ you: 'And thicker', it: 'The steep part is red now.' });
+  // from before the last words were kept
+  expect((await lastWords(of({ typed: typed('Make the steep part red') }), [], async () => lines.slice(0, 2))).you).toBe('Make the steep part red');
+  expect((await lastWords(of({ typed: typed('Make the steep part red') }), [], async () => lines)).you).toBeUndefined();
+  // said twice: the marks hold it once, at its first place
+  expect((await lastWords(of({ typed: typed('yes', 'Bigger') }), [], async () => [line('user', 'yes'), line('user', 'Bigger'), line('user', 'yes')])).you).toBeUndefined();
+  // it can't be quoted, and an older answer isn't the last one
+  expect(await lastWords(of({ said: '', typed: typed('yes') }), [], async () => [line('user', 'yes'), line('assistant', 'Old.'), line('assistant', '```\ncode\n```')])).toEqual({});
+  // they typed something later, while the agent worked, and the saved talk doesn't have it
+  expect(await lastWords(of({ typed: typed('Make the steep part red', 'In blue') }), [], async () => lines)).toEqual({ it: 'The steep part is red now.' });
   expect(await lastWords(of(), [], async () => lines)).toEqual({ it: 'The steep part is red now.' });
 });
 
-it('looks in an older part of the talk only for what the newest one does not have', async () => {
+it('keeps what was typed last with the session, and not what a button said', () => {
+  const s = new Session({ id: 's', project: '/p', title: 'T', state: 'quiet', stages: [], updated: 0 }, { query: practice(0), history: async () => [], signIn: practiceSignIn, changed: () => {} });
+  s.say('Make it **blue**', [], false, [], true);
+  s.say('And round', [], false, [], true);
+  s.say('Go on', [], true);
+  expect(s.info.said).toBe('And round');
+  s.say('```\nTypeError in __init__.py\n```', [], false, [], true);
+  expect(s.info.said).toBe('');
+  s.say('Look at `__init__.py`', [], false, [], true);
+  expect(s.info.said).toBe('Look at __init__.py');
+  s.close();
+});
+
+it('looks in an older part of the talk only when the newer one was read and does not have it', async () => {
   const parts = [[line('user', 'Bigger buttons'), line('assistant', 'Old answer.')], [line('assistant', 'New answer.')]];
   const part = vi.fn(async (nth: number) => parts[nth]!), earlier = [{ agent: 'claude' as const, agentId: 'old' }];
   expect(await lastWords(of({ earlier, typed: typed('Bigger buttons') }), [], part)).toEqual({ you: 'Bigger buttons', it: 'New answer.' });
   part.mockClear();
   expect(await lastWords(of({ earlier }), [], part)).toEqual({ it: 'New answer.' });
   expect(part.mock.calls).toEqual([[1]]);
+  // the newest part is gone, so nobody knows what was said last
+  expect(await lastWords(of({ earlier, typed: typed('Bigger buttons') }), [], async (n) => (n ? [] : parts[0]!))).toEqual({});
   // closed right after a hand-over to a fresh session: there is no newer part yet
   const { agentId: _none, ...over } = of({ earlier });
   expect(await lastWords(over, [], part)).toEqual({ it: 'Old answer.' });
 });
 
-it('takes the talk that is still in the program, and words the agent never heard', async () => {
+it('takes the talk that is still in the program', async () => {
   const part = vi.fn(async () => []);
-  expect(await lastWords(of({ typed: typed('Stop here', 'And blue') }), [{ id: '1', kind: 'you', text: 'Stop here' }, { id: '2', kind: 'you', text: 'And blue', heard: 'back' }], part)).toEqual({ you: 'Stop here' });
-  expect(part).not.toHaveBeenCalled();
-  expect((await lastWords(of({ typed: typed('And blue'), unheard: { text: 'And blue', why: { kind: 'offline' } } }), [], part)).you).toBe('And blue');
   // a plan that waits is its last answer too
   expect(await lastWords(of(), [{ id: '1', kind: 'say', text: 'I look first.' }, { id: '2', kind: 'plan', text: 'Five routes.', state: 'open' }], part)).toEqual({ it: 'Five routes.' });
+  expect(part).not.toHaveBeenCalled();
   expect(await lastWords(of(), [], async () => { throw Error('gone'); })).toEqual({});
 });
 
@@ -43,6 +66,8 @@ it('shows its last pictures with those of the app at the end, and what can be re
   const s = of({ stages: ['commit'], made: [{ id: 'plan 1', kind: 'plan', name: 'Old' }, ...['a', 'b', 'c'].map((x) => ({ id: `picture ${x}`, kind: 'picture' as const, name: x })), { id: 'plan 2', kind: 'plan', name: 'New' }], seen: [{ id: 'x', at: 1, page: '/', frames: 1, state: 'right' }, { id: 'y', at: 2, page: '/map', frames: 1, state: 'right' }], changes: [{ areas: [{ files: [{ path: 'docs/CLIMB.md', name: 'Climb', kind: 'new' }, { path: 'docs/GONE.md', name: 'Gone', kind: 'gone' }, { path: 'src/a.ts', name: 'A', kind: 'new' }] }] }] as never });
   expect(shotsIn(s).map((x) => x.id)).toEqual(['picture b', 'picture c', 'x', 'y']);
   expect(readsIn(s).map((m) => m.name)).toEqual(['New', 'Climb']);
+  // two folders with the same page
+  expect(readsIn({ ...s, changes: [...s.changes!, ...s.changes!] }).map((m) => m.name)).toEqual(['New', 'Climb']);
   expect(readsIn({ ...s, stages: [] }).map((m) => m.name)).toEqual(['New']);
 });
 
@@ -64,4 +89,9 @@ it('reads a closed session once, where its talk is kept, and opens nothing', asy
   info.updated = 5;
   await run('s');
   expect(history).toHaveBeenCalledTimes(4);
+  // nothing could be read, so the next time it is tried again
+  info.updated = 6;
+  history.mockResolvedValue([]);
+  await run('s'); await run('s');
+  expect(history).toHaveBeenCalledTimes(8);
 });

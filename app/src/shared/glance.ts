@@ -19,13 +19,17 @@ export const shotsIn = (s: SessionInfo): Shot[] => [
 
 /** What can be read again: the plan that was approved last, and its pages. */
 export function readsIn(s: SessionInfo): Made[] {
-  const all = thingsOf(s), plan = all.findLast((m) => m.kind === 'plan');
+  // two folders of one session can both hold the same page
+  const all = [...new Map(thingsOf(s).map((m) => [m.id, m])).values()], plan = all.findLast((m) => m.kind === 'plan');
   return [...(plan ? [plan] : []), ...all.filter((m) => m.kind === 'page' || m.kind === 'link')];
 }
 
+/** So much of what the person typed last is kept. */
+export const YOU = 220;
+
 /** A text as one plain line, cut at a word. */
 export function inShort(text: string, most: number): string {
-  const flat = text.replace(/```[\s\S]*?(?:```|$)/g, ' ').replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, '$1').replace(/^\s*(?:#+|[-*>]|\d+\.)\s+/gm, '').replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').trim();
+  const flat = text.replace(/```[\s\S]*?(?:```|$)/g, ' ').replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, '$1').replace(/^\s*(?:#+|[-*>]|\d+\.)\s+/gm, '').replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim();
   if (flat.length <= most) return flat;
   const cut = flat.slice(0, most), space = cut.lastIndexOf(' ');
   return `${(space > most / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.]+$/, '')}…`;

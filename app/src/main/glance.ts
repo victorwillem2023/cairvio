@@ -37,7 +37,8 @@ export function handleGlance(handle: Handle, { sessions, open, toolsFor, talks }
       return old ? keptPart(join(talks, id), nth) : [];
     });
     known.set(key, words);
-    words.catch(() => known.delete(key));
+    // what couldn't be read now is tried again the next time
+    words.then((w) => { if (!w.it) known.delete(key); }, () => known.delete(key));
     if (known.size > KEPT) known.delete(known.keys().next().value!);
     return words;
   });

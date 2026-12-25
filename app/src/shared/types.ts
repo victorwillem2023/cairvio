@@ -773,6 +773,8 @@ export interface SessionInfo {
   answered?: Record<string, 'yes' | 'always' | 'no'>;
   /** Marks of what the person typed themselves, so only that can count as something they like. */
   typed?: string[];
+  /** What they typed last, in short. Empty: it can't be quoted as theirs. Left out: from before this was kept. */
+  said?: string;
   card?: number;
   /** The agent's own id, so the same session opens in a terminal too. */
   agentId?: string;

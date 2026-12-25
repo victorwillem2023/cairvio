@@ -21,6 +21,7 @@ import { repoAt } from './shut';
 import { headOf, isSpike, spikeIn, threwAway } from './spike';
 import { openLine } from './live';
 import { find, madeOf, together } from './made';
+import { inShort, YOU } from '../shared/glance';
 import { judging, lookAtIt, lookedIn, type Shown } from './seen';
 import { add, applyLine, cut, empty, withChanges, withEffect, withIntent, withSeen, lookingAt, withoutChanges, withSecond, sentBack, stuckOn, isAsked, PASSED, pictureName, youSaid, type Line, type Running, type Timeline } from './timeline';
 import { stepFor, UNSURE, WORDS } from './steps';
@@ -503,7 +504,7 @@ export class Session {
     this.offers.passCards();
     if (!this.t.items.length) this.info.pressed ??= [];
     if (button) this.press(withoutPointed(words));
-    if (typed && !button) this.info.typed = [...new Set([...(this.info.typed ?? []), markOf(withoutPointed(words))])].slice(-MOST_TYPED);
+    if (typed && !button) { this.info.typed = [...new Set([...(this.info.typed ?? []), markOf(withoutPointed(words))])].slice(-MOST_TYPED); this.info.said = inShort(withoutPointed(words), YOU); }
     const musts = this.work.waits && (plainYes(words) || agreed(words, false)) ? this.vows.musts() : null;
     this.t = youSaid(this.t, withoutPointed(words), pointed.map(({ files: _files, ...p }) => p));
     if (!button && !pointed.length && (this.info.state === 'working' || this.helped.length) && this.run?.query && !this.pending.length && asksIfBusy(words)) {
@@ -543,7 +544,7 @@ export class Session {
     if (q.kind === 'reach') return this.heeds.allow(q.ask, keys[0] ?? '');
     if (q.kind === 'style') { q.values.forEach((v) => this.heeds.heeded(styleKey(v))); this.say(keys[0] === 'new' ? NEW_STYLE : MY_STYLE); return; }
     if (q.kind === 'reply' && keys[0] === 'repair') { this.say(MEND(this.work.failing.map((c) => c.label)), [], true); return; }
-    if (q.kind === 'reply' && q.each && !q.choices.some((c) => c.key === keys[0])) { const said = answersTo(q.each, keys); if (said) { const pressed = [...this.answered, ...q.each.flatMap((e, i) => (keys.some((k) => k.startsWith(`${i}:`) || k.startsWith(`${i}=`)) ? [e.text] : []))]; this.say(said); this.answered = pressed; } return; }
+    if (q.kind === 'reply' && q.each && !q.choices.some((c) => c.key === keys[0])) { const said = answersTo(q.each, keys); if (said) { const pressed = [...this.answered, ...q.each.flatMap((e, i) => (keys.some((k) => k.startsWith(`${i}:`) || k.startsWith(`${i}=`)) ? [e.text] : []))]; this.info.said = ''; this.say(said); this.answered = pressed; } return; }
     const opens = q.kind === 'reply' && q.choices.some((c) => c.key === keys[0]) ? this.pulls.yes(keys[0]!) : null;
     if (opens) { this.say(opens); return; }
     // a button that Cairvio added or kept answers nothing the agent asked last, so its words say themselves what they are for

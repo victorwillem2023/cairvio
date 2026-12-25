@@ -270,6 +270,8 @@ export function App() {
   const family = !unmade && linked.some((l) => l.path === path) ? linked : [];
   const visitPlace = (p: Where) => { setOpenId(null); setPage(null); setDrawn(null); setDrawnIn(null); setKind(null); setSettingsAt('general'); setPlace(p); setVisit((n) => n + 1); };
   const says = !openId && !unmade && SAYS.includes(place) && !(open && isPlaying(open));
+  /** Opens a page of the docs of a project, also of a part that was never opened here. */
+  const openPage = (at: string, p: string) => { const to = (all = projects) => { arrive(at, all); visitPlace('docs'); setOf(at); setPage(p); }; if (projects.some((x) => x.path === at)) to(); else void cairvio.projects().then((l) => { setProjects(l); to(l); }); };
   const toProject = () => visitPlace('project');
   const toAgents = () => { visitPlace('settings'); setSettingsAt('agents'); };
   return (
@@ -278,7 +280,7 @@ export function App() {
         projects={projects.map(named)} project={named(project)} unmade={waiting} start={open} onStart={(id) => { setOpenId(null); setUnmade(id ?? 'new'); setPlace('start'); }} linked={family} under={under} whole={all} onWhole={() => { if (top) go(top, undefined, true); }} onLinked={openLinked} sessions={sessions} openId={openId}
         onProject={go} onAdd={() => setOpening(true)} onThrow={() => setAsking('throw')} binned={bin.length} onBin={() => setAsking('bin')} onOpen={(id) => { if (id) show(id); else { // back from a session in one part, to the board of all of them
           if (whole && top && path !== top) go(top); setOpenId(null); setPlace('board'); setVisit((n) => n + 1); } }}
-        onPage={(at, p) => { arrive(at); visitPlace('docs'); setPage(p); }} onShut={(id) => void close(id)} place={place} onPlace={visitPlace} onFind={() => setFinding(true)} onOwn={() => void own()}
+        onPage={openPage} onShut={(id) => void close(id)} place={place} onPlace={visitPlace} onFind={() => setFinding(true)} onOwn={() => void own()}
       />
       {!ownWhy && unsaved && <p className="notice over" role="alert"><span>Cairvio can’t save your list of projects and sessions. Another program, or the folder protection of Windows, keeps this file shut: {unsaved}. Keep Cairvio open until that is over, or what is new in the list is lost.</span><button className="tool" aria-label="Close" onClick={() => setUnsaved('')}><Icon name="close" size={14} /></button></p>}
       {ownWhy && <p className="notice over" role="alert">{ownWhy}<button className="tool" aria-label="Close" onClick={() => setOwnWhy('')}><Icon name="close" size={14} /></button></p>}

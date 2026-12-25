@@ -67,7 +67,7 @@ import { Reviewers } from '../engine/reviewer';
 import { toRest, Unwatched } from '../engine/rest';
 import { handleTurns } from './turns';
 import { handleGlance } from './glance';
-import { thingsOf } from '../shared/glance';
+import { inShort, thingsOf, YOU } from '../shared/glance';
 import { practiceTurns } from '../engine/practice-turns';
 import { handleWaiting } from './waiting';
 import { allCommitted, asksFirst, finished, LEAVES, mustBeClean } from '../engine/shut';
@@ -1516,7 +1516,8 @@ const seen = handleSeen({
   shop, demo, keep: join(app.getPath('userData'), 'seen'), notes, live: (id) => (wanted === id ? live : null), handed: (id) => open.get(id)?.liveUrl, settled: beside.settled, waking: (id) => waking.get(id),
   isGame, mayChange,
 });
-handle('seen', (id: string, look: string) => seen.pictures(sessionOf(id).info.id, String(look)));
+// looking at its pictures doesn't open a session
+handle('seen', (id: string, look: string) => (store.sessions.some((s) => s.id === id) ? seen.pictures(id, String(look)) : []));
 const askPlugin = askPlugins(program);
 // a session never waits long for them
 tools.plugins = codexTools.plugins = (folder) => pluginsFor(askPlugins(program, 8000), folder);
@@ -1617,6 +1618,8 @@ async function say(id: string, text: string, found: PointedAt[], typed = false) 
   const s = sessionOf(id);
   const files = [...(s.info.beside ? await beside.filesFor(id).catch(() => []) : []), ...atop.filesFor(id)];
   if (s.info.title === UNNAMED && text.trim()) s.info.title = text.trim().split('\n')[0]!.slice(0, 80);
+  // a command is theirs too; a draft that Cairvio wrote is not, and neither is what they said before it still the last
+  s.info.said = typed ? inShort(text, YOU) : '';
   const first = projectAt(s.info.project).cairvio ? saidFirst(s.info.project, text) : null;
   if (first) {
     s.say(orderOf(first.kind, first.words), found, true, files);

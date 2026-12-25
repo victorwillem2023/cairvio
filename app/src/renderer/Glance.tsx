@@ -20,13 +20,15 @@ interface On { onOpen: () => void; onPage: (project: string, path: string) => vo
 export function Glanced({ s, off, onOpen, onPage, children }: On & { s: SessionInfo; off: boolean; children: ReactNode }) {
   const [box, setBox] = useState<DOMRect | null>(null);
   const row = useRef<HTMLDivElement>(null), timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** The keys went back from the card to its row, and that opens nothing again. */
+  const back = useRef(false);
   const soon = (show: boolean) => { clearTimeout(timer.current); timer.current = setTimeout(() => setBox(show ? row.current?.getBoundingClientRect() ?? null : null), show ? REST : LEAVE); };
   const shut = () => { clearTimeout(timer.current); setBox(null); };
   useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => { if (off) shut(); }, [off]);
   useEffect(() => {
     if (!box) return;
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') shut(); };
+    const key = (e: KeyboardEvent) => { if (e.key !== 'Escape') return; shut(); if (document.activeElement?.closest('.glance')) { back.current = true; row.current?.querySelector<HTMLElement>('.row')?.focus(); back.current = false; } };
     // the row moves away under the card
     const moved = (e: Event) => { if (e.target instanceof Node && e.target.contains(row.current)) shut(); };
     window.addEventListener('keydown', key);
@@ -37,7 +39,7 @@ export function Glanced({ s, off, onOpen, onPage, children }: On & { s: SessionI
   const left = (e: FocusEvent) => { if (!e.currentTarget.contains(e.relatedTarget) && !row.current?.matches(':hover')) shut(); };
   return (
     <div ref={row} onMouseEnter={() => { if (!off) soon(true); }} onMouseLeave={() => soon(false)} onBlur={left}
-      onFocus={(e) => { if (!off && !box && e.target.matches(':focus-visible')) soon(true); }}
+      onFocus={(e) => { if (!off && !box && !back.current && e.target.matches(':focus-visible')) soon(true); }}
       onClick={(e) => { if (!(e.target as Element).closest('.glance')) shut(); }}>
       {children}
       {box && !off && <Card s={s} box={box} onOpen={() => { shut(); onOpen(); }} onPage={(project, path) => { shut(); onPage(project, path); }} />}
@@ -81,17 +83,21 @@ function Card({ s, box, onOpen, onPage }: On & { s: SessionInfo; box: DOMRect })
   }, [box]);
   // the running app is drawn over everything, so the card stays beside it
   const left = box.right + EDGE + 4, width = Math.min(WIDTH, (document.querySelector('.live')?.getBoundingClientRect().left ?? innerWidth) - left - EDGE);
+  /** It never gets smaller while the plan opens or shuts: the mouse would stand beside it, and it would close. */
+  const [least, setLeast] = useState(0);
+  const show = (text: string | null) => { setLeast(card.current?.offsetHeight ?? 0); setPlan(text); };
   const big = shots.find((x) => x.id === picked) ?? shots.at(-1);
   const reads = readsIn(s), more = reads.length - READS;
   const read = (m: Made) => {
     if (m.kind === 'page') onPage(s.project, m.path!);
     else if (m.kind === 'link') window.open(m.url);
-    else if (plan !== null) setPlan(null);
-    else void cairvio.made.open(s.id, m.id).catch(() => '').then((text) => setPlan(text || 'This plan isn’t saved anymore.'));
+    else if (plan !== null) show(null);
+    else void cairvio.made.open(s.id, m.id).catch(() => '').then((text) => show(text || 'This plan isn’t saved anymore.'));
   };
-  const about = [s.halfway || s.stages.at(-1) === 'build' ? 'Stopped halfway' : note({ ...s, state: 'quiet' }), s.closed ? day(s.closed) : ''].filter(Boolean).join(', ');
+  // nothing is being built anymore, and no check passed since: they failed or never ran
+  const about = [note({ ...s, state: 'quiet' }).replace(/^Building$/, 'Checks not passed'), s.closed ? day(s.closed) : ''].filter(Boolean).join(', ');
   return (
-    <div ref={card} className="glance" role="group" aria-label={`What “${s.title}” worked on`} style={{ left, top, width, ...(width < NARROW ? { display: 'none' } : {}) }}>
+    <div ref={card} className="glance" role="group" aria-label={`What “${s.title}” worked on`} style={{ left, top, width, minHeight: least, ...(width < NARROW ? { display: 'none' } : {}) }}>
       {plan !== null ? <div className="leaf" tabIndex={0}><Markdown text={plan} /></div>
         : big && (big.src ? <img className="shot" src={big.src} alt={big.name} /> : <div className="shot"><span className="spin" /></div>)}
       {plan === null && shots.length > 1 && (

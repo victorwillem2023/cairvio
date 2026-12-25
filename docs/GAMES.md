@@ -117,6 +117,21 @@ Add **Balance** under Settings, Plugins. A project with a Godot game then has a 
 
 How well the players play is a guess, so trust what changes between two sets of numbers more than the count itself. The rounds don't say whether your game is fun.
 
+## Get it ready for players
+
+These things cost little on the first day and much when a game is almost done. With the free tool `godot` on, your agent knows how to build them in, and has a script that checks each one. There is no page for it: ask in the talk, for example "Check my game with a controller".
+
+| What | What the check does |
+| --- | --- |
+| Saves | Keeps a save of each version, opens all of them in the game of today, and says what a player would lose. It also tries a damaged save. |
+| Other languages | Finds text a translator can't reach and mistakes in the table. Then it opens the screens in each language, and says what is cut off or runs off the screen. |
+| Controller and own keys | Names what has no button on a controller, keys no player can change, and buttons a controller can't get to. |
+| Colour-blind players | Shows a picture of your game as they see it, and measures whether two things in it look alike. |
+
+- This works for games made in Godot. The one for colours takes a picture from any program.
+- The controller is not a real one. Play a minute with yours before you give the game to others.
+- A saved moment nobody kept can't be checked, so keep some with much in them.
+
 ## Work with the real programs
 
 ![Settings, Plugins: free tools, each with an Add button.](assets/app-tools.webp)

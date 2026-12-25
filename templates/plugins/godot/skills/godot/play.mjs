@@ -173,9 +173,10 @@ export async function ready(root) {
   });
 }
 
-/** Starts the game once with a job for play.gd. */
-export async function playOnce(root, job, { limit, most, web = false, size = '1280x720', script = 'play.gd' }) {
-  return away(async (_home, own) => {
+/** Starts the game once with a job for play.gd. `fill` puts something in the empty place to save before it starts, and `keep` looks at what the game left there. */
+export async function playOnce(root, job, { limit, most, web = false, size = '1280x720', script = 'play.gd', fill, keep }) {
+  return away(async (home, own) => {
+    fill?.(home);
     // without a screen there is a stand-in for one on Linux, where nobody's mouse is
     const screen = Boolean(win || process.platform === 'darwin' || process.env.DISPLAY || process.env.WAYLAND_DISPLAY);
     let program = godot(), args = ['--path', root, '--fixed-fps', '60', '--disable-vsync', '--script', isAbsolute(script) ? script : join(fileURLToPath(new URL('.', import.meta.url)), script)];
@@ -193,8 +194,18 @@ export async function playOnce(root, job, { limit, most, web = false, size = '12
     if (big) wrong.push(`It needed more than ${most / 1000} GB of memory and was stopped. Make it lighter.`);
     else if (late) wrong.push(`It took longer than ${limit / 1000} seconds and was stopped.`);
     else if (code && !wrong.length) wrong.push(`Godot stopped with code ${code}.\n${text.trim().split('\n').slice(-12).join('\n')}`);
+    keep?.(home);
     return { ours, errors, wrong };
   });
+}
+
+/** The folder of a game, and the file in it that helps to play it: `helper` when it is named, or else the first there is. */
+export function gameIn(folder, helper) {
+  const root = resolve(folder);
+  if (!existsSync(join(root, 'project.godot'))) throw Error(`There is no project.godot in ${root}.`);
+  const file = helper ?? HELPERS.find(f => existsSync(join(root, f))) ?? '';
+  if (file && !existsSync(join(root, file))) throw Error(`There is no ${file} in the game.`);
+  return { root, helper: file && `res://${file.replaceAll('\\', '/')}` };
 }
 
 /** The scene as text again. A line with # in a shader can have Godot open a file, and that file can hold code; scene.gd refuses it too. */
@@ -252,8 +263,6 @@ async function main([what, folder, ...rest]) {
   }
   if (!['look', 'speed', 'runs', 'who'].includes(what) || !folder) throw Error(USE);
   if (process.env.CAIRVIO_HELD) heldBy();
-  const root = resolve(folder);
-  if (!existsSync(join(root, 'project.godot'))) throw Error(`There is no project.godot in ${root}.`);
   const o = { turn: [] }, steps = [], known = what === 'look' ? ['web', 'size', 'out'] : what === 'speed' ? ['web'] : what === 'who' ? [] : ['each', 'by', 'turn', 'times', 'most', 'from'];
   for (let i = 0; i < rest.length; i++) {
     const name = /^--(.+)$/.exec(rest[i])?.[1];
@@ -266,13 +275,12 @@ async function main([what, folder, ...rest]) {
   }
   if (what === 'speed' && !steps.length) throw Error('Say what to play, like by:careful:30 or Right:20.');
   if (o.size && !SIZE.test(o.size)) throw Error('--size is like 1280x720.');
-  const helper = o.helper ?? HELPERS.find(f => existsSync(join(root, f))) ?? '';
-  if (helper && !existsSync(join(root, helper))) throw Error(`There is no ${helper} in the game.`);
-  const job = { helper: helper && `res://${helper.replaceAll('\\', '/')}`, scene: o.scene ?? '', seed: number(o.seed ?? '1', '--seed', 0, 1e9) };
+  const { root, helper } = gameIn(folder, o.helper);
+  const job = { helper, scene: o.scene ?? '', seed: number(o.seed ?? '1', '--seed', 0, 1e9) };
   if (what === 'runs') {
     if (!helper) throw Error(`To play whole games it needs a helper in the game with func state(game) and func by(game, how): ${HELPERS[0]} or ${HELPERS[1]}. SKILL.md says what goes in it.`);
-    const code = readFileSync(join(root, helper), 'utf8');
-    for (const f of ['state', 'by']) if (!new RegExp(`^func ${f}\\(`, 'm').test(code)) throw Error(`${helper} has no func ${f}.`);
+    const file = helper.slice('res://'.length), code = readFileSync(join(root, file), 'utf8');
+    for (const f of ['state', 'by']) if (!new RegExp(`^func ${f}\\(`, 'm').test(code)) throw Error(`${file} has no func ${f}.`);
   }
 
   await ready(root);

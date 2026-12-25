@@ -40,6 +40,9 @@ func by(game: Node, how: String) -> Array: return ["Right"] if how == "bold" or 
 ```
 `game` is the root of the main scene. Move the game on only by the `delta` it gets, never by the clock of the computer, or it plays differently here. Take chance from `randf()` and its kind without `randomize()`, so a run can be played again with `--seed`.
 
+## From the first day
+Three things cost little now and much when a game is almost done. Each has a skill with a script that checks: `godot:controls` (a controller, keys the player chooses, colour-blind players), `godot:translate` (all text in one table) and `godot:saves` (a save survives each update). Read one when the game gets its first controls, its first words or its first save.
+
 ## One effect or material
 `film.mjs` beside this file has Godot film one by itself, in an empty game: `node <folder>/film.mjs show <game>/fx/fire.tscn [--web]` puts `dark.webp` and `day.webp` in a folder `film` beside it, 3 seconds in 36 pictures. Leave `film` out of the commit. It takes only what is seen: an effect with a script in it is refused. The person can keep one for their other games, in Cairvio's Collection.
 

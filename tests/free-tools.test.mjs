@@ -468,5 +468,23 @@ test('a character stands in a scene of its game, and nothing in the game changes
   assert.equal(readFileSync(out).toString('latin1', 8, 12), 'WEBP');
   for (const [f, text] of Object.entries(files)) assert.equal(readFileSync(join(dir, f), 'utf8'), text);
   await assert.rejects(show(dir, 'res://characters/nel.tscn', 'res://flat.tscn', out), /nothing in 3D/);
+  // one of its movements, as a film
+  await assert.rejects(show(dir, 'res://characters/nel.tscn', 'res://level.tscn', out, 'walk'), /no movement with the name walk/);
+  writeFileSync(join(dir, 'characters/bo.tscn'), `${box.replace('[node name="N"', '[sub_resource type="Animation" id="w"]\nlength = 0.8\ntracks/0/type = "value"\ntracks/0/path = NodePath("M:position")\ntracks/0/keys = { "times": PackedFloat32Array(0, 0.8), "transitions": PackedFloat32Array(1, 1), "update": 0, "values": [Vector3(0, 0, 0), Vector3(0, 1, 0)] }\n[sub_resource type="AnimationLibrary" id="l"]\n_data = { &"walk": SubResource("w") }\n[node name="N"')}[node name="P" type="AnimationPlayer" parent="."]\nlibraries = { &"": SubResource("l") }\n`);
+  const film = await show(dir, 'res://characters/bo.tscn', 'res://level.tscn', out, 'walk', '0.6');
+  assert.deepEqual([film.frames, Math.round(film.seconds * 10)], [24, 8]);
   await assert.rejects(show(dir, 'res://../nel.tscn', 'res://level.tscn', out), /There is no/);
+});
+
+test('without Blender, or with its window open, a movement is not put in a model', { skip: process.platform === 'win32' && 'it uses a shell script' }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'put-move-')), script = join(kit, 'templates/plugins/characters/skills/characters/put.mjs');
+  try {
+    for (const f of ['nel.blend', 'move.json', 'nel.glb']) writeFileSync(join(dir, f), 'as it was');
+    const run = (body, name = 'stand-in') => { if (body) writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 }); return spawnSync(process.execPath, [script, ...['nel.blend', 'move.json', 'nel.glb'].map(f => join(dir, f))], { encoding: 'utf8', env: { ...process.env, PATH: '/usr/bin:/bin', BLENDER: body ? join(dir, name) : '' } }); };
+    if (!existsSync('/usr/bin/blender')) assert.match(run('').stderr, /not found/);
+    assert.match(run('echo "@wrong There is no skeleton."; exit 1').stderr, /^There is no skeleton\.\n$/);
+    assert.match(run('echo Traceback; exit 1').stderr, /couldn’t do this[^]*Traceback/);
+    assert.deepEqual(JSON.parse(run('echo "@done {\\"by\\": \\"Blender 5\\"}"').stdout), { by: 'Blender 5' });
+    assert.equal(readFileSync(join(dir, 'nel.glb'), 'utf8'), 'as it was');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

@@ -16,6 +16,7 @@ import type { Play } from './played';
 import type { Given, StormApi } from './storm';
 import type { CastApi } from './cast';
 import type { SoundsApi } from './sounds';
+import type { MovesApi } from './moves';
 import type { TaleApi } from './tale';
 import type { BalanceApi } from './balance';
 import type { BrandApi } from './brand';
@@ -1287,6 +1288,7 @@ export interface Api {
   /** The story of a game, on the page that the Story plugin brings. */
   tale: TaleApi;
   cast: CastApi;
+  moves: MovesApi;
   /** The sounds of a game, on the page that the Music plugin brings. */
   sounds: SoundsApi;
   /** The numbers of a game and the AI players that try them, on the page that the Balance plugin brings. */

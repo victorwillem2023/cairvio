@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { drawLook, outline, tallOf, wideOf, type Cast as All, type Look, type Member, type Way } from '../shared/cast';
 import type { Mood, View } from '../shared/figure';
 
-export type Tab = 'sheet' | 'three' | 'game';
+export type Tab = 'sheet' | 'three' | 'moves' | 'game';
 /** What each page about one character gets. */
 export interface CastProps {
   m: Member; cast: All; project: string; busy: string; change: (how: (m: Member) => Member, tag?: string) => void; onBoard: () => void;

@@ -58,15 +58,15 @@ export class Shots {
   /** Nobody waits for it anymore: the person left the page, or closes the window. */
   stop(project?: string) { for (const [p, c] of this.running) if (project === undefined || p === project) c.abort(); }
 
-  /** The last picture of someone in a scene. `make`: has the engine make a new one first. */
-  async of(project: string, key: string, asked: string, make: boolean): Promise<InGame> {
+  /** The last picture of someone in a scene, or the last film of one of their movements. `make`: has the engine make a new one first. */
+  async of(project: string, key: string, asked: string, make: boolean, move?: { name: string; metres: number }): Promise<InGame> {
     const game = godotIn(project), file = readCast(project).people.find((m) => m.key === key)?.file;
     if (!game || !file) throw Error('There is nothing in the game yet to show.');
     const scenes = scenesOf(game), scene = scenes.includes(asked) ? asked : scenes[0] ?? '';
     if (!scene) return { scenes, scene };
     const character = relative(game, join(project, file)).replaceAll('\\', '/');
     if (character.startsWith('..')) throw Error(`${file} is outside the folder of the game, so Godot can’t open it. Ask your agent to put it in the game.`);
-    const id = createHash('sha256').update(JSON.stringify([project, key, scene])).digest('hex').slice(0, 24), [picture, facts] = [join(this.dir, `${id}.webp`), join(this.dir, `${id}.json`)];
+    const id = createHash('sha256').update(JSON.stringify([project, key, scene, ...(move ? [move.name] : [])])).digest('hex').slice(0, 24), [picture, facts] = [join(this.dir, `${id}.webp`), join(this.dir, `${id}.json`)];
     const now = () => createHash('sha256').update(readFileSync(join(game, 'project.godot'))).update(printOfAll(game, [character, scene])).digest('hex');
     if (make) {
       // one at a time: each of them starts a whole game
@@ -77,7 +77,7 @@ export class Shots {
         mkdirSync(this.dir, { recursive: true });
         const next = join(this.dir, `${id}.next.webp`), of = now();
         try {
-          const { errors, ...made } = JSON.parse((await this.show([game, `res://${character}`, `res://${scene}`, next], stop.signal)).trim().split('\n').at(-1)!) as Omit<Shot, 'src' | 'at'> & { errors: string[] };
+          const { errors, ...made } = JSON.parse((await this.show([game, `res://${character}`, `res://${scene}`, next, ...(move ? [move.name, String(move.metres)] : [])], stop.signal)).trim().split('\n').at(-1)!) as Omit<Shot, 'src' | 'at'> & { errors: string[] };
           renameSync(next, picture);
           saveFile(facts, JSON.stringify({ ...made, ...(errors?.length ? { errors } : {}), at: Date.now(), of }));
         } finally { rmSync(next, { force: true }); }

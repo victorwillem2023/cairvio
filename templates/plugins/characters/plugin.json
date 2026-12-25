@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "characters",
   "version": "1.0.0",
-  "description": "A sheet for everyone in your game: how they look from the front, side and back, with their colours and height. Your agent makes the 3D model or the sprites from it, and Godot shows them in your own scene.",
+  "description": "A sheet for everyone in your game: how they look from the front, side and back, with their colours and height. Your agent makes the 3D model or the sprites from it, you decide how they walk, and Godot shows them in your own scene.",
   "license": "MIT",
   "extensions": {
     "com.cairvio": {

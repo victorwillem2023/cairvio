@@ -14,10 +14,10 @@
     "app/src/main/atop.ts": 415,
     "app/src/main/copy.ts": 354,
     "app/src/main/game.ts": 403,
-    "app/src/main/index.ts": 1668,
+    "app/src/main/index.ts": 1672,
     "app/src/main/live.ts": 323,
     "app/src/main/touch.ts": 249,
-    "app/src/preload/index.ts": 434,
+    "app/src/preload/index.ts": 444,
     "app/src/renderer/Pixels.tsx": 265,
     "app/src/renderer/Reel.tsx": 277,
     "app/src/renderer/Storm.tsx": 258,
@@ -246,6 +246,7 @@
     "The Balance page asks the program seven things, and the preload is one list of them",
     "Practice answers one more kind of ask, in the same place as the others; what it lays ready stands in practice-effects.ts",
     "The idea wall: its calls stand in preload and main/index where every page has them, and a start knows its board. The rest is in files of its own.",
-    "Pages that are left at the same moment are saved one after the other, in the one place that commits; and runHook was this long before the check could read it"
+    "Pages that are left at the same moment are saved one after the other, in the one place that commits; and runHook was this long before the check could read it",
+    "The window reaches the moves of a character through ten calls of its own, as every page does"
   ]
 }

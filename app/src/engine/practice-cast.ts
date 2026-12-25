@@ -1,5 +1,7 @@
 import { soundLook, START, tall, type Look, type Proposal } from '../shared/cast';
+import { NUDGES } from '../shared/moves';
 import type { Dresser } from './cast';
+import type { Mover } from './moves';
 
 const of = (height: number, head: number, shoulders: number, [hat, hair, coat, extra]: string[], [skin, hairs, hats, body, extras]: string[]): Look => soundLook({ height, head, shoulders, shapes: { hat, hair, coat, extra }, colours: { skin, hair: hairs, hat: hats, coat: body, extra: extras } });
 const THREE: Proposal[] = [
@@ -15,3 +17,4 @@ export function practiceDresser(rest = 1200): Dresser {
     change: (_project, c, key) => { const l = c.people.find((m) => m.key === key)!.look!; return later({ look: l.drawn ? tall(l, l.height + 10) : soundLook({ ...l, shapes: { ...l.shapes, extra: l.shapes.extra === 'scarf' ? 'none' : 'scarf' } }), said: 'This is what an answer looks like. In practice no agent reads your words.' }); },
   };
 }
+export const practiceMover = (rest = 1200): Mover => (_project, _m, walk) => new Promise((done) => { setTimeout(() => done({ walk: NUDGES[0]![1](walk), said: 'This is what an answer looks like. In practice no agent reads your words.' }), rest); });

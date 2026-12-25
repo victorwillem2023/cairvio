@@ -69,7 +69,7 @@ func _shot() -> Image:
 	RenderingServer.force_draw(false)
 	return root.get_texture().get_image()
 
-func _keep(frames: Array[Image], columns: int, note: String) -> void:
+func _keep(frames: Array[Image], columns: int, note: String, more := {}) -> void:
 	var one := frames[0].get_size()
 	var sheet := Image.create_empty(one.x * columns, one.y * ceili(float(frames.size()) / columns), false, Image.FORMAT_RGB8)
 	for i in frames.size():
@@ -77,7 +77,7 @@ func _keep(frames: Array[Image], columns: int, note: String) -> void:
 		sheet.blit_rect(frames[i], Rect2i(Vector2i.ZERO, one), Vector2i(i % columns, i / columns) * one)
 	if sheet.save_webp(job["out"], true, 0.88) != OK:
 		return _stop("The picture couldn't be saved.")
-	_say("made", { "columns": columns, "frames": frames.size(), "width": one.x, "height": one.y, "note": note, "by": "Godot " + str(Engine.get_version_info()["string"]).split("-")[0] })
+	_say("made", more.merged({ "columns": columns, "frames": frames.size(), "width": one.x, "height": one.y, "note": note, "by": "Godot " + str(Engine.get_version_info()["string"]).split("-")[0] }))
 	quit()
 
 ## Where the parts of it that show are, seen from the character itself.
@@ -174,6 +174,9 @@ func _solid(who: Node3D) -> void:
 	var frames: Array[Image] = []
 	var count: int = job["frames"]
 	var size := who.scale
+	if job["move"]:
+		await _moving(who, cam, front, note)
+		return
 	# light that is worked out over several frames gets the time for it
 	for i in 12:
 		who.global_basis = Basis(Vector3.UP, front).scaled(size)
@@ -184,7 +187,41 @@ func _solid(who: Node3D) -> void:
 		frames.append(await _shot())
 	_keep(frames, COLUMNS, note)
 
+## One round of a movement, seen a little from the side. The camera goes along with someone who walks.
+func _moving(who: Node3D, cam: Camera3D, front: float, note: String) -> void:
+	var move: String = job["move"]
+	var player: AnimationPlayer = null
+	for p: Node in who.find_children("*", "AnimationPlayer", true, false):
+		if (p as AnimationPlayer).has_animation(move):
+			player = p
+	if player == null:
+		return _stop("The model in the game has no movement with the name %s." % move)
+	# the skeleton only follows a character that is awake; its own code stays asleep
+	for n: Node in [who] + who.find_children("*", "", true, false):
+		n.set_script(null)
+	who.process_mode = Node.PROCESS_MODE_ALWAYS
+	who.global_basis = Basis(Vector3.UP, front + 0.9).scaled(who.scale)
+	var ahead := who.global_basis.z.normalized() * float(job["metres"])
+	var from := who.global_position
+	var eye := cam.global_position
+	var long := player.get_animation(move).length
+	var frames: Array[Image] = []
+	var count: int = job["frames"]
+	player.play(move)
+	player.pause()
+	for i in range(-12, count):
+		var at := fposmod(float(i) / count, 1.0)
+		player.seek(long * at, true)
+		who.global_position = from + ahead * at
+		cam.global_position = eye + ahead * at
+		await _shot()
+		if i >= 0:
+			frames.append(await _shot())
+	_keep(frames, COLUMNS, note, { "seconds": long })
+
 func _flat(who: Node2D) -> void:
+	if job["move"]:
+		return _stop("Only the movements of a 3D model can be filmed here.")
 	if root.get_camera_3d():
 		return _stop("This scene is in 3D and the character is flat. Choose a scene in 2D, or show it on a Sprite3D.")
 	current_scene.add_child(who)

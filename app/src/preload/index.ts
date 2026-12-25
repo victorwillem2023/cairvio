@@ -89,6 +89,17 @@ const api: Api = {
     show: (project, key, scene) => ipcRenderer.invoke('cast-show', project, key, scene),
     leave: (project) => ipcRenderer.invoke('cast-leave', project),
   },
+  moves: {
+    get: (project, key) => ipcRenderer.invoke('moves', project, key),
+    save: (project, key, moves) => ipcRenderer.invoke('moves-save', project, key, moves),
+    model: (project, key) => ipcRenderer.invoke('moves-model', project, key),
+    change: (project, key, wish) => ipcRenderer.invoke('moves-change', project, key, wish),
+    put: (project, key, baked) => ipcRenderer.invoke('moves-put', project, key, baked),
+    film: (project, key, scene, name, make) => ipcRenderer.invoke('moves-film', project, key, scene, name, make),
+    card: (project, key, name, wish) => ipcRenderer.invoke('moves-card', project, key, name, wish),
+    sprite: (project, name, sprite) => ipcRenderer.invoke('moves-sprite', project, name, sprite),
+    leave: (project) => ipcRenderer.invoke('moves-leave', project),
+  },
   tale: {
     get: (project) => ipcRenderer.invoke('tale', project),
     save: (project, tale) => ipcRenderer.invoke('tale-save', project, tale),

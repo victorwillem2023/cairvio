@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { CHANGED, isOlder, tallOf, type Cast as All, type Look, type Member, type Proposal } from '../shared/cast';
 import { fixed } from '../shared/tale';
 import type { Project } from '../shared/types';
@@ -13,7 +13,9 @@ import './tale.css';
 import './cast.css';
 
 const { cairvio } = window;
-const TABS: [Tab, string][] = [['sheet', 'Sheet'], ['three', 'Three directions'], ['game', 'In the game']];
+/** Only whoever opens it loads what draws in 3D. */
+const CastMoves = lazy(() => import('./CastMoves'));
+const TABS: [Tab, string][] = [['sheet', 'Sheet'], ['three', 'Three directions'], ['moves', 'Moves'], ['game', 'In the game']];
 /** What an agent proposed. It took some of the person's plan, so it is still there when they come back. */
 const proposed = new Map<string, Proposal[]>();
 
@@ -21,7 +23,7 @@ const proposed = new Map<string, Proposal[]>();
 const showsUp = (was: All, now: All) => { const of = (c: All) => JSON.stringify(c.people.map((m) => [m.key, m.file, m.from, m.story])); return of(was) !== of(now); };
 
 /** How everybody in the game looks: side by side, and each on a sheet of their own. */
-export function Cast({ project, onBack, onBoard }: { project: Project; onBack: () => void; onBoard: () => void }) {
+export function Cast({ project, onBack, onBoard, onDrawing }: { project: Project; onBack: () => void; onBoard: () => void; onDrawing: (id: string) => void }) {
   const { is: cast, why, setWhy, change, undo, flush, merge, waits } = useKept(project.path, 'cast', cairvio.cast, CHANGED, showsUp);
   const [key, setKey] = useState('');
   const [tab, setTab] = useState<Tab>('sheet');
@@ -48,11 +50,12 @@ export function Cast({ project, onBack, onBoard }: { project: Project; onBack: (
     <main className="main talepage castpage">
       {head(<>
         {m?.look && <div className="switch" role="group" aria-label="Show">{TABS.map(([v, label]) => <button key={v} aria-pressed={tab === v} onClick={() => setTab(v)}>{label}</button>)}</div>}
-        <span className="tale-do"><button className="button quiet" disabled={!undo} onClick={() => undo?.()}><Icon name="undo" size={14} />Undo</button></span></>)}
+        {tab !== 'moves' && <span className="tale-do"><button className="button quiet" disabled={!undo} onClick={() => undo?.()}><Icon name="undo" size={14} />Undo</button></span>}</>)}
       {why && <p className="notice" role="alert">{why}</p>}
       {cast.odd?.map((t) => <p key={t} className="notice">{t}</p>)}
       {!props ? <Everyone cast={cast} onOpen={open} onAdd={(name) => { const k = fixed(name, cast.people.map((p) => p.key), 'someone'); change((c) => ({ ...c, people: [...c.people, { key: k, name, who: '', look: null, cards: {} }] })); open(k, 'three'); }} />
         : props.m.look && tab === 'game' ? <CastGame key={key} {...props} />
+        : props.m.look && tab === 'moves' ? <Suspense fallback={<p className="thinking soft"><span className="spin" />Opening the movements</p>}><CastMoves key={key} {...props} onDrawing={onDrawing} /></Suspense>
         : props.m.look && tab === 'sheet' ? <CastSheet key={key} {...props} onRemove={props.m.story ? undefined : () => { setKey(''); change((c) => ({ ...c, people: c.people.filter((x) => x.key !== key) })); }} />
         : <CastThree key={key} {...props} three={proposed.get(known)} onThree={(t) => { if (t) proposed.set(known, t); else proposed.delete(known); setCount((n) => n + 1); }} />}
     </main>

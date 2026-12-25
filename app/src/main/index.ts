@@ -53,7 +53,8 @@ import { practiceBrand, practiceCheck } from '../engine/practice-brand';
 import { dresser, wrote as wroteCast } from '../engine/cast';
 import { heldNode } from '../engine/held';
 import { Shots } from '../engine/ingame';
-import { practiceDresser } from '../engine/practice-cast';
+import { mover } from '../engine/moves';
+import { practiceDresser, practiceMover } from '../engine/practice-cast';
 import { practiceWriter } from '../engine/practice-tale';
 import { writer } from '../engine/tale';
 import { practiceSounds, soundMaker } from '../engine/sounds';
@@ -158,6 +159,7 @@ import { handleCompass } from './compass';
 import { CARDS_FILE } from '../engine/chatcards';
 import { compassHint, compassOf, guesser, keepingLines, practiceGuesser } from '../engine/compass';
 import { handleCast } from './cast';
+import { handleMoves } from './moves';
 import { handleTale } from './tale';
 import { handleSounds } from './sounds';
 import { handleBalance } from './balance';
@@ -940,6 +942,10 @@ const onBoard = async (project: string, card: { title: string; body: string }) =
 const shots = new Shots(join(app.getPath('userData'), 'in-game'), (args, stop) => heldNode([godotScript('ingame.mjs'), ...args], { cwd: app.getPath('temp'), env: process.env, limit: 15 * 60_000, stop }));
 wroteCast.in(join(app.getPath('userData'), 'characters-written.json'));
 handleCast(handle, { dresser: demo ? practiceDresser() : dresser(query, cleanEnv()), known, mayChange, put: onBoard, seen: (project, key, scene, make) => shots.of(project, key, scene, make), left: (project) => shots.stop(project) });
+handleMoves(handle, {
+  mover: demo ? practiceMover() : mover(query, cleanEnv()), known, mayChange, put: onBoard, film: (project, key, scene, make, move) => shots.of(project, key, scene, make, move), sprite: (project, name, text) => studio.take(project, name, text),
+  run: (args) => new Promise((done, fail) => { runNode([godotScript('../../../characters/skills/characters/put.mjs'), ...args], { cwd: app.getPath('temp'), maxBuffer: 8 << 20, timeout: 6 * 60_000 }, (e, out, err) => (e ? fail(Error(err.trim() || 'Blender couldn’t put this in the model.')) : done(out))); }),
+});
 const sounds = handleSounds(handle, { folder: join(dirname(dirname(program)), 'templates', 'plugins', 'music', 'skills', 'music'), maker: (rules) => (demo ? practiceSounds() : soundMaker(query, rules, cleanEnv())), known, mayChange });
 handleTale(handle, { sounds: sounds.leave, writer: demo ? practiceWriter() : writer(query, cleanEnv()), known, mayChange, put: onBoard });
 const stopRounds = handleBalance(handle, { rounds: demo ? practiceRounds() : gameRounds(godotScript('play.mjs'), cleanEnv), known, mayChange, start: (project, words, title) => start(project, words, null, title), tell: (now) => win?.webContents.send('balance-round', now) });

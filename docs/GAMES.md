@@ -85,6 +85,23 @@ Add **Characters** under Settings, Plugins. Your project then has a Characters p
 
 A drawing always says "Concept". When you change the sheet later, Cairvio says that the game still has the older look. The sheets stand in `characters/` in your project, in the same files that Story uses.
 
+### Make them walk
+
+![A character on a stage in the Moves window, with three takes, eight poses and sliders.](assets/app-moves.webp)
+
+<sub>From practice mode.</sub>
+
+As soon as there is a 3D model, open "Moves" on the page of a character.
+
+1. Choose one of three walks: cheerful, heavy or brave.
+2. Press "Heavier" or "Sneaky", move a slider, or say in words how it should feel.
+3. Click one of the eight poses and drag a hand, a foot, the hips or the head.
+4. Press "Put it in the game". Blender puts the walk in the model, and Godot films it in your scene.
+
+The preview is quick and shows every change at once, but it is not the game. Only "Filmed in the game" is. Blender has to be on your computer, and closed while Cairvio uses it. "As sprites" turns the walk into small pixel pictures that you can go on with in the Studio.
+
+For now this works for walking, on two legs. For running, jumping or an animal you say what you want, and your agent makes the movement in Blender.
+
 ## Find out how hard your game is
 
 Add **Balance** under Settings, Plugins. A project with a Godot game then has a Balance page.

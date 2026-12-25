@@ -25,7 +25,20 @@ Work in Blender, with the skill of the `blender` tool. Without that tool or Blen
 4. Compare it with the sheet from the front, the side and the back with `look`, at the same height. Outline first, then the parts, then the colours. Repair what differs and look again.
 5. Save `<key>.blend` where the project keeps its Blender files, and export to `characters/<key>.glb` in the folder with `project.godot`. When the project has no Godot game, put it where the game keeps its models.
 
-A game with movement needs a skeleton. Ask which movements are needed, make those, and name them plainly, such as `idle` and `walk`.
+A game with movement needs a skeleton: see Movements.
+
+## Movements
+
+The person chooses and changes the walk on the Moves page of Cairvio, and Cairvio has Blender put it in the model. So never make or change `walk` yourself, unless they ask for something that page can't do. Every other movement is yours to make.
+
+1. The skeleton of someone on two legs has these bones, spelled like this: `hips` (the one all others hang on), `chest`, `head`, and for each side `thigh.L`, `shin.L`, `foot.L`, `arm.L` (upper arm) and `hand.L` (forearm with the hand), with `.R` for the other one. `.L` is on the +X side. A bone begins where its joint is: `foot` at the ankle, `hand` at the elbow. More bones are fine, such as `hat` and `scarf` for what hangs loose, or `spine` between hips and chest. An animal or a thing gets the bones it needs.
+2. Make it standing straight, with the feet flat on the ground. Bend each knee and elbow far with `look`: nothing may tear or go through the clothes.
+3. Save it as `<key>.blend` in the project, one file with that name. Without it the Moves page can't put the walk in.
+4. A movement is an action with a plain name, such as `idle`, `run` or `jump`, with a fake user so that it stays in the file. One that repeats ends in the pose it begins with. A foot that stands doesn't slide.
+5. Export with every action. Those that were in the model before are still there, also `walk`.
+6. Film it in the game: `node ingame.mjs` as below, with the name of the movement at the end. Look at the pictures before you say it is done.
+
+In Godot a movement from a model plays once. Set `loop_mode` of its animation for one that repeats. The walk goes on the spot: move the character as fast as its feet go, `inModel.metres` in `characters/moves/<key>.json` for each round.
 
 ## Sprites
 

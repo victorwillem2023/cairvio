@@ -71,14 +71,14 @@ jobs:
   selftest-mac:
     strategy:
       matrix:
-        os: [macos-latest]
+        os: [macos-15]
     runs-on: ${{ matrix.os }}
     name: selftest (${{ matrix.os }})
     steps: *selftest
   app-mac:
     strategy:
       matrix:
-        os: [macos-latest]
+        os: [macos-15]
     runs-on: ${{ matrix.os }}
     name: app (${{ matrix.os }})
     timeout-minutes: 45

@@ -8,7 +8,7 @@ import { DATA, fence, list, readOnce, rows, type OneShot } from './reader';
 import { blocked } from './settings';
 import { commit, type Maker } from './starting';
 import { aboutApp } from './storm';
-import { lf, read, write } from './tale';
+import { lf, read, write } from './pages';
 
 // What a project is and what it must not become. The three lines stand once, on its product page, so the person, the board and every
 // agent read the same ones. A new idea is held against them by the agent that hears it, before it builds anything.

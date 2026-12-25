@@ -441,3 +441,22 @@ func _process(_d: float) -> void:
   assert.match(stdout, /pressed 2\b/, stdout);
   assert.ok(Number(/held (\d+)/.exec(stdout)?.[1]) > 90, stdout);
 });
+
+test('a character stands in a scene of its game, and nothing in the game changes', { skip: !engine && 'there is no Godot here' }, async t => {
+  const { show } = await import('../templates/plugins/godot/skills/godot/ingame.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'godot-ingame-')), had = process.env.GODOT;
+  process.env.GODOT = engine;
+  t.after(() => { if (had === undefined) delete process.env.GODOT; else process.env.GODOT = had; rmSync(dir, { recursive: true, force: true }); });
+  mkdirSync(join(dir, 'characters'));
+  const box = '[gd_scene load_steps=2 format=3]\n[sub_resource type="BoxMesh" id="b"]\nsize = Vector3(1, 2, 1)\n[node name="N" type="Node3D"]\n[node name="M" type="MeshInstance3D" parent="."]\nmesh = SubResource("b")\n';
+  const files = { 'project.godot': 'config_version=5\n', 'level.tscn': box, 'flat.tscn': '[gd_scene format=3]\n[node name="A" type="Node2D"]\n', 'characters/nel.tscn': box };
+  for (const [f, text] of Object.entries(files)) writeFileSync(join(dir, f), text);
+  const out = join(dir, 'nel.webp');
+  const { columns, frames, width, height, by } = await show(dir, 'res://characters/nel.tscn', 'res://level.tscn', out);
+  assert.deepEqual([columns, frames, width, height], [6, 24, 480, 600]);
+  assert.match(by, /^Godot 4\./);
+  assert.equal(readFileSync(out).toString('latin1', 8, 12), 'WEBP');
+  for (const [f, text] of Object.entries(files)) assert.equal(readFileSync(join(dir, f), 'utf8'), text);
+  await assert.rejects(show(dir, 'res://characters/nel.tscn', 'res://flat.tscn', out), /nothing in 3D/);
+  await assert.rejects(show(dir, 'res://../nel.tscn', 'res://level.tscn', out), /There is no/);
+});

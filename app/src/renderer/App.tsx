@@ -28,6 +28,7 @@ import { Begin, QuickStart } from './First';
 import { isPlaying, isSettled } from '../shared/quick';
 import { Storm } from './Storm';
 import { Studio } from './Studio';
+import { Cast } from './Cast';
 import { Tale } from './Tale';
 import { silent } from './twice';
 
@@ -297,6 +298,7 @@ export function App() {
           : start && (open ? unmade || place === 'start' : place === 'start') ? start.quick ? <QuickStart key={start.id} s={start} project={project} sessions={sessions} onAgents={toAgents} onSession={(id) => { setPlace('board'); show(id); }} onThrow={() => { if (start.path) setAsking('throw'); else void cairvio.starting.drop(start.id).then(() => { setUnmade(null); setPlace('board'); }, () => undefined); }} /> : <Start onAgents={toAgents} key={start.id} s={start} project={project} onSession={(id) => { setPlace('board'); setOpenId(id); }} onGone={() => { setUnmade(null); setPlace('board'); }} />
           : place === 'studio' ? <Studio key={`${project.path} ${visit}`} project={project} first={drawn} kind={kind} onSession={setOpenId} onBack={drawnIn && sessions.some((s) => s.id === drawnIn) ? () => { setWithApp(drawnIn); show(drawnIn); } : undefined} />
           : place === 'brand' ? <Brand key={`${project.path} ${visit}`} project={project} onBack={toProject} onSession={setOpenId} />
+          : place === 'characters' ? <Cast key={project.path} project={project} onBack={toProject} onBoard={() => visitPlace('board')} />
           : place === 'story' ? <Tale key={project.path} project={project} onBack={toProject} onBoard={() => visitPlace('board')} />
           : place === 'ideas' ? <Ideas key={`${project.path} ${visit}`} project={project} onBack={toProject} onSession={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} />
           : place === 'architecture' ? <Architecture key={`${project.path} ${visit}`} project={project} start={start} linked={family} onLinked={openLinked} onSession={setOpenId} onBack={toProject} />

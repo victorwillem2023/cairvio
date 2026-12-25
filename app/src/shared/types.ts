@@ -13,6 +13,7 @@ import type { ApkLook, ApkShown, ApkState } from './apk';
 import type { Play } from './played';
 
 import type { StormApi } from './storm';
+import type { CastApi } from './cast';
 import type { TaleApi } from './tale';
 import type { BrandApi } from './brand';
 import type { CompassApi } from './compass';
@@ -1280,6 +1281,7 @@ export interface Api {
   compass: CompassApi;
   /** The story of a game, on the page that the Story plugin brings. */
   tale: TaleApi;
+  cast: CastApi;
   /** The pages that the plugins of this project bring. */
   pages: { list(project: string): Promise<string[]>; onChange(cb: () => void): () => void };
   /** The board to brainstorm on. */

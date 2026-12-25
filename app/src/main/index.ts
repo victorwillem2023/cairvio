@@ -50,6 +50,9 @@ import { codeAt, ideaReader, IdeaShelf } from '../engine/ideas';
 import { BrandShelf, designer } from '../engine/brand';
 import { checker } from '../engine/names';
 import { practiceBrand, practiceCheck } from '../engine/practice-brand';
+import { dresser } from '../engine/cast';
+import { Shots } from '../engine/ingame';
+import { practiceDresser } from '../engine/practice-cast';
 import { practiceWriter } from '../engine/practice-tale';
 import { writer } from '../engine/tale';
 import { promiser, sturdy, specIn } from '../engine/promises';
@@ -145,6 +148,7 @@ import { handleBrand, photoOf } from './brand';
 import { handleCompass } from './compass';
 import { CARDS_FILE } from '../engine/chatcards';
 import { compassHint, compassOf, guesser, keepingLines, practiceGuesser } from '../engine/compass';
+import { handleCast } from './cast';
 import { handleTale } from './tale';
 import { handleGame } from './game';
 import { handleStyle } from './style';
@@ -909,7 +913,11 @@ handleIdeas(handle, ideaShelf, minds, known, (project, words, title, about) => s
   writeFileSync(file, JSON.stringify(about, null, 2));
   return withSwap(words, file);
 }));
-handleTale(handle, { writer: demo ? practiceWriter() : writer(query, cleanEnv()), known, mayChange, put: async (project, card) => { const n = demo ? practiceCard(card) : await offerCard(project, program, { ...card, kind: 'feature' }); advising.clear(); return n; } });
+/** A page of a plugin puts its work on the board. */
+const onBoard = async (project: string, card: { title: string; body: string }) => { const n = demo ? practiceCard(card) : await offerCard(project, program, { ...card, kind: 'feature' }); advising.clear(); return n; };
+handleTale(handle, { writer: demo ? practiceWriter() : writer(query, cleanEnv()), known, mayChange, put: onBoard });
+const shots = new Shots(join(app.getPath('userData'), 'in-game'), (args) => new Promise((done, fail) => { runNode([godotScript('ingame.mjs'), ...args], { cwd: app.getPath('temp'), maxBuffer: 8 << 20, timeout: 15 * 60_000 }, (e, out, err) => (e ? fail(Error(err.trim() || 'Godot couldn’t make this picture.')) : done(out))); }));
+handleCast(handle, { dresser: demo ? practiceDresser() : dresser(query, cleanEnv()), known, mayChange, put: onBoard, seen: (project, key, scene, make) => shots.of(project, key, scene, make) });
 const brandMaker = demo ? practiceBrand() : designer(query, cleanEnv(), photoOf);
 handleBrand(handle, {
   shelf: new BrandShelf(join(app.getPath('userData'), 'brand')), designer: brandMaker, known, letters: fontFile,

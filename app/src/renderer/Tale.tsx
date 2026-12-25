@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { CARD, check, END, endsAt, fixed, flat, MOODS, MOVED, nameWay, QUESTIONS, room, waysOf, type Direction, type Loose, type Person, type Placed, type Tale as All } from '../shared/tale';
 import type { Project } from '../shared/types';
 import { Icon } from './Icon';
 import { said } from './Studio';
 import { TaleBook } from './TaleBook';
+import { useKept } from './useKept';
 import './tale.css';
 
 const { cairvio } = window;
@@ -11,12 +12,6 @@ const TABS = [['board', 'Storyboard'], ['book', 'Story book'], ['read', 'Read it
 type View = (typeof TABS)[number][0];
 /** What stands beside the storyboard. `go`: which choice of the scene the directions are for. */
 type Beside = { what: 'scene' | 'new'; key: string } | { what: 'check' } | { what: 'three'; key: string; after: boolean; go?: number };
-const REST = 700, STEPS = 60;
-/** What couldn't be kept when the person left the page, with their own version of it. They get both when they come back. */
-const unkept = new Map<string, { why: string; mine?: All }>();
-/** The last saving of a page that was left. Whoever comes back waits for it, and doesn't read what stood there before. */
-const leaving = new Map<string, Promise<void>>();
-
 export const speaker = (people: Person[], key: string) => people.find((p) => p.key === key)?.name || key;
 /** A scene as a picture: its drawing, or as long as it has none a plain one in the colours of its mood. */
 function Face({ s }: { s: Placed }) {
@@ -26,102 +21,15 @@ export function Lines({ say, people }: { say: Direction['say']; people: Person[]
   return say.length > 0 && <div className="t-lines">{say.map((l, i) => <p key={i}>{l.who && <b>{l.as || speaker(people, l.who)}: </b>}{l.line}</p>)}</div>;
 }
 
-/**
- * Keeps the story on the screen and in the project the same. What the person types stands there at once and is written after a
- * short rest; what somebody else wrote meanwhile is never written over, but shown.
- */
-function useTale(project: string) {
-  const [tale, setTale] = useState<All | null>(null);
-  const [why, setWhy] = useState('');
-  const [undos, setUndos] = useState<All[]>([]);
-  const now = useRef<All | null>(null), mark = useRef(''), dirty = useRef(false), saving = useRef<Promise<void> | null>(null), timer = useRef(0), people = useRef(0), here = useRef(true);
-  const last = useRef({ at: 0, tag: '' });
-  const show = (t: All) => { now.current = t; if (here.current) setTale(t); };
-  /** Takes the story as it is in the project. */
-  const take = useCallback((t: All) => { mark.current = t.mark; people.current = t.people.length; dirty.current = false; show(t); }, []);
-  const flush = useCallback(async (): Promise<void> => {
-    window.clearTimeout(timer.current);
-    if (saving.current) { await saving.current; return flush(); }
-    if (!dirty.current || !now.current) return;
-    dirty.current = false;
-    const sent = now.current, folk = people.current;
-    let failed = false;
-    saving.current = cairvio.tale.save(project, { ...sent, mark: mark.current }).then((t) => {
-      mark.current = t.mark;
-      people.current = t.people.length;
-      // someone new can turn out to speak in lines that stood there already
-      if (folk !== t.people.length && !dirty.current) take(t);
-      else if (now.current) { const { odd: _, ...is } = now.current; show({ ...is, ...(t.odd ? { odd: t.odd } : {}) }); }
-    }, async (e: unknown) => {
-      failed = true;
-      const why = said(e), theirs = why === MOVED ? await cairvio.tale.get(project).catch(() => null) : null;
-      // read only now: the person can have typed on, or left, while the story was read again
-      const mine = now.current!;
-      if (!here.current) unkept.set(project, { why, mine });
-      setWhy(why);
-      if (!theirs) { dirty.current = true; return; } // what was typed stays, and is tried again
-      take(theirs);
-      setUndos([mine]);
-    }).catch((e: unknown) => setWhy(said(e))).finally(() => { saving.current = null; });
-    await saving.current;
-    if (dirty.current && !failed) await flush();
-  }, [project, take]);
-  /** `tag`: what is typed in. Typing on in the same place is one step back. */
-  const change = useCallback((how: (t: All) => All, tag = '') => {
-    const was = now.current;
-    if (!was) return;
-    const { fresh: _, ...next } = how(was), at = Date.now();
-    if (!tag || tag !== last.current.tag || at - last.current.at > 4000) setUndos((u) => [...u, was].slice(-STEPS));
-    last.current = { at, tag };
-    setWhy('');
-    dirty.current = true;
-    show(next);
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => void flush(), REST);
-  }, [flush]);
-  /** Puts in what an agent or the board gave back. It is no step of the person, so Undo passes it over. */
-  const merge = useCallback((how: (s: Placed) => Placed, write = true) => {
-    const on = (t: All) => ({ ...t, scenes: t.scenes.map(how) });
-    if (!now.current) return;
-    show(on(now.current));
-    setUndos((u) => u.map(on));
-    if (write) { dirty.current = true; void flush(); }
-  }, [flush]);
-  const undo = () => { const to = undos.at(-1); if (!to) return; setUndos(undos.slice(0, -1)); last.current = { at: 0, tag: '' }; dirty.current = true; show(to); void flush(); };
-  useEffect(() => {
-    here.current = true;
-    const ready = () => (leaving.get(project) ?? Promise.resolve()).then(() => cairvio.tale.get(project));
-    const look = () => { if (dirty.current || saving.current) return; void ready().then((t) => { if (!dirty.current && !saving.current && t.mark !== mark.current) { setUndos([]); take(t); } }, (e) => { if (here.current) setWhy(said(e)); }); };
-    void ready().then((t) => {
-      if (!here.current) return;
-      if (!dirty.current && !saving.current) take(t);
-      const left = unkept.get(project);
-      unkept.delete(project);
-      if (!left) return;
-      setWhy(left.why === MOVED ? MOVED : `The last time you left, not everything could be saved: ${left.why}${left.mine ? ' Undo puts yours back.' : ''}`);
-      const { mine } = left;
-      if (mine) setUndos((u) => [mine, ...u]);
-    }).catch((e: unknown) => { if (here.current) setWhy(said(e)); });
-    // the window closes: what was typed in the last moment still goes out
-    const closing = () => { if (dirty.current && now.current) void cairvio.tale.save(project, { ...now.current, mark: mark.current }).catch(() => undefined); };
-    window.addEventListener('pagehide', closing);
-    // an agent or an editor can have changed the files meanwhile
-    window.addEventListener('focus', look);
-    return () => {
-      here.current = false;
-      window.removeEventListener('focus', look); window.removeEventListener('pagehide', closing); const last = flush().then(() => cairvio.tale.leave(project)).catch((e: unknown) => { if (!unkept.has(project)) unkept.set(project, { why: said(e) }); }).finally(() => { if (leaving.get(project) === last) leaving.delete(project); });
-      leaving.set(project, last);
-    };
-  }, [project, flush, take]);
-  return { tale, why, setWhy, change, undo: undos.length ? undo : null, flush, merge, waits: () => dirty.current };
-}
-
+/** Someone new can turn out to speak in lines that stood there already. */
+const spoke = (was: All, now: All) => was.people.length !== now.people.length;
 /** What a reader sees of a scene. */
 const tells = (s: Placed | undefined) => JSON.stringify([s?.key, s?.title, s?.text, s?.say, s?.go, s?.end]);
 
 /** The story of a game: scenes on a storyboard, the people in it, and reading it like a player. */
 export function Tale({ project, onBack, onBoard }: { project: Project; onBack: () => void; onBoard: () => void }) {
-  const { tale, why, setWhy, change, undo, flush, merge, waits } = useTale(project.path);
+  const { is: tale, why, setWhy, change, undo, flush, merge, waits } = useKept(project.path, 'story', cairvio.tale, MOVED, spoke);
+  const mergeScenes = (how: (s: Placed) => Placed, write?: boolean) => merge((t) => ({ ...t, scenes: t.scenes.map(how) }), write);
   const [view, setView] = useState<View>('board');
   const [beside, setBeside] = useState<Beside | null>(null);
   const [curve, setCurve] = useState(false);
@@ -165,8 +73,8 @@ export function Tale({ project, onBack, onBoard }: { project: Project; onBack: (
             <Board tale={tale} sel={beside && 'key' in beside ? beside.key : ''} loose={beside?.what === 'check' ? loose.map((l) => l.at) : []} change={change} onOpen={open} onFirst={(what) => setBeside(what === 'new' ? { what, key: '' } : { what, key: '', after: false })} />
             {beside && <Side key={JSON.stringify(beside)} {...{ tale, beside, setBeside, change, busy, loose, ask, onBoard }} found={found && { list: found.list.filter((l) => { const s = tale.scenes.find((x) => x.key === l.at); return s && tells(s) === tells(found.of.find((x) => x.key === l.at)); }), old: tale.scenes.map(tells).join() !== found.of.map(tells).join() }}
               onRead={() => { const of = tale.scenes; void ask('read', () => cairvio.tale.read(project.path), (list) => setFound({ list, of })); }}
-              onDraw={(key) => void ask('draw', () => cairvio.tale.draw(project.path, key), (pic) => merge((s) => (s.key === key ? { ...s, pic } : s), false))}
-              onCard={(key) => void ask('card', () => cairvio.tale.card(project.path, key).then((card) => merge((s) => (s.key === key ? { ...s, card } : s))), () => undefined)} project={project.path} />}
+              onDraw={(key) => void ask('draw', () => cairvio.tale.draw(project.path, key), (pic) => mergeScenes((s) => (s.key === key ? { ...s, pic } : s), false))}
+              onCard={(key) => void ask('card', () => cairvio.tale.card(project.path, key).then((card) => mergeScenes((s) => (s.key === key ? { ...s, card } : s))), () => undefined)} project={project.path} />}
           </div>
         </>}
     </main>

@@ -9,7 +9,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { availableParallelism, homedir, tmpdir } from 'node:os';
-import { delimiter, join, resolve } from 'node:path';
+import { delimiter, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const win = process.platform === 'win32';
@@ -119,12 +119,25 @@ function withSettings(home) {
   for (const f of existsSync(from) ? readdirSync(from) : []) if (/^editor_settings-.*\.tres$/.test(f)) { mkdirSync(join(home, to), { recursive: true }); copyFileSync(join(from, f), join(home, to, f)); }
 }
 
+/** Has Godot take in new files and class names, when something changed. */
+export async function ready(root) {
+  const own = join(root, '.godot'), mark = join(own, 'play.txt'), print = printOf(root);
+  if (!existsSync(mark) || readFileSync(mark, 'utf8') !== print) {
+    // before Godot fills it, so that it never lands in a commit
+    mkdirSync(own, { recursive: true });
+    writeFileSync(join(own, '.gitignore'), '*\n');
+    const { text, code, late } = await away((home, env) => { withSettings(home); return start(godot(), ['--headless', '--path', root, '--import'], { limit: 600_000, env }); });
+    if (late || code) throw Error(`Godot could not take in the files of the game.\n${text.trim().split('\n').slice(-12).join('\n')}`);
+    writeFileSync(mark, print);
+  }
+}
+
 /** Starts the game once with a job for play.gd. */
-async function playOnce(root, job, { limit, most, web = false, size = '1280x720', script = 'play.gd' }) {
+export async function playOnce(root, job, { limit, most, web = false, size = '1280x720', script = 'play.gd' }) {
   return away(async (_home, own) => {
     // without a screen there is a stand-in for one on Linux, where nobody's mouse is
     const screen = Boolean(win || process.platform === 'darwin' || process.env.DISPLAY || process.env.WAYLAND_DISPLAY);
-    let program = godot(), args = ['--path', root, '--fixed-fps', '60', '--disable-vsync', '--script', join(fileURLToPath(new URL('.', import.meta.url)), script)];
+    let program = godot(), args = ['--path', root, '--fixed-fps', '60', '--disable-vsync', '--script', isAbsolute(script) ? script : join(fileURLToPath(new URL('.', import.meta.url)), script)];
     if (!job.pictures) args = ['--headless', ...args];
     else {
       args = ['--audio-driver', 'Dummy', '--windowed', '--resolution', size, ...(screen ? ['--position', '-9000,-9000'] : []), ...(web ? ['--rendering-method', 'gl_compatibility'] : []), ...args];
@@ -220,16 +233,8 @@ async function main([what, folder, ...rest]) {
     for (const f of ['state', 'by']) if (!new RegExp(`^func ${f}\\(`, 'm').test(code)) throw Error(`${helper} has no func ${f}.`);
   }
 
-  // Godot has to know new files and class names first
-  const own = join(root, '.godot'), mark = join(own, 'play.txt'), print = printOf(root);
-  if (!existsSync(mark) || readFileSync(mark, 'utf8') !== print) {
-    // before Godot fills it, so that it never lands in a commit
-    mkdirSync(own, { recursive: true });
-    writeFileSync(join(own, '.gitignore'), '*\n');
-    const { text, code, late } = await away((home, env) => { withSettings(home); return start(godot(), ['--headless', '--path', root, '--import'], { limit: 600_000, env }); });
-    if (late || code) throw Error(`Godot could not take in the files of the game.\n${text.trim().split('\n').slice(-12).join('\n')}`);
-    writeFileSync(mark, print);
-  }
+  await ready(root);
+  const own = join(root, '.godot');
 
   if (what === 'look') {
     const out = resolve(o.out ?? join(own, 'play'));

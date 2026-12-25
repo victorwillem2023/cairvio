@@ -30,12 +30,12 @@ export function Mark({ state }: { state: SessionState }) {
 }
 
 /** What the window shows while no session is open. */
-export type Where = 'start' | 'board' | 'docs' | 'ideas' | 'brand' | 'architecture' | 'collection' | 'goes' | 'studio' | 'story' | 'storm' | 'scripts' | 'allow' | 'settings' | 'project';
+export type Where = 'start' | 'board' | 'docs' | 'ideas' | 'brand' | 'architecture' | 'collection' | 'goes' | 'studio' | 'story' | 'characters' | 'storm' | 'scripts' | 'allow' | 'settings' | 'project';
 
 /** Every page of a project, to find by name. In the sidebar stand only the first ones; the rest is behind Project and the gear.
  * `made`: there as soon as the project is made; `planned`: once its first cards are there; `later`: once work has started; `found`: only by its name, in Search; `plugin`: while a plugin that brings it is on. */
 export const MENUS: [Exclude<Where, 'start'>, IconName, string, 'made' | 'planned' | 'later' | 'found' | 'plugin'][] = [
-  ['project', 'collection', 'Project', 'made'], ['board', 'board', 'What’s next', 'planned'], ['studio', 'studio', 'Studio', 'planned'], ['story', 'tale', 'Story', 'plugin'], ['ideas', 'light', 'How it works', 'later'], ['brand', 'pen', 'Brand', 'made'], ['architecture', 'shape', 'Architecture', 'later'],
+  ['project', 'collection', 'Project', 'made'], ['board', 'board', 'What’s next', 'planned'], ['studio', 'studio', 'Studio', 'planned'], ['story', 'tale', 'Story', 'plugin'], ['characters', 'cast', 'Characters', 'plugin'], ['ideas', 'light', 'How it works', 'later'], ['brand', 'pen', 'Brand', 'made'], ['architecture', 'shape', 'Architecture', 'later'],
   ['docs', 'docs', 'Docs', 'made'], ['collection', 'collection', 'Collection', 'later'], ['goes', 'goes', 'How it goes', 'later'], ['allow', 'lock', 'What it may do', 'later'], ['scripts', 'run', 'Scripts', 'made'], ['storm', 'start', 'Ideas', 'found'], ['settings', 'settings', 'Settings', 'made'],
 ];
 /** The pages of a project that have something in them by now. `start`: as long as it isn't finished. */
@@ -151,7 +151,7 @@ export function Sidebar({ projects, project, unmade, start, onStart, linked, onL
       </div>
       {linked.length > 1 && <Tree {...{ linked, project, sessions, whole, onWhole, onLinked }} />}
       {start && <button className="row" aria-current={at === 'start'} onClick={() => onPlace('start')}><Icon name="start" /><span className="name">Start the project<small className={start.doing ? '' : 'amber'}>{whereIn(start, sessions.some((s) => s.first?.start === start.id && s.state === 'working'))}</small></span></button>}
-      {MENUS.filter(([to]) => (to === 'board' || to === 'studio' || to === 'story' || to === 'project') && places.includes(to)).map(([to, icon, label]) => <button key={to} className="row" aria-current={at === to} onClick={() => (to === 'board' ? onOpen(null) : onPlace(to))}><Icon name={icon} /><span className="name">{label}</span></button>)}
+      {MENUS.filter(([to]) => (to === 'board' || to === 'studio' || to === 'story' || to === 'characters' || to === 'project') && places.includes(to)).map(([to, icon, label]) => <button key={to} className="row" aria-current={at === to} onClick={() => (to === 'board' ? onOpen(null) : onPlace(to))}><Icon name={icon} /><span className="name">{label}</span></button>)}
       {!places.length && <p className="dim menus">Menus appear once there is something in them.</p>}
       <Waiting sessions={sessions} near={near} onOpen={onOpen} />
       {GROUPS.map(([title, states]) => {

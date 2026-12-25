@@ -14,6 +14,8 @@ export const EXAMPLES: Example[] = [
   { name: 'an adventure with people who talk', moment: 'start', text: 'An adventure game about a lighthouse keeper with a secret, where you talk to people in the village', must: 'story' },
   { name: 'a card with quests', moment: 'card', text: 'Quests from the villagers', about: 'A small farm game', game: true, must: 'story' },
   { name: 'a Dutch game with a tale', moment: 'start', text: 'Een spelletje met een verhaal over een verdwenen boot, met personages en keuzes', must: 'story' },
+  { name: 'a game with monsters to design', moment: 'start', text: 'A cosy game with a brave knight and three friendly monsters', must: 'characters' },
+  { name: 'a new villager', moment: 'card', text: 'A baker who walks around, as a new character', about: 'A 3D farm game', files: GODOT, game: true, must: 'characters' },
   { name: 'a puzzle game', moment: 'start', text: 'A puzzle game where you slide blocks until the colours match', not: ['story', 'unity', 'unreal', 'scans', 'blender'] },
   { name: 'a recipe app with stories in its name', moment: 'card', text: 'Show the story behind each recipe', about: 'A recipe app', not: 'all' },
   { name: 'a game without a story, said so', moment: 'start', text: 'A quick racing game, no story, just one track', not: ['story'] },

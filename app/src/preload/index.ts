@@ -79,6 +79,16 @@ const api: Api = {
     letters: (project) => ipcRenderer.invoke('brand-letters', project),
     use: (project) => ipcRenderer.invoke('brand-use', project),
   },
+  cast: {
+    get: (project) => ipcRenderer.invoke('cast', project),
+    save: (project, cast) => ipcRenderer.invoke('cast-save', project, cast),
+    three: (project, key, wish) => ipcRenderer.invoke('cast-three', project, key, wish),
+    change: (project, key, wish) => ipcRenderer.invoke('cast-change', project, key, wish),
+    card: (project, key, way) => ipcRenderer.invoke('cast-card', project, key, way),
+    seen: (project, key, scene) => ipcRenderer.invoke('cast-seen', project, key, scene),
+    show: (project, key, scene) => ipcRenderer.invoke('cast-show', project, key, scene),
+    leave: (project) => ipcRenderer.invoke('cast-leave', project),
+  },
   tale: {
     get: (project) => ipcRenderer.invoke('tale', project),
     save: (project, tale) => ipcRenderer.invoke('tale-save', project, tale),

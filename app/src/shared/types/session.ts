@@ -358,7 +358,9 @@ export interface Local {
   mine?: true; busy?: true; why?: string;
 }
 /** `title`: what the session is called, when that isn't what was said. */
-export type Begin = { project: string; card: Card } | { project: string; text: string; title?: string; /** The person wrote every word of it themselves. */ typed?: boolean; /** Three small versions to feel first. */ ways?: true; /** What they picked beside the box. */ becomes?: Becomes };
+export type Begin = { project: string; card: Card } | { project: string; text: string; title?: string; /** The person wrote every word of it themselves. */ typed?: boolean; /** Three small versions to feel first. */ ways?: true; /** What they picked beside the box. */ becomes?: Becomes; /** They want to see the plan first. */ plan?: true };
+/** What the person wants at one point of a plan. */
+export interface PlanNote { point: string; want: string }
 /** What throwing a project away would do, read before the person chooses. */
 export interface Throwing {
   /** Cairvio made it, so its folder goes along unless the person says otherwise. */

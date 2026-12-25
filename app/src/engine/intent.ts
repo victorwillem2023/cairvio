@@ -12,7 +12,7 @@ export function askedFor(title: string, items: Item[], kept: string[], swaps: Pi
   const last = items.findLast((it) => it.kind === 'you' && it.text === CORRECTED);
   const said = items.flatMap((it) => {
     if (it.kind === 'you' && it.text === CORRECTED) return it === last && brief?.own?.length ? [`${PARTS.you}${ownLines(brief)}`] : [];
-    if (it.kind === 'you' && it.text !== CHOSE && it.text !== OTHERWISE && it.text !== FIX && it.text !== CHANGED && it.text !== FIX_TRY && it.text !== STRONGER && it.text !== FIX_RAN && it.text !== UNDO_RAN && it.text !== MEANT_RAN && it.text !== MISSED) return [`${PARTS.you}${it.text}`];
+    if (it.kind === 'you' && it.text !== CHOSE && it.text !== OTHERWISE && it.text !== FIX && it.text !== CHANGED && it.text !== FIX_TRY && it.text !== STRONGER && it.text !== FIX_RAN && it.text !== UNDO_RAN && it.text !== MEANT_RAN && it.text !== MISSED && it.text !== REVIEWED) return [`${PARTS.you}${it.text}`];
     if (it.kind === 'plan' && it.state === 'approved') return [`${PARTS.plan}${it.text}`];
     return [];
   });
@@ -21,6 +21,7 @@ export function askedFor(title: string, items: Item[], kept: string[], swaps: Pi
 }
 
 /** Said when the plan misses something the person asked. What it is stands in a file, because an agent put it in these words. */
+export const REVIEWED = 'Not yet. I went through the plan and want some of it differently. Put that in the plan, and show me the whole plan again before you build.';
 export const MISSED = 'I asked for something that the plan doesn’t have. Put it in the plan, and show me the whole plan again before you build.';
 
 /** Said when every difference has an answer. What to do stands in a file, because another agent wrote the words in it. */

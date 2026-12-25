@@ -1,9 +1,10 @@
-import type { Point, Promised, PromiseView, SessionInfo } from '../shared/types';
+import type { PlanNote, Point, Promised, PromiseView, SessionInfo } from '../shared/types';
 import { isPromise } from '../shared/flow';
-import { MISSED } from './intent';
-import { withMissed, withSwap } from './pointed';
+import { MISSED, REVIEWED } from './intent';
+import { withMissed, withNoted, withSwap } from './pointed';
 import { asWritten, withAlso, inForce, inSpec, promised, sourceOf, whenSaved } from './promises';
-import { CHANGED, pointsOf } from './ways';
+import { pointsOf } from '../shared/planpoints';
+import { CHANGED } from './ways';
 import { withRuns } from './behave';
 import { Part, type Desk } from './desk';
 import type { Work } from './work';
@@ -33,7 +34,7 @@ export class Vows extends Part {
     if (this.finding) return this.finding;
     const waits = this.work.waits;
     if (!promises || this.info.halted || this.s.spiking || this.s.playing || this.t.stages.includes('commit') || !(waits || (this.s.handed && this.work.planned && this.work.changeKey()))) return null;
-    const { plan } = this.work;
+    const { plans: plan } = this.work;
     const find = async () => {
       const spec = this.s.topic ? await promises.spec(this.info.project, this.s.topic).catch(() => '') : '';
       const from = sourceOf(spec, plan);
@@ -43,7 +44,7 @@ export class Vows extends Part {
       this.touch();
       const list = inSpec(spec).length ? inSpec(spec) : await promises.read(this.info.project, plan, this.work.request, this.info.card).catch(() => asWritten(plan));
       // a newer plan came meanwhile, and that one gets its own; the mark in each id keeps proof of an older promise from counting here
-      if (plan !== this.work.plan) return;
+      if (plan !== this.work.plans) return;
       const before = this.info.promises;
       const still = inSpec(spec).length ? [...(before?.still ?? []), ...(before?.list ?? []).flatMap((p) => p.also ?? [])] : [];
       const mine = this.info.promises = { from, list: list.map((p) => ({ ...p, id: `${from.slice(0, 6)}-${p.id}` })), ...(inSpec(spec).length ? { spec: true as const } : {}), ...(still.length ? { still } : {}) };
@@ -54,7 +55,7 @@ export class Vows extends Part {
       this.adding = mine;
       void promises.also(this.info.project, plan, this.work.request, mine.list).catch(() => []).then((also) => {
         // after a yes nothing is added anymore: the person didn't read it
-        if (plan === this.work.plan && this.info.promises === mine && this.work.waits) this.info.promises = { ...mine, list: withAlso(mine.list, also) };
+        if (plan === this.work.plans && this.info.promises === mine && this.work.waits) this.info.promises = { ...mine, list: withAlso(mine.list, also) };
         if (this.adding === mine) this.adding = null;
         this.touch();
       });
@@ -63,7 +64,7 @@ export class Vows extends Part {
       this.finding = null;
       this.derives = false;
       this.touch();
-      if (plan !== this.work.plan) void this.promise();
+      if (plan !== this.work.plans) void this.promise();
     });
     return this.finding;
   }
@@ -90,6 +91,16 @@ export class Vows extends Part {
     if (gap && this.work.waits && this.tools.notes) this.tell(MISSED, `missed-${this.now()}.json`, { iAskedFor: gap.say }, withMissed);
   }
 
+  /** The person went through a plan that waits, and wants this differently. Said of another plan than the one that waits now, it says nothing. */
+  reviewed(plan: string, notes: PlanNote[], more: string) {
+    if (!this.work.waits || !this.tools.notes) throw Error('This plan doesn’t wait for you anymore.');
+    if (plan !== this.work.plan) throw Error('The plan changed meanwhile. Go through the new one.');
+    const points = pointsOf(plan), given = notes.flatMap((n) => (n.want.trim() ? [{ [points.includes(n.point) ? 'inThePlan' : 'inAnEarlierPlan']: n.point, iWant: n.want.trim() }] : [])), also = more.trim();
+    if (!given.length && !also) return;
+    this.info.said = '';
+    this.tell(REVIEWED, `noted-${this.now()}.json`, { ...(given.length ? { points: given } : {}), ...(also ? { also } : {}) }, withNoted);
+  }
+
   /** The person looked at it in the app. It counts for this code only, and pressing again takes it back. */
   looked(id: string) {
     const key = this.work.changeKey(), was = this.info.mine?.key === key ? this.info.mine.ids : [], row = this.promised?.rows.find((r) => r.id === id);
@@ -112,7 +123,7 @@ export class Vows extends Part {
   musts(): string | null {
     const { promises } = this;
     // an older plan promised something else
-    if (!this.tools.notes || this.info.promises?.from !== sourceOf('', this.work.plan) || !promises.some((p) => p.also)) return null;
+    if (!this.tools.notes || this.info.promises?.from !== sourceOf('', this.work.plans) || !promises.some((p) => p.also)) return null;
     return this.note(`musts-${this.now()}.json`, promises.map((p) => ({ promise: p.say, ...(p.also ? { also: p.also } : {}) })));
   }
 }

@@ -89,4 +89,6 @@ export class Work {
 
   /** The plan the person said yes to, or the one that waits for it. */
   get plan(): string { const p = this.t.items.findLast((it) => it.kind === 'plan' && it.state !== 'older'); return p?.kind === 'plan' ? p.text : ''; }
+  /** All that was agreed for this work: a plan made halfway comes on top of the one before it. */
+  get plans(): string { return this.t.items.flatMap((it) => (it.kind === 'plan' && it.state !== 'older' ? [it.text] : [])).join('\n\n'); }
 }

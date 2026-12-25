@@ -62,7 +62,7 @@ export function handleBin(handle: Handle, w: Needs): { daily: () => Promise<void
         if (!existsSync(b.path)) { if (asked) throw Error('Its folder isn’t there now. If it is on another drive, connect that.'); return; }
         const all = await foldersOf(b.path, others(b.path));
         if ('stays' in all) throw Error(all.stays);
-        if (!asked && await changedSince(all.folders, b.at)) throw Error('Something in its folder changed after you threw it away, so Cairvio left it there.');
+        if (!asked && await changedSince(all.folders, b.since ?? b.at)) throw Error('Something in its folder changed after you threw it away, so Cairvio left it there.');
         folders = all.folders;
         same(b);
       }

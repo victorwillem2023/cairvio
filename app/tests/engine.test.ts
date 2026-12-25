@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
@@ -721,7 +721,9 @@ describe('cards and memory', () => {
     expect(new Store(file).projects[0]).toMatchObject({ path: dir, cairvio: false });
     expect(new Store(file).sessions).toHaveLength(1);
     writeFileSync(file, '{oops');
-    expect(new Store(file).sessions).toEqual([]);
+    // the copy beside it takes its place
+    expect(new Store(file).sessions).toHaveLength(1);
+    expect(readdirSync(dir).filter((f) => f.startsWith('c.json.unreadable-'))).toHaveLength(1);
   });
 });
 

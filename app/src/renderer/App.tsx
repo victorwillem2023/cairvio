@@ -15,6 +15,7 @@ import { Icon } from './Icon';
 import { Brand } from './Brand';
 import { Ideas } from './Ideas';
 import { Nearby, Opening } from './Nearby';
+import { Opened } from './Opened';
 import { ProjectPage } from './ProjectPage';
 import { Scripts } from './Scripts';
 import { Session } from './Session';
@@ -263,7 +264,7 @@ export function App() {
         <p>Pick a project you have, or start one with a few questions.</p>
         <Nearby onOpen={addProject} />
         <div className="choices"><button className="button" onClick={() => void addProject()}>Choose a folder</button><button className="button" onClick={() => setUnmade(waiting[0]?.id ?? 'new')}>Start a new one</button>{bin.length > 0 && <button className="button quiet" onClick={() => setAsking('bin')}><Icon name="bin" />Bin</button>}</div>
-        {bins}
+        {bins}<Opened ready={false} />
       </main>
     );
   }
@@ -287,6 +288,7 @@ export function App() {
           if (whole && top && path !== top) go(top); setOpenId(null); setPlace('board'); setVisit((n) => n + 1); } }}
         onPage={openPage} onShut={(id) => void close(id)} place={place} onPlace={visitPlace} onFind={() => setFinding(true)} onOwn={() => void own()}
       />
+      <Opened ready={sessions.length > 0} onTalk={show} />
       {!ownWhy && unsaved && <p className="notice over" role="alert"><span>Cairvio can’t save your list of projects and sessions. Another program, or the folder protection of Windows, keeps this file shut: {unsaved}. Keep Cairvio open until that is over, or what is new in the list is lost.</span><button className="tool" aria-label="Close" onClick={() => setUnsaved('')}><Icon name="close" size={14} /></button></p>}
       {ownWhy && <p className="notice over" role="alert">{ownWhy}<button className="tool" aria-label="Close" onClick={() => setOwnWhy('')}><Icon name="close" size={14} /></button></p>}
       {bins}

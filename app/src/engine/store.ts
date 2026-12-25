@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { AGENTS } from '../shared/agents';
@@ -6,17 +6,29 @@ import { buttonSaid } from '../shared/plain';
 import type { Agent, Backup, Effort, Model, PageCheck, Plans, Project, SessionInfo } from '../shared/types';
 import { stopsHere } from './antigravity';
 import { stopsOpenCode } from './opencode';
-import { held, readKept, saveFile } from './save';
+import { keepCopy, readOrCopy, type Damaged } from './last-good';
+import { held, saveFile } from './save';
 
 interface Saved { /** Since a session says itself that its model was picked by hand. */ hands?: true; projects: string[]; sessions: SessionInfo[]; pages: Record<string, PageCheck & { text: string }>; aside: Record<string, Aside>; agent: Agent; /** Agents ask before each step. */ asks?: true; /** Cairvio doesn't look for things to use again by itself. */ still?: true; models?: Partial<Record<Agent, Model[]>>; wants?: Partial<Record<Agent, string>>; efforts?: Partial<Record<Agent, Effort>>; /** Where the person puts new projects. */ newIn?: string; /** What the person pays for, as they said. */ plans?: Plans; /** Programs of others the person said no to. */ without?: string[]; backup?: Backup; bin?: InBin[] }
 /** A project the person threw away. `files`: its folder goes too, once its time is up. `beside`: the folders of its sessions, kept once the project itself went. `off`: its time is up and Cairvio's files are out of it; it is only known still, so opening the folder brings its sessions back. `born`: when its git was made, to know it from another project in the same place. `why`: what kept it from going. */
-export interface InBin { path: string; at: number; files: boolean; off?: true; beside?: string[]; born: number; why?: string }
+export interface InBin { path: string; at: number; files: boolean; off?: true; beside?: string[]; /** When it was thrown away, if its time began again later. */ since?: number; born: number; why?: string }
 /** A file that is held this long isn't free in a moment, and closing Cairvio would lose what wasn't written. */
 const SAID = 15_000;
 /** Its own model: in the middle of building something the one it had before. */
 const own = (s: SessionInfo) => (s.moved ? s.moved.from : s.wants);
 /** Earlier a session didn't say who picked its model. One that differs from the model for new work counts as picked by hand, so that nobody's own choice is changed. */
 const picked = (s: SessionInfo, wants: Saved['wants']): SessionInfo => ((s.agent ?? 'claude') === 'claude' && own(s) && !s.byHand && own(s) !== wants?.claude ? { ...s, byHand: true } : s);
+/** Fails on a text that is no list. */
+function readList(text: string): Saved {
+  const read = JSON.parse(text) as Partial<Saved>;
+  return { hands: true, projects: read.projects ?? [], sessions: (read.sessions ?? []).map((s) => (read.hands ? named(s) : picked(named(s), read.wants))), pages: read.pages ?? {}, aside: read.aside ?? {}, agent: AGENTS.find((a) => a === read.agent) ?? 'claude', ...(read.asks ? { asks: true } : {}), ...(read.still ? { still: true } : {}), ...(read.models ? { models: read.models } : {}), ...(read.wants ? { wants: read.wants } : {}), ...(read.efforts ? { efforts: read.efforts } : {}), ...(read.plans && typeof read.plans === 'object' ? { plans: read.plans } : {}), ...(typeof read.newIn === 'string' ? { newIn: read.newIn } : {}), ...(Array.isArray(read.without) ? { without: read.without } : {}), ...(read.backup ? { backup: read.backup } : {}), ...(Array.isArray(read.bin) ? { bin: read.bin } : {}) };
+}
+/** An older list knows less than what happened since. So nothing in the bin goes before its full time is over again, and no session goes on by itself. */
+const fromCopy = (old: Saved): Saved => ({
+  ...old,
+  ...(old.bin ? { bin: old.bin.map((b) => (b.off ? b : { ...b, since: b.since ?? b.at, at: Date.now() })) } : {}),
+  sessions: old.sessions.map((s) => (s.wakeAt && s.state === 'waiting' ? { ...s, state: 'needs-you' } : s)),
+});
 type Aside = { kind: string; weight: number; at?: number };
 
 /**
@@ -28,15 +40,13 @@ export class Store {
 
   /** `unsaved`: hears the file that stays shut, and nothing once it is written. */
   constructor(private readonly file: string, private readonly unsaved: (file: string) => void = () => undefined) {
-    const text = readKept(file);
-    if (text === null) return;
-    try {
-      const read = JSON.parse(text) as Partial<Saved>;
-      this.data = { hands: true, projects: read.projects ?? [], sessions: (read.sessions ?? []).map((s) => (read.hands ? named(s) : picked(named(s), read.wants))), pages: read.pages ?? {}, aside: read.aside ?? {}, agent: AGENTS.find((a) => a === read.agent) ?? 'claude', ...(read.asks ? { asks: true } : {}), ...(read.still ? { still: true } : {}), ...(read.models ? { models: read.models } : {}), ...(read.wants ? { wants: read.wants } : {}), ...(read.efforts ? { efforts: read.efforts } : {}), ...(read.plans && typeof read.plans === 'object' ? { plans: read.plans } : {}), ...(typeof read.newIn === 'string' ? { newIn: read.newIn } : {}), ...(Array.isArray(read.without) ? { without: read.without } : {}), ...(read.backup ? { backup: read.backup } : {}), ...(Array.isArray(read.bin) ? { bin: read.bin } : {}) };
-    } catch {
-      renameSync(file, `${file}.unreadable`);
-    }
+    const { data, damaged } = readOrCopy(file, readList);
+    if (data) this.data = damaged ? fromCopy(data) : data;
+    // the damaged one lies elsewhere now, so what counts is written at once
+    if (damaged) { this.damaged = damaged; this.save(); }
   }
+  /** The list couldn't be read when Cairvio started. */
+  readonly damaged: Damaged | undefined;
 
   get projects(): Project[] { return this.data.projects.filter((p) => !this.thrown(p) && existsSync(p)).map(projectAt); }
   get sessions(): SessionInfo[] { return this.bin.length ? this.data.sessions.filter((s) => !this.thrown(s.project)) : this.data.sessions; }
@@ -147,9 +157,13 @@ export class Store {
     const told = this.shut?.told;
     this.shut = undefined;
     if (told) this.unsaved('');
+    this.copying ??= setTimeout(() => this.copy(), 60_000).unref();
   }
+  /** Written after a minute of changes and not at each one: a talk under way saves many times a second. */
+  private copying: NodeJS.Timeout | undefined;
+  private copy() { clearTimeout(this.copying); this.copying = undefined; keepCopy(this.file, JSON.stringify(this.data, null, 2)); }
   /** Before the program ends: what still waited to be written. */
-  saveNow() { if (this.later) try { this.save(); } catch { /* it closes all the same */ } finally { clearTimeout(this.later); } }
+  saveNow() { if (this.later) try { this.save(); } catch { /* it closes all the same */ } finally { clearTimeout(this.later); } if (this.copying) this.copy(); }
 }
 
 /** A session from before this was kept, that was called by the command it began with. Only the box for a lesson did that for the person: every other one they typed. */

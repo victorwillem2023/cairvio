@@ -1843,6 +1843,8 @@ export interface Api {
   onSessions(cb: (list: SessionInfo[]) => void): () => void;
   /** Cairvio's own list can't be written for a while: the file that stays shut, or nothing once it is saved. */
   onUnsaved(cb: (file: string) => void): () => void;
+  /** What went wrong before this window opened. */
+  opened(): Promise<HowOpened>;
   /** The queue for this computer, over all projects. */
   turns: {
     now(): Promise<TurnNow[]>;
@@ -1856,6 +1858,8 @@ export interface Api {
   onShow(cb: (id: string) => void): () => void;
 }
 
+/** `stopped`: the window stopped and came back, with the talk that was open. `damaged`: the list couldn't be read, or was gone without `kept`; `from` is when the copy in its place was made. */
+export interface HowOpened { stopped?: { talk: string | null }; damaged?: { kept: string | null; from: number | null } }
 /** Work that has this computer, or waits for it. `you`: it waits until the person is away. `since`: when it started that. `screen`: it opens windows or uses the graphics card. */
 export interface TurnNow { id: string; what: string; where: string; screen: boolean; since: number; state: 'busy' | 'waits' | 'you' }
 /** A session that waits for the person. `question`: null when it asks on a card or can't be read. `holds`: the work that can't go on before it. */

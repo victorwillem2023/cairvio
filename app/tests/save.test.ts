@@ -44,8 +44,9 @@ it('never takes a list that is held for an empty one, and sets a damaged one asi
   held.reads = 0;
   expect(new Store(file).newIn).toBe(store.newIn);
   writeFileSync(file, '{ half');
-  expect(new Store(file).projects).toEqual([]);
-  expect(readFileSync(`${file}.unreadable`, 'utf8')).toBe('{ half');
+  const back = new Store(file);
+  expect(back.newIn).toBe(store.newIn);
+  expect(readFileSync(back.damaged!.kept!, 'utf8')).toBe('{ half');
 });
 
 it('goes on when the list stays held, and writes it once it is free or when the program closes', () => {
@@ -92,6 +93,8 @@ it('says that the list stays shut, tries less and less often, and says when it i
     held.times = 0;
     vi.advanceTimersByTime(30_000);
     expect(heard).toEqual([file, '']);
+    // the copy beside it is written a minute later
+    vi.advanceTimersByTime(60_000);
     expect([JSON.parse(readFileSync(file, 'utf8')), vi.getTimerCount()]).toMatchObject([{ newIn: 'three' }, 0]);
   } finally { wait.mockRestore(); vi.useRealTimers(); }
 });

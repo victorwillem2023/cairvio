@@ -153,6 +153,7 @@ import { CONCEPT, declareDrawings, DRAWING, film, photograph, serveDrawings, SHE
 import { handleAllow } from './allow';
 import { accept, approve } from './looser';
 import { alone, cantStart, mayNotice } from './alone';
+import { handleOpened } from './opened';
 import { handleBackup } from './backup';
 import { handleBin } from './bin';
 import { handleBrand, photoOf } from './brand';
@@ -2172,14 +2173,15 @@ handle('proof', async (id: string): Promise<string | null> => {
 handle('app-try-fix', (id: string, n: number) => sessionOf(id).fixTry(n));
 handle('app-stronger', (id: string, promise: unknown) => sessionOf(id).stronger(String(promise)));
 handle('app-example', (id: string, n: number, choice: unknown) => { if (choice === 'keep' || choice === 'undo' || choice === 'fix') sessionOf(id).decide(Number(n), choice); });
-handle('app-close', () => {
+const closeApp = () => {
   wanted = null;
   leaveCopies();
   game.closed();
   if (!testing?.hidden) testing?.stop.abort('Your app was closed halfway.');
   live?.close();
   return phone.close();
-});
+};
+handle('app-close', closeApp);
 handle('app-put', (place: Place | null) => live?.put(place));
 handle('app-cover', (on: boolean) => live?.cover(on));
 handle('app-back', () => live?.back());
@@ -2261,6 +2263,7 @@ const scans = handleScans(handle, {
   session: (id) => sessionOf(id).info.title, project: (path) => store.projects.find((p) => p.path === known(path))!.name,
 });
 
+const opensAgain = handleOpened(handle, { left: () => { const was = shownNow; shownNow = null; return was; }, damaged: () => store.damaged, lets: () => { void closeApp(); void scanWay.close(); } });
 function createWindow() {
   win = new BrowserWindow({
     width: 1360, height: 880, minWidth: 820, minHeight: 560, backgroundColor: '#0e0e10', title: 'Cairvio', show: false,
@@ -2280,7 +2283,7 @@ function createWindow() {
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   // a window that starts again knows nothing of a phone, and nobody could press Stop
   win.webContents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { void phone.close(); void scanWay.close(); } });
-  win.webContents.on('render-process-gone', () => { void phone.close(); void scanWay.close(); });
+  opensAgain(win);
   stageKeys(win, DRAWING);
   // a drawing stays where it is, also when a link in it would lead away
   win.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !e.url.startsWith(`${DRAWING}://`)) e.preventDefault(); });

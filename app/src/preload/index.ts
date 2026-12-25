@@ -480,7 +480,7 @@ const api: Api = {
   },
   onView: on('view'),
   onLiveText: on('live-text'),
-  onSessions: on('sessions'), onUnsaved: on('unsaved'),
+  onSessions: on('sessions'), onUnsaved: on('unsaved'), opened: () => ipcRenderer.invoke('opened'),
   turns: { now: () => ipcRenderer.invoke('turns'), go: (id) => ipcRenderer.invoke('turn-go', id), onChange: on('turns') },
   openQuestions: () => ipcRenderer.invoke('open-questions'),
   onShow: on('show'),

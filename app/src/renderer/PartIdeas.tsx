@@ -14,7 +14,7 @@ export function ideasOf(map: PartMapNow, { next, onNext, onNextLater, onNextDone
   // one of each kind, so three suggestions are three different things
   const parts = adviceOf(pieces, map.game, map.next).filter((a) => kept.later[`${a.part}/${a.id}`] !== a.print && !seen.has(a.id) && seen.add(a.id)).map((a): Idea & { first: boolean } => ({ id: `${a.part}/${a.id}`, title: a.title, why: a.why, button: 'Open its page', first: a.id === 'first' || a.id === 'again', go: () => onPart(a.part), later: () => void map.keep({ later: { [`${a.part}/${a.id}`]: a.print } }) }));
   const waits = next && !next.path && next.tone !== 'green' ? project : [], rest = waits.length ? [] : project;
-  const work = [...waits, ...parts.filter((p) => p.first), ...rest, ...parts.filter((p) => !p.first)], o = offerOf(pieces, kept, map.next);
+  const work = [...waits, ...parts.filter((p) => p.first), ...rest, ...parts.filter((p) => !p.first)], o = offerOf(pieces, kept, map.next, map.content);
   const offer: Idea[] = o ? [{ id: offerName(o.view), tag: 'A view you can turn on', title: o.title, why: o.why, button: `Turn on ${VIEW_SAYS[o.view].name}`, go: () => onTurn(o.view), later: () => void map.keep({ later: { [offerName(o.view)]: `${pieces.length}` } }) }] : [];
   const most = offer.length && room > 1 ? room - 1 : room;
   return [...work.slice(0, most), ...offer].slice(0, room);

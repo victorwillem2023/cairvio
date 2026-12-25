@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { NOTHING, type Content } from '../shared/content';
 import { kindsOf, lookIn, NOTHING_KEPT, type Edit, type KeptChange, type MapNow, type NewPart, type PartNow, type Spot } from '../shared/partmap';
 import type { PartCode } from '../shared/partcode';
 import type { NextVersion, Piece } from '../shared/rounds';
@@ -23,6 +24,20 @@ function useCodeOf(project: string | undefined) {
     if (open.current === project && nth === asked.current) setReal({ of: project, by });
   }, [project]);
   return { by: real?.of === project ? real?.by : undefined, readCode };
+}
+
+/** What the files of a game hold. They are only read for a game, or when somebody opens that view. */
+function useContent(project: string | undefined, wanted: boolean) {
+  const [has, setHas] = useState<{ of: string; now: Content } | null>(null), kept = useRef(has);
+  kept.current = has;
+  const readContent = useCallback(async () => {
+    if (!project || !wanted) return;
+    const mark = kept.current?.of === project ? kept.current.now.mark : '';
+    // without git nothing can be read, and then the view says that there is nothing
+    const now = await cairvio.map.content(project, mark).catch(() => NOTHING);
+    if (now) setHas({ of: project, now });
+  }, [project, wanted]);
+  return { content: has?.of === project ? has?.now : undefined, readContent };
 }
 
 interface ForNext { project: string | undefined; now: MapNow | null; run: <T>(what: () => Promise<T>) => Promise<T | undefined>; local: (how: (n: MapNow) => MapNow) => void; setTold: (t: Told | null) => void }
@@ -54,12 +69,14 @@ export function usePartMap(project: string | undefined, sessions: SessionInfo[])
   const [told, setTold] = useState<Told | null>(null);
   const open = useRef(project), asked = useRef(0), { by, readCode } = useCodeOf(project);
   open.current = project;
+  const { content, readContent } = useContent(project, at !== null && at.of === project && (at.now.game || at.now.kept.on.includes('systems')));
+  useEffect(() => { void readContent(); }, [readContent]);
   const read = useCallback(async () => {
-    void readCode();
+    void readCode(); void readContent();
     if (!project) return;
     const nth = ++asked.current;
     try { const now = await cairvio.map.get(project); if (open.current === project && nth === asked.current) setAt({ of: project, now }); } catch (e) { if (open.current === project) setWhy(said(e)); }
-  }, [project, readCode]);
+  }, [project, readCode, readContent]);
   const pace = sessions.map((s) => `${s.id}${s.state}`).join();
   useEffect(() => { void read(); }, [read, pace]);
   useEffect(() => {
@@ -82,7 +99,7 @@ export function usePartMap(project: string | undefined, sessions: SessionInfo[])
   return {
     project, now, pieces: pieces ?? [], looked, kept: now?.kept ?? NOTHING_KEPT, game: now?.game ?? false, kinds: useMemo(() => kindsOf(now?.game ?? false, now?.kept.groups), [now?.game, now?.kept.groups]),
     next: now?.next ?? null, why, setWhy, told, tell: (text: string, undo?: () => void) => setTold({ text, ...(undo ? { undo: () => { setTold(null); undo(); } } : {}) }), hush: () => setTold(null), read,
-    keep, back,
+    keep, back, /** Undefined as long as it is read. */ content,
     ...nextOf({ project, now, run, local, setTold }),
     place: (spots: Record<string, Spot>) => { local((n) => ({ ...n, kept: { ...n.kept, at: { ...n.kept.at, ...spots } } })); void keep({ at: spots }); },
     /** `says`: what stands there afterwards, with a way back. */

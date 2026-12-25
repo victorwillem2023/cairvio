@@ -1,11 +1,12 @@
 // The map of a project: every part a card that lies where the person put it, with smaller parts inside. A project begins with one part, and
 // the rest stays out of sight until the person turns it on, or until something in the project is a reason to offer it.
+import { ENOUGH_SHELVES, list, meeting, NOTHING, type Content } from './content';
 import type { PartCode } from './partcode';
 import { changedBelow, codeMoved, inside, isBack, names, stageOf, usedBy, usesOf, type How, type NextVersion, type Piece, type PieceMore, type Pieces, type PartStep } from './rounds';
 import { worthAsking } from './together';
 
 /** Views beside the map, which is always there. Only what is really built stands here. */
-export const VIEWS = ['next', 'pairs', 'stages', 'days'] as const;
+export const VIEWS = ['next', 'pairs', 'systems', 'stages', 'days'] as const;
 export type ViewKey = (typeof VIEWS)[number];
 /** What can stand on the page of a part. Any other name is a heading of the person's own. */
 export const BLOCKS = ['is', 'inside', 'asks', 'needs', 'tests', 'days', 'near', 'meets', 'versions', 'code'] as const;
@@ -24,6 +25,8 @@ export interface MapKept {
   groups: { key: string; name: string }[];
   /** The sessions that work on a part, the newest last. */
   work: Record<string, string[]>;
+  /** The shelves that stand beside each other in Systems, by name. Left out: those that meet most. */
+  shelves?: string[];
   /** The suggestions are folded away. */
   quiet?: true;
 }
@@ -43,7 +46,7 @@ export type Edit =
   | { meet: string; to: { how: How; says: string } | null; was: string }
   | { ask: string } | { answer: string; to: string } | { made: string; done: boolean } | { grow: string } | { tried: string; people: number };
 /** `only` what is given changes; a spot or a list of null is forgotten. */
-export type KeptChange = { at?: Record<string, Spot | null>; blocks?: Record<string, Block[] | null>; on?: ViewKey[]; later?: Record<string, string>; group?: { key: string; name: string }; work?: { key: string; session: string }; quiet?: boolean };
+export type KeptChange = { at?: Record<string, Spot | null>; blocks?: Record<string, Block[] | null>; on?: ViewKey[]; later?: Record<string, string>; group?: { key: string; name: string }; work?: { key: string; session: string }; quiet?: boolean; /** Null: those that meet most again. */ shelves?: string[] | null };
 export interface MapApi {
   get(project: string): Promise<MapNow>;
   part(project: string, key: string): Promise<PartNow>;
@@ -55,6 +58,8 @@ export interface MapApi {
   keep(project: string, change: KeptChange): Promise<MapKept>;
   /** What the code says about every part. It takes longer than the pages, so it comes after them. */
   code(project: string): Promise<Record<string, PartCode>>;
+  /** What the game's own files hold. `mark`: what the window has already; null when that is still so. */
+  content(project: string, mark: string): Promise<Content | null>;
   /** `was`: how the person saw it. */
   next(project: string, to: NextVersion, was: NextVersion | null): Promise<NextVersion | null>;
   /** The version went to somebody: its name and its parts stay on the page, and the next one can be chosen. */
@@ -108,18 +113,21 @@ export interface Offer { view: ViewKey; title: string; why: string }
 export const VIEW_SAYS: Record<ViewKey, { name: string; says: string }> = {
   next: { name: 'Next version', says: 'The few parts that have to be ready together, and what can wait.' },
   pairs: { name: 'Together', says: 'Which parts meet, where, and what happens then.' },
+  systems: { name: 'Systems', says: 'Items, enemies, shops and quests beside each other, read from the files of your game.' },
   stages: { name: 'By stage', says: 'All parts in a row, from dream to good for now.' },
   days: { name: 'What happened', says: 'When a part moved, and why it was opened again.' },
 };
 export const offerName = (view: ViewKey) => `view ${view}`;
 /** One view that would help now, always with a reason out of this project. Once it got "Not now" it is only turned on by hand. */
-export function offerOf(pieces: readonly Piece[], kept: MapKept, next: NextVersion | null = null): Offer | null {
+export function offerOf(pieces: readonly Piece[], kept: MapKept, next: NextVersion | null = null, content: Content = NOTHING): Offer | null {
   const free = (v: ViewKey) => !kept.on.includes(v) && kept.later[offerName(v)] === undefined;
   const steps = new Set(pieces.flatMap((p) => (p.step ? [p.step] : []))).size, again = pieces.filter(isAgain).length;
   const made = pieces.filter((p) => stageOf(p.step) >= 3).length;
   if (free('next') && (made >= LIMITS.made || pieces.length >= LIMITS.all)) return { view: 'next', title: 'Choose what goes in the next version', why: made >= LIMITS.made ? `${made} parts are made. Which few have to be ready together, so somebody can try it?` : `You have ${pieces.length} parts. Nobody can finish all of them at once, so choose the few that come first.` };
   const ask = free('pairs') ? worthAsking(pieces, next) : undefined;
   if (ask) return { view: 'pairs', title: 'See how your parts work together', why: `“${ask.a.name}” and “${ask.b.name}” meet in ${names(ask.via)}. Nobody said yet what happens then.` };
+  const { meet } = free('systems') ? meeting(content) : { meet: [] };
+  if (meet.length >= ENOUGH_SHELVES) return { view: 'systems', title: 'See your game’s systems beside each other', why: `Your files hold ${list(meet.slice(0, 3).map((i) => `${content.shelves[i]!.many} in ${content.shelves[i]!.name}`))}. This shows what ties them together.` };
   if (free('stages') && pieces.length >= LIMITS.stages && steps >= LIMITS.steps) return { view: 'stages', title: `See your ${pieces.length} parts by stage`, why: `They are on ${steps} different stages by now. In a row you see which ones are still a dream.` };
   if (free('days') && again >= LIMITS.days) return { view: 'days', title: 'Keep the reasons together', why: `${again} parts were opened again. This shows when, and why.` };
   return null;

@@ -68,6 +68,7 @@ const api: Api = {
   },
   codeMap: { get: (project) => ipcRenderer.invoke('code-map', project), file: (project, folder, path) => ipcRenderer.invoke('code-map-file', project, folder, path) },
   map: {
+    content: (project, mark) => ipcRenderer.invoke('map-content', project, mark),
     get: (project) => ipcRenderer.invoke('map', project), part: (project, key) => ipcRenderer.invoke('map-part', project, key), make: (project, part) => ipcRenderer.invoke('map-make', project, part), edit: (project, key, edit) => ipcRenderer.invoke('map-edit', project, key, edit),
     back: (project, key) => ipcRenderer.invoke('map-back', project, key), remove: (project, key) => ipcRenderer.invoke('map-remove', project, key), keep: (project, change) => ipcRenderer.invoke('map-keep', project, change), think: (project) => ipcRenderer.invoke('map-think', project), code: (project) => ipcRenderer.invoke('map-code', project), next: (project, to, was) => ipcRenderer.invoke('map-next', project, to, was), finish: (project, was) => ipcRenderer.invoke('map-finish', project, was), leave: (project) => ipcRenderer.invoke('map-leave', project),
   },

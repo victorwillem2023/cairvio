@@ -4,6 +4,7 @@ import { Agents } from './settings/Agents';
 import { Backup } from './settings/Backup';
 import { differences } from './settings/changed';
 import { Checks } from './settings/Checks';
+import { Computers } from './settings/Computers';
 import { Extras } from './settings/Extras';
 import { Plugins } from './settings/Plugins';
 import { AsksFirst, General } from './settings/General';
@@ -16,7 +17,7 @@ const { cairvio } = window;
 /** `rules`: only there when the project uses Cairvio. `saves`: what is changed on it is saved with one button. */
 const PAGES = [
   { id: 'general', name: 'General', saves: true }, { id: 'agents', name: 'Agents' }, { id: 'steps', name: 'Steps', rules: true, saves: true },
-  { id: 'checks', name: 'Checks', rules: true, saves: true }, { id: 'places', name: 'Code and cards', rules: true }, { id: 'extras', name: 'Extras', rules: true }, { id: 'plugins', name: 'Plugins' }, { id: 'backup', name: 'Backup' },
+  { id: 'checks', name: 'Checks', rules: true, saves: true }, { id: 'places', name: 'Code and cards', rules: true }, { id: 'extras', name: 'Extras', rules: true }, { id: 'plugins', name: 'Plugins' }, { id: 'computers', name: 'Other computers' }, { id: 'backup', name: 'Backup' },
 ] as const satisfies { id: string; name: string; rules?: true; saves?: true }[];
 /** What was changed and not saved yet, by project. It stays while the person looks at another page. */
 const unsaved = new Map<string, { stamp: Read['stamp']; rules: Rules }>();
@@ -61,6 +62,7 @@ export function Settings({ project, first = 'general', onSession, onSwitched }: 
           {read?.why && 'saves' in at && <p className="notice">{read.why}</p>}
           {page === 'agents' ? agents && <Agents project={project} agents={agents} onAgents={setAgents} uses={Boolean(read)} />
             : page === 'backup' ? <Backup />
+            : page === 'computers' ? <Computers />
             : page === 'plugins' ? <Plugins project={project} onSession={onSession} />
             : page === 'places' ? <Places project={project} />
             : page === 'extras' ? <Extras project={project} />

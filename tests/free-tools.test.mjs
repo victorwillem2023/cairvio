@@ -377,6 +377,29 @@ test('only the piece that Godot needs comes out of its big download', async () =
   assert.throws(() => versionOf('4.8.dev.custom_build'), /no ready-made parts/);
 });
 
+test('a test version for a player is made from a copy, and the game itself stays as it is', async () => {
+  const { withPeople, withWindows } = await import('../templates/plugins/godot/skills/godot/windows.mjs');
+  const root = mkdtempSync(join(tmpdir(), 'people-')), game = join(root, 'game'), copy = join(root, 'copy');
+  try {
+    mkdirSync(join(game, 'dist', 'windows'), { recursive: true }); mkdirSync(join(game, '.git')); mkdirSync(copy);
+    writeFileSync(join(game, 'dist', 'windows', '.gdignore'), ''); writeFileSync(join(game, 'dist', 'windows', 'old.exe'), 'x'); writeFileSync(join(game, '.git', 'HEAD'), 'x');
+    const was = 'config_version=5\n\n[autoload]\n\nSave="*res://save.gd"\n\n[display]\n\nwindow/size/viewport_width=640\n';
+    writeFileSync(join(game, 'project.godot'), was);
+    mkdirSync(join(game, 'tests')); writeFileSync(join(game, 'tests', 'play.gd'), 'extends RefCounted\n'); writeFileSync(join(game, 'tests', 'account.json'), '{}');
+    withPeople(game, copy, 'abc');
+    assert.equal(readFileSync(join(game, 'project.godot'), 'utf8'), was);
+    assert.ok(!existsSync(join(game, 'cairvio_people.gd')));
+    const now = readFileSync(join(copy, 'project.godot'), 'utf8');
+    assert.match(now, /\[autoload\]\n\nSave="\*res:\/\/save\.gd"\nCairvioPeople="\*res:\/\/cairvio_people\.gd"\n\n\[display\]/);
+    assert.match(now, /\[cairvio\]\n\npeople\/version="abc"/);
+    assert.ok(existsSync(join(copy, 'cairvio_people.gd')) && !existsSync(join(copy, '.git')) && !existsSync(join(copy, 'dist', 'windows')));
+    // what says where a player is comes along under a name that is exported, and the rest of the tests stays out as always
+    assert.ok(existsSync(join(copy, 'cairvio_play.gd')) && !existsSync(join(copy, 'tests', 'play.gd')) && existsSync(join(game, 'tests', 'play.gd')));
+    assert.match(withWindows('').cfg, /exclude_filter="[^"]*tests\/\*/);
+    assert.match(now, /\[debug\]\n\ngdscript\/warnings\/enable=false/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test('a Windows version keeps the exports of the project, and stands outside git in the project itself', { skip: process.platform === 'win32' }, async t => {
   const { withWindows, fileName } = await import('../templates/plugins/godot/skills/godot/windows.mjs');
   const web = '[preset.0]\n\nname="Web"\nplatform="Web"\n\n[preset.0.options]\n\na=1\n', added = withWindows(web);

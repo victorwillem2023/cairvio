@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { coloursOf, plainly, svgOf, type Brand, type Colour, type Logo, type NameIdea, type Paint, type Seen, type Shape, type ToneRule } from '../shared/brand';
@@ -185,6 +185,8 @@ export class BrandShelf {
     if (!Array.isArray(kept?.logos) || !Array.isArray(kept.names)) throw Error(`Cairvio doesn’t understand the brand of this project, so it leaves it alone. It is in ${file}.`);
     return { ...EMPTY, ...kept };
   }
+  /** Null when nothing was ever made for it. */
+  read(project: string): Brand | null { return existsSync(this.file(project)) ? this.get(project) : null; }
   /** Looked up again when it is written: an agent can have been busy for minutes before it. */
   change(project: string, how: (now: Brand) => Brand) { saveFile(this.file(project), JSON.stringify(how(this.get(project)))); }
 }

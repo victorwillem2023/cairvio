@@ -3,6 +3,7 @@ import { isLoose, type Given, type LooseBoard } from '../shared/storm';
 import type { SessionInfo } from '../shared/types';
 import { Composer, hasUnsent, keepUnsent } from './Composer';
 import { Icon } from './Icon';
+import { SignInFirst } from './SignIn';
 import { said } from './Studio';
 import { Storm } from './Storm';
 import { Art } from './WallCard';
@@ -54,6 +55,7 @@ function Begin({ given, onWall, onBegun }: { given: Given | null; onWall: (key: 
       <header className="top">{given && <button className="tool" aria-label="Back to the board" onClick={() => onWall(given.key)}><Icon name="back" /></button>}<h1>New project</h1></header>
       <div className="scroll"><div className="column"><section className="begin">
         <h2>{given ? 'Start from your board' : 'What do you want to make?'}</h2>
+        <SignInFirst />
         {given && <FromBoard g={given} />}
         <Composer focus {...(box ? { keep: box, first: hasUnsent(box) ? '' : given.start?.words ?? given.said[0] ?? '' } : {})} placeholder="I want an app that plans our dinners for the week" onWords={(w) => { setWords(w); setAsking(null); }} onSend={() => undefined} />
         {!given?.start && !asking && <HowItStarts words={words} pick={pick} onPick={setPick} />}

@@ -113,7 +113,6 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
   const [why, setWhy] = useState('');
   const { add, adding: coming } = useAdd(into, setWhy);
   useEffect(() => {
-    if (view.beside) void cairvio.live.waiting(view.id).then((all) => { if (all.length) setPointed((l) => [...l, ...all]); });
     return cairvio.app.onSaid((s) => { if (s.session !== view.id) return; if (s.text) { mixes.current++; setMixed(true); setDraft({ text: s.text }); } const p = s.pointed; if (p) setPointed((l) => [...l, p]); });
   }, [view.id]);
   useScans({ session: view.id }, (all) => setPointed((l) => [...l.filter((p) => !p.scan), ...all]));

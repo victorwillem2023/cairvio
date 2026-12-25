@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { AtopNow } from '../shared/types';
 import { said } from './Notes';
+import { Trouble } from './SignIn';
 
 const { cairvio } = window;
 
@@ -41,7 +42,7 @@ export function AtopHint({ now, opening, runs, print, why, kept, open, leave, sa
         </div>
       )}
       {opening && <p className="hint">Godot is opening your game. The first time it can take a few minutes.</p>}
-      {why && <p className="hint amber" role="alert">{why}</p>}
+      {why && <Trouble className="hint amber" why={why} />}
       {now?.waits && !now.open && !opening && <div className="hint drawbar"><span className="grow">Your agent made something for your level. Open Godot, and it is put in.</span><button className="button small" onClick={() => void open()}>Open in Godot</button></div>}
       {now?.open && now.stays && !opening && (
         <div className="hint drawbar"><span className="grow">{now.stays.why}</span>{now.stays.beside && <button className="button small" onClick={() => void save()}>Keep what is open in Godot</button>}</div>

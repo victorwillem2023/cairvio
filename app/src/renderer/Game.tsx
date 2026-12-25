@@ -3,6 +3,7 @@ import { clock, frameAt, KINDS, type Feel, type Found, type GameNow, type Knob, 
 import type { Pointed } from '../shared/types';
 import { MAKE_FEEL } from '../engine/feel-words';
 import { Icon } from './Icon';
+import { Trouble } from './SignIn';
 import './game.css';
 
 const { cairvio } = window;
@@ -93,7 +94,7 @@ export function Moment({ back }: { back: Back }) {
 }
 
 /** Under the game: its last minutes to pull back, and the two things a game has beside it. */
-export function GameBar({ game, side, onSide, onPlay, onSay }: { game: Game; side: string | null; onSide: (is: 'feel' | 'tester') => void; onPlay: () => void; onSay?: Say | undefined }) {
+export function GameBar({ game, side, onSide, onPlay, onSay }: { game: Game; side: string | null; onSide: (is: 'feel' | 'tester' | 'real') => void; onPlay: () => void; onSay?: Say | undefined }) {
   const { back, now } = game, tester = now?.tester;
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -121,6 +122,7 @@ export function GameBar({ game, side, onSide, onPlay, onSay }: { game: Game; sid
     <>
       <button className={`button small ${side === 'feel' ? 'on' : ''}`} aria-pressed={side === 'feel'} title="Change how your game feels while you play" onClick={() => onSide('feel')}><Icon name="settings" size={14} />Feel</button>
       <button className={`button small ${side === 'tester' ? 'on' : ''}`} aria-pressed={side === 'tester'} title={tester ? 'What the playtester found' : 'An AI plays your game and says what is broken, too hard or no fun yet'} onClick={() => (tester ? onSide('tester') : onPlay())}><Icon name="pad" size={14} />{tester ? 'Playtest' : 'Let AI play'}</button>
+      <button className={`button small ${side === 'real' ? 'on' : ''}`} aria-pressed={side === 'real'} title="Let a real person play, and see where they stopped and what they said" onClick={() => onSide('real')}><Icon name="cast" size={14} />Real players</button>
     </>
   );
   return (
@@ -254,7 +256,7 @@ export function TesterPanel({ game, onSolve, onPlay }: { game: Game; onSolve?: S
           {all.length > 0 && <ol>{all.map(row)}</ol>}
           {tester?.busy && !all.length && <p className="soft">It plays like someone who never saw your game. What it notices comes here.</p>}
           {!tester?.busy && !all.length && !tester?.why && !game.why && <p className="soft">It noticed nothing.</p>}
-          {(tester?.why || game.why) && <p className="amber" role="status">{tester?.why || game.why}</p>}
+          {(tester?.why || game.why) && <Trouble className="amber" role="status" why={(tester?.why || game.why)!} onAgain={onPlay} />}
         </section>
         {!tester?.busy && all.length > 0 && <p className="dim">An AI played this from the screen, without sound. Whether it is fun is a guess: you decide.</p>}
       </div>

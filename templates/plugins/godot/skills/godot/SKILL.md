@@ -28,6 +28,8 @@ Agents share this computer, so put `cairvio turn --for "Playing <game>" --screen
 
 `node <folder>/play.mjs speed <game> by:careful:30` finds what makes a game stutter: the slowest frames, not the average, and which parts cost the most to draw. Run it before you call a game done, with `--web` for the browser. What helps: one mesh for parts that move together, `MultiMesh` for many of the same, building new land over several frames, and `scaling_3d/scale` below 1 on large screens. On the web leave `audio/general/default_playback_type.web` as it is.
 
+`again.mjs` beside it tells you what a change did to how the game looks, so you don't have to find it by eye. Before the change: `node <folder>/again.mjs keep <game> go:300 Right:2 --name hill`, with the same steps as `look`. After it: `node <folder>/again.mjs check <game> --name hill`. It plays the same moments again and names each that is different, where in the picture, and which numbers changed. Open only the pictures it names; the one with red shows the spot. What goes by chance, like particles, is left out, and it says how much. When the change is what was asked for, `keep` again without steps. Use it before you tidy code or change something many scenes share, and say so when something changed that you didn't mean to.
+
 For the numbers, jumping and playing by itself the game has a small `play.gd` next to `project.godot`, or in its `tests` folder. Leave out what a game has no use for:
 ```gdscript
 extends RefCounted
@@ -40,6 +42,11 @@ func by(game: Node, how: String) -> Array: return ["Right"] if how == "bold" or 
 ```
 `game` is the root of the main scene. Move the game on only by the `delta` it gets, never by the clock of the computer, or it plays differently here. Take chance from `randf()` and its kind without `randomize()`, so a run can be played again with `--seed`.
 
+## From the first day
+Three things cost little now and much when a game is almost done. Each has a skill with a script that checks: `godot:controls` (a controller, keys the player chooses, colour-blind players), `godot:translate` (all text in one table) and `godot:saves` (a save survives each update). Read one when the game gets its first controls, its first words or its first save.
+
+Later on: `godot:rough` for a 3D level in grey blocks, before it gets its models, and `godot:pace` before each version for players, to see whether the game got slower.
+
 ## One effect or material
 `film.mjs` beside this file has Godot film one by itself, in an empty game: `node <folder>/film.mjs show <game>/fx/fire.tscn [--web]` puts `dark.webp` and `day.webp` in a folder `film` beside it, 3 seconds in 36 pictures. Leave `film` out of the commit. It takes only what is seen: an effect with a script in it is refused. The person can keep one for their other games, in Cairvio's Collection.
 
@@ -51,6 +58,8 @@ Cairvio shows a Godot game while you work on it, and its playtester, rewind and 
 
 ## A Windows version
 `node <folder>/windows.mjs <game>` makes one `.exe` that starts with a double click, without Godot. Offer it when the person wants to play outside the browser or give the game to someone, and for a 3D game that is slow there. It stands in `dist/windows` of the project, outside git; `--out` puts it elsewhere. Say where it is, and on their own Windows open that folder with `explorer`. The first time it fetches about 40 MB from Godot. It adds a "Windows" export to `export_presets.cfg`, which belongs in the commit.
+
+With `--people <version>` it makes a test version for a real player: it says what is kept, asks why they stopped, and puts a file on their desktop that the maker adds under “Real players” in Cairvio. It sends nothing, and the game itself is not changed.
 
 The engine alone is about 105 MB. When the game adds more than it should, the script names the largest files: import those textures with a size limit of 1024 or 512, and photos as lossy. Windows warns about a program without a paid signature; the person chooses More info, Run anyway.
 

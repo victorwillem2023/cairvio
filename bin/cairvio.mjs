@@ -17,6 +17,11 @@ function parseGateFlags(args) {
       out.push('--base', ref);
       continue;
     }
+    if (a === '--said') {
+      out.push('--said');
+      if (args[i + 1] && !args[i + 1].startsWith('-')) out.push(args[++i]);
+      continue;
+    }
     if (a === '--allow-growth') {
       const reason = args[++i];
       if (!reason || reason.startsWith('-')) throw Error('--allow-growth needs a reason');

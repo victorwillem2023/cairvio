@@ -144,6 +144,7 @@ function registerStudioCore(handle: Handle, n: Needs): void {
     await studio.none(id, wrong);
     likes.turnedDown(d, wrong);
   });
+  handle('studio-redo', (id: string) => studio.redo(id));
   handle('studio-stop', (id: string) => studio.stop(id));
   handle('studio-drop', (id: string) => studio.drop(id));
   handle('studio-note', (id: string, note: Omit<Note, 'id'>) => studio.note(id, note));

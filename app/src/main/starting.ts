@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { app, dialog, type BrowserWindow } from 'electron';
+import { COVERS } from '../engine/covered';
 import { withShelf } from '../engine/pointed';
 import { firstCardWords } from '../engine/quick';
 import type { Starts } from '../engine/starting';
@@ -65,6 +66,7 @@ function registerStartingFlow(handle: Handle, n: Needs, newIn: () => string): vo
   });
   handle('starting-answer', (id: string, q: About, answer: string | null) => starts().answer(id, q, answer));
   handle('starting-say', (id: string, text: string) => starts().say(id, text));
+  handle('starting-redo', (id: string) => starts().redo(id));
   handle('starting-looks', (id: string, why?: string) => starts().looks(id, String(why ?? '')));
   handle('starting-brief', (id: string, brief: unknown) => starts().brief(id, brief));
   handle('starting-pick', (id: string, version: string) => starts().pick(id, version));
@@ -72,23 +74,25 @@ function registerStartingFlow(handle: Handle, n: Needs, newIn: () => string): vo
   handle('starting-drop', (id: string) => { starts().drop(id); n.tidy(); });
 }
 
+/** The folder new projects go in: beside the one the person worked on last, unless they chose another. */
+export function newIn(store: Store): string {
+  const first = store.projectPaths.find((p) => existsSync(p));
+  return store.newIn ?? (first ? dirname(first) : app.getPath('documents'));
+}
+
 /** New-project starting flow and project code/board place endpoints. */
 export function handleStarting(handle: Handle, n: Needs): void {
-  /** Beside the project the person worked on last, unless they choose another folder. */
-  const newIn = () => {
-    const first = n.store().projectPaths.find((p) => existsSync(p));
-    return n.store().newIn ?? (first ? dirname(first) : app.getPath('documents'));
-  };
-  registerStartingFlow(handle, n, newIn);
+  const into = () => newIn(n.store());
+  registerStartingFlow(handle, n, into);
 
   handle('starting-where', async (pick: boolean) => {
-    const w = n.win(), picked = pick && w && await dialog.showOpenDialog(w, { properties: ['openDirectory', 'createDirectory'], title: 'Where do new projects go?', defaultPath: newIn() });
+    const w = n.win(), picked = pick && w && await dialog.showOpenDialog(w, { properties: ['openDirectory', 'createDirectory'], title: 'Where do new projects go?', defaultPath: into() });
     if (picked && picked.filePaths[0]) n.store().newIn = picked.filePaths[0];
-    return newIn();
+    return into();
   });
   handle('starting-make', async (id: string, name: string, place: CodePlace) => {
     const was = n.starts().get(id).path;
-    await n.starts().make(id, name, newIn(), place);
+    await n.starts().make(id, name, into(), place);
     const s = n.starts().get(id);
     // the project is there either way
     if (s.path && !was) try { n.starts().copying(id, n.again.copies(s)); } catch { /* then its files come as they are */ }
@@ -97,14 +101,15 @@ export function handleStarting(handle: Handle, n: Needs): void {
   handle('starting-build', async (id: string, card: number) => {
     const s = n.starts().get(id), c = s.cards?.[card];
     if (!s.path || !isSettled(s) || !c) throw Error('This card isn’t there anymore.');
-    if (c.session && n.store().sessions.some((x) => x.id === c.session)) return c.session;
+    const at = c.session ?? c.covered;
+    if (at && n.store().sessions.some((x) => x.id === at)) return at;
     // a version that was kept has in it what it used of their other projects
     const bring = s.quick?.end?.way === 'repair' ? null : await n.again.bring(s);
     // it could be pressed twice while that was laid ready
     const twice = n.starts().get(id).cards?.[card]?.session;
     if (twice && n.store().sessions.some((x) => x.id === twice)) return twice;
     const { end, versions = [] } = s.quick ?? {}, example = versions.find((v) => v.session === end?.session);
-    const words = end && example ? firstCardWords(c.title, end.way, example) : `/work Build “${c.title.replace(/[“”\s]+/g, ' ').trim()}”, one of the “First cards” in docs/PRODUCT.md of this new project. It has no number on the board. The screen I picked is docs/design/first-screen.html, ${NO_OTHERS} The project isn’t on GitHub yet, so show me the plan here.`;
+    const words = end && example ? firstCardWords(c.title, end.way, example) : `/work Build “${c.title.replace(/[“”\s]+/g, ' ').trim()}”, one of the “First cards” in docs/PRODUCT.md of this new project. It has no number on the board. ${COVERS} The screen I picked is docs/design/first-screen.html, ${NO_OTHERS} The project isn’t on GitHub yet, so show me the plan here.`;
     const session = n.start(s.path, words, null, c.title, bring ? (of) => withShelf(words, bring(of)) : undefined);
     n.starts().started(id, card, session);
     return session;

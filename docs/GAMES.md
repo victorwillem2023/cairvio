@@ -23,12 +23,26 @@ Then press "Open your app". The game opens beside the talk.
 | --- | --- |
 | Feel | Gives you sliders for speed, jumping and more. "Keep" saves them, "As it was" puts them back. None yet? Press "Make the sliders", and your agent adds them. |
 | Let AI play | An AI plays like a player, without seeing your code. It says what is broken, unclear or too hard, and you choose what the agent solves. |
+| Real players | Lets a real person play, and shows you where they stopped and what they said. |
 | The slider under the game | Goes back through the last three minutes you played. Click what went wrong and say it. |
 | Point, Draw | Click or circle something in the game, and say what should change. |
 
 - This works for games in the browser and in Godot. Unity and Unreal games don't open here yet.
 - The AI hears no sound. Whether your game is fun stays your call.
 - Letting an AI play needs Claude Code, and uses your Claude plan.
+
+## Let real people play
+
+An AI finds what is broken. Only people show you where it gets boring.
+
+1. Press "Real players" under your game, then "Let someone play here". The whole window is theirs, and your own saved game stays as it is.
+2. They first read what is kept: pictures of the game, when they do something, how long they play and what they write. No sound, no camera, and not which keys they press.
+3. They play, write something down when they want to, and press "I stop here". Then they say why, and choose whether you get it. If not, all of it is gone.
+4. You see where players stopped, what they said, and the pictures of their whole play. Tick what matters, and your agent looks at it. Only what you tick goes to your agent, and the player reads that beforehand.
+
+**Somebody somewhere else:** for a Godot game, "Make a test version" makes one Windows file that asks the same questions. It sends nothing. The player gets a file on their desktop and sends it to you, and you press "Add a player's file". When they leave with the game's own quit button, the questions are skipped, but the file is still made. When the game crashes, there is no file.
+
+What players did stands in Cairvio's own folder on your computer, until you throw it away. It never goes in your project, a commit or a backup. When the game changed since somebody played, Cairvio says so.
 
 ## Say what you see
 
@@ -117,6 +131,33 @@ Add **Balance** under Settings, Plugins. A project with a Godot game then has a 
 
 How well the players play is a guess, so trust what changes between two sets of numbers more than the count itself. The rounds don't say whether your game is fun.
 
+## Get it ready for players
+
+These things cost little on the first day and much when a game is almost done. With the free tool `godot` on, your agent knows how to build them in, and has a script that checks each one. There is no page for it: ask in the talk, for example "Check my game with a controller".
+
+| What | What the check does |
+| --- | --- |
+| Saves | Keeps a save of each version, opens all of them in the game of today, and says what a player would lose. It also tries a damaged save. |
+| Other languages | Finds text a translator can't reach and mistakes in the table. Then it opens the screens in each language, and says what is cut off or runs off the screen. |
+| Controller and own keys | Names what has no button on a controller, keys no player can change, and buttons a controller can't get to. |
+| Colour-blind players | Shows a picture of your game as they see it, and measures whether two things in it look alike. |
+| Speed over time | Plays the same route in your earlier versions and in the game of today, and says which version got slower. |
+| Rough 3D levels | Walks and jumps from the start to the exit through a level of grey blocks. It names what can't be reached and where a player gets stuck, and draws that in two pictures. |
+
+- This works for games made in Godot. The one for colours takes a picture from any program, and a rough level can come from Blender.
+- The controller is not a real one. Play a minute with yours before you give the game to others.
+- A saved moment nobody kept can't be checked, so keep some with much in them.
+
+## Sell your game on Steam
+
+Turn on the free tool `steam`, and tell your agent when you want your game to come out. It works for any engine.
+
+1. It gives you the last day for each step. From nothing, a release takes at least a month and a half.
+2. It checks the finished game, the pictures and the texts of the store page, and says what is missing. Steam also asks what was made with AI, and shows that to players. Read that text yourself.
+3. It writes the files for Steam's own upload program, with one to try first that sends nothing.
+
+These stay yours: the account, your papers, the $100 for each game, signing in, and the button that releases it. The upload hasn't been tried with a real Steam account yet.
+
 ## Work with the real programs
 
 ![Settings, Plugins: free tools, each with an Add button.](assets/app-tools.webp)
@@ -133,6 +174,7 @@ For levels, models and animation you use the real program, and your agent works 
 | `levels` | 2D maps for [Tiled](https://www.mapeditor.org) | Yes |
 | `music` | Music and sounds as WAV files | Yes, but nobody has judged the sound |
 | `characters` | How everyone in the game looks, from every side | On Linux, with a 3D model in a small Godot game |
+| `steam` | Your game ready for sale on Steam | Its checks, without a Steam account |
 | `story` | The story of a game on a storyboard, for [Ink](https://www.inklestudios.com/ink/) | On Linux, with the dialogue in a small Godot game |
 | `balance` | How hard a Godot game is, with AI players that play rounds | On Linux, with one small Godot game |
 

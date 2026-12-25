@@ -8,6 +8,8 @@ import { QUESTIONS, UNSURE } from './starting';
 export type Beat = { id: string; at: number } & (
   /** Their words. `lost`: nothing was drawn for it, and why. */
   | { kind: 'said'; text: string; lost?: string }
+  /** Something they asked. Without an answer yet it is being looked at. */
+  | { kind: 'question'; text: string; answer?: string }
   /** One quiet line. `open`: the version it is about. */
   | { kind: 'did'; text: string; open?: string }
   /** Three looks beside each other. `nth`: which three, from 0. */
@@ -62,7 +64,8 @@ export function storyOf(s: Start, d: Drawing | null): Beat[] {
     if (p.kind === 'asked' || (p.kind === 'others' && p.text)) {
       const gone = p.round && d && !rounds.some((r) => r.id === p.round);
       out.push({ ...base, kind: 'said', text: p.text, ...(gone ? { lost: p.joined || (p.look && three.some((r) => times.get(r.id)! > p.at)) ? 'Taken along with what you said next' : 'Nothing was drawn for this' } : {}) });
-    } else if (p.kind === 'others') out.push({ ...base, kind: 'did', text: 'You asked for three other looks' });
+    } else if (p.kind === 'question') out.push({ ...base, kind: 'question', text: p.text, ...(p.answer ? { answer: p.answer } : {}) });
+    else if (p.kind === 'others') out.push({ ...base, kind: 'did', text: 'You asked for three other looks' });
     else if (p.kind === 'picked') out.push({ ...base, kind: 'did', text: `You picked ${nameOf(p.version)}`, ...(p.version ? { open: p.version } : {}) });
     else if (p.kind === 'yes') out.push({ ...base, kind: 'did', text: `You said yes to ${nameOf(p.version)} as the start` });
   }

@@ -1,0 +1,25 @@
+   Compiling a v0.1.0 (/work/shop/rs)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.27s
+     Running unittests src/lib.rs (target/debug/build/a/7c15b7cc1d2b8785/out/a-7c15b7cc1d2b8785)
+
+running 2 tests
+test fine ... ok
+test adds ... FAILED
+
+failures:
+
+---- adds stdout ----
+
+thread 'adds' (25875) panicked at src/lib.rs:2:13:
+assertion `left == right` failed: prices
+  left: 2
+ right: 3
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    adds
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`

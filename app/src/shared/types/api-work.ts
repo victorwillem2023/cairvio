@@ -1,3 +1,4 @@
+import type { AccountNow } from '../account';
 import type { BalanceApi } from '../balance';
 import type { Becomes, BecomesNow } from '../becomes';
 import type { BrandApi } from '../brand';
@@ -14,6 +15,7 @@ import type { MapApi } from '../partmap';
 import type { PathApi } from '../path';
 import type { Style } from '../scene';
 import type { SoundsApi } from '../sounds';
+import type { EverywhereApi } from '../everywhere';
 import type { StormApi } from '../storm';
 import type { TaleApi } from '../tale';
 import type { Advised, Agent, AllowPlan, Allowing, BuildJob, CardList, CodeAt, Effort, Exported, Ideas, Linked, Look, MadeBy, Moment, OldOnes, PartCards, Phase, Point, Rule, Tried, Update, Whole } from './core';
@@ -79,8 +81,8 @@ export interface WorkApi {
     list(project: string): Promise<Update[]>;
     /** Starts a session that brings these in, with the tests and the person's yes like any work. */
     start(project: string, names: string[], kind: Update['kind']): Promise<string>;
-    /** Quiet until there is something newer. `holes`: only those that close a security hole, or only the others. */
-    later(project: string, holes?: boolean): Promise<void>;
+    /** Quiet until there is something newer. `only`: just these, as they were shown. Left out: all of them. */
+    later(project: string, only?: Pick<Update, 'name' | 'kind'>[]): Promise<void>;
   };
   linked: {
     /** The project and the repos it is built on. Empty when it stands alone. `under`: the one on top the person came from. */
@@ -137,6 +139,8 @@ export interface WorkApi {
   pages: { list(project: string): Promise<string[]>; onChange(cb: () => void): () => void };
   /** The board to brainstorm on. */
   storm: StormApi;
+  /** The person's projects on all their computers. */
+  everywhere: EverywhereApi;
   allow: {
     get(project: string): Promise<Allowing>;
     /** What allowing one source writes, or with null everything that waits. It writes nothing yet. */
@@ -202,6 +206,8 @@ export interface WorkApi {
     again(id: string, version: string, words: string, three: boolean): Promise<void>;
     /** None of these three: three others, with what was wrong when the person says so. */
     others(id: string, why: string): Promise<void>;
+    /** Draws what stopped halfway again. */
+    redo(id: string): Promise<void>;
     stop(id: string): Promise<void>;
     drop(id: string): Promise<void>;
     note(id: string, note: Omit<Note, 'id'>): Promise<void>;
@@ -314,6 +320,8 @@ export interface WorkApi {
     make(id: string, name: string, place: CodePlace): Promise<void>;
     /** Three other looks, or the first three when that stopped halfway. */
     looks(id: string, why?: string): Promise<void>;
+    /** Goes on with what stopped because nobody was signed in. */
+    redo(id: string): Promise<void>;
     brief(id: string, brief: Brief): Promise<void>;
     pick(id: string, version: string): Promise<void>;
     /** Keeps the look in the project and plans the first cards. */
@@ -377,6 +385,13 @@ export interface WorkApi {
     /** It isn't brought up again. */
     no(id: string): Promise<FindsNow>;
     onChange(run: (now: FindsNow) => void): () => void;
+  };
+  /** Whether Claude knows the person on this computer. */
+  account: {
+    now(): Promise<AccountNow>;
+    /** Opens the page to sign in on, and says whether they did. */
+    signIn(): Promise<boolean>;
+    onChange(run: (now: AccountNow) => void): () => void;
   };
   /** What a session makes of the words it began with. */
   becomes: {

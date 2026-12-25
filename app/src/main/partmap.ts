@@ -1,4 +1,6 @@
 import { copyFileSync } from 'node:fs';
+import { contentOf } from '../engine/content';
+import { groundOf, picturesOf } from '../engine/ground';
 import { codeOfParts } from '../engine/partcode';
 import { doneNext, editPart, isLook, keepNext, keepParts, makePart, partBack, partNow, removePart, wroteParts, type PartFinder } from '../engine/partpages';
 import { pageOfPiece, readNext, readPieces } from '../engine/rounds';
@@ -23,7 +25,7 @@ function keptOf(v: unknown): MapKept {
   if (!isObject(v)) return NOTHING_KEPT;
   return {
     at: each(v.at, spot), blocks: each(v.blocks, blocks), on: views(v.on), later: each(v.later, text(400)), groups: Array.isArray(v.groups) ? v.groups.flatMap(group) : [],
-    work: each(v.work, (l) => (Array.isArray(l) ? l.filter((s): s is string => typeof s === 'string').slice(-WORK) : null)), ...(v.quiet === true ? { quiet: true as const } : {}),
+    work: each(v.work, (l) => (Array.isArray(l) ? l.filter((s): s is string => typeof s === 'string').slice(-WORK) : null)), ...(v.quiet === true ? { quiet: true as const } : {}), ...(Array.isArray(v.shelves) ? { shelves: v.shelves.flatMap((s) => text(200)(s) ?? []).slice(0, 12) } : {}),
   };
 }
 /** What is null in the change is forgotten. */
@@ -44,6 +46,7 @@ export class MapShelf {
     const quiet = by.quiet ?? was.quiet, more = group(by.group), { work } = by;
     const now = keptOf({
       ...rest, at: merged(was.at, by.at, spot), blocks: merged(was.blocks, by.blocks, blocks), on: by.on ? views(by.on) : was.on, later: { ...was.later, ...each(by.later, text(400)) },
+      ...(by.shelves === undefined ? {} : { shelves: by.shelves ?? undefined }),
       groups: [...was.groups.filter((g) => !more.some((m) => m.key === g.key)), ...more], ...(quiet === true ? { quiet: true } : {}),
       work: isObject(work) && typeof work.key === 'string' && typeof work.session === 'string' ? { ...was.work, [work.key]: [...(was.work[work.key] ?? []).filter((s) => s !== work.session), work.session] } : was.work,
     });
@@ -66,8 +69,11 @@ export function handlePartMap(handle: Handle, { file, written, known, mayChange,
   /** The same question twice at once is one question: it costs some of the person's plan. */
   const asked = new Map<string, ReturnType<PartFinder>>();
   handle('map', async (project: string): Promise<MapNow> => ({ ...readPieces(known(project)), game: await game(project), kept: shelf.of(project), next: readNext(project) }));
-  const codeNow = async (project: string) => codeOfParts(readPieces(project).pieces, await family(project));
+  const codeNow = async (project: string) => codeOfParts(readPieces(project).pieces, await family(project), await game(project));
   handle('map-code', (project: string) => codeNow(known(project)));
+  handle('map-content', async (project: string, mark: string) => { const now = await contentOf(known(project)); return now.mark === mark ? null : now; });
+  handle('map-ground', (project: string, file: string, part?: string) => groundOf(known(project), String(file), part));
+  handle('map-pictures', (project: string, files: string[]) => picturesOf(known(project), Array.isArray(files) ? files.map(String) : []));
   handle('map-next', (project: string, to: NextVersion, was: NextVersion | null) => keepNext(mayChange(project), to, was));
   handle('map-finish', (project: string, was: NextVersion) => doneNext(mayChange(project), was));
   handle('map-part', (project: string, key: string) => partNow(known(project), key));

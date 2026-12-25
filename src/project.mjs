@@ -9,6 +9,7 @@ import { DEFAULTS } from '../payload/workflow/tools/lib/config.mjs';
 export * as js from '../payload/workflow/tools/lib/jsproject.mjs';
 export const defaultRoots = DEFAULTS.roots;
 import { ENGINE_NAMES } from './engines.mjs';
+import { readGitFolder } from './gitfolder.mjs';
 import { PROJECT_ALLOWED_KEYS, PROJECT_COMMAND_KEYS, validateProjectSettingValue } from './project-settings.mjs';
 export { PROJECT_ALLOWED_KEYS };
 /** What a project can be made in. A game goes by its engine, because that decides what can be checked. */
@@ -32,7 +33,9 @@ export function createContext(start = process.cwd(), { allowOutsideGit = false, 
   try { startDir = real(start); }
   catch { throw Error('Selected directory does not exist: ' + start); }
   let worktreeRoot, gitDir;
-  try {
+  const known = readGitFolder(startDir); // the same answers without starting git, when the repository has the usual shape
+  if (known) ({ top: worktreeRoot, gitDir } = known);
+  else try {
     const [top, common] = git(startDir, 'rev-parse', '--show-toplevel', '--git-common-dir').split(/\r?\n/);
     worktreeRoot = real(top);
     gitDir = resolve(startDir, common);
@@ -46,12 +49,11 @@ export function createContext(start = process.cwd(), { allowOutsideGit = false, 
   if (!inside(startDir, worktreeRoot)) {
     throw Error('The active Git worktree does not contain the selected directory.');
   }
-  const listed = git(startDir, 'worktree', 'list', '--porcelain').split(/\r?\n/);
-  const first = listed[0];
-  if (!first.startsWith('worktree ')) throw Error('Cannot identify the main Git worktree.');
+  const worktrees = known?.worktrees ?? git(startDir, 'worktree', 'list', '--porcelain').split(/\r?\n/).filter(l => l.startsWith('worktree ')).map(l => l.slice('worktree '.length).trim()).filter(Boolean);
+  if (!worktrees.length) throw Error('Cannot identify the main Git worktree.');
   // what git answered for this folder, so a stop point needn't start git again for the same question
-  const asked = { gitDir, worktrees: listed.filter(l => l.startsWith('worktree ')).map(l => l.slice('worktree '.length).trim()).filter(Boolean) };
-  const mainWorktreeRoot = real(first.slice('worktree '.length));
+  const asked = { gitDir, worktrees };
+  const mainWorktreeRoot = real(worktrees[0]);
   let projectRoot = startDir;
   while (!existsSync(join(projectRoot, 'cairvio.json'))) {
     if (same(projectRoot, worktreeRoot) || dirname(projectRoot) === projectRoot) {

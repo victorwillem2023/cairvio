@@ -24,6 +24,7 @@ import { CLEAR_TILES, CLOSED, CLOSED_KEPT, CLOSED_STEPS, PLACES } from './practi
 import { takePart } from '../../../src/parts.mjs';
 import { layPracticeEffect } from './practice-effects';
 import { layPracticePart, layPracticeSystem } from './practice-parts';
+import { clearsOut } from './practice-deletes';
 import { becomesInPractice, briefInPractice, choiceInPractice, decidedInPractice, followInPractice, gameIdeaInPractice, offerInPractice, piecesInPractice, POSTERS, suggestInPractice, waysInPractice } from './practice-wanted';
 import { MISSES, missesTool } from './practice-tool';
 import { DRAWS_ONE, drawsOne, HAS_ONE, hasOne } from './practice-worth';
@@ -511,11 +512,14 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
       yield* use('Edit', { file_path: 'src/routes/options.ts', old_string: 'const MAX = 3;', new_string: 'const MAX = 3;\nconst MAX_IN_CITY = 5;' });
       yield* use('Write', { file_path: 'closed.mjs', content: CLOSED });
       for (const step of CLOSED_STEPS) yield* use('Bash', step, 'ok');
-      const input = { command: 'npm install leftover', description: 'Install a package' };
-      const call = uuid();
-      yield msg([{ type: 'tool_use', id: call, name: 'Bash', input }]);
-      const ok = await options.canUseTool?.('Bash', input, { signal: new AbortController().signal, toolUseID: call, suggestions: [], requestId: call, decisionReason: 'It runs code from a package this project never used.' } as never);
-      yield { type: 'user', uuid: uuid(), ...base, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: call, content: ok?.behavior === 'allow' ? 'added 1 package' : 'The person said no', is_error: ok?.behavior !== 'allow' }] } } as unknown as SDKMessage;
+      // without a folder of its own there is nothing to delete, and then it asks about a package
+      if (!made.has(options.cwd ?? '') || !(yield* clearsOut(options, msg, base))) {
+        const input = { command: 'npm install leftover', description: 'Install a package' };
+        const call = uuid();
+        yield msg([{ type: 'tool_use', id: call, name: 'Bash', input }]);
+        const ok = await options.canUseTool?.('Bash', input, { signal: new AbortController().signal, toolUseID: call, suggestions: [], requestId: call, decisionReason: 'It runs code from a package this project never used.' } as never);
+        yield { type: 'user', uuid: uuid(), ...base, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: call, content: ok?.behavior === 'allow' ? 'added 1 package' : 'The person said no', is_error: ok?.behavior !== 'allow' }] } } as unknown as SDKMessage;
+      }
       yield* use('Bash', { command: 'npm run gate', description: 'Run every check' }, gateSays('ok   tests (8.2s)', DRIFT));
       yield* use('Read', { file_path: 'shots/before-bruges.png' }, [drawing(3)]);
       yield* use('Read', { file_path: 'shots/after-bruges.png' }, [drawing(5)]);

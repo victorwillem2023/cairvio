@@ -18,6 +18,7 @@ import { Sketching } from './Sketching';
 import { Listen } from './Listen';
 import { useSaved } from './saved';
 import { Stage, viewOf } from './Stage';
+import { Trouble } from './SignIn';
 import { faceOf, waitsFor } from '../shared/face';
 
 const { cairvio } = window;
@@ -26,8 +27,13 @@ const BROWSER: Size = { width: 1280, height: 800 }, PHONE: Size = { width: 390, 
 const PICTURE: Record<Exclude<Shape, 'screen' | 'own'>, Size> = { post: { width: 1080, height: 1080 }, story: { width: 1080, height: 1920 }, banner: { width: 1500, height: 500 }, scene: { width: 1280, height: 800 }, sprite: { width: 1280, height: 800 }, video: { width: 1280, height: 720 }, music: { width: 1280, height: 720 } };
 const SHAPES: [Shape, string, string][] = [['screen', 'Screen', 'Describe the screen you want to see'], ['post', 'Post', 'Describe the picture you want to share'], ['story', 'Story', 'Describe the picture you want to share'], ['banner', 'Banner', 'Describe the banner you want to see'], ['scene', '3D scene', 'Describe the room or the thing you want to see in 3D'], ['sprite', 'Sprite', 'Describe the character or the thing you want in pixels, and what it does'], ['video', 'Video', 'Describe the video you want, and how long it lasts'], ['music', 'Music', 'Describe the music or sound you want to hear']];
 /** What is offered at once. The rest stands under "More", and what was drawn here before stays in sight. */
-const FITS: Record<'app' | 'game', Shape[]> = { app: ['screen', 'post', 'story', 'banner'], game: ['screen', 'sprite', 'scene', 'music'] };
-export const offered = (game: boolean, seen: Shape[]): Shape[] => SHAPES.map(([s]) => s).filter((s) => FITS[game ? 'game' : 'app'].includes(s) || seen.includes(s));
+const FITS: Record<'app' | 'game', Shape[]> = { app: ['screen', 'post', 'story', 'banner'], game: ['sprite', 'scene', 'screen', 'music'] };
+export const offered = (game: boolean, seen: Shape[]): Shape[] => {
+  const first = FITS[game ? 'game' : 'app'];
+  return [...first, ...SHAPES.map(([s]) => s).filter((s) => !first.includes(s) && seen.includes(s))];
+};
+/** What stands picked before the person chose: for a game the thing itself, in 3D when it was drawn like that here before. */
+export const firstShape = (game: boolean, drawn: Shape[]): Shape => (!game ? 'screen' : drawn.includes('scene') && !drawn.includes('sprite') ? 'scene' : 'sprite');
 const STYLES: [Style | undefined, string][] = [[undefined, 'As my app'], ['soft', 'Soft'], ['cartoon', 'Cartoony'], ['real', 'Realistic']];
 export const mainSize = ({ shape, own }: Pick<Drawing, 'shape' | 'own'>): Size => (shape === 'screen' ? BROWSER : shape === 'own' ? own ?? PICTURE.post : PICTURE[shape]);
 const MOVES: [Move | null, string][] = [[null, 'At once'], ['fade', 'Fade'], ['rise', 'Rise'], ['slide', 'Slide'], ['pop', 'Pop'], ['draw', 'Draw like a pen']];
@@ -70,11 +76,11 @@ export function Studio({ project, first = null, kind = null, onSession, onBack }
 }
 
 function Start({ project, kind, drawn, onMade, onApp }: { kind: string | null; drawn: Shape[]; onApp: () => void; project: Project; onMade: (id: string) => void }) {
-  const [shape, setShape] = useState<Shape>(kind ? 'own' : 'screen');
+  const [picked, setShape] = useState<Shape | null>(kind ? 'own' : null);
   const [style, setStyle] = useState<Style | undefined>();
   const [game, setGame] = useState(false);
   useEffect(() => { let here = true; void cairvio.studio.game(project.path).then((g) => { if (here) setGame(g); }, () => undefined); return () => { here = false; }; }, [project.path]);
-  const now = offered(game, [...drawn, shape]);
+  const shape = picked ?? firstShape(game, drawn), now = offered(game, [...drawn, shape]);
   /** The kinds the person added, and the one that is picked. */
   const [kinds, setKinds] = useState<OwnKind[]>([]);
   const [ownId, setOwnId] = useState(kind);
@@ -84,11 +90,11 @@ function Start({ project, kind, drawn, onMade, onApp }: { kind: string | null; d
   return (
     <section className="begin">
       <h2>What do you want to see?</h2>
-      <div className="kinds" role="group" aria-label="Kind">{SHAPES.filter(([s]) => now.includes(s)).map(([s, label]) => <button key={s} className="button quiet" aria-pressed={shape === s} onClick={() => setShape(s)}>{label}</button>)}{kinds.map((k) => <button key={k.id} className="button quiet" aria-pressed={own === k} onClick={() => { setShape('own'); setOwnId(k.id); }}>{k.name}</button>)}{now.length < SHAPES.length && <Menu label="More to draw" className="quiet" items={SHAPES.filter(([s]) => !now.includes(s)).map(([value, label]) => ({ value, label }))} onPick={(s) => setShape(s as Shape)}>More<Icon name="down" size={14} /></Menu>}<button className="button quiet from-app" onClick={onApp}><Icon name="app" />From your app</button></div>
+      <div className="kinds" role="group" aria-label="Kind">{now.flatMap((n) => SHAPES.filter(([s]) => s === n)).map(([s, label]) => <button key={s} className="button quiet" aria-pressed={shape === s} onClick={() => setShape(s)}>{label}</button>)}{kinds.map((k) => <button key={k.id} className="button quiet" aria-pressed={own === k} onClick={() => { setShape('own'); setOwnId(k.id); }}>{k.name}</button>)}{now.length < SHAPES.length && <Menu label="More to draw" className="quiet" items={SHAPES.filter(([s]) => !now.includes(s)).map(([value, label]) => ({ value, label }))} onPick={(s) => setShape(s as Shape)}>More<Icon name="down" size={14} /></Menu>}<button className="button quiet from-app" onClick={onApp}><Icon name="app" />From your app</button></div>
       {shape === 'scene' && <div className="kinds" role="group" aria-label="Style">{STYLES.map(([s, label]) => <button key={label} className="button quiet" aria-pressed={style === s} onClick={() => setStyle(s)}>{label}</button>)}</div>}
       <Composer placeholder={own ? `Say what this one is about: ${own.name}` : (SHAPES.find(([s]) => s === shape) ?? SHAPES[0]!)[2]} onSend={(t) => { cairvio.studio.make(project.path, shape, t, shape === 'scene' ? style : undefined, shape === 'own' ? ownId ?? undefined : undefined).then(onMade, (e) => setWhy(said(e))); }} />
-      {own && <p className="own-kind soft"><span>{own.gives}</span>{own.holds.map((h) => <span key={h} className="slot">{h}</span>)}<button className="link" onClick={() => { void cairvio.studio.dropKind(own.id).then(setKinds); setShape('screen'); }}>Remove this kind</button></p>}
-      <p className="soft">{why || `You get three versions in the style of your app. ${shape === 'video' ? 'The pictures in it are drawn, not filmed. You can put your own film in it afterwards.' : 'Nothing in your project changes until you say so.'}`}</p>
+      {own && <p className="own-kind soft"><span>{own.gives}</span>{own.holds.map((h) => <span key={h} className="slot">{h}</span>)}<button className="link" onClick={() => { void cairvio.studio.dropKind(own.id).then(setKinds); setShape(null); }}>Remove this kind</button></p>}
+      <p className="soft">{why || `You get three versions in the style of your ${game ? 'game' : 'app'}. ${shape === 'video' ? 'The pictures in it are drawn, not filmed. You can put your own film in it afterwards.' : 'Nothing in your project changes until you say so.'}`}</p>
     </section>
   );
 }
@@ -222,7 +228,7 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', notYe
           </div></div>
         )}
       <footer className="dock"><div className="column">
-        {(why || d.state === 'stopped') && <p className="notice" role="status">{why || d.why}</p>}
+        {(why || d.state === 'stopped') && <Trouble role="status" why={why || d.why || ''} onAgain={why ? undefined : () => void run(cairvio.studio.redo(d.id))} />}
         {kept && !why && <p className="notice" role="status">{kept}</p>}
         {near && (near.length > 1 || added || looks.length > 1) && (
           <ol className="rounds near" aria-label="The original and what was made from it">

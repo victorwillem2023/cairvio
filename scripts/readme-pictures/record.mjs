@@ -66,8 +66,8 @@ async function card() {
   await seen(p.getByText('Press a route, and you see it on the map').first()); await seen(button('Build it as planned')); mark('plan2'); await wait(1000);
   await press(button('Build it as planned')); await seen(button('Yes, go ahead')); await wait(900);
   await press(button('Yes, go ahead')); mark('yes');
-  await seen(button('No')); mark('mayit'); await wait(1500);
-  await press(button('No')); mark('no');
+  await seen(button('Keep them')); mark('mayit'); await wait(1500);
+  await press(button('Keep them')); mark('no');
   await seen(p.getByRole('button', { name: 'Draw', exact: true }).first()); mark('app'); await wait(1500); mark('opened');
   await seen(button('Change the code')); mark('differs'); await wait(2000);
   await press(button('Change the code')); await seen(button('Take it out')); await wait(1500);

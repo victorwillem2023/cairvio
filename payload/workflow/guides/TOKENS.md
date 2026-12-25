@@ -47,7 +47,7 @@ Each skill's front matter carries its `tier:` line (`plan`/`build`/`fast`); `npm
 | Rule | Why |
 |---|---|
 | **`npm test` prints only failures and one total** (`workflow/tools/lib/quiet-reporter.mjs`); `npm run test:full` keeps a line per test. | The default reporter printed 684 KB for a passing run of about 1,300 tests. |
-| **The gate is quiet when it passes** (one line per check) and prints only the tail of a failure (`failTailLines`). | The agent reads the result, not a log. |
+| **The gate is quiet when it passes** (one line per check) and names only what failed, with file and line. `cairvio gate --said <check>` prints all it said. | The agent reads the result, not a log. |
 | **Small files** (the size rule: 400 lines for a new file, baselined giants may only shrink). | A change reads and rewrites less, and the gate runs fewer tests. |
 
 ## Checking what a session spent

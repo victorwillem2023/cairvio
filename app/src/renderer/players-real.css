@@ -1,0 +1,14 @@
+/* somebody else plays: the whole window is theirs, and nothing of the maker shows */
+.live.theirs { position: fixed; inset: 0; z-index: 20; background: var(--bg); }
+.seat { position: absolute; inset: 0; overflow-y: auto; display: grid; place-items: safe center; padding: 24px; background: var(--bg); } .beside > .room:has(.seat) { position: relative; }
+.seat section { display: grid; gap: 14px; width: min(560px, 100%); } .seat h2 { font-size: 22px; } .seat h3 { font-size: 15px; } .seat ul { list-style: none; display: grid; gap: 6px; } .seat li { display: flex; gap: 8px; align-items: center; } .seat li svg { flex: none; color: var(--green); }
+.seat .does, .seat .whys { display: flex; flex-wrap: wrap; gap: 8px; } .seat .whys .on { border-color: var(--blue); color: var(--blue); } .seat label { display: grid; gap: 6px; } .seat textarea { padding: 8px 10px; border: 1px solid var(--edge); border-radius: 8px; background: var(--card); resize: vertical; }
+form.gamebar .line input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 8px; background: var(--card); }
+
+/* what real players did, for the maker */
+.inside.real .goings, .real section, .one { grid-template-columns: minmax(0, 1fr); } .real section { justify-items: start; } .real :is(ol, ul) { width: 100%; margin: 0; } .real .tells { list-style: disc; padding-left: 18px; gap: 6px; } .real .tells li { display: list-item; }
+.inside.real .stops li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; } .stops i { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--blue); } .stops small { grid-column: 1 / -1; font-weight: 400; color: var(--soft); }
+.inside.real .who > li { display: block; } .real .who > li > button { width: 100%; } .real small { display: block; font-weight: 400; } .real small.soft { color: var(--soft); } .real small.dim { color: var(--dim); }
+.one { display: grid; width: 100%; gap: 8px; padding: 4px 8px 14px; } .one img { width: 100%; border-radius: 6px; } .one .pulls { position: relative; display: flex; padding-bottom: 7px; } .one .pulls input { width: 100%; } .one .pulls i { position: absolute; bottom: 0; height: 4px; border-radius: 2px; background: var(--amber); }
+.inside.real .said li { grid-template-columns: auto minmax(0, 1fr); } .real .said li > span { display: grid; gap: 4px; padding: 8px; line-height: 1.4; } .real .said li > :last-child:first-child { grid-column: 1 / -1; }
+.one .does { display: flex; gap: 6px; } .one .does input { flex: 1; min-width: 0; padding: 4px 8px; border: 1px solid var(--edge); border-radius: 6px; background: var(--card); }

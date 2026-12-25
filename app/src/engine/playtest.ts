@@ -2,6 +2,7 @@ import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { clock, KINDS, type Found, type FoundKind } from '../shared/game';
 import type { Ask, Shot } from './draw';
+import { WHY } from './why';
 
 /** What to hold down, and for how long in the game. `mouse`: where the pointer is, from 0 to 1 over the picture, and whether its button is down. */
 export interface Move { keys?: string[] | undefined; ms: number; mouse?: { x: number; y: number; down?: boolean | undefined } | undefined }
@@ -54,12 +55,6 @@ Be honest about yourself. You see a few pictures a second and not every moment, 
 You have about ${MOST_PLAY / 60_000} minutes of time in the game, in calls of at most ${MOST_CALL / 1000} seconds. "doing" is what you are trying now, in at most 8 plain words, because the person watches: "Trying the long jump again".
 When you are done, answer with two short sentences for the person: how it was to play, and the one thing you would change first. No list, no headings.`;
 
-const WHY: Record<string, string> = {
-  authentication_failed: 'Claude doesn’t know you anymore. Sign in first, then try again.',
-  oauth_org_not_allowed: 'Claude doesn’t know you anymore. Sign in first, then try again.',
-  rate_limit: 'Your Claude plan is used up for now. Try again when it opens.',
-  billing_error: 'Your Claude account has a billing problem.',
-};
 const plain = (s: string, most: number) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > most ? `${t.slice(0, most - 1)}…` : t; };
 
 /** The agent that plays. All it has is the game on the screen: no files, no commands, no web. */

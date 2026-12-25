@@ -6,6 +6,7 @@ export const Balance = lazy(() => import('./Balance').then((m) => ({ default: m.
 export const Brand = lazy(() => import('./Brand').then((m) => ({ default: m.Brand })));
 export const Cast = lazy(() => import('./Cast').then((m) => ({ default: m.Cast })));
 export const Docs = lazy(() => import('./Docs').then((m) => ({ default: m.Docs })));
+export const GameMap = lazy(() => import('./GameMap').then((m) => ({ default: m.GameMap })));
 export const Goes = lazy(() => import('./Goes').then((m) => ({ default: m.Goes })));
 export const Ideas = lazy(() => import('./Ideas').then((m) => ({ default: m.Ideas })));
 export const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })));

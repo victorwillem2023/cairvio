@@ -93,7 +93,7 @@ export interface Film { width: number; height: number; perSecond: number; pictur
 export type About = 'who' | 'where' | 'offline' | 'first';
 /** Something it could do first, with the part of the app that would hold it. */
 export interface Wish { label: string; part: string; does: string }
-export interface FirstCard { title: string; what: string; size: 'Small' | 'Medium' | 'Large'; /** The session that works on it. */ session?: string }
+export interface FirstCard { title: string; what: string; size: 'Small' | 'Medium' | 'Large'; /** The session that works on it. */ session?: string; /** The session that did this one too, with its own card. */ covered?: string }
 /** A place online that Cairvio knows by name. `newPage`: where a person makes an empty project there; `cards`: its board can hold the cards. */
 export interface Service { value: string; name: string; newPage: string; address: string; cards?: true }
 /** Where a project's code goes (no address: only this computer) and where its cards live. */
@@ -116,7 +116,7 @@ export interface Chosen { big: { about: string; chose: string; why: string; inst
 export interface Did {
   id: string;
   at: number;
-  kind: 'words' | 'answer' | 'brief' | 'choice' | 'unfit' | 'asked' | 'others' | 'picked' | 'yes';
+  kind: 'words' | 'answer' | 'brief' | 'choice' | 'unfit' | 'asked' | 'question' | 'others' | 'picked' | 'yes';
   text: string;
   /** The question, the big choice or the line of the brief it changed, and what stood there. */
   about?: string;
@@ -127,6 +127,8 @@ export interface Did {
   look?: true;
   /** It was asked again together with what came next. */
   joined?: true;
+  /** What came back on a question. Nothing yet: it is being looked at. */
+  answer?: string;
 }
 /** Something of another project that fits a new one. `app`: where it comes from; `why`: what it would do here; `licence`: only when it has one of someone's. */
 export interface Again { key: string; name: string; app: string; does: string; why: string; kind: FindKind; licence?: string; use?: boolean; /** It hangs on much of its project, so an agent makes a loose copy first. */ loose?: true; /** The session that makes that copy, until the person kept it or not. */ into?: string; /** `yours`: it asks something, or the copy waits for a yes; `stopped`: nothing comes of it anymore. */ making?: 'working' | 'yours' | 'stopped' }

@@ -1,0 +1,86 @@
+node:internal/modules/esm/resolve:241
+    throw new ERR_MODULE_NOT_FOUND(
+          ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/work/shop/stop/gone.ts' imported from /work/shop/stop/a.test.ts
+    at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+    at moduleResolve (node:internal/modules/esm/resolve:846:10)
+    at defaultResolve (node:internal/modules/esm/resolve:973:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:708:20)
+    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:728:38)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:766:56)
+    at #resolve (node:internal/modules/esm/loader:690:17)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:610:35)
+    at ModuleJob.syncLink (node:internal/modules/esm/module_job:277:33)
+    at ModuleJob.link (node:internal/modules/esm/module_job:389:17) {
+  code: 'ERR_MODULE_NOT_FOUND',
+  url: 'file:///work/shop/stop/gone.ts'
+}
+
+Node.js v26.13.1
+✖ stop/a.test.ts (54.542604ms)
+file:///work/shop/tests/help.ts:2
+  return x.name.length;
+           ^
+
+TypeError: Cannot read properties of null (reading 'name')
+    at helper (file:///work/shop/tests/help.ts:2:12)
+    at file:///work/shop/stop/b.test.ts:2:1
+    at ModuleJob.run (node:internal/modules/esm/module_job:569:25)
+    at async node:internal/modules/esm/loader:650:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)
+
+Node.js v26.13.1
+✖ stop/b.test.ts (53.015796ms)
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+file:///work/shop/stop/c.test.ts:2
+test('x', () => {;
+
+SyntaxError [ERR_INVALID_TYPESCRIPT_SYNTAX]: Expected ',', got '<eof>'
+    at parseTypeScript (node:internal/modules/typescript:61:36)
+    at processTypeScriptCode (node:internal/modules/typescript:129:37)
+    at Object.stripTypeScriptModuleTypes (node:internal/modules/typescript:172:22)
+    at stripTypeScriptModuleTypes (node:internal/modules/esm/translators:35:49)
+    at ModuleLoader.<anonymous> (node:internal/modules/esm/translators:688:29)
+    at #translate (node:internal/modules/esm/loader:441:20)
+    at afterLoad (node:internal/modules/esm/loader:509:29)
+    at ModuleLoader.loadAndTranslate (node:internal/modules/esm/loader:514:12)
+    at #getOrCreateModuleJobAfterResolve (node:internal/modules/esm/loader:567:36)
+    at afterResolve (node:internal/modules/esm/loader:614:52) {
+  code: 'ERR_INVALID_TYPESCRIPT_SYNTAX'
+}
+
+Node.js v26.13.1
+✖ stop/c.test.ts (52.23042ms)
+the database is not there
+✔ x (0.444891ms)
+✖ stop/d.test.ts (61.48367ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 1
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 123.351175
+
+✖ failing tests:
+
+test at stop/a.test.ts:1:1
+✖ stop/a.test.ts (54.542604ms)
+  'test failed'
+
+test at stop/b.test.ts:1:1
+✖ stop/b.test.ts (53.015796ms)
+  'test failed'
+
+test at stop/c.test.ts:1:1
+✖ stop/c.test.ts (52.23042ms)
+  'test failed'
+
+test at stop/d.test.ts:1:1
+✖ stop/d.test.ts (61.48367ms)
+  'test failed'

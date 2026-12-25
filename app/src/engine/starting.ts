@@ -14,6 +14,7 @@ import { boardFiles, boardPart } from './given';
 import type { Learner } from './lessons';
 import { ended, PlayersAsked } from './starting-players';
 import { Plain, scoutPart, type Scout } from './scout';
+import { redo, reply, type Answerer, type Asks } from './starting-ask';
 import { saidBefore } from '../shared/story';
 import { choicesPart, MOST, toFound, weighPrompt, WEIGHED } from './choices';
 import { corrected, keptOwn, toBrief } from './brief';
@@ -28,6 +29,7 @@ import type { OneShot } from './reader';
 import { moveHeld, readKept, saveFile } from './save';
 import { TOO_LONG } from './unstarted';
 import { pickBetter } from './pick-better';
+import { keepCovered, type Saved } from './covered';
 import { drawWords } from './draw-words';
 
 /** Thinks along at the start of a project: what it could do first, and which cards come first. It reads and writes nothing. */
@@ -62,7 +64,7 @@ ${PLAIN}
 ${fence('about', about)}
 
 - After each piece there is something new that they can see and try themselves. No piece is only preparation.
-- The first piece is the smallest one that makes the first screen work with what it must do first. What someone types in is still there the next day.
+- The first piece is the smallest one that makes the first screen work with what it must do first. What someone types in is still there the next day, unless what stands above says that nothing is kept: then no piece keeps or promises it.
 - They fit the big choices. Nothing in them needs an account, storage online or another service from outside, unless a big choice says so; what is kept stays on the owner's own computer or device then.
 - When it says what the app builds on, the first piece that needs one of those uses it, and its "what" says so.
 - When it names a twist, the pieces make that twist something they can try soon, and don't rebuild what the others have.
@@ -108,7 +110,7 @@ export function plainCards(s: Start): FirstCard[] {
   const first = firstOf(s) ?? 'The first screen';
   const next = s.wishes?.find((w) => w.label !== first);
   return [
-    { title: first, what: 'The first screen works, and what you put in it is still there tomorrow.', size: 'Medium' },
+    { title: first, what: 'The first screen works with what you put in it.', size: 'Medium' },
     answerOf(s, 'who') === 'me' ? { title: 'Keep a copy of what is in it', what: 'You can save everything to a file and put it back.', size: 'Small' } : { title: 'Share it with the others', what: 'Someone else opens it and sees the same as you.', size: 'Medium' },
     ...(answerOf(s, 'offline') === 'yes' ? [{ title: 'Use it without internet', what: 'It opens without a connection and catches up later.', size: 'Medium' as const }] : next ? [{ title: next.label, what: `The app also has a ${next.part.toLowerCase()}.`, size: 'Medium' as const }] : []),
   ];
@@ -289,7 +291,7 @@ export function maker(cairvio: (cwd: string, args: string[]) => Promise<string>,
 }
 
 interface Tools {
-  think: Thinker;
+  think: Thinker; answer?: Answerer;
   maker: Maker;
   draw: { make(project: string, words: string): string; others(id: string, words: string): void; change(id: string, version: string, words: string): Promise<void>; /** Stops what is being drawn. */ halt(id: string): Promise<void>; /** Takes a look further, and says which round that is. `rest` waits until nothing is being drawn, and says whether it came to its own end. */ better?(id: string, version: string, words: string): Promise<string | null>; rest?(id: string): Promise<boolean>; get(id: string): Drawing; html(id: string, version: string): Promise<string>; /** A picture that stands beside a drawing, and the scene of the game engine it was made of. */ beside(id: string, name: string): Promise<{ bytes: Buffer; scene: string | null }> };
   /** What the person's other projects already have for this idea. */
@@ -659,7 +661,7 @@ export class Starts {
       if (way === 'repair' || turned) { this.set(id, { doing: 'Fetching its packages' }); await first.packages(s.path!).catch(() => undefined); }
       this.set(id, { doing: 'Planning the first cards' });
       const cards = way === 'repair' ? repairCards(look) : await this.tools.think.cards(page).catch(() => []);
-      this.set(id, { ...(one.made ? { made: { add: [], ...s.made, with: one.made } } : {}), cards: cards.length ? cards : [{ title: 'Build the first screen again', what: 'It works like your first version, and what you fill in is still there tomorrow.', size: 'Medium' }], quick: { parent: s.quick!.parent, versions, look, end: { session: one.session, way } } });
+      this.set(id, { ...(one.made ? { made: { add: [], ...s.made, with: one.made } } : {}), cards: cards.length ? cards : [{ title: 'Build the first screen again', what: 'It works like your first version.', size: 'Medium' }], quick: { parent: s.quick!.parent, versions, look, end: { session: one.session, way } } });
       first.over(versions.map((v) => v.session));
     });
   }
@@ -769,7 +771,11 @@ export class Starts {
   }
   private readonly saying = new Map<string, Promise<void>>();
   /** Words along the way. Before it is made they belong to the idea; after that they are about the look that was picked, or about all three. */
-  say(id: string, text: string): Promise<void> {
+  say(id: string, text: string): Promise<void> { return reply(this.asks(id), String(text).trim()) ?? this.wants(id, text); }
+  /** Goes on with what stopped because nobody was signed in. */
+  redo(id: string) { return redo(this.asks(id), this.get(id).drawing ? this.tools.draw.get(this.get(id).drawing!) : undefined); }
+  private asks = (id: string): Asks => ({ get: () => this.all.find((x) => x.id === id), set: (more) => this.set(id, more), did: (text) => this.did(id, { kind: 'question', text }), answer: (q) => this.tools.answer?.(productPage(this.get(id)), q), wants: (text) => this.wants(id, text), say: (text) => this.say(id, text), looks: () => this.looks(id), pick: (v) => this.pick(id, v) });
+  private wants(id: string, text: string): Promise<void> {
     // one after the other, so the second hears what became of the first
     // it stands on the page the moment it is sent, also behind another one that is still being heard
     const s = this.all.find((x) => x.id === id), more = String(text).trim();
@@ -921,6 +927,8 @@ export class Starts {
     });
   }
 
+  /** A session was saved: it can have done another first card too. */
+  saved(info: Saved) { for (const s of this.all) keepCovered(s, info, (cards) => this.set(s.id, { cards })); }
   started(id: string, card: number, session: string) {
     const s = this.get(id);
     this.set(id, { done: true, cards: (s.cards ?? []).map((c, i) => (i === card ? { ...c, session } : c)) });

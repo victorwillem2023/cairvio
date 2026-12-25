@@ -6,7 +6,7 @@
 .flowbar li button { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 100%; padding: 3px 2px 8px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--soft); font-size: 12px; line-height: 1.3; }
 .flowbar li button:hover, .flowbar li button[aria-pressed='true'] { color: var(--text); } .flowbar li button[aria-pressed='true'] { border-color: var(--text); }
 .flowbar i { position: relative; display: grid; place-items: center; width: 34px; height: 34px; border: 1.5px solid var(--edge); border-radius: 50%; color: var(--dim); font-style: normal; transition: background 300ms, border-color 300ms, color 300ms; }
-.flowbar i b { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.flowbar i b { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .flowbar i:has(.ring) { border-color: transparent; color: var(--text); }
 .flowbar .ring { position: absolute; inset: -1.5px; width: 34px; height: 34px; fill: none; stroke: var(--edge); stroke-width: 2; } .flowbar .ring .there { stroke: var(--green); transition: stroke-dasharray 400ms; }
 .flowbar .done i { border-color: var(--green); background: #16291f; color: var(--green); }
@@ -18,8 +18,8 @@
 .haltsign { display: grid; flex: none; } .halt.look .haltsign { color: var(--amber); } .halt.good .haltsign { color: var(--green); } .halt.open .haltsign { color: var(--soft); }
 .halt p { flex: 1; min-width: 0; } .halt strong { font-weight: 600; } .halt small { display: block; font-size: 12px; color: var(--soft); } .halt .button { flex: none; }
 /* a low window keeps its room for the app: the names stand beside the circles */
-@media (max-height: 820px) { .flowbar ol { padding-top: 6px; } .flowbar li button { flex-direction: row; justify-content: center; gap: 8px; padding-bottom: 6px; } .flowbar li + li::before { display: none; } .flowbar i { width: 28px; height: 28px; flex: none; } .flowbar .ring { width: 28px; height: 28px; } .flowbar i b { font-size: 10px; } .halt { min-height: 42px; } }
-@container (max-width: 560px) { .flowbar ol { padding-inline: 6px; } .flowbar li button { flex-direction: column; gap: 5px; font-size: 11px; } .halt { padding-inline: 14px; } }
+@media (max-height: 820px) { .flowbar ol { padding-top: 6px; } .flowbar li button { flex-direction: row; justify-content: center; gap: 8px; padding-bottom: 6px; } .flowbar li + li::before { display: none; } .flowbar i { width: 28px; height: 28px; flex: none; } .flowbar .ring { width: 28px; height: 28px; } .flowbar i b { font-size: 12px; } .halt { min-height: 42px; } }
+@container (max-width: 560px) { .flowbar ol { padding-inline: 6px; } .flowbar li button { flex-direction: column; gap: 5px; font-size: 12px; } .halt { padding-inline: 14px; } }
 
 .halves { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; } .halves.split { flex-direction: row; }
 .halves .live > header { padding-right: 12px; app-region: no-drag; min-height: 46px; padding-block: 5px; }

@@ -1,6 +1,9 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { Api } from '../shared/types';
+import { everywhere } from './everywhere';
 
+/** Each of these asks the program by its own name. */
+const calls = <T>(of: string, names: readonly (keyof T & string)[]) => Object.fromEntries(names.map((n) => [n, (...a: unknown[]) => ipcRenderer.invoke(`${of}-${n}`, ...a)])) as T;
 const on = <T>(name: string) => (cb: (value: T) => void) => {
   const run = (_e: unknown, value: T) => cb(value);
   ipcRenderer.on(name, run);
@@ -19,6 +22,7 @@ const api: Api = {
     onChange: on('bin'),
   },
   nearby: () => ipcRenderer.invoke('nearby'),
+  everywhere: everywhere(on),
   agents: () => ipcRenderer.invoke('agents'),
   wantModel: (agent, model) => ipcRenderer.invoke('want-model', agent, model), wantEffort: (agent, effort) => ipcRenderer.invoke('want-effort', agent, effort),
   usePart: (id, job, model) => ipcRenderer.invoke('use-part', id, job, model),
@@ -34,7 +38,7 @@ const api: Api = {
   packages: {
     list: (project) => ipcRenderer.invoke('packages', project),
     start: (project, names, kind) => ipcRenderer.invoke('packages-start', project, names, kind),
-    later: (project, holes) => ipcRenderer.invoke('packages-later', project, holes),
+    later: (project, only) => ipcRenderer.invoke('packages-later', project, only),
   },
   shipped: {
     list: (project) => ipcRenderer.invoke('shipped', project),
@@ -68,6 +72,9 @@ const api: Api = {
   },
   codeMap: { get: (project) => ipcRenderer.invoke('code-map', project), file: (project, folder, path) => ipcRenderer.invoke('code-map-file', project, folder, path) },
   map: {
+    content: (project, mark) => ipcRenderer.invoke('map-content', project, mark),
+    ground: (project, file, part) => ipcRenderer.invoke('map-ground', project, file, part),
+    pictures: (project, files) => ipcRenderer.invoke('map-pictures', project, files),
     get: (project) => ipcRenderer.invoke('map', project), part: (project, key) => ipcRenderer.invoke('map-part', project, key), make: (project, part) => ipcRenderer.invoke('map-make', project, part), edit: (project, key, edit) => ipcRenderer.invoke('map-edit', project, key, edit),
     back: (project, key) => ipcRenderer.invoke('map-back', project, key), remove: (project, key) => ipcRenderer.invoke('map-remove', project, key), keep: (project, change) => ipcRenderer.invoke('map-keep', project, change), think: (project) => ipcRenderer.invoke('map-think', project), code: (project) => ipcRenderer.invoke('map-code', project), next: (project, to, was) => ipcRenderer.invoke('map-next', project, to, was), finish: (project, was) => ipcRenderer.invoke('map-finish', project, was), leave: (project) => ipcRenderer.invoke('map-leave', project),
   },
@@ -198,6 +205,7 @@ const api: Api = {
     dropKind: (id) => ipcRenderer.invoke('kind-drop', id),
     again: (id, version, words, three) => ipcRenderer.invoke('studio-again', id, version, words, three),
     others: (id, why) => ipcRenderer.invoke('studio-others', id, why),
+    redo: (id) => ipcRenderer.invoke('studio-redo', id),
     stop: (id) => ipcRenderer.invoke('studio-stop', id),
     drop: (id) => ipcRenderer.invoke('studio-drop', id),
     note: (id, note) => ipcRenderer.invoke('studio-note', id, note),
@@ -231,6 +239,11 @@ const api: Api = {
     close: () => ipcRenderer.invoke('both-close'),
     onKey: on('both-key'),
   },
+  account: {
+    now: () => ipcRenderer.invoke('account'),
+    signIn: () => ipcRenderer.invoke('account-sign-in'),
+    onChange: on('account'),
+  },
   starting: {
     list: () => ipcRenderer.invoke('starting'),
     begin: (words, board, made) => ipcRenderer.invoke('starting-begin', words, board, made),
@@ -263,6 +276,7 @@ const api: Api = {
     where: (pick) => ipcRenderer.invoke('starting-where', pick),
     say: (id, text) => ipcRenderer.invoke('starting-say', id, text),
     looks: (id, why) => ipcRenderer.invoke('starting-looks', id, why),
+    redo: (id) => ipcRenderer.invoke('starting-redo', id),
     brief: (id, brief) => ipcRenderer.invoke('starting-brief', id, brief),
     make: (id, name, place) => ipcRenderer.invoke('starting-make', id, name, place),
     pick: (id, version) => ipcRenderer.invoke('starting-pick', id, version),
@@ -447,6 +461,7 @@ const api: Api = {
     picked: (ids) => ipcRenderer.invoke('game-picked', ids),
     onNow: on('game'),
   },
+  players: calls('players', ['list', 'start', 'hold', 'note', 'stop', 'give', 'picture', 'rename', 'remove', 'take', 'send', 'picked']),
   program: { now: (session) => ipcRenderer.invoke('program-now', session), open: (session) => ipcRenderer.invoke('program-open', session), onNow: on('program') },
   atop: { open: (session, sure) => ipcRenderer.invoke('atop-open', session, sure), now: (session) => ipcRenderer.invoke('atop-now', session), save: (session) => ipcRenderer.invoke('atop-save', session), onNow: on('atop') },
   style: {
@@ -463,11 +478,6 @@ const api: Api = {
   live: {
     can: (project) => ipcRenderer.invoke('live-can', project),
     begin: (project) => ipcRenderer.invoke('live-begin', project),
-    own: () => ipcRenderer.invoke('live-own'),
-    waiting: (session) => ipcRenderer.invoke('live-waiting', session),
-    makes: (session) => ipcRenderer.invoke('live-makes', session),
-    make: (session) => ipcRenderer.invoke('live-make', session),
-    install: (session) => ipcRenderer.invoke('live-install', session),
   },
   letin: { look: (to) => ipcRenderer.invoke('letin-look', to), open: () => ipcRenderer.invoke('letin-open'), keep: (on) => ipcRenderer.invoke('letin-keep', on), settings: (which) => ipcRenderer.invoke('letin-settings', which) },
   phone: {

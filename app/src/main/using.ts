@@ -29,6 +29,8 @@ interface With {
   isGame: (folder: string) => Promise<boolean>;
   /** The agent saw the app by itself, and how it got there; null when it saw what the person has open. */
   looked: (session: string, way: { page: string; screen: 'browser' | 'phone' } | null) => void;
+  /** Somebody else plays in it, and nothing of that leaves before they say yes. */
+  seated: () => boolean;
   /** Something else is trying the person's app out now. */
   busy: () => boolean;
   /** Where the pictures stay. */
@@ -92,7 +94,7 @@ export function handleUsing(handle: Handle, w: With) {
   }
 
   /** What the person has in front of them, when that is this session's own app. */
-  const theirsNow = async (id: string) => { const live = w.sure(id) ? w.live(id) : null, now = await live?.now(true).catch(() => null), page = live?.web; return now?.shot && page ? { now, page } : null; };
+  const theirsNow = async (id: string) => { const live = w.sure(id) && !w.seated() ? w.live(id) : null, now = await live?.now(true).catch(() => null), page = live?.web; return now?.shot && page && !w.seated() ? { now, page } : null; };
 
   async function look(id: string, stop: AbortSignal): Promise<Answer> {
     const info = w.info(id), url = await w.address(info).catch(() => null), open = await theirsNow(id);

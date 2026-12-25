@@ -53,15 +53,17 @@ export function AllDays({ map: { pieces }, find, onOpen }: ViewProps) {
 const PICTURES: Record<ViewKey, ReactNode> = {
   next: <>{[0, 1, 2].map((i) => <rect key={i} x={16 + i * 58} y="16" width="50" height="26" rx="5" className={i < 2 ? 'at-good' : 'at-try'} />)}{[0, 1, 2, 3].map((i) => <rect key={i} x={16 + i * 43} y="60" width="36" height="14" rx="4" className="at-dream" opacity=".6" />)}</>,
   pairs: <>{[0, 1, 2, 3].map((i) => Array.from({ length: i + 1 }, (_, j) => <rect key={`${i} ${j}`} x={48 + j * 27} y={10 + i * 19} width="23" height="15" rx="3" className={['at-dream', 'at-good at-dream', 'at-dream at-good at-bad', 'at-ask at-dream at-good at-dream'][i]!.split(' ')[j]} />))}</>,
+  systems: <>{[0, 1, 2, 3].map((i) => [0, 1, 2, 3].map((j) => <rect key={`${i} ${j}`} x={14 + i * 45} y={12 + j * 18} width="38" height="13" rx="3" className={j || i === 3 ? 'at-dream' : i === 1 ? 'at-try' : 'at-good'} />))}</>,
   stages: <>{[1, 3, 2, 2, 1].map((n, i) => Array.from({ length: n }, (_, j) => <rect key={`${i} ${j}`} x={14 + i * 35} y={16 + j * 22} width="28" height="15" rx="3" className={`at-${PART_STEPS[i]}`} />))}</>,
   days: <><path d="M30 12v68" />{[16, 40, 64].map((y, i) => <g key={y}><circle cx="30" cy={y + 4} r="5" className="at-test" /><rect x="46" y={y} width={[110, 80, 126][i]} height="9" rx="3" className="at-dream" /></g>)}</>,
 };
 /** What can stand beside the map. Turning one off hides it, and nothing else. */
-export function Views({ on, onTurn, onClose, onPlugins }: { on: ViewKey[]; onTurn: (view: ViewKey, on: boolean) => void; onClose: () => void; onPlugins: () => void }) {
+export function Views({ on, onTurn, onClose, onPlugins, children }: { children?: ReactNode; on: ViewKey[]; onTurn: (view: ViewKey, on: boolean) => void; onClose: () => void; onPlugins: () => void }) {
   return (
     <section className="viewsheet" aria-label="Add a view" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <header><div><h2>Add a view</h2><p className="soft">Another way to look at the same parts. Turning one off only hides it.</p></div><button className="tool" autoFocus aria-label="Close" onClick={onClose}><Icon name="close" /></button></header>
       <ul>{VIEWS.map((v) => <li key={v}><svg viewBox="0 0 200 92" aria-hidden="true">{PICTURES[v]}</svg><div><h3>{VIEW_SAYS[v].name}</h3><p className="soft">{VIEW_SAYS[v].says}</p><button className="button small" aria-pressed={on.includes(v)} onClick={() => onTurn(v, !on.includes(v))}>{on.includes(v) ? 'Turn off' : 'Turn on'}</button></div></li>)}</ul>
+      {children}
       <p className="soft">Windows such as Story, Characters and Sounds come with a plugin. <button className="link" onClick={onPlugins}>Look at the plugins</button></p>
     </section>
   );

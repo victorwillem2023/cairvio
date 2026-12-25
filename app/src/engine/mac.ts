@@ -1,4 +1,5 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
@@ -59,3 +60,17 @@ export function hasGit(git: string | null, select = '/usr/bin/xcode-select'): bo
 }
 /** The Mac's own window that gets Git. */
 export const askForGit = () => { spawn('/usr/bin/xcode-select', ['--install'], { stdio: 'ignore', detached: true }).on('error', () => undefined).unref(); };
+
+const NODE_AT = 'https://nodejs.org/dist/latest-v26.x';
+/** Gets the installer that the makers of Node.js give for a Mac, and says where it is. Null when it didn't come whole. */
+export async function nodeInstaller(folder = tmpdir(), get: (url: string) => Promise<Response> = (url) => fetch(url, { signal: AbortSignal.timeout(10 * 60_000) })): Promise<string | null> {
+  try {
+    const [, sum, name] = /^([0-9a-f]{64}) {2}(node-v[\d.]+\.pkg)$/m.exec(await (await get(`${NODE_AT}/SHASUMS256.txt`)).text()) ?? [];
+    if (!sum || !name) return null;
+    const bytes = Buffer.from(await (await get(`${NODE_AT}/${name}`)).arrayBuffer());
+    if (createHash('sha256').update(bytes).digest('hex') !== sum) return null;
+    const file = join(mkdtempSync(join(folder, 'cairvio-node-')), name);
+    writeFileSync(file, bytes);
+    return file;
+  } catch { return null; }
+}

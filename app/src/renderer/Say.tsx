@@ -7,6 +7,7 @@ import { Composer } from './Composer';
 import { Menu, type Item } from './Menu';
 import { ModelNext } from './ModelNow';
 import { AddButton, useAdd, useScans } from './Scan';
+import { Trouble } from './SignIn';
 import { said } from './Studio';
 
 const { cairvio } = window;
@@ -32,7 +33,7 @@ export function Say({ project, onOpen, onAgents }: { project: Project; onOpen: (
   };
   return (
     <>
-      {why && <p className="notice" role="alert">{why}</p>}
+      {why && <Trouble why={why} />}
       <Composer keep={`project ${project.path}`} placeholder={becomes?.needs ?? (box === WAYS ? 'What do you want to feel? Like “how the boat steers”' : undefined) ?? SKILLS.find((s) => s.name === box)?.needs ?? 'Say what you want to make'} pointed={scans} onDrop={(id) => void cairvio.scan.drop(id)} onFiles={add} adding={adding}
         before={<AddButton into={into} got={scans.length} onFiles={add} />}
         under={<>{project.cairvio && <Menu label="What to do with it" items={WITH_WORDS} value={box} onPick={setBox} className="quiet" />}<ModelNext project={project.path} uses={Boolean(project.cairvio)} onSettings={onAgents} onWhy={setWhy} /></>} onSend={send} />
@@ -49,7 +50,7 @@ export function Along({ s, onSaid }: { s: Start; onSaid?: () => void }) {
   const send = async (text: string) => { setWhy(''); try { await cairvio.starting.say(s.id, text); if (here.current) onSaid?.(); } catch (e) { setWhy(said(e)); throw e; } };
   return (
     <>
-      {why && <p className="notice" role="alert">{why}</p>}
+      {why && <Trouble why={why} />}
       <Composer keep={`start ${s.id}`} placeholder={!s.path ? 'Add something about your idea' : s.picked ? 'Say what should change in this look' : 'Say what the looks should be like'} onSend={send} />
     </>
   );

@@ -25,13 +25,26 @@ export function shortMessage(text) {
   return [...lines.slice(0, head), `... (${lines.length - head - tail} lines left out)`, ...lines.slice(-tail)];
 }
 
-/** The short text of one failure: the test, where it is, and its error (head and tail when it is long). */
+/** The first line of the project itself in an error's stack, `src/shop.ts:12:3`, or '' when that is the line already named. */
+function wentWrongAt(stack, named) {
+  const root = `${process.cwd().replace(/\\/g, '/')}/`.toLowerCase();
+  for (const l of String(stack ?? '').split('\n')) {
+    const m = /^\s*at .*?\(?(?:file:\/\/\/?)?((?:[A-Za-z]:)?[^\s()]+):(\d+):(\d+)\)?$/.exec(l), file = m?.[1].replace(/\\/g, '/'), from = file?.toLowerCase().indexOf(root.replace(/^\//, '')) ?? -1;
+    if (from < 0 || from > 1 || /node_modules\//.test(file)) continue;
+    const at = `${file.slice(from + root.replace(/^\//, '').length)}:${m[2]}`;
+    return named.includes(`${at})`) ? '' : `${at}:${m[3]}`;
+  }
+  return '';
+}
+
+/** The short text of one failure: the test, where it is, its error (head and tail when it is long), and where that happened. */
 export function failureText(data) {
   const err = data.details?.error;
   const cause = err?.cause ?? err;
   const message = shortMessage(cause?.message ?? err?.message ?? 'failed').join('\n    ');
   const where = data.file ? ` (${data.file.replace(/\\/g, '/').replace(/^.*\/(?=tests\/)/, '')}${data.line ? `:${data.line}` : ''})` : '';
-  return `FAIL ${data.name}${where}\n    ${message}\n`;
+  const went = wentWrongAt(cause?.stack, where);
+  return `FAIL ${data.name}${where}\n    ${message}${went ? `\n    at ${went}` : ''}\n`;
 }
 
 /**

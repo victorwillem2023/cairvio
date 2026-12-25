@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
@@ -60,3 +60,6 @@ export async function saveFileAsync(file: string, content: string | Uint8Array, 
     }
   }
 }
+
+/** When a damaged file was put away under this name, or 0. */
+export const setAside = (file: string): number => { try { return statSync(file).mtimeMs; } catch { return 0; } };

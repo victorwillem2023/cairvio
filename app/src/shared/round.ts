@@ -32,6 +32,6 @@ export function keptState(view: Of, id: StepId, was: boolean, asks: boolean): St
 
 /** What the proof still misses after the yes, in one sentence. Undefined when all of it was shown. */
 export function unshownAfter(view: Of, { shown, of, was }: { shown: number; of: number; was: boolean }): string | undefined {
-  if (!was) return !of ? 'Nothing showed that it does what you asked.' : of === 1 ? 'Nothing showed the one promise it made.' : `Nothing showed ${of - shown} of the ${of} promises.`;
+  if (!was) return !of ? 'Cairvio has no proof that it does what you asked.' : of === 1 ? 'Cairvio has no proof for the one promise it made.' : `Cairvio has no proof for ${of - shown} of the ${of} promises.`;
   return view.since ? 'It changed after the proof, so nothing shows the newest code.' : undefined;
 }

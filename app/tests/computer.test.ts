@@ -117,3 +117,12 @@ test('the version a project names stays on the computer when a newer one comes',
   expect(readFileSync(join(at, 'bin/cairvio.mjs'), 'utf8')).toBe('two');
   expect(existsSync(join(at, '.complete'))).toBe(true);
 });
+
+test('leaves the agents’ own folders alone once it is only tried out', async () => {
+  vi.resetModules();
+  const own = await import('../src/engine/computer'), asked: string[][] = [], cairvio = async (_cwd: string, args: string[]) => { asked.push(args); return ''; };
+  expect(await own.putStopPoints(cairvio, ['claude'])).toEqual(own.ON_COMPUTER);
+  own.staysOff();
+  expect(await own.putStopPoints(cairvio, ['claude'])).toEqual([]);
+  expect(asked).toHaveLength(1);
+});

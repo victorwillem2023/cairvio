@@ -11,6 +11,7 @@ import { Along, Say } from './Say';
 import { SwitchOn } from './SwitchOn';
 import { Shipped } from './Shipped';
 import { said } from './Studio';
+import { Elsewhere } from './Online';
 import { GoodToKnow } from './GoodToKnow';
 import { Together } from './Together';
 import { isPlaying, isSettled } from '../shared/quick';
@@ -110,8 +111,8 @@ function FirstCards({ start, sessions, onOpen }: { start: Start; sessions: Sessi
       {!list.length && <p className="dim">{empty}</p>}
       <ul>{list.map((c) => (
         <li key={c.i}><button className={`card ${c === next ? 'start' : ''}`} onClick={async () => onOpen(await cairvio.starting.build(start.id, c.i))}>
-          {c === next && <span className="why">Start here</span>}<strong>{c.title}</strong><span className="soft">{c.what}</span>
-          <span className="meta"><span className="tag">{c.size}</span><span className={c.session || c === next ? 'go' : 'go dim'}>{c.session && c.session.state !== 'quiet' && <Mark state={c.session.state} />}{c.session ? 'Open' : 'Start'}</span></span>
+          {c === next && <span className="why">Start here</span>}<strong>{c.title}</strong><span className="soft">{c.done && !c.session ? `Done with “${cards.find((o) => o.session?.id === c.covered)?.title ?? 'other work'}”.` : c.what}</span>
+          <span className="meta"><span className="tag">{c.size}</span><span className={c.session || c === next ? 'go' : 'go dim'}>{c.session && c.session.state !== 'quiet' && <Mark state={c.session.state} />}{c.session || sessions.some((x) => x.id === c.covered) ? 'Open' : 'Start'}</span></span>
         </button></li>
       ))}</ul>
     </section>
@@ -119,7 +120,7 @@ function FirstCards({ start, sessions, onOpen }: { start: Start; sessions: Sessi
   return (
     <>
       <div className="lanes">
-        {lane('Next', 'green', cards.filter((c) => !c.session), 'You started them all. Say below what comes now')}
+        {lane('Next', 'green', cards.filter((c) => !c.session && !c.done), 'You started them all. Say below what comes now')}
         {lane('Working on it', 'blue', cards.filter((c) => c.session && !c.done), 'Nothing is running')}
         {lane('Saved', 'dim', cards.filter((c) => c.done), 'Nothing yet')}
       </div>
@@ -210,7 +211,8 @@ export function Cards({ project, linked, whole, start, sessions, onOpen: opened,
           {whyNot && <Refused why={whyNot} project={project.path} onDone={() => void openApp()} />}
           {!project.cairvio && <SwitchOn project={project} onDone={onSwitched} />}
           {agents && project.without?.includes(agents.pick) && <NotHeld project={project} agent={agents.pick} onDone={onSwitched} />}
-          {!words && <GoodToKnow key={project.path} project={project} cards={list?.ok ? openCards(list.cards) : null} places={pages} walks={linked && (!group || whole || top === project.path) ? top : undefined} onPlace={onPlace} onOpen={onOpen} onPage={onPage} onDrawing={onDrawing} onCards={(l) => take(l, project.path)} />}
+          {!words && <Elsewhere project={project.path} onOpen={onOpen} />}
+          <GoodToKnow off={!!words} key={project.path} project={project} cards={list?.ok ? openCards(list.cards) : null} places={pages} walks={linked && (!group || whole || top === project.path) ? top : undefined} onPlace={onPlace} onOpen={onOpen} onPage={onPage} onDrawing={onDrawing} onCards={(l) => take(l, project.path)}>
           {!list && <p className="soft">Reading your cards…</p>}
           {list && planned && <FirstCards start={start} sessions={sessions} onOpen={onOpen} />}
           {start && isPlaying(start) ? <p className="soft">{start.quick!.versions.length ? <>You are still trying out your first version. <button className="link" onClick={() => onOpen((start.quick!.versions.find((v) => v.session === start.quick!.look?.session) ?? start.quick!.versions.at(-1)!).session)}>Go on with it</button></> : 'Your first version isn’t made yet.'}</p> : list && !list.ok && !planned && <p className="notice">{list.why} You can still say below what you want.</p>}
@@ -225,13 +227,13 @@ export function Cards({ project, linked, whole, start, sessions, onOpen: opened,
                 {asking && <span className="asking"><span className="spin" />{advice ? 'Checking the order again' : 'Working out what comes first'}</span>}
               </div>
               {board.guide && !words && <p className="notice">{board.guide}</p>}
-              {!words && !asking && <Together spots={beside} still={besideNow} start={async (card) => cairvio.begin({ project: await homeOf(card), card })} onWhy={setWhyNot} />}
               <div className="lanes">
                 <Column title="Next" tone="green" spots={seen(board.next)} {...on} empty={words ? 'No match' : asking ? 'Working it out…' : 'Nothing ready to start'} />
                 <Column title="Working on it" tone="blue" spots={seen(board.doing)} {...on} empty={words ? 'No match' : 'Nothing is running'} />
                 <Column title="Waiting for your check" tone="amber" spots={seen(board.check)} {...on} empty={words ? 'No match' : 'Nothing to check'} />
                 {board.blocked.length > 0 && <Column title="Blocked" tone="red" spots={seen(board.blocked)} {...on} empty="No match" />}
               </div>
+              {!words && !asking && <Together spots={beside} still={besideNow} start={async (card) => cairvio.begin({ project: await homeOf(card), card })} onWhy={setWhyNot} />}
               {later.length > 0 && (
                 <section className="rest">
                   <button className="row" aria-expanded={showLater || !!words} onClick={() => setShowLater(!showLater)}>
@@ -243,6 +245,7 @@ export function Cards({ project, linked, whole, start, sessions, onOpen: opened,
               )}
             </>
           )}
+          </GoodToKnow>
           {!words && <Shipped project={project} onOpen={onOpen} />}
         </div>
       </div>

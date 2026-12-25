@@ -95,9 +95,10 @@ export function editVerdict(main, file, { ignored = false, mainEdits = false, wo
       if (sibRel) return `Refused: ${sibRel} is in another session folder (${basename(norm(dir))}). Stay in your own session folder; do not edit a sibling session's worktree. (workflow/scripts/stop-points.mjs)`;
     }
   }
-  if (!main || mainEdits || ignored) return null;
+  if (!main || mainEdits) return null;
   const rel = relIn(main);
   if (!rel || NOTE.test(rel)) return null;
+  if (typeof ignored === 'function' ? ignored() : ignored) return null; // asked of git only here, because starting it takes time
   // a Cairvio project starts sessions with its own command and has no mainEdits setting
   if (standalone) return `Refused: ${rel} is code in the main folder. Code is written only in a session folder (\`cairvio work <topic>\`, then every path under ../<prefix>-<topic>); the main folder takes docs and settings only. If you are building in this chat, write the same file under the session folder instead.`;
   return `Refused: ${rel} is code in the main folder. Code is written only in a session folder (\`node workflow/scripts/session.mjs <topic>\`, then every path under ../<prefix>-<topic>); the main folder takes docs and settings only. If you are building in this chat, write the same file under the session folder instead. (workflow/scripts/stop-points.mjs; a project that edits code here sets "session": { "mainEdits": true } in workflow/config/sessions.json)`;
@@ -189,8 +190,8 @@ function checkEdit(cwd, target, standalone = false, listed = null) {
     }
   }
   const isIgnored = (p) => { try { execFileSync('git', ['check-ignore', '-q', p], { cwd: main, stdio: 'ignore' }); return true; } catch { return false; } };
-  return editVerdict(main, entryFile, { ignored: isIgnored(entryFile), mainEdits, worktree, worktrees, standalone })
-    ?? (file !== entryFile ? editVerdict(main, file, { ignored: isIgnored(file), mainEdits, worktree, worktrees, standalone }) : null);
+  return editVerdict(main, entryFile, { ignored: () => isIgnored(entryFile), mainEdits, worktree, worktrees, standalone })
+    ?? (file !== entryFile ? editVerdict(main, file, { ignored: () => isIgnored(file), mainEdits, worktree, worktrees, standalone }) : null);
 }
 
 /** Whether the project sends its work through pull requests, read here for the same reason as mainEdits above. */

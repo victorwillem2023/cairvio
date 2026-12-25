@@ -40,7 +40,7 @@ export function practiceRounds(): Rounds {
           const v = { ...is, ...job.values, ...(job.vary ? { [job.vary.key]: at } : {}) }, [sinks, long] = SKILL[p.key]!;
           const harm = sinks * (v.rock_breaks! * v.rock_many! / 42 * 0.7 + v.crow_breaks! * v.crow_many! / 6 * 0.3) * (v.speed! / 15), needs = long * (0.8 + d() * 0.4) * (0.4 + v.lanterns! * 0.12) * (15 / v.speed!) ** 0.5;
           const sunk = d() < Math.min(0.98, harm), end = sunk ? 'sunk' : needs > v.storm! ? 'storm' : 'won', rock = THINGS[1 + Math.floor(d() ** 2 * 39)]!;
-          onRound({ by: p.key, end, seconds: Math.round((sunk ? needs * d() : Math.min(needs, v.storm!)) * 10) / 10, at: end === 'won' ? [0, 9] : [rock.x + (d() - 0.5) * 5, rock.y + (d() - 0.5) * 5], values: { ...job.values, ...(job.vary ? { [job.vary.key]: at } : {}) } } satisfies Round);
+          onRound({ by: p.key, end, seconds: Math.round((sunk ? needs * d() : Math.min(needs, v.storm!)) * 10) / 10, at: end === 'won' ? [0, 9] : [rock.x + (d() - 0.5) * 5, rock.y + (d() - 0.5) * 5], had: { lanterns: end === 'won' ? v.lanterns! : Math.floor(d() * v.lanterns!), planks: end === 'sunk' ? 0 : 1 + Math.floor(d() * 4) }, values: { ...job.values, ...(job.vary ? { [job.vary.key]: at } : {}) } } satisfies Round);
         }
         await new Promise((r) => setTimeout(r, 8));
         if (stop.aborted) return;

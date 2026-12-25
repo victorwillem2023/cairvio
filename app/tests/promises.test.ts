@@ -122,7 +122,7 @@ describe('how far a promise is', () => {
   it('is never proven without something to show', () => {
     expect(stages({ built: false })).toEqual(['planned', 'planned']);
     expect(stages({})).toEqual(['built', 'built']);
-    expect(promised(known({ read: { points: [same('p1')], current: true } }))!.rows).toMatchObject([{ stage: 'built', proof: [{ by: 'code' }], says: expect.stringContaining('Nothing has tried it') }, { stage: 'built', proof: [], says: 'Nobody has looked at this one yet.' }]);
+    expect(promised(known({ read: { points: [same('p1')], current: true } }))!.rows).toMatchObject([{ stage: 'built', proof: [{ by: 'code' }], says: expect.stringContaining('no proof yet') }, { stage: 'built', proof: [], says: 'Cairvio hasn’t looked at this one yet.' }]);
   });
   it('stays built when it reads right but nothing shows where', () => {
     const bare: Point = { asked: 'x', does: 'y', state: 'same', promise: 'p1' };

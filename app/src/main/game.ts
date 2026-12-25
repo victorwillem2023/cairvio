@@ -10,6 +10,7 @@ import { theirs } from '../engine/trying';
 import { clock, KINDS, type Feel, type Found, type GameNow, type Whose } from '../shared/game';
 import type { Inside } from '../shared/types';
 import type { LiveApp, PointedAt } from './live';
+import { handlePlayers, type PlayersNeed } from './players';
 import { LOADING } from './shoot';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
@@ -30,6 +31,7 @@ interface With {
   busy: () => boolean;
   tell: (now: GameNow) => void;
   forWindow: (p: PointedAt) => { id: string; label: string; picture?: string };
+  players: PlayersNeed;
 }
 
 /** How often a picture is kept while the person plays, and while the tester does. Its width in pixels, and how well it is kept. */
@@ -113,11 +115,16 @@ export function handleGame(handle: Handle, w: With) {
   const again = async (page: WebContents) => { let all = true; for (const k of [...moved.keys()]) { const v = moved.get(k); if (v !== undefined && await within(page.executeJavaScript(turnFeel(k, v)), 1500) !== true) all = false; } return all; };
   const againUntil = async (page: WebContents) => { for (let i = 0; i < 40 && moved.size && !page.isDestroyed(); i++) { if (await again(page).catch(() => false)) return; await wait(500); } };
 
+  const people = handlePlayers(handle, {
+    ...w, ...w.players, inside, folder: async (id) => await w.folder(id).catch(() => null) ?? w.project(id), small: (shot) => small(shot, 480).toJPEG(60),
+    busy: () => (test?.now.busy ? 'An AI is playing your game. Stop that first.' : w.busy() ? 'Cairvio is trying something in your app. Wait until that is done.' : null),
+  });
+
   /** Keeps what the person plays, for as long as this page is open. */
   function roll(page: WebContents, session: string) {
     const tape = tapes.you, live = w.live(session)!;
     let busy = false, asked = 0, told = false, played = Date.now(), last: Promise<unknown> = Promise.resolve();
-    const quiet = () => test?.now.busy || held || !live.shown || page.isLoadingMainFrame();
+    const quiet = () => test?.now.busy || people.playing() || held || !live.shown || page.isLoadingMainFrame();
     const at = () => Date.now();
     const timer = setInterval(async () => {
       if (busy || quiet() || Date.now() - played > IDLE) return;
@@ -150,6 +157,8 @@ export function handleGame(handle: Handle, w: With) {
   const rolled = new WeakSet<WebContents>();
 
   const isIt = async (session: string): Promise<boolean> => {
+    // what somebody else plays never comes on the maker's own recording
+    if (people.playing()) return true;
     const live = w.live(session), page = live?.web, folder = await w.folder(session).catch(() => null);
     if (!live || !page) return false;
     const game = (folder ? await w.isGame(folder).catch(() => false) : false) || Array.isArray(await feelIn(page));
@@ -234,6 +243,7 @@ export function handleGame(handle: Handle, w: With) {
 
   handle('game-play', async (session: string): Promise<string | null> => {
     if (test?.now.busy) return 'It is playing already.';
+    if (people.playing()) return 'Somebody is playing your game.';
     if (w.busy()) return 'Cairvio is trying something in your app. Wait until that is done.';
     const live = w.live(session), opened = live?.opened;
     if (!live || !opened) return 'Open your game first.';
@@ -318,10 +328,12 @@ export function handleGame(handle: Handle, w: With) {
 
   return {
     /** The window shows something else, or nothing. */
-    closed: () => { stopTest('Your game was closed halfway.'); stopRolling(); on = null; held = null; moved = new Map(); before = new Map(); },
-    playing: () => Boolean(test?.now.busy),
+    closed: () => { stopTest('Your game was closed halfway.'); people.closed(); stopRolling(); on = null; held = null; moved = new Map(); before = new Map(); },
+    playing: () => Boolean(test?.now.busy) || people.playing(),
+    /** The window is somebody else's: they play, or answer the questions after it. */
+    seated: () => people.playing() || people.asking(),
     /** It plays, and nobody stopped it: its page stays. */
-    going: () => Boolean(test?.now.busy && !test.stop.signal.aborted),
+    going: () => Boolean(test?.now.busy && !test.stop.signal.aborted) || people.playing(),
   };
 }
 

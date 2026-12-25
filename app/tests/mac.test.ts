@@ -1,9 +1,10 @@
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { goneLine, hasGit, keepInTerminals, terminalPath, widerPath } from '../src/engine/mac';
+import { goneLine, hasGit, keepInTerminals, nodeInstaller, terminalPath, widerPath } from '../src/engine/mac';
 
 const temp = () => mkdtempSync(join(tmpdir(), 'cairvio-mac-'));
 const shellThat = (does: string) => { const file = join(temp(), 'shell'); writeFileSync(file, `#!/bin/sh\n${does}\n`, { mode: 0o755 }); return file; };
@@ -80,5 +81,13 @@ describe.skipIf(process.platform === 'win32')('an app on a Mac', () => {
   it('knows a real Git from the one that only asks', () => {
     expect([hasGit(null), hasGit('/opt/homebrew/bin/git')]).toEqual([false, true]);
     expect([hasGit('/usr/bin/git', '/usr/bin/false'), hasGit('/usr/bin/git', '/usr/bin/true')]).toEqual([false, true]);
+  });
+  it('gets the installer of Node.js only when it came whole', async () => {
+    const good = createHash('sha256').update('the installer').digest('hex');
+    const from = (body: string) => (url: string) => Promise.resolve(new Response(url.endsWith('.txt') ? `${'0'.repeat(64)}  node-v26.1.0-darwin-arm64.tar.gz\n${good}  node-v26.1.0.pkg\n` : url.endsWith('/node-v26.1.0.pkg') ? body : 'no such page'));
+    const file = await nodeInstaller(temp(), from('the installer'));
+    expect(file && readFileSync(file, 'utf8')).toBe('the installer');
+    expect(await nodeInstaller(temp(), from('half of it'))).toBeNull();
+    expect(await nodeInstaller(temp(), () => Promise.reject(Error('no internet')))).toBeNull();
   });
 });

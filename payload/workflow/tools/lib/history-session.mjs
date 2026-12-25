@@ -1,6 +1,5 @@
 // Session binding, durable session IDs, working spec capture, and gate/review evidence recording.
 import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readConfig } from './config.mjs';
@@ -8,9 +7,10 @@ import { specFiles } from './claims.mjs';
 import { captureDecisionsFromPlan } from './history-decisions.mjs';
 import { canonicalizePlan } from './history-plan.mjs';
 import { openHistoryStore } from './history-store.mjs';
+import { ensureSessionId, sessionIdOf } from './session-id.mjs';
 import { mainOf, specOf } from './sessionclaims.mjs';
 
-const SESSION_ID_RE = /^[0-9a-f-]{8,64}$/i;
+export { ensureSessionId, sessionIdOf };
 
 const git = (cwd, ...args) =>
   execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -18,22 +18,6 @@ const git = (cwd, ...args) =>
 const gitQuiet = (cwd, ...args) => {
   try { return git(cwd, ...args); } catch { return ''; }
 };
-
-/** Returns the durable session ID stored on `branch.<topic>.kitSessionId`, or null if absent. */
-export function sessionIdOf(mainDir, topic) {
-  if (!topic) return null;
-  const val = gitQuiet(mainDir, 'config', '--get', `branch.${topic}.kitSessionId`);
-  return SESSION_ID_RE.test(val) ? val : null;
-}
-
-/** Returns the durable session ID for `topic`, creating and persisting one on the branch config if absent. */
-export function ensureSessionId(mainDir, topic) {
-  const existing = sessionIdOf(mainDir, topic);
-  if (existing) return existing;
-  const id = randomUUID();
-  git(mainDir, 'config', `branch.${topic}.kitSessionId`, id);
-  return id;
-}
 
 function boardRepoOf(projectRoot) {
   try {

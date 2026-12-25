@@ -200,6 +200,7 @@ export interface SessionApi {
   };
   /** What a game gets beside it, while it is open in the window. */
   game: import('../game').GameApi;
+  players: import('../players').PlayersApi;
   /** Whole styles, tried on the app that is open without changing it. */
   style: import('../style').StyleApi;
   /** Opens the page with all proof of a change. Gives back why when it can't. */
@@ -239,19 +240,10 @@ export interface SessionApi {
     onNow(cb: (n: AtopNow) => void): () => void;
   };
   live: {
-    /** What this project can do: be opened, and become a program again. */
+    /** Whether this project can be opened. */
     can(project: string): Promise<{ open: boolean }>;
     /** Opens the app with an empty talk beside it. */
     begin(project: string): Promise<string>;
-    /** The same for Cairvio itself, with a picture of what the person sees now. Null when they chose no folder. */
-    own(): Promise<string | null>;
-    /** What waits to go along with the first words. */
-    waiting(session: string): Promise<Pointed[]>;
-    /** Whether what is made here can become a program, and what came of that. Null: it is ready. */
-    makes(session: string): Promise<boolean>;
-    make(session: string): Promise<string | null>;
-    /** Closes this program and opens the installer of the new one. */
-    install(session: string): Promise<void>;
   };
   /** Whether the firewall of this computer lets the person's phone in. */
   letin: {

@@ -4,6 +4,8 @@ import { FeelPanel, GameBar, Moment, TesterPanel, useGame } from './Game';
 import { Icon } from './Icon';
 import { GetNeed } from './GetNeed';
 import { Menu } from './Menu';
+import { RealPlayers } from './RealPlayers';
+import { SeatBar, SeatCover, useSeat } from './PlayerSeat';
 import { InsidePanel } from './Inside';
 import { Apk } from './Apk';
 import { Phone } from './Phone';
@@ -16,7 +18,7 @@ import { answered, heard, type Side } from './side';
 const { cairvio } = window;
 
 /** What the menu opens beside the app, by its name there. A game has buttons of its own for the rest. */
-const SIDES: Record<Exclude<NonNullable<Side>['is'], 'feel' | 'tester'>, string> = { inside: 'Debug', style: 'Try a look', phone: 'On your phone', apk: 'On your phone', share: 'Share' };
+const SIDES: Record<Exclude<NonNullable<Side>['is'], 'feel' | 'tester' | 'real'>, string> = { inside: 'Debug', style: 'Try a look', phone: 'On your phone', apk: 'On your phone', share: 'Share' };
 
 /** The app that was just built, beside the timeline. The page itself is drawn by the program, in the room this leaves for it. */
 /** `page`: the page of it that the person asked for. */
@@ -60,7 +62,12 @@ export function Live({ session, turn, page, own = false, asked = false, growing 
   useEffect(() => { if (app?.pointing || app?.drawing) setSide((now) => (now?.is === 'style' ? null : now)); }, [app?.pointing, app?.drawing]);
 
   const game = useGame(session, opened?.ok === true, app?.url, app?.loading === true);
-  useRoom(room, opened?.ok === true && !game.back && !away, phone);
+  /** Goes up each time somebody gave the maker what they did. */
+  const [played, setPlayed] = useState(0);
+  const seat = useSeat(session, opened?.ok !== false, () => { setPlayed((n) => n + 1); setSide({ is: 'real' }); });
+  const theirs = seat.stage !== null, covers = theirs && seat.stage !== 'opening' && seat.stage !== 'plays';
+  // the agent can finish a turn while somebody plays, and the game stays where it is
+  useRoom(room, (opened?.ok === true || seat.stage === 'plays') && !game.back && !away && !covers, phone && !theirs);
   useMenusClear(room);
 
   const start = async () => { setStarting(true); const nth = asks.current; const o = await cairvio.app.start(session, page?.url).catch((e): Opened => ({ ok: false, start: true, why: said(e) })); if (nth === asks.current) setOpened(o); setStarting(false); };
@@ -109,8 +116,8 @@ export function Live({ session, turn, page, own = false, asked = false, growing 
   if (!marking) high.current = undefined; else high.current ??= head.current?.offsetHeight;
 
   return (
-    <section className={away ? 'live stepped' : 'live'} aria-label="Your app">
-      <header ref={head} className={marking ? 'marking' : ''} style={{ height: high.current }}>
+    <section className={`live${away && !theirs ? ' stepped' : ''}${theirs ? ' theirs' : ''}`} aria-label="Your app">
+      {theirs ? <header><span className="name">{seat.stage === 'plays' ? 'You are playing' : 'A game to try'}</span></header> : <header ref={head} className={marking ? 'marking' : ''} style={{ height: high.current }}>
         {/* at the left: at the right it would stand against the button that closes all of Cairvio */}
         <button className="tool" onClick={onClose} aria-label="Close the app"><Icon name="close" /></button>
         {/* in the header and not under it, where a line that comes in would make the app smaller */}
@@ -128,13 +135,12 @@ export function Live({ session, turn, page, own = false, asked = false, growing 
         ]}><Icon name="more" /></Menu>
         <span className="name dim">{path}</span>
         {live && live.errors > 0 && <button className="button small amber" title="Add them to your message" onClick={() => hand(cairvio.app.faults())}><Icon name="alert" size={14} />{live.errors === 1 ? '1 error' : `${live.errors} errors`}</button>}
-        {side && side.is !== 'feel' && side.is !== 'tester' && <button className="button small on" aria-label={`Close “${SIDES[side.is]}”`} title={`Close “${SIDES[side.is]}”`} onClick={() => toSide(null)}>{SIDES[side.is]}<Icon name="close" size={14} /></button>}
+        {side && side.is !== 'feel' && side.is !== 'tester' && side.is !== 'real' && <button className="button small on" aria-label={`Close “${SIDES[side.is]}”`} title={`Close “${SIDES[side.is]}”`} onClick={() => toSide(null)}>{SIDES[side.is]}<Icon name="close" size={14} /></button>}
         <button className="button small" disabled={!live || live.loading} title="Click what isn’t right in your app, then say what should change" onClick={() => hand(cairvio.app.point())}><Icon name="point" size={14} />Point</button>
         <button className="button small" disabled={!live || drawing || live.loading} title="Draw on top of your app: circle what isn’t right, then say what should change" onClick={() => hand(cairvio.app.draw())}><Icon name="pen" size={14} />Draw</button>
         </>}
-      </header>
-      {own && <Make session={session} busy={busy} />}
-      {engine && (
+      </header>}
+      {!theirs && engine && (
         <div className="hint drawbar">
           <span className="grow">Your game is made in {engine.need}, and that isn’t on this computer yet. It is free, about 90 MB.</span>
           <GetNeed {...engine} onHere={() => { setEngine(null); cairvio.app.reload(); }} />
@@ -142,6 +148,7 @@ export function Live({ session, turn, page, own = false, asked = false, growing 
       )}
       <div className="beside">
       <div className="room" ref={room}>
+        {covers && <SeatCover seat={seat} />}
         {game.back && <Moment back={game.back} />}
         {!opened && <span className="soft thinking"><span className="spin" />Opening your app</span>}
         {opened && !opened.ok && (
@@ -157,6 +164,7 @@ export function Live({ session, turn, page, own = false, asked = false, growing 
           </div>
         )}
       </div>
+      {!theirs && <>
       {side?.is === 'inside' && live?.inside && <InsidePanel onSay={onSay} />}
       {live && game.is && side?.is === 'feel' && <FeelPanel session={session} busy={busy} onMake={onSay && ((words) => onSay(words, null))} />}
       {live && game.is && side?.is === 'tester' && <TesterPanel game={game} onSolve={onSay} onPlay={letPlay} />}
@@ -164,8 +172,11 @@ export function Live({ session, turn, page, own = false, asked = false, growing 
       {onPhone && <Phone opened={onPhone.opened} qr={onPhone.opened?.ok ? onPhone.opened.state.qr ?? null : null} onSolve={(e) => void hand(cairvio.phone.solve(session, e.id)).catch(() => undefined)} onPlay={(w) => cairvio.phone.play(session, w)} onRoutes={() => cairvio.phone.routes(session)} onClear={() => void cairvio.phone.clear()} onStop={() => toSide(null)} onRetry={() => void toPhone()} onApk={expo ? () => toSide({ is: 'apk' }) : undefined} />}
       {side?.is === 'apk' && <Apk session={session} onPointed={onPointed} onBack={() => void toPhone()} onClose={() => toSide(null)} />}
       {side?.is === 'share' && <Share session={session} busy={busy} onClose={() => toSide(null)} />}
+      {live && game.is && side?.is === 'real' && <RealPlayers session={session} again={played} onSeat={() => { if (game.back) game.on(); seat.hello(); }} onSolve={onSay} />}
+      </>}
       </div>
-      {live && game.is && <GameBar game={game} side={side?.is ?? null} onSide={(is) => toSide(side?.is === is ? null : { is })} onPlay={letPlay} onSay={onSay} />}
+      {(seat.stage === 'plays' || seat.stage === 'opening') && <SeatBar seat={seat} />}
+      {!theirs && live && game.is && <GameBar game={game} side={side?.is ?? null} onSide={(is) => toSide(side?.is === is ? null : { is })} onPlay={letPlay} onSay={onSay} />}
     </section>
   );
 }
@@ -192,23 +203,3 @@ function DrawBar({ app, onStudio }: { app: AppState; onStudio: () => void }) {
   );
 }
 
-/** Turns what was made here into the program itself. Only for a project that says how, like Cairvio. */
-function Make({ session, busy }: { session: string; busy: boolean }) {
-  const [can, setCan] = useState(false);
-  const [now, setNow] = useState<'' | 'busy' | 'ready'>('');
-  const [why, setWhy] = useState('');
-  useEffect(() => { void cairvio.live.makes(session).then(setCan); }, [session]);
-  // what was built is not what is there anymore
-  useEffect(() => { if (busy) setNow((n) => (n === 'ready' ? '' : n)); }, [busy]);
-  if (!can) return null;
-  const said = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '');
-  const make = async () => { setNow('busy'); setWhy(''); const no = await cairvio.live.make(session).catch(said); setWhy(no ?? ''); setNow(no === null ? 'ready' : ''); };
-  return (
-    <div className="make">
-      <span className="soft">{now === 'busy' ? 'Making your new Cairvio. This takes a few minutes, and you can go on meanwhile.' : now === 'ready' ? 'It is ready. Installing it closes this one, and your talks come back. This one stays on your desktop as “Cairvio (earlier)”.' : 'A live copy, with made-up projects.'}</span>
-      {now === 'busy' ? <span className="spin" /> : now === 'ready' ? <button className="button small main" onClick={() => void cairvio.live.install(session).catch((e: unknown) => { setNow(''); setWhy(said(e)); })}>Install it</button>
-        : <button className="button small" disabled={busy} onClick={() => void make()}>Make it my Cairvio</button>}
-      {why && <details open><summary className="red">That didn’t work</summary><pre>{why}</pre></details>}
-    </div>
-  );
-}

@@ -134,7 +134,7 @@ function Blocks({ map, now, onOpen, onCode }: BlockProps) {
   );
 }
 
-const SAYS: Record<BlockKey, string> = { is: 'One sentence, and what it must not become', inside: 'Smaller parts and small things', asks: 'What you don’t know yet', needs: 'Pictures, sounds and moves', versions: 'What you compared, and chose', tests: 'What you saw when others tried it', days: 'When it moved, and why', near: 'What it uses, and what uses it', code: 'The files it is made of' };
+const SAYS: Record<BlockKey, string> = { is: 'One sentence, and what it must not become', inside: 'Smaller parts and small things', asks: 'What you don’t know yet', needs: 'Pictures, sounds and moves', versions: 'What you compared, and chose', tests: 'What you saw when others tried it', days: 'When it moved, and why', near: 'What it uses, and what uses it', meets: 'What happens when it meets another part', code: 'The files it is made of' };
 function AddBlock({ all, onAdd, onOwn }: { all: Block[]; onAdd: (b: Block) => Promise<unknown>; onOwn: (head: string) => Promise<boolean> }) {
   const [open, setOpen] = useState(false), [name, setName] = useState('');
   if (!open) return <Cell><button className="pm-block plus" onClick={() => setOpen(true)}><Icon name="plus" size={18} />Add a block</button></Cell>;
@@ -145,7 +145,7 @@ function AddBlock({ all, onAdd, onOwn }: { all: Block[]; onAdd: (b: Block) => Pr
     <Cell wide><section className="pm-block pm-adds">
       <header><h2>What do you want to add?</h2><button className="tool" aria-label="Close" onClick={() => setOpen(false)}><Icon name="close" size={14} /></button></header>
       <div className="pm-inside">
-        <div className="pm-offers">{rest.map((k) => <button key={k} onClick={() => { setOpen(false); void onAdd({ b: k, ...(k === 'near' || k === 'needs' ? { wide: true } : {}) }); }}><strong>{BLOCK_NAMES[k]}</strong><span className="soft">{SAYS[k]}</span></button>)}{off.map((b) => <button key={b.b} onClick={() => { setOpen(false); void onAdd({ b: b.b }); }}><strong>{blockName(b)}</strong><span className="soft">You took it off. What stood in it is still there</span></button>)}</div>
+        <div className="pm-offers">{rest.map((k) => <button key={k} onClick={() => { setOpen(false); void onAdd({ b: k, ...(k === 'near' || k === 'meets' || k === 'needs' ? { wide: true } : {}) }); }}><strong>{BLOCK_NAMES[k]}</strong><span className="soft">{SAYS[k]}</span></button>)}{off.map((b) => <button key={b.b} onClick={() => { setOpen(false); void onAdd({ b: b.b }); }}><strong>{blockName(b)}</strong><span className="soft">You took it off. What stood in it is still there</span></button>)}</div>
         <form className="addline" onSubmit={own}><input value={name} maxLength={60} placeholder="Or a block with your own name" aria-label="A block with your own name" onChange={(e) => setName(e.target.value)} /><button className="button small" disabled={!name.trim()}>Add it</button></form>
       </div>
     </section></Cell>

@@ -1,17 +1,16 @@
 import { useState, type ReactNode } from 'react';
-import { STEP_NAMES, stepName, type Block, type BlockKey, type PartNow } from '../shared/partmap';
+import { stepName, type Block, type BlockKey, type PartNow } from '../shared/partmap';
 import { codeMoved, isBack, usedBy, usesOf, type Piece } from '../shared/rounds';
 import type { CodeFile } from '../shared/partcode';
-import { StepDot } from './PartFace';
+import { Chip } from './PartFace';
+import { Meets } from './PartMeets';
 import { AddLine, Words } from './PartWords';
 import type { PartMapNow } from './usePartMap';
 
 export interface BlockProps { map: PartMapNow; now: PartNow; onOpen: (key: string) => void; /** To this place on the map of the code. */ onCode: (at: CodeFile) => void }
 const day = (at: string) => { const d = new Date(at.replace(' ', 'T')); return Number.isNaN(+d) ? at : d.toLocaleDateString([], { day: 'numeric', month: 'short', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) }); };
-export const BLOCK_NAMES: Record<BlockKey, string> = { is: 'What it is', inside: 'Inside it', asks: 'Still open', needs: 'What it needs', versions: 'Versions', tests: 'Who tried it', days: 'What happened', near: 'What it touches', code: 'Its code' };
+export const BLOCK_NAMES: Record<BlockKey, string> = { is: 'What it is', inside: 'Inside it', asks: 'Still open', needs: 'What it needs', versions: 'Versions', tests: 'Who tried it', days: 'What happened', near: 'What it touches', meets: 'When it meets', code: 'Its code' };
 export const blockName = (b: Block) => (b.b.startsWith('own:') ? b.b.slice(4) : BLOCK_NAMES[b.b as BlockKey] ?? b.b);
-
-export const Chip = ({ p, onOpen, only }: { p: Piece; onOpen: (key: string) => void; /** Somebody wrote it down, and the code doesn't show it. */ only?: boolean }) => <button className="pm-chip" onClick={() => onOpen(p.key)}><StepDot p={p} />{p.name}{p.step && !Object.hasOwn(STEP_NAMES, p.step) && <small>{p.step}</small>}{only && <small title="The page says so. In the code Cairvio sees no way from one to the other">Only written down</small>}</button>;
 
 const SHOW: Record<BlockKey, (props: BlockProps) => ReactNode> = {
   is: ({ map, now: { piece: { key }, more } }) => (
@@ -41,6 +40,7 @@ const SHOW: Record<BlockKey, (props: BlockProps) => ReactNode> = {
     : <p className="soft">When your agent makes a few versions to compare, they stand here with the one you chose.</p>),
   tests: (props) => <Tests {...props} />,
   code: (props) => <Code {...props} />,
+  meets: ({ map, now: { piece }, onOpen }) => <Meets map={map} p={piece} onOpen={onOpen} />,
   days: ({ now: { piece } }) => (piece.rounds.length ? <ol className="pm-days">{piece.rounds.map((r, i) => <li key={`${r.at} ${i}`}><time>{day(r.at)}</time><div><strong>{stepName(r.step)}</strong>{i > 0 && isBack(piece.rounds[i - 1]!.step, r.step) && <small className="amber">Opened again</small>}{r.why && <p className="soft">{r.why}</p>}</div></li>).reverse()}</ol>
     : <p className="soft">Every time it moves to another stage, the day and the reason stay here.</p>),
   near: ({ map, now: { piece }, onOpen }) => {

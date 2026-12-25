@@ -17,6 +17,7 @@ import { PartIdeas, ideasOf } from './PartIdeas';
 import { PartMap, type Lies } from './PartMap';
 import { NextView } from './PartNext';
 import { PartPage } from './PartPage';
+import { TogetherView } from './PartTogether';
 import { AllDays, ByStage, NewPart, Thoughts, Views } from './PartViews';
 import { toLines, useAct, usePath } from './Path';
 import { useLooks } from './PartFace';
@@ -143,7 +144,7 @@ export function ProjectPage(props: Props) {
         {!map.now && !map.why ? <p className="thinking soft hollow"><span className="spin" />Opening your project</p>
           : open ? <PartPage key={open} map={map} id={open} sessions={sessions} look={looks[open]} onOpen={openPart} onGone={() => go({ open: '' })} onCode={props.onCode} onSession={onOpen} onStarted={onOpen} />
           : look === 'map' ? <PartMap map={map} name={project.name} sessions={sessions} looks={looks} lies={lies} onLies={go} onOpen={openPart} onSession={onOpen} find={find} whole={at.whole} onWhole={(all) => go({ whole: all })}><PartIdeas map={map} ideas={ideas} busy={now.busy} /></PartMap>
-          : look === 'next' ? <NextView map={map} find={find} onOpen={openPart} /> : look === 'stages' ? <ByStage map={map} find={find} onOpen={openPart} /> : look === 'days' ? <AllDays map={map} find={find} onOpen={openPart} />
+          : look === 'next' ? <NextView map={map} find={find} onOpen={openPart} /> : look === 'pairs' ? <TogetherView map={map} find={find} sessions={sessions} looks={looks} onOpen={openPart} onStarted={onOpen} /> : look === 'stages' ? <ByStage map={map} find={find} onOpen={openPart} /> : look === 'days' ? <AllDays map={map} find={find} onOpen={openPart} />
           : <About {...props} onOpen={onOpen} now={now} news={news} sent={sent} lines={lines} first={!any && map.now ? <div className="firstpart"><NewPart map={map} within="" first onMade={() => go({ ...START })} /><Thoughts map={map} onKept={() => go({ ...START })} /></div> : null} />}
         {any && look === 'map' && !open && <Thoughts only map={map} onKept={() => undefined} />}
         {sheet === 'new' && <div className="pm-sheet"><NewPart map={map} within={look === 'map' ? lies.layer : ''} onClose={() => setSheet('')} onMade={(key) => { setSheet(''); go({ look: 'map', on: key }); }} /></div>}

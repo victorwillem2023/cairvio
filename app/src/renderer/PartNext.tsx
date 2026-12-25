@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { isOld, STEP_NAMES, stepName } from '../shared/partmap';
 import { sayMany, standing, TARGETS, toBegin, withPart, without, type Standing } from '../shared/nextversion';
 import { changedBelow, codeMoved, leaning, names, type NextVersion, type Piece } from '../shared/rounds';
-import { Chip } from './PartBlocks';
+import { Chip } from './PartFace';
 import { AddLine, Words } from './PartWords';
 import type { PartMapNow } from './usePartMap';
 

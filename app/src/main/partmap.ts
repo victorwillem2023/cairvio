@@ -75,7 +75,8 @@ export function handlePartMap(handle: Handle, { file, written, known, mayChange,
   handle('map-edit', async (project: string, key: string, edit: Edit) => {
     mayChange(project);
     // without git, or with code that can't be read, the step still moves: then nothing is said about the code
-    const seen = isLook(edit) && pageOfPiece(project, key).piece.code !== 'none' ? (await codeNow(project).catch(() => undefined))?.[key]?.print : undefined;
+    const code = isLook(edit) || 'meet' in edit ? await codeNow(project).catch(() => undefined) : undefined, printOf = (k: string) => code?.[k]?.print || undefined;
+    const seen = 'meet' in edit ? `${printOf(key) ?? '-'} ${printOf(edit.meet) ?? '-'}` : pageOfPiece(project, key).piece.code !== 'none' ? printOf(key) : undefined;
     return editPart(project, key, edit, seen);
   });
   handle('map-back', (project: string, key: string) => partBack(mayChange(project), key));

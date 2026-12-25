@@ -3,7 +3,7 @@ import type { Edit, NewPart, PartNow, Thought } from '../shared/partmap';
 import type { NextVersion, Piece } from '../shared/rounds';
 import { DATA, fence, list, readOnce, rows, type OneShot } from './reader';
 import { at, calm, lf, loud, pageOf, part, partsOf, put, read, write } from './pages';
-import { finishNext, flat, linkPiece, makePiece, movePiece, NEXT, nestPiece, pageOfPiece, pageWith, readMore, readNext, readPieces, saveNext, stamp } from './rounds';
+import { finishNext, flat, linkPiece, makePiece, meetWith, movePiece, NEXT, nestPiece, pageOfPiece, pageWith, readMore, readNext, readPieces, saveNext, stamp } from './rounds';
 import { aboutApp } from './storm';
 import { Wrote } from './wrote';
 
@@ -39,8 +39,8 @@ function item(body: string, text: string, how: (line: string) => string | null) 
 }
 
 /** The names of headings that Cairvio reads itself, so nobody makes a block of their own that it would read as something else. */
-const TAKEN = /^(rounds|what it is|must not become|open questions|made of|versions|needs|tests|looks)$/i;
-function change(project: string, key: string, e: Edit) {
+const TAKEN = /^(rounds|what it is|must not become|open questions|made of|versions|needs|tests|together|looks)$/i;
+function change(project: string, key: string, e: Edit, seen?: string) {
   const { path, page, piece } = pageOfPiece(project, key), now = stamp(new Date());
   if ('step' in e) movePiece(project, key, { from: e.from, to: e.step });
   else if ('why' in e) {
@@ -51,7 +51,13 @@ function change(project: string, key: string, e: Edit) {
     write(project, path, pageOf(parts));
   } else if ('still' in e) write(project, path, pageWith(page, { ...piece, tested: now }));
   else if ('code' in e) { const { code: _, seen: _s, ...rest } = piece; write(project, path, pageWith(page, { ...rest, ...(e.code ? { code: e.code } : {}) })); }
-  else if ('uses' in e) linkPiece(project, key, e.uses);
+  else if ('meet' in e) {
+    const had = piece.meets?.find((m) => m.with === e.meet);
+    if ((had?.at ?? '') !== e.was || (e.to && !readPieces(project).pieces.some((p) => p.key === e.meet))) throw Error(CHANGED);
+    if (e.to && !['good', 'bad', 'none', 'said'].includes(e.to.how)) throw Error('That is no answer Cairvio knows.');
+    const prints = seen?.split(' ') as [string, string] | undefined;
+    under(project, key, 'Together', (body) => meetWith(body, e.meet, e.to && { how: e.to.how, says: e.to.says.trim() ? line(e.to.says) : '', at: now, ...(prints ? { prints } : {}) }));
+  } else if ('uses' in e) linkPiece(project, key, e.uses);
   else if ('within' in e) nestPiece(project, key, e.within);
   else if ('line' in e) {
     const text = flat(e.text);
@@ -74,12 +80,12 @@ function change(project: string, key: string, e: Edit) {
 
 /** The person looked at the part itself, so what its code holds now is what they saw. */
 export const isLook = (e: Edit) => 'step' in e || 'still' in e || 'tried' in e;
-/** One change, with the way back kept. When it goes wrong halfway, the page stays as it was. `seen`: what the code of the part holds now. */
+/** One change, with the way back kept. When it goes wrong halfway, the page stays as it was. `seen`: what the code of the part holds now, and for a pair that of both. */
 export function editPart(project: string, key: string, e: Edit, seen?: string): PartNow {
   const { path, piece } = pageOfPiece(project, key), was = read(project, path)!;
   if ('grow' in e) return grow(project, key, e.grow, piece);
   try {
-    change(project, key, e);
+    change(project, key, e, seen);
     if (isLook(e)) { const now = pageOfPiece(project, key), { seen: _, ...bare } = now.piece; write(project, path, pageWith(now.page, seen ? { ...bare, seen } : bare)); }
   } catch (x) { if (read(project, path) !== was) write(project, path, lf(was)); throw x; }
   const after = read(project, path);

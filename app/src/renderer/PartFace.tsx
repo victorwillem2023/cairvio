@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Look } from '../shared/cast';
 import type { MapKept } from '../shared/partmap';
-import { stepName } from '../shared/partmap';
+import { STEP_NAMES, stepName } from '../shared/partmap';
 import { PART_STEPS, type Piece } from '../shared/rounds';
 import type { SessionInfo } from '../shared/types';
 import { Drawing } from './CastDrawing';
@@ -16,6 +16,8 @@ const SIGNS: Record<string, string> = {
 };
 /** How far it is, as a dot. A step of the person's own has none of the five colours. */
 export const StepDot = ({ p }: { p: Piece }) => <i className={`dot-of ${p.step && (PART_STEPS as readonly string[]).includes(p.step) ? `at-${p.step}` : p.step ? 'at-own' : 'at-none'}`} title={stepName(p.step) || 'Nobody said yet how far it is'} />;
+
+export const Chip = ({ p, onOpen, only }: { p: Piece; onOpen: (key: string) => void; /** Somebody wrote it down, and the code doesn't show it. */ only?: boolean }) => <button className="pm-chip" onClick={() => onOpen(p.key)}><StepDot p={p} />{p.name}{p.step && !Object.hasOwn(STEP_NAMES, p.step) && <small>{p.step}</small>}{only && <small title="The page says so. In the code Cairvio sees no way from one to the other">Only written down</small>}</button>;
 
 /** What the newest session on a part looks at or waits for. */
 export function workOn(key: string, kept: MapKept, sessions: readonly SessionInfo[]) {

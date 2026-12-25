@@ -1,11 +1,22 @@
 import { existsSync, readdirSync } from 'node:fs';
-import { type NextVersion, type Piece, type PieceMore, type PartStep, type Pieces, type Round, type Tick } from '../shared/rounds';
+import { type How, type Meet, type NextVersion, type Piece, type PieceMore, type PartStep, type Pieces, type Round, type Tick } from '../shared/rounds';
 import { at, calm, lf, loud, pageOf, part, partsOf, put, read, write } from './pages';
 
 // Each part of a project is one page, so agents that work beside each other don't write in the same file. A character has a page already.
 
 const WORLD = 'world', PEOPLE = 'characters', KEY = /^[a-z][a-z0-9_]{0,59}$/, FENCE = /^```ya?ml[ \t]*\n([\s\S]*?)^```[ \t]*$/m;
-const OWN = ['kind', 'step', 'in', 'uses', 'code', 'tested', 'seen'] as const, HEADS = ['Rounds', 'What it is', 'Must not become', 'Open questions', 'Made of', 'Versions', 'Needs', 'Tests'];
+const OWN = ['kind', 'step', 'in', 'uses', 'code', 'tested', 'seen'] as const, HEADS = ['Rounds', 'What it is', 'Must not become', 'Open questions', 'Made of', 'Versions', 'Needs', 'Tests', 'Together'];
+const MEET = /^([a-z][a-z0-9_]{0,59}):\s*(good|bad|none|said),\s*(\d{4}-\d\d-\d\d(?: \d\d:\d\d)?):\s*(.*?)(?:\s*<!--\s*(\S+)\s+(\S+)\s*-->)?$/;
+/** What the page says about meeting other parts. The last line about the same one counts. */
+function meetsIn(body: string): Meet[] {
+  const all = itemsIn(body).flatMap((t): Meet[] => { const [, other, how, at, says, a, b] = MEET.exec(t) ?? []; return other ? [{ with: other, how: how as How, at: at!, says: loud(says!), ...(a && b ? { prints: [a, b] } : {}) }] : []; });
+  return [...new Map(all.map((m) => [m.with, m])).values()];
+}
+/** Writes the answer about one other part, or takes it away. Every other line stays. */
+export function meetWith(body: string, other: string, m: Omit<Meet, 'with'> | null): string {
+  const rest = body.split('\n').filter((l) => MEET.exec(/^[-*]\s+(.+)$/.exec(l)?.[1]?.trim() ?? '')?.[1] !== other), says = calm(flat((m?.says ?? '').replace(/<!--|-->/g, ' ')));
+  return [...rest, ...(m ? [`- ${other}: ${m.how}, ${m.at}: ${says}${m.prints ? ` <!-- ${m.prints.join(' ')} -->` : ''}`] : [])].join('\n').trim();
+}
 export const flat = (t: string) => t.replace(/\s+/g, ' ').trim();
 /** Any short word will do, as long as a line can hold it. */
 const isStep = (v: unknown): v is PartStep => typeof v === 'string' && /^[\p{L}\p{N}][^:#\n"']{0,39}$/u.test(v) && v === v.trim();
@@ -23,9 +34,10 @@ function pieceOf(path: string, page: string): Piece {
   const parts = partsOf(page), top = parts[0]!.body, yaml = FENCE.exec(top)?.[1] ?? '', step = valueOf(yaml, 'step'), tested = valueOf(yaml, 'tested'), within = valueOf(yaml, 'in'), code = valueOf(yaml, 'code').replace(/^\[|\]$/g, ''), seen = valueOf(yaml, 'seen');
   const own = Object.fromEntries([...yaml.matchAll(/^([A-Za-z_][\w-]*)[ \t]*:/gm)].map((m) => m[1]!).filter((k) => !(OWN as readonly string[]).includes(k)).map((k) => [k, valueOf(yaml, k)]));
   const rounds = part(parts, 'Rounds').split('\n').flatMap((l): Round[] => { const [, when, to, why] = ROUND.exec(l) ?? []; return when && isStep(to!) ? [{ at: when, step: to, why: why!.trim() }] : []; });
+  const meets = meetsIn(part(parts, 'Together'));
   return {
     key: keyOf(path), name: /^#\s+(.+?)\s*$/m.exec(top)?.[1] ?? keyOf(path), kind: valueOf(yaml, 'kind') || (path.startsWith(PEOPLE) ? 'character' : 'other'),
-    ...(isStep(step) ? { step } : {}), uses: valueOf(yaml, 'uses').replace(/^\[|\]$/g, '').split(',').map((u) => u.trim()).filter(Boolean), ...(KEY.test(within) ? { within } : {}), ...(code ? { code } : {}), ...(seen ? { seen } : {}), own, ...(tested ? { tested } : {}), rounds,
+    ...(isStep(step) ? { step } : {}), uses: valueOf(yaml, 'uses').replace(/^\[|\]$/g, '').split(',').map((u) => u.trim()).filter(Boolean), ...(KEY.test(within) ? { within } : {}), ...(code ? { code } : {}), ...(seen ? { seen } : {}), own, ...(tested ? { tested } : {}), ...(meets.length ? { meets } : {}), rounds,
   };
 }
 

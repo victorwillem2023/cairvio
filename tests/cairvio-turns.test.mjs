@@ -257,7 +257,8 @@ test('what npm started goes on after its holder and npm were cut off, and the tu
     await until(() => inLine(dir).length === 2);
     writeFileSync(stop, '');
     assert.equal((await last.end).code, 7);
-    assert.deepEqual(inLine(dir), []);
+    // a ticket that stays would count again as soon as another program gets one of its numbers, and Windows gives those out again soon
+    assert.deepEqual(readdirSync(dir), []);
   } finally { writeFileSync(stop, ''); }
 });
 

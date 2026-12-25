@@ -151,3 +151,13 @@ test('a game in a folder of a larger repository keeps its sounds too', async () 
   await putSound(game, 'a', knock, render); await keepSounds(game, render);
   expect(git('show', '--name-only', '--format=').trim().split('\n')).toEqual(['game/sounds/a.json', 'game/sounds/a.wav']);
 });
+
+test('the sounds of a Godot game stand beside its project.godot, also when that is in game/', async () => {
+  put('game/project.godot', ''); put('game/boat.gd', 'Sounds.play("rock_hit")\nload("res://sounds/horn.ogg")\n'); put('sounds/lost.wav', 'not in the game');
+  await putSound(dir, 'rock_hit', knock, render);
+  expect(existsSync(join(dir, 'sounds/rock_hit.wav'))).toBe(false);
+  expect(Buffer.from(bytesOf(dir, 'rock_hit')).equals(readFileSync(join(dir, 'game/sounds/rock_hit.wav')))).toBe(true);
+  expect((await soundsIn(dir)).sounds.map((s) => [s.name, s.file, placesOf(s.used)])).toEqual([['horn', undefined, ['game/boat.gd']], ['rock_hit', 'game/sounds/rock_hit.wav', ['game/boat.gd']]]);
+  await putSound(dir, 'rock_hit', .4, render); await keepSounds(dir, render);
+  expect(git('show', '--name-only', '--format=%s').trim().split('\n').filter(Boolean)).toEqual(['Sounds: rock_hit', 'game/sounds/rock_hit.json', 'game/sounds/rock_hit.wav']);
+});

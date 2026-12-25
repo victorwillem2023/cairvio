@@ -36,7 +36,7 @@ A note is its name and octave, then how many beats it takes. `+` plays notes tog
 
 The person sees, hears and changes the sounds on the Sounds page of Cairvio. That works because everything says the same name:
 
-- A sound is `sounds/<name>.wav`, with its notes in `sounds/<name>.json`. The name says the moment, not the sound: `rock_hit`, not `crack_2`. Small letters, digits and `_`.
+- A sound is `sounds/<name>.wav` in the game, beside `project.godot` if there is one, with its notes in `sounds/<name>.json`. The name says the moment, not the sound: `rock_hit`, not `crack_2`. Small letters, digits and `_`.
 - The name never changes. Another sound for that moment replaces the file, so the code and the story stay as they are. A file without its notes beside it, or that somebody changed since, is the person's: never write over it. Look in `sounds/` first: two places with the same moment use one name.
 - **Godot**: copy `sounds.gd` from beside this file into the game, and make it an autoload called `Sounds`. Then `Sounds.play("rock_hit")`, `Sounds.under("sea")` for what goes on below everything, and `Sounds.scene(runner.get_current_tags())` after each line of an Ink story, for its `# sound:` and `# under:`. Don't write a second player.
 - Elsewhere: load `sounds/<name>.wav` by that path, so it can be found.

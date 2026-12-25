@@ -164,7 +164,7 @@ export function cardOf(t: Tale, key: string): { title: string; body: string } {
   const s = t.scenes.find((x) => x.key === key);
   if (!s) throw Error(MOVED);
   const name = (k: string) => t.people.find((p) => p.key === k)?.name ?? k, who = [...new Set(s.say.map((l) => l.who).filter(Boolean))];
-  const facts = [s.place && `Place: ${s.place}`, who.length && `Talks: ${who.map((k) => `${name(k)} (\`${PEOPLE}/${k}.md\`)`).join(', ')}`, s.hear && `You hear: ${s.hear}`, s.sound && `It starts with the sound \`sounds/${s.sound}\``, s.under && s.under !== 'none' && `Below it goes on \`sounds/${s.under}\``, `How exciting: ${MOODS[s.mood]!.toLowerCase()}`,
+  const facts = [s.place && `Place: ${s.place}`, who.length && `Talks: ${who.map((k) => `${name(k)} (\`${PEOPLE}/${k}.md\`)`).join(', ')}`, s.hear && `You hear: ${s.hear}`, s.sound && `It starts with the sound \`${s.sound}\``, s.under && s.under !== 'none' && `Below it goes on the sound \`${s.under}\``, `How exciting: ${MOODS[s.mood]!.toLowerCase()}`,
     s.go.length && `Then: ${s.go.map((g) => [g.label && `“${g.label}”`, g.to === END ? 'the end' : t.scenes.find((x) => x.key === g.to)?.title ?? 'nowhere yet'].filter(Boolean).join(' to ')).join('; ')}`].filter(Boolean);
   return { title: `Build the scene “${s.title}”`, body: [s.text, facts.map((f) => `- ${f as string}`).join('\n'), `The scene is \`${s.key}\` in \`${INK}\`, and \`${BOOK}\` holds the rules of this world. Use the skill \`story:story\`.`].filter(Boolean).join('\n\n') };
 }

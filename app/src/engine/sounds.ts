@@ -1,10 +1,11 @@
 import { lstatSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { listed, type Offer, type Shelf, type Song, type Sound, type Used } from '../shared/sounds';
 import type { Tale } from '../shared/tale';
 import { git } from './changes';
+import { godotIn } from './engine';
 import { DATA, fence, list, readOnce, rows, words, type OneShot } from './reader';
 import { saveFile } from './save';
 import { blocked } from './settings';
@@ -14,7 +15,9 @@ import { readTale } from './tale';
 
 // The sounds of a game stand in the project itself: the game plays the same files
 
-const PLACE = 'sounds', FILE = /^([a-z][a-z0-9_]{0,59})\.(wav|ogg|mp3)$/, NAME = /^[a-z][a-z0-9_]{0,59}$/;
+/** Beside `project.godot` when there is one, because that is where `res://sounds/` looks. */
+const placeOf = (project: string) => { const game = godotIn(project); return game && game !== join(project, '.') ? `${relative(project, game)}/sounds` : 'sounds'; };
+const FILE = /^([a-z][a-z0-9_]{0,59})\.(wav|ogg|mp3)$/, NAME = /^[a-z][a-z0-9_]{0,59}$/;
 const LARGEST = 60 << 20, LONGEST = 30;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** What a song sounds like. `silent`: there is nothing to hear in it. */
@@ -48,12 +51,12 @@ function songOf(v: unknown): Song | null {
 }
 const notesOf = (project: string, name: string): Song | undefined => songOf(noted(project, name)) ?? undefined;
 /** Everything in the folder, also what isn't a sound. */
-const inPlace = (project: string): string[] => { try { return readdirSync(at(project, PLACE)).sort(); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; } };
-const isFile = (project: string, name: string) => lstatSync(join(project, PLACE, name), { throwIfNoEntry: false })?.isFile() === true;
+const inPlace = (project: string): string[] => { try { return readdirSync(at(project, placeOf(project))).sort(); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; } };
+const isFile = (project: string, name: string) => lstatSync(join(project, placeOf(project), name), { throwIfNoEntry: false })?.isFile() === true;
 const filesIn = (project: string) => {
-  const names = inPlace(project);
+  const names = inPlace(project), place = placeOf(project);
   // in the order the game looks for them, so the first one with a name is the one you hear there
-  return ['wav', 'ogg', 'mp3'].flatMap((kind) => names.flatMap((f) => { const m = FILE.exec(f); return m?.[2] === kind && isFile(project, f) ? [{ name: m[1]!, file: `${PLACE}/${f}` }] : []; }));
+  return ['wav', 'ogg', 'mp3'].flatMap((kind) => names.flatMap((f) => { const m = FILE.exec(f); return m?.[2] === kind && isFile(project, f) ? [{ name: m[1]!, file: `${place}/${f}` }] : []; }));
 };
 
 /** The code that plays a sound by its name, or by its file. A folder with this name inside another one is something else. */
@@ -61,14 +64,14 @@ const PLAYS = /(res:\/\/)?(?<![\w-]|[\w-]\/)sounds\/([a-z][a-z0-9_]*)\.(?:wav|og
 const CODE = ['gd', 'tscn', 'tres', 'cs', 'js', 'mjs', 'jsx', 'ts', 'tsx', 'html', 'py', 'lua', 'rs', 'cpp', 'h'].map((x) => `*.${x}`);
 /** Each sound with the files that play it, and whether it goes on there. `there`: the sounds that have a file. A page can mean another folder with "/sounds/", so without a file of ours that says nothing. */
 async function inCode(project: string, there: Set<string>): Promise<Map<string, Map<string, boolean>>> {
-  const found = new Map<string, Map<string, boolean>>();
+  const found = new Map<string, Map<string, boolean>>(), place = placeOf(project);
   // the person's own settings for git would put more in a line; the zero keeps a name with a colon in it whole
   const grep = (...how: string[]) => git(project, ['grep', '-I', '-z', '--no-line-number', '--no-column', '--no-color', '--no-full-name', ...how, '-E', '-e', 'sounds/[a-z][a-z0-9_]*[.](wav|ogg|mp3)', '-e', 'Sounds[.](play|under)[(]', '--', ...CODE, ':!:*node_modules/*']);
   // 1 is git's way to say that there is nothing; anything else can be a folder without git
   const out = await grep('--untracked').catch((e: { code?: unknown }) => (e.code === 1 ? '' : grep('--no-index', '--exclude-standard').catch(() => '')));
   for (const row of out.split('\n')) {
     const [file, line] = row.split('\0');
-    if (!file || !line || file.startsWith(`${PLACE}/`)) continue;
+    if (!file || !line || file.startsWith(`${place}/`)) continue;
     for (const [, game, path, how, said] of line.matchAll(PLAYS)) {
       const name = (path ?? said)!, at_ = found.get(name) ?? new Map<string, boolean>();
       if (name !== 'none' && name !== 'same' && (said || game || there.has(name))) found.set(name, at_.set(file, at_.get(file) || how === 'under'));
@@ -112,42 +115,42 @@ async function madeHere(there: Buffer, song: Song | undefined, render: Render): 
   const here = song && (await render(song)).wav;
   return here !== undefined && (same(here, there) || (song!.loop === true && same(here.subarray(8, here.length - 68), there.subarray(8))));
 }
-const noted = (project: string, name: string): Record<string, unknown> | null => { try { const all: unknown = JSON.parse(readFileSync(at(project, `${PLACE}/${name}.json`), 'utf8').replace(/^\uFEFF/, '')); return isObject(all) ? all : null; } catch { return null; } };
+const noted = (project: string, name: string): Record<string, unknown> | null => { try { const all: unknown = JSON.parse(readFileSync(at(project, `${placeOf(project)}/${name}.json`), 'utf8').replace(/^\uFEFF/, '')); return isObject(all) ? all : null; } catch { return null; } };
 /** Puts a sound under a name. What wasn't made here, or was changed since, is never written over. A number is only how loud the one that is there gets. */
 export async function putSound(project: string, name: string, given: Song | number, render: Render) {
   if (!NAME.test(name) || name === 'none' || name === 'same') throw Error(`A sound can’t have the name “${name}”.`);
-  const wav = `${name}.wav`, json = `${name}.json`, old = noted(project, name), own = songOf(old) ?? undefined, only = typeof given === 'number';
+  const place = placeOf(project), wav = `${name}.wav`, json = `${name}.json`, old = noted(project, name), own = songOf(old) ?? undefined, only = typeof given === 'number';
   const song = songOf(only ? { ...own, loud: given } : given);
   if (!song) throw Error('This is no sound that can be made.');
-  const stays = (f: string) => Error(`${PLACE}/${f} wasn’t made here, or somebody changed it since. So it stays. Give the new sound a name of its own.`);
+  const stays = (f: string) => Error(`${place}/${f} wasn’t made here, or somebody changed it since. So it stays. Give the new sound a name of its own.`);
   // on Windows and a Mac, Bell.WAV and bell.wav are one file
   const near = () => inPlace(project).filter((f) => [wav, `${name}.ogg`, `${name}.mp3`, json].includes(f.toLowerCase()));
   for (const f of near()) if ((f !== wav && f !== json) || !isFile(project, f)) throw stays(f);
-  const had = near(), was = had.includes(wav) ? readFileSync(at(project, `${PLACE}/${wav}`)) : null;
+  const had = near(), was = had.includes(wav) ? readFileSync(at(project, `${place}/${wav}`)) : null;
   if (had.includes(json) && !own) throw stays(json);
-  if (own && !was && JSON.stringify(own.tracks) !== JSON.stringify(song.tracks)) throw Error(`${PLACE}/${json} has notes that nobody made a sound of yet. So they stay. Give the new sound a name of its own.`);
+  if (own && !was && JSON.stringify(own.tracks) !== JSON.stringify(song.tracks)) throw Error(`${place}/${json} has notes that nobody made a sound of yet. So they stay. Give the new sound a name of its own.`);
   if (was && !await madeHere(was, own, render)) throw stays(wav);
-  const next = await render(song), kept = had.includes(json) ? readFileSync(at(project, `${PLACE}/${json}`)) : null;
+  const next = await render(song), kept = had.includes(json) ? readFileSync(at(project, `${place}/${json}`)) : null;
   // somebody can have worked on it while the sounds were made
-  if (near().join() !== had.join() || (was && !same(readFileSync(at(project, `${PLACE}/${wav}`)), was)) || JSON.stringify(noted(project, name)) !== JSON.stringify(old)) throw stays(wav);
-  for (const f of [wav, json]) unlink(project, `${PLACE}/${f}.next`);
+  if (near().join() !== had.join() || (was && !same(readFileSync(at(project, `${place}/${wav}`)), was)) || JSON.stringify(noted(project, name)) !== JSON.stringify(old)) throw stays(wav);
+  for (const f of [wav, json]) unlink(project, `${place}/${f}.next`);
   // what somebody wrote beside the same notes stays there
   const beside = own && JSON.stringify(own.tracks) === JSON.stringify(song.tracks) ? Object.fromEntries(Object.entries(old ?? {}).filter(([k]) => !['bpm', 'loop', 'loud', 'tracks'].includes(k))) : {};
-  const notes = at(project, `${PLACE}/${json}`);
+  const notes = at(project, `${place}/${json}`);
   saveFile(notes, `${JSON.stringify(only ? { ...old, loud: given } : { ...beside, ...song }, null, 2)}\n`);
   // with new notes beside the old sound, it would look like somebody changed it
-  try { saveFile(at(project, `${PLACE}/${wav}`), next.wav); } catch (e) { if (kept) saveFile(notes, kept); else rmSync(notes, { force: true }); throw e; }
+  try { saveFile(at(project, `${place}/${wav}`), next.wav); } catch (e) { if (kept) saveFile(notes, kept); else rmSync(notes, { force: true }); throw e; }
 }
 /** Commits the sounds made here and nothing else, on main only: that is where a session begins. On another branch they wait in the files. */
 export async function keepSounds(project: string, render: Render): Promise<void> {
   if (!inPlace(project).length || !(await git(project, ['rev-parse', '--git-dir']).catch(() => '')) || await blocked(project)) return;
-  const names = filesIn(project).filter((f) => f.file.endsWith('.wav') && notesOf(project, f.name)).map((f) => f.name);
+  const place = placeOf(project), names = filesIn(project).filter((f) => f.file.endsWith('.wav') && notesOf(project, f.name)).map((f) => f.name);
   if (!names.length) return;
-  const changed = (await git(project, ['status', '--porcelain', '--no-renames', '-z', '--untracked-files=all', '--', ...names.flatMap((n) => [`:(literal)${PLACE}/${n}.wav`, `:(literal)${PLACE}/${n}.json`])])).split('\0').filter(Boolean).map((l) => l.slice(l.lastIndexOf('/') + 1)); // git counts from the top of the repository, which can be higher
+  const changed = (await git(project, ['status', '--porcelain', '--no-renames', '-z', '--untracked-files=all', '--', ...names.flatMap((n) => [`:(literal)${place}/${n}.wav`, `:(literal)${place}/${n}.json`])])).split('\0').filter(Boolean).map((l) => l.slice(l.lastIndexOf('/') + 1)); // git counts from the top of the repository, which can be higher
   const mine: string[] = [];
   // one that somebody is working on in another program stays out, until they commit it
-  for (const n of names) if (changed.some((f) => f === `${n}.wav` || f === `${n}.json`) && await madeHere(readFileSync(at(project, `${PLACE}/${n}.wav`)), notesOf(project, n), render).catch(() => false)) mine.push(n);
-  if (mine.length) await commit(project, changed.filter((f) => mine.includes(f.replace(/\.\w+$/, ''))).map((f) => `${PLACE}/${f}`), `Sounds: ${listed(mine, 3, 'more')}`);
+  for (const n of names) if (changed.some((f) => f === `${n}.wav` || f === `${n}.json`) && await madeHere(readFileSync(at(project, `${place}/${n}.wav`)), notesOf(project, n), render).catch(() => false)) mine.push(n);
+  if (mine.length) await commit(project, changed.filter((f) => mine.includes(f.replace(/\.\w+$/, ''))).map((f) => `${place}/${f}`), `Sounds: ${listed(mine, 3, 'more')}`);
 }
 
 // What the agent does for it

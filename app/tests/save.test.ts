@@ -5,12 +5,12 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { saveFile } from '../src/engine/save';
 import { Store } from '../src/engine/store';
 
-const held = vi.hoisted(() => ({ times: 0, code: 'EPERM', reads: 0 }));
+const held = vi.hoisted(() => ({ times: 0, code: 'EPERM', reads: 0, renames: 0 }));
 vi.mock('node:fs', async (real) => {
   const fs = await real<typeof import('node:fs')>();
-  return { ...fs, readFileSync: ((...a: Parameters<typeof fs.readFileSync>) => { if (held.reads > 0) { held.reads--; throw Object.assign(Error('held'), { code: held.code }); } return fs.readFileSync(...a); }) as typeof fs.readFileSync, renameSync: (from: string, to: string) => { if (held.times > 0) { held.times--; throw Object.assign(Error('held'), { code: held.code }); } fs.renameSync(from, to); } };
+  return { ...fs, readFileSync: ((...a: Parameters<typeof fs.readFileSync>) => { if (held.reads > 0) { held.reads--; throw Object.assign(Error('held'), { code: held.code }); } return fs.readFileSync(...a); }) as typeof fs.readFileSync, renameSync: (from: string, to: string) => { held.renames++; if (held.times > 0) { held.times--; throw Object.assign(Error('held'), { code: held.code }); } fs.renameSync(from, to); } };
 });
-afterEach(() => { held.times = 0; held.reads = 0; held.code = 'EPERM'; });
+afterEach(() => { held.times = 0; held.reads = 0; held.renames = 0; held.code = 'EPERM'; });
 const place = () => join(mkdtempSync(join(tmpdir(), 'save-')), 'deep', 'x.json');
 
 it('keeps the list of projects when Windows holds the file for a moment', () => {
@@ -94,4 +94,40 @@ it('says that the list stays shut, tries less and less often, and says when it i
     expect(heard).toEqual([file, '']);
     expect([JSON.parse(readFileSync(file, 'utf8')), vi.getTimerCount()]).toMatchObject([{ newIn: 'three' }, 0]);
   } finally { wait.mockRestore(); vi.useRealTimers(); }
+});
+
+it('coalesces burst saveSoon() calls into one async write and flushes immediately on saveNow()', async () => {
+  const file = place(), store = new Store(file);
+  store.newIn = 'first';
+  const data = () => JSON.parse(readFileSync(file, 'utf8')) as { sessions: { id: string }[] };
+  held.renames = 0;
+  store.everySession.push({ id: 'a', project: 'p', title: 't', state: 'working', stages: [], updated: 1 });
+  store.saveSoon(60);
+  store.everySession.push({ id: 'b', project: 'p', title: 't', state: 'working', stages: [], updated: 2 });
+  store.saveSoon(60);
+  // not written synchronously during burst
+  expect(data().sessions).toHaveLength(0);
+  expect(held.renames).toBe(0);
+  await vi.waitFor(() => expect(data().sessions.map((s) => s.id)).toEqual(['a', 'b']));
+  expect(held.renames).toBe(1);
+  store.everySession.push({ id: 'c', project: 'p', title: 't', state: 'working', stages: [], updated: 3 });
+  store.saveSoon(5000);
+  store.saveNow();
+  expect(data().sessions.map((s) => s.id)).toEqual(['a', 'b', 'c']);
+  expect(held.renames).toBe(2);
+});
+
+it('caches projectAt() metadata in Store.projects until invalidated and exposes zero-I/O projectPaths', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'proj-cache-'));
+  const file = place(), store = new Store(file);
+  store.addProject(dir);
+  expect(store.projectPaths).toEqual([dir]);
+  expect(store.projects[0]?.cairvio).toBe(false);
+  // Adding cairvio stop points on disk stays cached until invalidated
+  const claudeDir = join(dir, '.claude');
+  writeFileSync(join(dir, 'cairvio.json'), '{}');
+  saveFile(join(claudeDir, 'settings.json'), JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ command: 'cairvio stop-points' }] }] } }));
+  expect(store.projects[0]?.cairvio).toBe(false);
+  store.invalidateProject(dir);
+  expect(store.projects[0]?.cairvio).toBe(true);
 });

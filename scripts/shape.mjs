@@ -1,66 +1,90 @@
 #!/usr/bin/env node
 // Cairvio's own check on Cairvio's own code: a file or function that is too big may not grow, and parts may not get tangled
-// further. The gate it gives to projects does the counting, on a copy of the code here, so nothing of a project ends up in
-// this repository. What is too big or tangled today is recorded in scripts/shape-baseline.json; smaller is always fine.
-//   node scripts/shape.mjs                  what grew or got tangled since it was recorded; fails when something did (about 2 seconds)
+// further. It runs the gate's own counting modules directly on the repo, with no temp copy or throwaway git repo, so it stays
+// fast even as the codebase grows. What is too big or tangled today is recorded in scripts/shape-baseline.json; smaller is always fine.
+//   node scripts/shape.mjs                  what grew or got tangled since it was recorded; fails when something did (< 1 second)
 //   node scripts/shape.mjs --accept "<why>" record it as it is now, with the reason
 //   node scripts/shape.mjs --update         record what got smaller, so it can't grow back
 // npm run test:quick checks it (tests/shape.test.mjs), here and on GitHub.
-import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { unrecorded } from '../payload/workflow/tools/lib/baselineparts.mjs';
+import { findViolations } from '../payload/workflow/tools/lib/boundaries.mjs';
+import { DEFAULTS, withDefaults } from '../payload/workflow/tools/lib/config.mjs';
+import { buildGraphFromCache, cleanBlobShas, longFunctionsFromCache, openAnalysisCache, oversizeFromCache } from '../payload/workflow/tools/lib/gatecache.mjs';
+import { globToRegExp, matchesAny } from '../payload/workflow/tools/lib/glob.mjs';
+import { keepsTypeBraces, projectAliases } from '../payload/workflow/tools/lib/graph.mjs';
+import { codeTest } from '../payload/workflow/tools/lib/lang.mjs';
+import { limitOf, measureOf } from '../payload/workflow/tools/lib/size.mjs';
+import { folderCycles, groupKey, importCycles } from '../payload/workflow/tools/lib/structure.mjs';
 
 const kit = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const FILE = 'scripts/shape-baseline.json';
 /** What is looked at. The rest of the gate is for projects: it asks for tests, docs and services this repository has in its own way. */
 const PARTS = ['sizes', 'functions', 'boundaries', 'cycles', 'folderCycles'];
 const CODE = ['app/src/**/*.ts', 'app/src/**/*.tsx', 'src/**/*.mjs', 'payload/workflow/tools/**/*.mjs', 'payload/workflow/scripts/**/*.mjs', 'modules/**/*.mjs'];
-const COPIED = ['app/src', 'app/tsconfig.json', 'app/package.json', 'src', 'payload/workflow', 'modules', 'package.json'];
+const ROOTS = ['app/src', 'src', 'payload/workflow/tools', 'payload/workflow/scripts', 'modules'];
 /** So many lines may come beside what is recorded, as in the gate: a small repair in a big file is no reason to split it. */
 export const SLACK = 5;
 
-const config = () => ({
-  schemaVersion: 1, version: readFileSync(join(kit, 'VERSION'), 'utf8').trim(), profile: 'solo', language: 'typescript', modules: [],
-  commands: { test: 'npm test', typecheck: 'npm run typecheck' },
-  roots: ['app/src', 'src', 'payload/workflow/tools', 'payload/workflow/scripts', 'modules'],
+const config = () => withDefaults({
+  roots: ROOTS,
   size: { include: CODE }, functions: { include: CODE }, untested: null, naming: null, budget: null,
   boundaries: [
     { name: 'the engine works without a window', why: 'What Cairvio does with a project can be tested without opening a window', from: 'app/src/engine/**', forbid: ['app/src/main/**', 'app/src/renderer/**'] },
     { name: 'the window asks, and does nothing itself', why: 'It reaches the computer only through the main process', from: 'app/src/renderer/**', forbid: ['app/src/engine/**', 'app/src/main/**'] },
     { name: 'what both sides share stands alone', why: 'Both sides read it', from: 'app/src/shared/**', forbid: ['app/src/engine/**', 'app/src/main/**', 'app/src/renderer/**'] },
   ],
-});
+}, DEFAULTS);
 
 /**
- * Git without what a hook or a person's own settings say. In a hook GIT_DIR and GIT_INDEX_FILE name the real repository, and
- * the copy would be written into its index; a person's own ignore file or line endings would change what is counted.
+ * Git without what a hook or a person's own settings say. Stripping GIT_* keeps GIT_DIR/GIT_INDEX_FILE/GIT_CONFIG_GLOBAL
+ * out of the read-only ls-files call, and GIT_CONFIG_NOSYSTEM avoids system-wide ignore rules.
  */
-const own = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.toUpperCase().startsWith('GIT_')));
-const clean = (home) => ({ ...own(), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(home, 'gitconfig'), CAIRVIO_HOME: home });
+const cleanEnv = () => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.toUpperCase().startsWith('GIT_'))), GIT_CONFIG_NOSYSTEM: '1' });
 
-/** Runs the gate on a copy of the code as it is now, also what isn't committed yet. */
-function onCopy(work, root = kit) {
-  const dir = mkdtempSync(join(tmpdir(), 'cairvio-shape-')), copy = join(dir, 'code'), home = join(dir, 'home'), env = clean(home);
-  try {
-    mkdirSync(home);
-    writeFileSync(join(home, 'gitconfig'), '');
-    // here the person's settings do count: they can say that this folder may be read
-    const files = execFileSync('git', ['ls-files', '-z', '-co', '--exclude-standard', '--', ...COPIED], { cwd: root, env: own(), encoding: 'utf8', maxBuffer: 64 << 20 }).split('\0');
-    for (const f of new Set(files)) if (f && existsSync(join(root, f))) cpSync(join(root, f), join(copy, f));
-    mkdirSync(join(copy, '.cairvio'), { recursive: true });
-    writeFileSync(join(copy, 'cairvio.json'), JSON.stringify(config()));
-    const baseline = join(copy, '.cairvio/baseline.json');
-    if (existsSync(join(root, FILE))) cpSync(join(root, FILE), baseline);
-    // the gate reads which files there are from git
-    for (const a of [['init', '-q'], ['add', '-A', '-f']]) execFileSync('git', a, { cwd: copy, env, stdio: ['ignore', 'ignore', 'pipe'] });
-    const gate = (...args) => {
-      const r = spawnSync(process.execPath, [join(kit, 'bin/cairvio.mjs'), 'gate', ...args], { cwd: copy, encoding: 'utf8', env });
-      return { ok: r.status === 0, out: `${r.stdout}${r.stderr}` };
-    };
-    return work(gate, baseline, existsSync(baseline) ? JSON.parse(readFileSync(baseline, 'utf8')) : null);
-  } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); }
+/** Measures the repo directly in-place using the gate's own pure library functions and blob-SHA cache. */
+function measure(root = kit) {
+  const cfg = config();
+  const baselinePath = join(root, FILE);
+  const was = existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, 'utf8')) : null;
+  const baseline = { boundaries: [], sizes: {}, docs: [], ...(was ?? {}) };
+  const env = cleanEnv();
+  const shas = cleanBlobShas(root, ROOTS, env);
+  const listed = execFileSync('git', ['-c', 'core.excludesFile=', 'ls-files', '-z', '-co', '--exclude-standard', '--', ...ROOTS], { cwd: root, env, encoding: 'utf8', maxBuffer: 64 << 20 }).split('\0');
+  const isCode = codeTest(cfg);
+  const codePaths = [];
+  const others = [];
+  for (const f of new Set(listed)) {
+    if (!f || !ROOTS.some((r) => f.startsWith(`${r}/`))) continue;
+    // Clean tracked blobs are guaranteed to exist on disk (deleted files were removed from `shas` by git diff)
+    if (!shas.has(f) && !existsSync(join(root, f))) continue;
+    if (isCode(f)) codePaths.push(f);
+    else others.push(f);
+  }
+  const readIf = (f) => { const abs = join(root, f); return existsSync(abs) ? readFileSync(abs, 'utf8') : null; };
+  const keepBraces = keepsTypeBraces(cfg.apps, readIf);
+  const commonDir = (() => { try { return execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } })();
+  const cache = openAnalysisCache(commonDir ? join(commonDir, 'cairvio-analysis-cache.json') : null, { keepBraces });
+  const textCache = new Map();
+  const readText = (f) => { if (!textCache.has(f)) textCache.set(f, readFileSync(join(root, f), 'utf8')); return textCache.get(f); };
+  const getAnalysis = (f) => cache.get(f, shas.get(f), () => readText(f));
+  const graph = buildGraphFromCache(codePaths, others, { aliases: projectAliases(cfg.apps, readIf), keepBraces, getAnalysis, readText });
+  const isTest = (f) => globToRegExp(cfg.tests).test(f);
+  const sizeLimit = limitOf(cfg.size, measureOf(baseline));
+  const sizes = oversizeFromCache(codePaths.filter((f) => matchesAny(f, cfg.size.include)), sizeLimit, baseline, getAnalysis, readText, isCode);
+  const functions = longFunctionsFromCache(codePaths.filter((f) => matchesAny(f, cfg.functions.include)), cfg.functions.maxLines, getAnalysis);
+  const boundaries = findViolations(graph, cfg.boundaries).map((v) => v.key).sort();
+  const cycles = importCycles(graph.imports).map((g) => g.join(' <-> '));
+  const inSource = (f) => matchesAny(f, cfg.size.include) && !isTest(f);
+  const loops = folderCycles(new Map([...graph.imports].filter(([f]) => inSource(f)).map(([f, tos]) => [f, tos.filter(inSource)]))).map((l) => l.folders.join(' <-> '));
+  cache.save();
+  const now = { sizeMeasure: 'work', sizes, functions, boundaries, cycles, folderCycles: loops };
+  const items = unrecorded(baseline, now, groupKey);
+  const out = items.length ? `unrecorded: ${items.length} exceptions\n${items.map((x) => `  ${x.part}: ${x.line}`).join('\n')}` : 'unrecorded: none, the baseline records every exception today';
+  return { was, now, out };
 }
 
 /**
@@ -78,22 +102,20 @@ export function worse(out, was = null) {
 }
 
 /** What grew or got tangled since it was recorded. */
-export const check = (root = kit) => onCopy((gate, _baseline, was) => worse(gate('--unrecorded').out, was), root);
+export const check = (root = kit) => { const { out, was } = measure(root); return worse(out, was); };
 
 /** The new record. Without a reason nothing goes up: also the few lines that pass may not add up. */
 export function merged(was, now, why) {
-  const lower = (part) => (Array.isArray(now[part]) || !was ? now[part] : Object.fromEntries(Object.entries(now[part]).map(([k, n]) => [k, Math.min(n, was[part][k] ?? n)])));
-  const kept = Object.fromEntries(PARTS.filter((p) => p in now).map((p) => [p, why ? now[p] : lower(p)]));
+  const sorted = (obj) => Object.fromEntries(Object.keys(obj).sort().map((k) => [k, obj[k]]));
+  const lower = (part) => (Array.isArray(now[part]) || !was ? (Array.isArray(now[part]) ? now[part] : sorted(now[part])) : sorted(Object.fromEntries(Object.entries(now[part]).map(([k, n]) => [k, Math.min(n, was[part][k] ?? n)]))));
+  const kept = Object.fromEntries(PARTS.filter((p) => p in now).map((p) => [p, why ? (Array.isArray(now[p]) ? now[p] : sorted(now[p])) : lower(p)]));
   return { sizeMeasure: now.sizeMeasure, ...kept, why: [...(was?.why ?? []), ...(why ? [why] : [])] };
 }
 
 /** Records the code as it is now, only the parts looked at here. */
 function record(why) {
-  onCopy((gate, baseline, was) => {
-    const r = gate('--update-baseline', ...(was ? ['--take', PARTS.join(',')] : []), '--allow-growth', why ?? 'smaller');
-    if (!r.ok) throw Error(r.out);
-    writeFileSync(join(kit, FILE), `${JSON.stringify(merged(was, JSON.parse(readFileSync(baseline, 'utf8')), why), null, 2)}\n`);
-  });
+  const { was, now } = measure(kit);
+  writeFileSync(join(kit, FILE), `${JSON.stringify(merged(was, now, why), null, 2)}\n`);
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {

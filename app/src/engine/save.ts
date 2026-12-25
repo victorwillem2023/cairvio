@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 const TRIES = 5;
@@ -7,6 +8,7 @@ const HELD = /^(?:EPERM|EACCES|EBUSY)$/;
 
 export const held = (e: unknown) => HELD.test((e as NodeJS.ErrnoException).code ?? '');
 const wait = (tries: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, tries * 20);
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** Gives a file or folder another name, and tries again when it is held for a moment. */
 export function moveHeld(from: string, to: string): void {
   for (let tries = 1; ; tries++) try { renameSync(from, to); return; } catch (e) { if (tries === TRIES || !held(e)) throw e; wait(tries); }
@@ -33,6 +35,28 @@ export function saveFile(file: string, content: string | Uint8Array, most = TRIE
         throw e;
       }
       wait(tries);
+    }
+  }
+}
+
+/** Non-blocking atomic write for background persistence bursts: writes asynchronously, then atomically renames only if still current. */
+export async function saveFileAsync(file: string, content: string | Uint8Array, stale: () => boolean = () => false, most = TRIES): Promise<boolean> {
+  await mkdir(dirname(file), { recursive: true });
+  const next = `${file}.${process.pid}.async.next`;
+  for (let tries = 1; ; tries++) {
+    if (stale()) { try { await rm(next, { force: true }); } catch { /* ignore */ } return false; }
+    try {
+      await writeFile(next, content);
+      // Checking stale() immediately before renameSync is atomic on the JS thread against sync save()/saveNow().
+      if (stale()) { try { await rm(next, { force: true }); } catch { /* ignore */ } return false; }
+      renameSync(next, file);
+      return true;
+    } catch (e) {
+      if (tries === most || !held(e)) {
+        try { await rm(next, { force: true }); } catch { /* what went wrong first counts */ }
+        throw e;
+      }
+      await sleep(tries * 20);
     }
   }
 }

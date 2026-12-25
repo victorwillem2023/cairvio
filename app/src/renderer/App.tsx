@@ -1,35 +1,27 @@
-import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import type { Linked, Project, SessionInfo, SessionView, Start as Started, Binned } from '../shared/types';
 import logo from './brand/logo.svg';
 import { Allow } from './Allow';
 import { Bin, Thrown, ThrowAway } from './Bin';
 import { Closed, StopFirst } from './Closing';
 import { Boundary } from './Boundary';
-import { Architecture } from './Architecture';
 import { Cards } from './Cards';
 import { Collection } from './Collection';
-import { Docs } from './Docs';
 import { Find } from './Find';
-import { Goes } from './Goes';
 import { Icon } from './Icon';
-import { Brand } from './Brand';
-import { Ideas } from './Ideas';
 import { Nearby, Opening } from './Nearby';
 import { ProjectPage } from './ProjectPage';
 import { Scripts } from './Scripts';
 import { Session } from './Session';
-import { Settings, type Page } from './Settings';
+import type { Page } from './Settings';
 import { inSight } from './sight';
 import { placesIn, Sidebar, type Where } from './Sidebar';
 import { opensOn, wasOn } from './where';
 import { Along, Say } from './Say';
-import { Start } from './Start';
 import { Begin, QuickStart } from './First';
 import { isPlaying, isSettled } from '../shared/quick';
-import { Storm } from './Storm';
-import { Studio } from './Studio';
-import { Tale } from './Tale';
 import { silent } from './twice';
+import { Architecture, Brand, Docs, Goes, Ideas, Settings, Start, Storm, Studio, Tale } from './lazy';
 
 const { cairvio } = window;
 
@@ -290,6 +282,7 @@ export function App() {
       {finding && <Find pages={pages} project={project} projects={projects.map(named)} linked={family} sessions={sessions} onClose={() => setFinding(false)} onSession={show} onPlace={visitPlace} onProject={go} onPage={(p) => { visitPlace('docs'); setPage(p); }} />}
       <div className={says ? 'place' : 'place bare'}>
       <Boundary at={`${openId} ${unmade} ${project.path} ${place} ${visit}`} onBack={() => visitPlace('board')}>
+        <Suspense fallback={null}>
         {openId ? (view && <Session key={view.id} view={view} start={starts.find((s) => s.id === view.first?.start)} onStart={() => visitPlace('start')} onThrow={() => setAsking('throw')} appOpen={withApp === view.id} sessions={sessions} linked={family} onSession={show} home={projects.find((p) => p.path === view.project)?.name ?? 'your project'} onHome={toProject} onShut={() => void close(view.id)} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); setDrawnIn(view.id); }} onStudio={(k) => { visitPlace('studio'); setKind(k); }} onChecks={() => { visitPlace('settings'); setSettingsAt('checks'); }} onAgents={toAgents} uses={projects.some((p) => p.path === view.project && p.cairvio)} />)
           : unmade && !begun ? <Begin onBegun={setUnmade} />
           : start && (open ? unmade || place === 'start' : place === 'start') ? start.quick ? <QuickStart key={start.id} s={start} project={project} sessions={sessions} onAgents={toAgents} onSession={(id) => { setPlace('board'); show(id); }} onThrow={() => { if (start.path) setAsking('throw'); else void cairvio.starting.drop(start.id).then(() => { setUnmade(null); setPlace('board'); }, () => undefined); }} /> : <Start onAgents={toAgents} key={start.id} s={start} project={project} onSession={(id) => { setPlace('board'); setOpenId(id); }} onGone={() => { setUnmade(null); setPlace('board'); }} />
@@ -307,6 +300,7 @@ export function App() {
           : place === 'settings' ? <Settings key={`${project.path} ${visit}`} project={project} first={settingsAt} onSwitched={switched} onSession={setOpenId} />
           : place === 'docs' ? <Docs key={`${project.path} ${visit}`} project={project} first={page} onOpen={setOpenId} onBack={toProject} />
           : <Cards onAgents={toAgents} key={`${project.path} ${visit}`} project={project} linked={!project.path || looked === project.path || family.length ? family : null} whole={all} start={start} sessions={family.length ? inSight(sessions, project.path, family) : here} onSwitched={switched} onOpen={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} onIdeas={() => visitPlace('storm')} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} />}
+        </Suspense>
       </Boundary>
       {says && <footer className="dock"><div className="column">{open && !isSettled(open) ? <Along key={open.id} s={open} onSaid={() => visitPlace('start')} /> : <Say key={project.path} project={project} onOpen={setOpenId} onAgents={toAgents} />}</div></footer>}
       </div>

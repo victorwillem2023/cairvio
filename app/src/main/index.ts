@@ -1,45 +1,38 @@
-import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, statSync, writeFileSync, copyFileSync, cpSync } from 'node:fs';
-import { cp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, statSync, writeFileSync } from 'node:fs';
+import { cp, readFile, rm } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
-import { basename, delimiter, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getSessionMessages, query as askClaude } from '@anthropic-ai/claude-agent-sdk';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, shell, type IpcMainInvokeEvent } from 'electron';
 import { acceptLoosened, approveProposal, usesPr } from '../engine/arch';
-import { askAdvice } from '../engine/advice';
-import { ask, askings, before, drawn, extras, who } from '../engine/asking';
-import { lookAtExtra, switchExtra } from '../engine/extras';
-import { advise, listInUse, presetsFor } from '../engine/presets';
-import { giveSteps, hasOwnList, keepList, markReady, ownSetups, pickable, useSetup } from '../engine/roles';
-import { AGENTS, isEffort, modelName, STEPS } from '../shared/agents';
+import { who } from '../engine/asking';
+import { hasOwnList } from '../engine/roles';
+import { AGENTS, isEffort } from '../shared/agents';
 import { alsoIn } from '../engine/also';
 import { buttonSaid } from '../shared/plain';
 import { addressOf, answers, listens, localAddress, serve } from '../engine/live';
 import { codex, codexFull, codexHistory, codexModels, codexOnce, codexSignIn, findCodex } from '../engine/codex';
 import { clashing } from '../engine/beside';
-import { addToPath, fetchNeeded, keepOnPath, keepVersion, leave, missing, npmKit, onPath, ownNode, putCommand, putModels, putStopPoints, runNode, takenOff } from '../engine/computer';
-import { addCard, boardRepo, cardsHere, listCards, offerCard } from '../engine/cards';
-import { drawer, sizesOf } from '../engine/draw';
+import { addToPath, fetchNeeded, keepOnPath, keepVersion, leave, missing, npmKit, ownNode, putCommand, putModels, putStopPoints, runNode, takenOff } from '../engine/computer';
+import { boardRepo, listCards, offerCard } from '../engine/cards';
+import { drawer } from '../engine/draw';
 import { Films } from '../engine/film';
 import { fontFile, fontsOf, type Fonts } from '../engine/fonts';
-import { folderOf, git, mainOf, nameOf, namesIn, readChanges, readPatch, readWhole, topicAt, workFolders, readSince } from '../engine/changes';
-import { listDocs, movedSince, readDoc } from '../engine/docs';
-import { askHealth, rebuildCard, rebuildOf, STARTS, worse } from '../engine/health';
-import { choices } from '../engine/intent';
+import { folderOf, git, mainOf, readChanges, readPatch, readWhole, topicAt, workFolders, readSince } from '../engine/changes';
+import { worse } from '../engine/health';
 import { handovers, isNewer, Locals, newerAgents, seeker } from './agents';
 import { arrived, forApp } from '../engine/legs';
-import { groupsOf, linkedRepos, newer } from '../engine/linked';
+import { linkedRepos, newer } from '../engine/linked';
 import { nearby, rootsHere, samePlace } from '../engine/nearby';
-import { reopen, Shelf } from '../engine/made';
-import { learnedOf } from '../engine/learned';
-import { looksOf } from '../engine/taste';
+import { Shelf } from '../engine/made';
 import { noticeFor } from '../engine/notice';
 import { moveTo, practiceWay } from '../engine/scandesk';
-import { POINTED_FOLDER, withChoices, withDrawing, withMeasured, withSwap, withRemarks, withShelf } from '../engine/pointed';
-import { practice, practiceAnswers, practiceApp, practiceBoard, practiceCard, practiceDrawer, practiceEngineCards, practiceGuard, practiceHealth, practiceKit, practiceLocal, practiceNearby, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays, practiceSturdy } from '../engine/practice';
+import { POINTED_FOLDER, withChoices, withMeasured, withSwap, withRemarks, withShelf } from '../engine/pointed';
+import { practice, practiceAnswers, practiceApp, practiceBoard, practiceCard, practiceDrawer, practiceEngineCards, practiceGuard, practiceKit, practiceLocal, practiceNearby, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays, practiceSturdy } from '../engine/practice';
 import { codeAt, ideaReader, IdeaShelf } from '../engine/ideas';
 import { BrandShelf, designer } from '../engine/brand';
 import { checker } from '../engine/names';
@@ -52,9 +45,7 @@ import { practiceDreamer } from '../engine/practice-storm';
 import { aboutApp, dreamer, StormShelf } from '../engine/storm';
 import { practiceMaker, practiceThinker } from '../engine/practice-start';
 import { PRACTICE_NAME, practiceVersion } from '../engine/practice-first';
-import { firstCardWords, judgeVersion } from '../engine/quick';
-import { isSettled } from '../shared/quick';
-import { findExpo } from '../engine/expo';
+import { judgeVersion } from '../engine/quick';
 import { qrOf } from '../engine/qr';
 import { reader, type ReadWork } from '../engine/reader';
 import { Reviewers } from '../engine/reviewer';
@@ -62,14 +53,13 @@ import { toRest, Unwatched } from '../engine/rest';
 import { handleTurns } from './turns';
 import { practiceTurns } from '../engine/practice-turns';
 import { handleWaiting } from './waiting';
-import { allCommitted, asksFirst, finished, LEAVES, mustBeClean } from '../engine/shut';
+import { allCommitted, asksFirst, finished, LEAVES, mustBeClean, settleClosed } from '../engine/shut';
 import { Leftover } from '../engine/leftover';
 import { calmStarts } from '../engine/unstarted';
 import { HANDED, inUse, portIn, Served } from '../engine/served';
 import { FIX_SMALL, second, type SecondLook } from '../engine/second';
 import { Session, type Tools } from '../engine/session';
-import { buildIt, dropSpike, headOf, isSpike, lookAtSpike, spikeIn, spikesOf, trySomething } from '../engine/spike';
-import { practiceDrop } from '../engine/practice-spike';
+import { headOf, isSpike, lookAtSpike, spikeIn, trySomething } from '../engine/spike';
 import { better, byItself, onlyLooks, saysNothing, fromClean, startOf, tester } from '../engine/trying';
 import { caser } from '../engine/behave';
 import { guard, stopGuards } from '../engine/guards';
@@ -78,55 +68,47 @@ import { practiceCaser } from '../engine/practice-behave';
 import { keeper } from '../engine/reuse';
 import { partsHint, systemsHint } from '../engine/parts';
 import { practiceKeeper } from '../engine/practice-scripts';
-import { screensOf } from '../engine/alike';
-import { splitOf } from '../engine/split';
-import { begunBy, practiceSuggested, toDraw } from '../engine/suggested';
 import { AllowShelf } from '../engine/allow';
 import { looseIn, reachOf } from '../engine/reach';
 import { practiceAllow } from '../engine/practice-allow';
-import { twinOf, weighed, type Asked } from '../engine/grow';
-import { isForGame, isGame, MENU_TITLES, menusOf } from '../engine/menus';
+import { weighed, type Asked } from '../engine/grow';
+import { isForGame, isGame } from '../engine/menus';
 import { lookOf as seenIn, startsQuietly } from '../engine/seen';
 import { connected, listens as portListens, whose } from '../engine/whose';
 import { playtester } from '../engine/playtest';
 import { practiceGame, practicePlaytester } from '../engine/practice-game';
-import { practiceMenus } from '../engine/practice-menus';
 import { leftIn } from '../engine/shipout';
 import { paceOf } from '../engine/pace';
-import { around, momentsOf, tryRule, wholeOf } from '../engine/shape';
+import { around } from '../engine/shape';
 import { alwaysAllowed, takeBack as askAgain } from '../engine/always';
-import { readSettings, saveRules } from '../engine/settings';
-import { placeOf, servicesOf, setPlace, type Ask } from '../engine/places';
+import { setPlace, type Ask } from '../engine/places';
 import { maker, ownCairvio, ownPackages, Starts, thinker } from '../engine/starting';
 import { closedBy, Closer, comesBack, mainWay, startHint } from '../engine/closing';
 import { clearAway, isOver, letGoOf } from '../engine/finished';
 import { choicesHint, chosenIn, LOOK_AGAIN, WRITE_DOWN } from '../engine/choices';
-import { NO_OTHERS } from '../shared/starting';
-import { shippedLately, takeBack } from '../engine/shipped';
 import { onComputer, projectAt, Store } from '../engine/store';
 import { Stills } from '../engine/stills';
 import { planner } from '../engine/atop';
 import { stepAside } from './aside';
 import { handleAtop } from './atop';
-import { godotEngine, godotIn, hasGodot } from '../engine/engine';
-import { getNeed, nameGodot } from '../engine/getting';
+import { godotEngine, hasGodot } from '../engine/engine';
+import { nameGodot } from '../engine/getting';
 import { Studio } from '../engine/studio';
 import { Keep } from '../engine/keep';
-import { Models, takenIn } from '../engine/models';
-import { FROM, SOURCES, type From } from '../shared/found';
-import { readScene, readView, STYLES, viewText, type Style } from '../shared/scene';
-import { readSprite, sheetOf } from '../shared/sprite';
-import { FRAMES, LONGEST, readReel } from '../shared/reel';
-import makeSource from '../scene/make.ts?raw';
-import sceneSource from '../shared/scene.ts?raw';
-import foundSource from '../shared/found.ts?raw';
+import { Models } from '../engine/models';
+import { readScene } from '../shared/scene';
 import { ways } from '../engine/ways';
 import { besideOf, hasHistory, isCairvio, makeFolder, pageOn, standsStill, stopRuns, wayOf, Workshop } from '../engine/workshop';
 import { teller } from '../engine/story';
-import { lookAtFirst, makeFirst } from '../engine/first';
-import { lookAtSwitch, switchOn } from '../engine/switchon';
 import { repair, unlink } from '../engine/unlink';
-import { declareDrawings, DRAWING, film, photograph, serveDrawings, SHELF, shotsOf, stillOf, photographReel, isFilming, reelFrames } from './easel';
+import { declareDrawings, DRAWING, serveDrawings, SHELF, shotsOf, stillOf, isFilming } from './easel';
+import { handleBoard, ownBoard } from './board';
+import { handleDocs, markOf } from './docs';
+import { handlePhone } from './phone-ipc';
+import { handlePlugins } from './plugins';
+import { handleSettings } from './settings';
+import { handleStarting } from './starting';
+import { handleStudio, type ReelFile } from './studio';
 import { handleAllow } from './allow';
 import { alone, cantStart, mayNotice } from './alone';
 import { handleBackup } from './backup';
@@ -138,11 +120,10 @@ import { handleStyle } from './style';
 import { practiceStyles, styleMaker, StyleShelf } from '../engine/style-words';
 import { handleIdeas } from './ideas';
 import { handleStorm } from './storm';
-import type { BuildJob, FreeTool, PluginWhere, Plans, Job, ReadyLists } from '../shared/types';
-import { addFree, addPlugin, askPlugins, listFree, listPlugins, pluginsFor, removePlugin, stopPlugin, switchPlugin } from '../engine/plugins';
+import type { BuildJob } from '../shared/types';
+import { addFree, addPlugin, askPlugins, listFree, listPlugins, pluginsFor, removePlugin, switchPlugin } from '../engine/plugins';
 import { keepCopy } from '../engine/toolbox';
-import { handlePackages, oneLine } from './packages';
-import { ASIDE } from '../engine/packages';
+import { handlePackages } from './packages';
 import { handleParts } from './parts';
 import { handlePanes, type Panes } from './panes';
 import panePage from 'virtual:pane-page';
@@ -151,7 +132,6 @@ import { againTools } from './again';
 import { matcher } from '../engine/again';
 import { practiceScout } from '../engine/practice-scout';
 import { scout } from '../engine/scout';
-import { isGoal } from '../shared/scout';
 import { saidFirst, handleBecomes } from './becomes';
 import { becomesOf, orderOf } from '../shared/becomes';
 import { handleHabits, type Habits, HabitsShelf } from './habits';
@@ -178,18 +158,14 @@ import { LiveApp, type PointedAt } from './live';
 import { handleScans } from './scan';
 import { ScanWay } from '../engine/scanway';
 import { peekAt } from './peek';
-import type { Advice, Advised, Agent, Agents, Begin, Card, CardList, PartCards, Changes, CodePlace, Drawing, Learned, Made, MadeBy, Nearby, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, QuickVersion, QuickWay, Start, Rule, Rules, SessionInfo, SessionState, Shape, Story, Note, TryRun, TryTest, Version } from '../shared/types';
+import type { Agent, Agents, Begin, Card, CardList, Changes, Nearby, Opened, Place, Promised, QuickVersion, Start, SessionInfo, SessionState, Story, TryRun, TryTest } from '../shared/types';
 import { Proofs } from './proof';
 
-import { Phone, routesOf } from './phone';
-import { Gate, guardedBy } from '../engine/letin';
-import { lanAddress } from '../engine/phone';
+import { Phone } from './phone';
 import { heldBy, Sharing } from '../engine/share';
 import { forCmd } from '../engine/terminal';
-import type { LetInTo } from '../shared/letin';
 import { Apk, handleApk } from './apk';
 import { handleShare } from './share';
-import type { Play } from '../shared/played';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const demo = process.argv.includes('--demo');
@@ -395,7 +371,7 @@ const tools: Tools = {
     yes: (project, host) => allowShelf.keep(project, { yes: [...new Set([...(allowShelf.get(project).yes ?? []), host])] }),
   },
   shelve: (session, id, src) => shelf.keep(session, id, src),
-  around, usesPr, approveArch: (project, n) => { if (!demo) approveProposal(mayChange(project), n); measured.delete(project); }, acceptLoosened: async (project, topic) => { const folder = (topic && await folderOf(project, topic)) || mayChange(project); if (!demo) await acceptLoosened(folder, askCairvio); }, startCard: async (project, n) => { const list = await cardsOf(project); const card = list.ok ? list.cards.find((c) => c.number === n) : undefined; begin(card ? { project, card } : { project, text: `/work ${n}`, title: `Card #${n}` }); sendNews(); },
+  around, usesPr, approveArch: (project, n) => { if (!demo) approveProposal(mayChange(project), n); clearMeasured(project); }, acceptLoosened: async (project, topic) => { const folder = (topic && await folderOf(project, topic)) || mayChange(project); if (!demo) await acceptLoosened(folder, askCairvio); }, startCard: async (project, n) => { const list = await cardsOf(project); const card = list.ok ? list.cards.find((c) => c.number === n) : undefined; begin(card ? { project, card } : { project, text: `/work ${n}`, title: `Card #${n}` }); sendNews(); },
   quiet: {
     has: (project, spot) => !worse(spot, store.aside(project, `card in ${spot.part}`)),
     keep: (project, spot) => store.setAside(project, `card in ${spot.part}`, spot),
@@ -415,7 +391,7 @@ async function lookAtLegs() {
     if (app.closed) continue;
     const busy = (app.legs ?? []).filter((l) => l.state === 'busy');
     if (!busy.length) continue;
-    const linked = await linkedRepos(app.project, store.projects.map((p) => p.path));
+    const linked = await linkedRepos(app.project, store.projectPaths);
     for (const leg of busy) {
       const version = await arrived(leg, store.sessions.find((s) => s.id === leg.session), linked, demo ? async () => true : undefined);
       if (version === null) { store.save(); continue; }
@@ -456,7 +432,12 @@ function toolsFor(agent: Agent = 'claude'): Tools {
   return made;
 }
 /** Whether Cairvio's stop points for this agent stand on the computer after this. */
-const holdOn = async (agent: Agent) => demo || (await putStopPoints(ownCairvio, [agent])).length > 0;
+const holdOn = async (agent: Agent) => {
+  if (demo) return true;
+  const ok = (await putStopPoints(ownCairvio, [agent])).length > 0;
+  if (ok) store?.invalidateProject();
+  return ok;
+};
 const seek = seeker();
 const locals = new Locals(join(app.getPath('userData'), 'local'), cleanEnv);
 const hand = (self: Agent) => handovers(self, () => agents().here, toolsFor, (a) => store.wants(a), (a) => store.effort(a));
@@ -479,7 +460,7 @@ function tell(s: Session) {
   const { id, state } = s.info;
   const before = states.get(id);
   if (before === state) return;
-  const where = store.projects.length > 1 ? starts.list().find((x) => x.path === s.info.project)?.name || basename(s.info.project) : undefined;
+  const where = store.projectPaths.length > 1 ? starts.list().find((x) => x.path === s.info.project)?.name || basename(s.info.project) : undefined;
   const say = noticeFor(before, s.info, s.view().question, where);
   states.set(id, state);
   if (id !== shownNow || !win?.isFocused()) s.info.unread = true;
@@ -499,7 +480,7 @@ const writes = new Map<string, string>();
 let writeSoon: ReturnType<typeof setTimeout> | null = null;
 function sendWrites() {
   writeSoon = null;
-  for (const [id, live] of writes) win?.webContents.send('live-text', { id, live });
+  if (shownNow && writes.has(shownNow)) win?.webContents.send('live-text', { id: shownNow, live: writes.get(shownNow)! });
   writes.clear();
 }
 
@@ -507,11 +488,10 @@ const news = new Set<Session>();
 let sendSoon: ReturnType<typeof setTimeout> | null = null;
 function sendNews() {
   sendSoon = null;
-  for (const s of news) { const v = s.view(); writes.delete(v.id); // it is in there already
-    win?.webContents.send('view', v); proofs.seen(v); }
+  for (const s of news) { writes.delete(s.info.id); if (s.info.id === shownNow) { const v = s.view(); win?.webContents.send('view', v); proofs.seen(v); } else if (s.info.changes?.length) proofs.seen(s.view()); }
   news.clear();
   win?.webContents.send('sessions', store.sessions);
-  store.save();
+  store.saveSoon();
 }
 
 function sessionOf(id: string): Session {
@@ -602,7 +582,7 @@ function along(id: string, ids: string[]): PointedAt[] {
 
 /** Work starts only in a folder the person added themselves. */
 function known(path: string): string {
-  if (!store.projects.some((p) => p.path === path)) throw Error('Add this project first.');
+  if (!store.projectPaths.includes(path) || !existsSync(path)) throw Error('Add this project first.');
   return path;
 }
 
@@ -727,6 +707,7 @@ handle('pick-agent', (agent: Agent) => { store.agent = agents().here.find((a) =>
 handle('hold-agent', async (which: Agent) => {
   const agent = AGENTS.find((a) => a === which);
   if (!agent || !await holdOn(agent)) throw Error('Cairvio couldn’t put its stop points there. “Is everything set up right?” under How it goes says why.');
+  store.invalidateProject();
   return agents();
 });
 handle('use-model', async (id: string, model: string | null) => { const s = sessionOf(id); await s.useModel(model === null ? undefined : String(model)); store.save(); });
@@ -745,143 +726,11 @@ handle('want-model', (which: Agent, model: string | null) => {
   return agents();
 });
 const cardsOf = async (project: string): Promise<CardList> => (demo && !starts.list().some((s) => s.path === project) ? { ok: true, cards: basename(project) === 'loop-engine' ? practiceEngineCards : practiceBoard(store.sessions).cards } : listCards(project, program));
-handle('cards', (project: string) => cardsOf(known(project)));
+const { clearAdvice, clearMeasured, family } = handleBoard(handle, {
+  store: () => store, starts: () => starts, studio, fitting: () => fitting, program, notes, demo, known, mayChange, always, ownCairvio, cardsOf,
+  openRepo: (path) => thrownAway.open(path, true), start,
+});
 handleWaiting(handle, { sessions: () => store.sessions, sessionOf, cardsOf, nameOf: (project) => starts.list().find((x) => x.path === project)?.name || basename(project) });
-handle('add-card', async (project: string, card: NewCard) => {
-  const title = String(card.title);
-  if (demo) practiceCard({ title, body: '' }); else await addCard(mayChange(project), program, { title, kind: card.kind });
-  advising.clear();
-  void fitting?.look(project, 'card', title);
-  return cardsOf(project);
-});
-/** Cairvio takes a while to rank a big board, so asking twice shares one answer. */
-/** A choice of board that can't be read is no reason to stop: the list of cards says so. */
-const ownBoard = (project: string) => { try { return cardsHere(project); } catch { return false; } };
-const advising = new Map<string, Promise<Advice | null>>();
-handle('advice', async (project: string) => {
-  if (starts.list().some((s) => s.path === project) && !boardRepo(project) && (demo || !ownBoard(project))) return null;
-  if (demo) return practiceBoard(store.sessions).advice;
-  const asked = advising.get(project) ?? askAdvice(known(project), program);
-  advising.set(project, asked);
-  // a card that was added meanwhile starts a question of its own
-  return asked.finally(() => { if (advising.get(project) === asked) advising.delete(project); });
-});
-/** Measuring a big project takes some seconds, and it only changes with the code, so one commit is measured once. An answer to a proposal is written in its file before it is committed. */
-const measured = new Map<string, { head: string; found: Promise<Advised[]> }>();
-async function reviews(project: string): Promise<Advised[]> {
-  const proposals = join(known(project), 'docs', 'architecture', 'proposals');
-  const written = await readdir(proposals).then((l) => Promise.all(l.map(async (f) => `${f} ${(await stat(join(proposals, f))).mtimeMs}`))).catch(() => []);
-  const head = [await git(project, ['rev-parse', 'HEAD']).catch(() => ''), ...written].join('\n');
-  const last = measured.get(project);
-  if (last?.head === head) return last.found;
-  const found = demo ? (starts.list().some((s) => s.path === project) ? Promise.resolve([]) : practiceHealth().then((all) => [...all, ...practiceSuggested(), ...practiceMenus])) : Promise.all([
-    askHealth(project, program), twinOf(project).catch(() => []),
-    splitOf(project, store.projects.filter((p) => p.path !== project)).catch(() => []),
-    screensOf(project).catch(() => []), menusOf(project).catch(() => []),
-  ]).then((all) => all.flat());
-  measured.set(project, { head, found });
-  found.catch(() => measured.delete(project));
-  return found;
-}
-const linesOf = (project: string, path: string) => git(project, ['show', `HEAD:${path}`]).then((t) => t.split('\n').filter((l) => l.trim()).length, () => 0);
-/** One at a time, and never one that was set aside and isn't clearly worse since. */
-async function nextReview(project: string): Promise<Advised | null> {
-  const a = (await reviews(project)).find((r) => worse(r, store.aside(project, r.id)));
-  if (!a) return null;
-  if (a.do === 'decide') {
-    const page = (await git(project, ['ls-files', 'docs/architecture/proposals'])).split('\n').find((f) => Number(/\/(\d+)-[^/]+\.md$/.exec(f)?.[1]) === a.proposal);
-    return { ...a, ...(page ? { page } : {}) };
-  }
-  if (a.do !== 'review-part') return a;
-  const near = await around(project, a.id).catch(() => null);
-  const name = near?.name ?? (a.id.includes('/') ? nameOf(a.id, await namesIn(project)) : a.id);
-  const rebuild = rebuildOf(a, near ? await linesOf(project, a.id) : 0, (near?.usedBy ?? []).reduce((n, u) => n + u.files.length, 0));
-  return { ...a, title: a.kind === 'busy' ? `${name} is outgrowing its design` : `${name} keeps causing extra work`, ...(near ? { around: near } : {}), ...(rebuild ? { rebuild } : {}) };
-}
-handle('review-next', nextReview);
-handle('review-later', async (project: string, id: string) => {
-  const a = (await reviews(project)).find((r) => r.id === id);
-  if (a) store.setAside(project, id, a);
-  return nextReview(project);
-});
-handle('review-card', async (project: string, id: string) => {
-  const a = await nextReview(project);
-  if (a?.id !== id || !a.rebuild) throw Error('This is not up to date anymore. Open “What’s next” again.');
-  const card = rebuildCard(a.around?.name ?? a.id, a);
-  // on GitHub others see it, so an agent adds it where the person can follow that
-  if (boardRepo(project) || !ownBoard(project)) {
-    const session = start(project, `/idea ${card.body}`, null, `Add a card: ${card.title}`);
-    store.setAside(project, id, a);
-    return { session };
-  }
-  await addCard(mayChange(project), program, { ...card, kind: 'feature' });
-  advising.clear();
-  store.setAside(project, id, a);
-  return { next: await nextReview(project), cards: await listCards(project, program) };
-});
-handle('review-draw', async (project: string, id: string) => {
-  const words = toDraw((await reviews(project)).find((r) => r.id === id) ?? ({} as Advised));
-  if (!words) throw Error('This is not up to date anymore. Open “What’s next” again.');
-  return studio.make(known(project), 'screen', words);
-});
-handle('review-start', async (project: string, id: string, other?: boolean): Promise<string | null> => {
-  const a = (await reviews(project)).find((r) => r.id === id);
-  if (!a) throw Error('This is not up to date anymore. Open “What’s next” again.');
-  // Only the person can change the map, by clicking here; never an agent.
-  if (a.do === 'decide') { if (!demo && a.proposal !== undefined) approveProposal(mayChange(project), a.proposal); measured.delete(project); return null; }
-  const own = begunBy(a, other === true);
-  const words = own?.words ?? STARTS[a.do as keyof typeof STARTS];
-  const name = a.do === 'review-part' && a.id.includes('/') ? nameOf(a.id, await namesIn(project)) : a.id;
-  const started = start(project, words, null, own ? own.title : MENU_TITLES[a.do] ?? (a.do === 'review-part' ? `Review the design: ${name}` : a.do === 'review-map' ? 'Review the architecture' : a.do === 'first-map' ? 'Agree on the shape of the app' : a.do === 'one-home' ? 'Make two pieces one' : 'Bring the map back'), (session) => {
-    if (!own && a.do !== 'review-part' && a.do !== 'one-home' && !a.spots) return words;
-    const folder = join(notes, session);
-    mkdirSync(folder, { recursive: true });
-    const file = join(folder, `measured-${Date.now()}.json`);
-    writeFileSync(file, JSON.stringify(a.spots ? { places: a.spots, measured: a.facts } : { part: a.id, measured: a.facts }, null, 2));
-    return withMeasured(words, file);
-  });
-  store.setAside(project, id, a);
-  return started;
-});
-const family = (project: string, under?: string) => linkedRepos(known(project), store.projects.map((p) => p.path), under);
-const oneOf = async (project: string, repo: string, under?: string) => {
-  const all = await family(project, under);
-  const one = all.find((l) => l.repo === repo);
-  if (!one) throw Error('This repo isn’t linked to the project anymore.');
-  return { all, one };
-};
-handle('linked', (project: string, under?: string) => family(project, under));
-handle('linked-groups', () => groupsOf(store.projects.map((p) => p.path)));
-/** One board for a project and its parts: each part keeps its cards where they are, and here they stand together. */
-handle('linked-cards', async (project: string, under?: string): Promise<PartCards[]> => {
-  const parts = (await family(project, under)).flatMap((l) => (l.path ? [{ ...l, path: l.path }] : []));
-  return Promise.all(parts.map(async (part) => ({ part, list: await cardsOf(part.path) })));
-});
-handle('linked-open', async (project: string, repo: string, under?: string) => {
-  const { one } = await oneOf(project, repo, under);
-  if (!one.path) throw Error('This repo isn’t on this computer.');
-  return store.projects.find((p) => p.path === one.path) ?? thrownAway.open(one.path, true);
-});
-handle('linked-update', async (project: string, repo: string) => {
-  const { all, one } = await oneOf(project, repo);
-  const root = all.find((l) => l.root)?.path;
-  if (!one.latest || !root) throw Error('It already uses the newest version.');
-  if (!store.projects.some((p) => p.path === root)) throw Error('Open the project that uses it first.');
-  return start(root, `/work Move ${one.name} from ${one.at} to ${one.latest}, and check what changed in it for this app.`, null, `Use ${one.name} ${one.latest}`);
-});
-handle('whole', async (project: string, moment?: string, before?: string) => (moment ? wholeOf(known(project), [], { commit: moment, before }) : wholeOf(known(project), (await family(project)).filter((l) => !l.root).map((l) => l.name))));
-handle('moments', (project: string) => momentsOf(known(project)));
-handle('try-rule', (project: string, name: string, kind: Rule['kind']) => tryRule(known(project), name, kind));
-handle('first-look', (project: string) => lookAtFirst(known(project)));
-handle('first-make', (project: string) => makeFirst(mayChange(project)));
-handle('switch-look', (project: string, picks?: Picks) => lookAtSwitch(ownCairvio, known(project), always(), picks));
-handle('switch-on', (project: string, phase: Phase, picks?: Picks) => switchOn(ownCairvio, mayChange(project), always(), (['pilot', 'production'] as const).find((p) => p === phase) ?? 'prototype', picks));
-handle('shipped', (project: string) => shippedLately(known(project)));
-handle('shipped-back', async (project: string, id: string, later: boolean) => {
-  const one = (await shippedLately(known(project))).find((s) => s.id === id);
-  if (!one) throw Error('This change isn’t in the list anymore.');
-  return start(project, takeBack(one.id, later === true && one.onTop.length > 0), null, `Take back: ${one.name}`);
-});
 const ideaShelf = new IdeaShelf(join(app.getPath('userData'), 'ideas'));
 const minds = demo ? practiceMinds() : ideaReader(query, cleanEnv());
 handleIdeas(handle, ideaShelf, minds, known, (project, words, title, about) => start(project, words, null, title, (id) => {
@@ -891,7 +740,7 @@ handleIdeas(handle, ideaShelf, minds, known, (project, words, title, about) => s
   writeFileSync(file, JSON.stringify(about, null, 2));
   return withSwap(words, file);
 }));
-handleTale(handle, { writer: demo ? practiceWriter() : writer(query, cleanEnv()), known, mayChange, put: async (project, card) => { const n = demo ? practiceCard(card) : await offerCard(project, program, { ...card, kind: 'feature' }); advising.clear(); return n; } });
+handleTale(handle, { writer: demo ? practiceWriter() : writer(query, cleanEnv()), known, mayChange, put: async (project, card) => { const n = demo ? practiceCard(card) : await offerCard(project, program, { ...card, kind: 'feature' }); clearAdvice(); return n; } });
 const brandMaker = demo ? practiceBrand() : designer(query, cleanEnv(), photoOf);
 handleBrand(handle, {
   shelf: new BrandShelf(join(app.getPath('userData'), 'brand')), designer: brandMaker, known, letters: fontFile,
@@ -933,7 +782,7 @@ chatCards = handleChatCards(handle, {
   refuse: (project, name) => wantedShelf.withoutIdea(project, name), spike: (project, question, title) => beginSpike(project, question, undefined, title),
   plugin: (project, w) => wantedMaker.begin(project, w), sessions: () => store.sessions,
   meant: (project, w) => worth!.meant(project, w), onMain: async (project, at) => at === 'main' || git(project, ['merge-base', '--is-ancestor', at, await mainOf(project)]).then(() => true, () => false),
-  put: async (project, card) => { const n = demo ? practiceCard(card) : await offerCard(project, program, card); advising.clear(); void fitting?.look(project, 'card', card.title); return n; },
+  put: async (project, card) => { const n = demo ? practiceCard(card) : await offerCard(project, program, card); clearAdvice(); void fitting?.look(project, 'card', card.title); return n; },
 });
 const wantedMaker = handleWanted(handle, { shelf: wantedShelf, notes, mayChange, sessionOf, start: (project, words, title, send) => start(project, words, null, title, send) });
 worth = handleWorth(handle, { alone: { get on() { return store.looksAlone; }, set on(on) { store.looksAlone = on; } }, tight: () => room.tight, shelf: worthShelf, home, notes, find: demo ? practiceFinder() : finder(query, cleanEnv()), known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send), tell: (now) => win?.webContents.send('finds', now), along: (project, name) => panes?.along(project, name) ?? '', ...(demo ? { soon: 1500 } : {}) });
@@ -943,232 +792,8 @@ panes = handlePanes(handle, {
   start: (project, words, title, send) => start(project, words, null, title, send), tell: (project) => win?.webContents.send('panes', project),
 });
 handleParts(handle, { making: () => worth!.making(), settled: (session, kept, name) => { const of = worth!.copyOf(session), needed = of !== undefined && starts.copied(`find:${of}`, kept ? name : null); worth!.settled(session, kept, needed); }, home, notes, demo, known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send) });
-handle('docs', (project: string) => listDocs(known(project)));
-const markOf = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
-handle('doc', async (project: string, path: string) => {
-  const text = await readDoc(known(project), path);
-  const check = store.page(project, path, markOf(text));
-  return { text, ...(check ? { check: { ...check, old: await movedSince(project, check.points, check.at) } } : {}) };
-});
-const comparing = new Map<string, Promise<PageCheck>>();
-handle('doc-compare', async (project: string, path: string) => {
-  const text = await readDoc(known(project), path);
-  // a page that changed meanwhile is another question
-  const key = `${project}\n${path}\n${markOf(text)}`;
-  const asked = comparing.get(key) ?? eyes.page(project, path, text).then(async (points) => {
-    const check = { at: Date.now(), points };
-    if (await readDoc(project, path).catch(() => '') === text) store.keepPage(project, path, markOf(text), check);
-    return check;
-  }).finally(() => comparing.delete(key));
-  comparing.set(key, asked);
-  return asked;
-});
-handle('doc-settle', async (project: string, path: string, points: Point[]) => {
-  const text = await readDoc(known(project), path);
-  // The answers belong to the points this program found itself; the window only says which side is right.
-  const found = store.page(project, path, markOf(text))?.points ?? [];
-  const chosen = found.map((p, i): Point => { const right = points[i]?.right; return right === 'asked' || right === 'code' ? { ...p, right } : p; });
-  if (!chosen.some((p) => p.right)) throw Error('Choose first which side is right.');
-  // Correcting a page is small; changing the app needs a plan first.
-  const code = chosen.some((p) => p.right === 'asked');
-  const words = `${code ? '/work' : '/docs'} Make ${path} and the code say the same. Do what I chose for each point.`;
-  return start(project, words, null, `${code ? 'Match the app to its page' : 'Correct the page'}: ${path.split('/').at(-1)!.replace(/\.md$/, '')}`, (id) => {
-    const folder = join(notes, id);
-    mkdirSync(folder, { recursive: true });
-    const file = join(folder, `choices-${Date.now()}.json`);
-    writeFileSync(file, choices(chosen, path));
-    return withChoices(words, file);
-  });
-});
-/** What the sessions of a project made, the latest session first. A page counts once it is committed, because then it is in the docs. */
-handle('made', (project: string): MadeBy[] => store.sessions.filter((s) => s.project === known(project)).flatMap((s) => {
-  const pages = s.stages.includes('commit') ? (s.changes ?? []).flatMap((c) => c.areas.flatMap((a) => a.files)).filter((f) => /^docs\/.+\.md$/.test(f.path) && f.kind !== 'gone') : [];
-  const things = [...(s.made ?? []), ...pages.map((f): Made => ({ id: `page ${f.path}`, kind: 'page', name: f.name, path: f.path }))];
-  return things.length ? [{ session: s.id, title: s.title, at: s.updated, things }] : [];
-}).sort((a, b) => b.at - a.at));
-/** The saved session is read once for all the things on the page that come from it. */
-const saved = new Map<string, ReturnType<Tools['history']>>();
-handle('made-open', async (id: string, thing: string) => {
-  const info = store.sessions.find((s) => s.id === id);
-  if (!info) return '';
-  const live = open.get(id)?.thing(thing);
-  const kept = live || await shelf.get(id, thing);
-  if (kept || !info.agentId) return kept;
-  const lines = saved.get(id) ?? toolsFor(info.agent).history(info.agentId, info.beside?.folder ?? info.project);
-  saved.delete(id);
-  saved.set(id, lines);
-  lines.catch(() => saved.delete(id));
-  if (saved.size > 6) saved.delete(saved.keys().next().value!);
-  return reopen(await lines.catch(() => []), thing);
-});
-handle('studio', (project: string) => studio.list(known(project)));
-handle('studio-game', async (project: string) => {
-  const parts = [known(project), ...(await family(project).catch(() => [])).flatMap((l) => l.path ?? [])];
-  return (await Promise.all([...new Set(parts)].map((p) => isForGame(p).catch(() => false)))).includes(true);
-});
-handle('studio-make', (project: string, shape: Shape, words: string, style?: Style, own?: string) => (shape === 'own' ? studio.make(known(project), 'own', String(words), undefined, undefined, undefined, wantedShelf.kinds.find((k) => k.id === own))
-  : studio.make(known(project), (['post', 'story', 'banner', 'scene', 'sprite', 'video', 'music'] as const).find((s) => s === shape) ?? 'screen', String(words), undefined, undefined, STYLES.find((s) => s === style))));
-handle('studio-models', (words: string, from?: From, what?: string) => models.find(String(words), what === 'surface' ? 'surface' : 'model', FROM.find((f) => f === from)));
-handle('studio-show', (id: string, jpg: Uint8Array) => {
-  studio.get(id);
-  if (!(jpg instanceof Uint8Array) || jpg[0] !== 0xff || jpg[1] !== 0xd8 || jpg.length > 12 << 20) throw Error('This picture can’t be shown here.');
-  return studio.keep(id, Buffer.from(jpg), 'jpg');
-});
-handle('studio-kept', () => kept.list());
-handle('studio-keep', (scene: string, what: string, key: string) => { kept.add(readScene(String(scene)), what === 'material' ? 'material' : 'thing', String(key)); return kept.list(); });
-handle('studio-unkeep', (id: string) => { kept.drop(String(id)); return kept.list(); });
-handle('studio-again', (id: string, version: string, words: string, three: boolean) => studio.again(id, version, String(words), three === true));
-handle('studio-others', async (id: string, why: string) => {
-  const d = studio.get(id), wrong = String(why ?? '').trim().slice(0, 1000);
-  await studio.none(id, wrong);
-  likes.turnedDown(d, wrong);
-});
-handle('studio-stop', (id: string) => studio.stop(id));
-handle('studio-drop', (id: string) => studio.drop(id));
-handle('studio-note', (id: string, note: Omit<Note, 'id'>) => studio.note(id, note));
-handle('studio-unnote', (id: string, note: string) => studio.unnote(id, note));
-handle('studio-read', (id: string, version: string) => studio.html(id, version));
-handle('studio-edit', (id: string, version: string, html: string, stamp?: number) => studio.edit(id, version, html, stamp));
-handle('studio-undo', (id: string, version: string) => studio.undo(id, version));
-handle('studio-save', async (id: string, version: string, how: { phone: boolean; dark: boolean; view?: string }) => {
-  const d = studio.get(id), { name, shape } = d;
-  const view = shape === 'scene' ? readView(how.view) : null;
-  const to = win && await dialog.showSaveDialog(win, { title: 'Save as a picture', defaultPath: `${fileName(name)}.png`, filters: [{ name: 'Picture', extensions: ['png'] }] });
-  if (!to || to.canceled || !to.filePath) return false;
-  if (shape === 'sprite') { writeFileSync(to.filePath, sheetPng(await studio.html(id, version))); return true; }
-  writeFileSync(to.filePath, (await photograph(id, version, shape, [sizesOf(d).find((s) => how.phone && s.phone) ?? sizesOf(d)[0]!], how.dark === true, view ? viewText(view) : ''))[0]!.toPNG());
-  // a picture to share is never built: saving it is the choice
-  if (likeKind(shape) === 'picture') likes.picked(d, version);
-  return true;
-});
-const fileName = (name: string) => name.replace(/[^\p{L}\p{N} -]/gu, '').trim() || 'Drawing';
-handle('studio-copy', (project: string) => {
-  const from = known(project);
-  if (!live || !wanted || (wanted !== from && store.sessions.find((s) => s.id === wanted)?.project !== from)) throw Error('Open your app first.');
-  return studio.copy(from, (keep) => live!.still(keep));
-});
-handle('studio-photo', async (id: string) => {
-  studio.get(id);
-  const picked = win && await dialog.showOpenDialog(win, { title: 'Choose a picture', properties: ['openFile'], filters: [{ name: 'Picture', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif'] }] });
-  const file = picked && !picked.canceled ? picked.filePaths[0] : undefined;
-  if (!file) return null;
-  if ((await stat(file)).size > 12 << 20) throw Error('This picture is too big. Take one under 12 MB.');
-  return studio.keep(id, await readFile(file), extname(file).slice(1).toLowerCase().replace('jpeg', 'jpg'));
-});
-handle('studio-film', (id: string, version: string, how: { phone: boolean; dark: boolean }) => {
-  const sizes = sizesOf(studio.get(id));
-  studio.version(id, version);
-  return film(id, version, sizes.find((s) => how.phone && s.phone) ?? sizes[0]!, how.dark === true, (done) => win?.webContents.send('film', done));
-});
-handle('studio-film-keep', async (id: string, bytes: Uint8Array, kind: 'mp4' | 'webm' | 'wav', version?: string) => {
-  const ext = (['mp4', 'wav'] as const).find((x) => x === kind) ?? 'webm', sound = ext === 'wav';
-  const to = win && await dialog.showSaveDialog(win, { title: sound ? 'Save as a sound' : 'Save as a film', defaultPath: `${fileName(studio.get(id).name)}.${ext}`, filters: [{ name: sound ? 'Sound' : 'Film', extensions: [ext] }] });
-  if (!to || to.canceled || !to.filePath) return false;
-  await writeFile(to.filePath, bytes);
-  const d = studio.get(id);
-  if (version && (d.shape === 'video' || d.shape === 'music')) likes.picked(d, String(version));
-  return true;
-});
-handle('studio-frames', async (id: string, version: string, from: number, to: number, perSecond: number) => {
-  const { frame } = readReel(await studio.html(id, version)), many = Number(perSecond) === 60 ? 60 : 30;
-  if (!frame) throw Error('This is only music.');
-  const at = Math.max(0, Math.floor(Number(from)) || 0);
-  return reelFrames(id, version, FRAMES[frame], at, Math.min(Math.floor(Number(to)) || 0, at + 120, LONGEST * many), many);
-});
-handle('studio-bring', (id: string, bytes: Uint8Array, name: string) => {
-  studio.get(id);
-  if (bytes.byteLength > 300 << 20) throw Error('This file is too big. Take one under 300 MB.');
-  return studio.keep(id, Buffer.from(bytes), extname(String(name)).slice(1).toLowerCase().replace('jpeg', 'jpg'));
-});
-/** A drawing as files the agent of a session can read. */
-async function filesOf(id: string, version: string, made: ReelFile[] = []) {
-  const d = studio.get(id);
-  const v = studio.version(id, version);
-  if (d.shape === 'scene') return sceneFilesOf(d, v);
-  if (d.shape === 'sprite') return spriteFilesOf(d, v);
-  if (d.shape === 'video' || d.shape === 'music') return reelFilesOf(d, v, made);
-  const [html, [browser, phone]] = await Promise.all([studio.html(id, version), photograph(id, version, d.shape, sizesOf(d))]);
-  const beside = await Promise.all([...new Set([...html.matchAll(/\ba\/([\da-f]{16}\.\w+)/g)].map((m) => m[1]!))].map(async (name) => ({ name, bytes: await studio.kept(id, name).then((k) => k.bytes, () => null) })));
-  return (session: string): string[] => {
-    const folder = join(notes, session);
-    mkdirSync(folder, { recursive: true });
-    const at = join(folder, `drawing-${Date.now()}`);
-    writeFileSync(`${at}.html`, html);
-    writeFileSync(`${at}-about.json`, JSON.stringify({ name: d.name, asked: d.rounds.map((r) => r.asked), picked: { name: v.name, idea: v.idea } }, null, 2));
-    // its pictures and letters, where the page looks for them
-    for (const { name, bytes } of beside) if (bytes) { mkdirSync(join(folder, 'a'), { recursive: true }); writeFileSync(join(folder, 'a', name), bytes); }
-    const files = [`${at}.html`, `${at}-about.json`];
-    for (const [name, picture] of [['browser', browser], ['phone', phone]] as const) if (picture && !picture.isEmpty()) { writeFileSync(`${at}-${name}.png`, picture.toPNG()); files.push(`${at}-${name}.png`); }
-    return files;
-  };
-}
-/** A 3D scene as files: its data, how it looked, and the code that drew it here, so the app can show the very same thing. */
-async function sceneFilesOf(d: Drawing, v: Version) {
-  const [scene, [day], [evening]] = await Promise.all([studio.html(d.id, v.id), photograph(d.id, v.id, 'scene'), photograph(d.id, v.id, 'scene', undefined, true)]);
-  const from = takenIn(readScene(scene));
-  const beside = await Promise.all(from.map(async (x) => ({ ...x, at: await models.fetched(x.from, x.name, x.what) })));
-  return (session: string): string[] => {
-    const folder = join(notes, session, `scene-${Date.now()}`);
-    mkdirSync(folder, { recursive: true });
-    const about = { name: d.name, asked: d.rounds.map((r) => r.asked), picked: { name: v.name, idea: v.idea }, how: 'scene.json is the scene. make.ts makes the things in it with three.js (makeScene) and the light they stand in (lightsFor), as in the pictures; the camera and the clicks are yours to make. The soft dark where things meet comes from the package n8ao on top of that (N8AOPass: aoRadius 0.6, distanceFalloff 0.6, intensity 2.4, gammaCorrection false), then OutputPass and SMAAPass of three.js. scene.ts reads scene.json and says what may be in it. Take both into the app as they are, or as far as they fit. "does" on a blueprint is what that thing has to do in the app, and "on" of a thing is how it stands at first. The models and surfaces it uses are in m/, at <maker>/<name>/<file>: copy them into the app, and give take() the address they get there.', madeBy: beside.map((x) => (x.from === 'own' ? `${x.name}: the person’s own model` : `${x.name}: ${SOURCES[x.from].name}, free to use and change (CC0), ${SOURCES[x.from].web}`)) };
-    for (const x of beside) {
-      const to = join(folder, 'm', x.from, x.name);
-      mkdirSync(to, { recursive: true });
-      if (x.from === 'polyhaven') cpSync(x.at, to, { recursive: true }); else copyFileSync(join(x.at, `${x.name}.glb`), join(to, 'model.glb'));
-    }
-    const all: [string, string | Buffer][] = [['scene.json', scene], ['about.json', JSON.stringify(about, null, 2)], ['make.ts', makeSource.replace('../shared/scene', './scene').replace('../shared/found', './found')], ['found.ts', foundSource], ['scene.ts', sceneSource], ['day.png', day!.toPNG()], ['evening.png', evening!.toPNG()]];
-    return all.map(([name, what]) => { writeFileSync(join(folder, name), what); return join(folder, name); });
-  };
-}
-/** All pictures of a sprite in one, at their real size and see-through, as a game reads them. */
-function sheetPng(text: string): Buffer {
-  const { width, height, pixels } = sheetOf(readSprite(text));
-  return nativeImage.createFromBitmap(Buffer.from(pixels), { width, height }).toPNG();
-}
-/** A sprite as files a game can use at once, and as the data it was drawn in. */
-async function spriteFilesOf(d: Drawing, v: Version) {
-  const [text, [look]] = await Promise.all([studio.html(d.id, v.id), photograph(d.id, v.id, 'sprite')]);
-  return (session: string): string[] => {
-    const folder = join(notes, session, `sprite-${Date.now()}`);
-    mkdirSync(folder, { recursive: true });
-    const about = { name: d.name, asked: d.rounds.map((r) => r.asked), picked: { name: v.name, idea: v.idea }, how: 'sheet.png holds every picture at its real size, a row for each movement, see-through where nothing is drawn. sheet.json says where each picture is, how long it stays and which ones make a movement, the way Aseprite writes it, so many engines read the two together. Put both in the game as they are; never draw them again, smooth them or save them as another kind of picture. Show them with hard pixels (nearest neighbour) and only in whole steps of size. sprite.json is the same sprite as Cairvio keeps it, and look.png a large picture of it: those two are only to look at.' };
-    const all: [string, string | Buffer][] = [['sheet.png', sheetPng(text)], ['sheet.json', JSON.stringify(sheetOf(readSprite(text)).list, null, 2)], ['about.json', JSON.stringify(about, null, 2)], ['sprite.json', text], ['look.png', look!.toPNG()]];
-    return all.map(([name, what]) => { writeFileSync(join(folder, name), what); return join(folder, name); });
-  };
-}
-/** What the window made of a video or music, under the names it may have. */
-type ReelFile = { name: string; bytes: Uint8Array };
-/** A video or music as files: the ones that play, each track by itself, and the tracks as data. */
-async function reelFilesOf(d: Drawing, v: Version, made: ReelFile[]) {
-  const [reel, sheet] = await Promise.all([studio.html(d.id, v.id), d.shape === 'video' ? photographReel(d.id, v.id, { sheet: 9 }, { width: 1280, height: 744 }) : null]);
-  return (session: string): string[] => {
-    const folder = join(notes, session, `${d.shape}-${Date.now()}`);
-    mkdirSync(folder, { recursive: true });
-    const about = { name: d.name, asked: d.rounds.map((r) => r.asked), picked: { name: v.name, idea: v.idea }, how: 'The .mp4 or .webm is the video with its sound, sound.wav all sound together, and each track-….wav one track by itself, as loud as it is in the whole. tracks.json says what is on each track and when, in seconds.' };
-    const all: [string, string | Buffer][] = [['tracks.json', reel], ['about.json', JSON.stringify(about, null, 2)], ...(sheet ? [['moments.png', sheet.toPNG()] as [string, Buffer]] : []), ...made.filter((m) => /^[\w-]{1,60}\.(mp4|webm|wav)$/.test(m.name)).map((m): [string, Buffer] => [m.name, Buffer.from(m.bytes)])];
-    return all.map(([name, what]) => { writeFileSync(join(folder, name), what); return join(folder, name); });
-  };
-}
-handle('studio-build', async (id: string, version: string, made?: ReelFile[]) => {
-  const d = studio.get(id);
-  const files = await filesOf(id, version, Array.isArray(made) ? made : []);
-  likes.picked(d, version);
-  if (d.shape === 'video' || d.shape === 'music') {
-    const words = `/work Put the ${d.shape} I made in the studio and picked in my project, where it belongs. Use the files as they are.`;
-    return start(d.project, words, null, `Use: ${d.name}`, (session) => withDrawing(words, files(session)));
-  }
-  // its name can come from a page, so it stands in the file and not in the person's words
-  const words = d.shape === 'sprite' ? `/work Put the sprite I made in the studio and picked in my game, with its movements. It is the design to follow, ${NO_OTHERS}`
-    : `/work Build the ${d.shape === 'scene' ? '3D scene I made' : d.shape === 'own' ? 'drawing I made' : 'screen I drew'} in the studio and picked. It is the design to follow, ${NO_OTHERS}`;
-  return start(d.project, words, null, `Build: ${d.name}`, (session) => withDrawing(words, files(session)));
-});
-handle('studio-taste', async (id: string, version: string) => {
-  const d = studio.get(id);
-  const files = await filesOf(id, version);
-  likes.picked(d, version);
-  const words = '/work Make the look of the drawing I picked my style. Take its colours, letters, sizes and corners into my style sheet and docs/STYLE.md, with a taste line. Show me first which screens it changes.';
-  return start(d.project, words, null, `My style: ${d.name}`, (session) => withDrawing(words, files(session)));
-});
+handleDocs(handle, { store: () => store, open, shelf, eyes, notes, known, toolsFor, start });
+const { filesOf } = handleStudio(handle, { studio, models, kept, likes, wantedShelf, notes, win: () => win, live: () => live, wanted: () => wanted, store: () => store, known, family, start });
 handleLikes(handle, likes);
 handle('decided-change', (id: string, choice: string, to: string) => sessionOf(id).otherwise(String(choice), String(to)));
 handle('brief-correct', (id: string, brief: unknown) => sessionOf(id).correct(brief));
@@ -1234,153 +859,9 @@ handle('choices-look', (project: string, about?: string) => {
   if (!one) throw Error('This choice isn’t on the page anymore.');
   return startAbout(project, LOOK_AGAIN, `Look again: ${one.about}`, one);
 });
-handle('starting', () => starts.list());
-handle('starting-begin', (words: string) => starts.begin(words));
-handle('starting-choose', (id: string, choice: string, answer: string | null) => starts.choose(id, String(choice), answer));
-handle('starting-again', (id: string, keys: unknown) => starts.again(id, Array.isArray(keys) ? keys.map(String) : null));
-handle('starting-look-back', (id: string) => starts.lookBack(id));
-handle('starting-scout', (id: string, goal: unknown, anew?: boolean) => { if (!isGoal(goal)) throw Error('Say first why you make it.'); starts.scout(id, goal, anew === true); });
-handle('starting-scout-stop', (id: string) => starts.scoutStop(id));
-handle('starting-twist', (id: string, n: unknown) => starts.twist(id, typeof n === 'number' ? n : null));
-handle('starting-unweighed', (id: string) => starts.unweighed(id));
-handle('starting-quick', (words: string) => starts.quick(words, newIn()));
-handle('starting-quick-on', (id: string) => starts.quickOn(id));
-handle('starting-another', (id: string, asked: string) => starts.another(id, asked));
-handle('starting-build-on', (id: string, session: string) => starts.buildOn(id, session));
-handle('starting-unlooked', (id: string) => starts.unlooked(id));
-handle('starting-play-on', (id: string) => starts.playOn(id));
-handle('starting-settle', (id: string, item: string, choice: unknown) => starts.settle(id, String(item), choice));
-handle('starting-way', (id: string, way: QuickWay) => starts.way(id, way));
-handle('starting-go-on', async (id: string) => {
-  await starts.goOn(id);
-  const s = starts.get(id);
-  if (s.path && s.quick?.end) void fitting?.look(s.path, 'start', s.words);
-});
-handle('starting-answer', (id: string, q: About, answer: string | null) => starts.answer(id, q, answer));
-/** Beside the project the person worked on last, unless they choose another folder. */
-const newIn = () => store.newIn ?? (store.projects[0] ? dirname(store.projects[0].path) : app.getPath('documents'));
-handle('starting-where', async (pick: boolean) => {
-  const picked = pick && win && await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], title: 'Where do new projects go?', defaultPath: newIn() });
-  if (picked && picked.filePaths[0]) store.newIn = picked.filePaths[0];
-  return newIn();
-});
-handle('starting-make', async (id: string, name: string, place: CodePlace) => {
-  const was = starts.get(id).path;
-  await starts.make(id, name, newIn(), place);
-  const s = starts.get(id);
-  // the project is there either way
-  if (s.path && !was) try { starts.copying(id, again.copies(s)); } catch { /* then its files come as they are */ }
-  if (s.path && !was) void fitting?.look(s.path, 'start', [s.words, s.brief?.for, s.brief?.good].filter(Boolean).join('. '));
-});
-handle('places-services', async () => (await servicesOf(ownProgram, app.getPath('userData'))).map(({ cards, ...s }) => ({ ...s, ...(cards && !demo ? { cards } : {}) })));
-handle('places', (project: string) => placeOf(ownProgram, known(project)));
-handle('places-save', async (project: string, place: CodePlace) => { await setPlace(ownProgram, mayChange(project), demo ? { ...place, cards: 'cairvio' } : place); advising.clear(); return placeOf(ownProgram, project); });
-handle('starting-say', (id: string, text: string) => starts.say(id, text));
-handle('starting-looks', (id: string, why?: string) => starts.looks(id, String(why ?? '')));
-handle('starting-brief', (id: string, brief: unknown) => starts.brief(id, brief));
-handle('starting-pick', (id: string, version: string) => starts.pick(id, version));
-handle('starting-agree', (id: string) => starts.agree(id));
-handle('starting-build', async (id: string, card: number) => {
-  const s = starts.get(id);
-  const c = s.cards?.[card];
-  if (!s.path || !isSettled(s) || !c) throw Error('This card isn’t there anymore.');
-  if (c.session && store.sessions.some((x) => x.id === c.session)) return c.session;
-  // a version that was kept has in it what it used of their other projects
-  const bring = s.quick?.end?.way === 'repair' ? null : await again.bring(s);
-  // it could be pressed twice while that was laid ready
-  const twice = starts.get(id).cards?.[card]?.session;
-  if (twice && store.sessions.some((x) => x.id === twice)) return twice;
-  const { end, versions = [] } = s.quick ?? {}, example = versions.find((v) => v.session === end?.session);
-  const words = end && example ? firstCardWords(c.title, end.way, example) : `/work Build “${c.title.replace(/[“”\s]+/g, ' ').trim()}”, one of the “First cards” in docs/PRODUCT.md of this new project. It has no number on the board. The screen I picked is docs/design/first-screen.html, ${NO_OTHERS} The project isn’t on GitHub yet, so show me the plan here.`;
-  const session = start(s.path, words, null, c.title, bring ? (of) => withShelf(words, bring(of)) : undefined);
-  starts.started(id, card, session);
-  return session;
-});
-handle('starting-drop', (id: string) => starts.drop(id));
-handle('settings', (project: string) => readSettings(known(project)));
-handle('settings-save', async (project: string, rules: Rules, stamp: string) => {
-  await saveRules(mayChange(project), rules, stamp);
-  return readSettings(project);
-});
-handle('learned', async (project: string): Promise<Learned> => {
-  const [found, names] = await Promise.all([learnedOf(known(project)), namesIn(project)]);
-  const title = (id: string) => (id === ASIDE ? 'Newer versions of your packages' : id === 'map' ? 'The map of your app' : /^proposal \d+$/.test(id) ? `Proposal ${id.slice(9)} for the map` : nameOf(id.replace(/^card in /, ''), names));
-  return { ...found, later: oneLine(store.asides(project)).map((a) => ({ ...a, name: title(a.id) })).sort((a, b) => b.at - a.at).slice(0, 8) };
-});
-handle('look-now', (project: string, id: string) => { for (const part of id === ASIDE ? store.asides(known(project)).map((a) => a.id).filter((a) => a.startsWith(ASIDE)) : [String(id)]) store.lookNow(known(project), part); });
-handle('looks', (project: string) => looksOf(known(project)));
-handle('settings-before', (project: string, phase: Phase) => (demo ? practiceAnswers.before(phase) : before(known(project), program, phase === 'production' ? phase : 'pilot')));
+handleStarting(handle, { starts: () => starts, store: () => store, win: () => win, fitting: () => fitting, again, ownProgram, demo, known, mayChange, clearAdvice, start });
 const rolesFile = join(home, 'config.json');
-const canPick = () => { const { here } = agents(); return pickable(rolesFile, here, modelsOf); };
-handle('settings-pickable', async () => { await learnCodex(); return canPick(); });
-const isLocal = (m: { agent: Agent; id: string }) => (demo ? practiceLocal.of(m.agent) : locals.of(m.agent)).some((l) => l.value === m.id);
-const target = ({ agent, id }: { agent: Agent; id: string }) => ({ agent, id, local: isLocal({ agent, id }) });
-/** What new work uses now. */
-const sessionModel = () => {
-  const { pick, wants, models: all } = agents();
-  const own = all[pick]?.find((m) => m.value === (wants[pick] ?? 'default'));
-  const id = (own?.full ?? (own && own.value !== 'default' ? own.value : canPick().find((m) => m.agent === pick)?.id ?? '')).replace(/\[[^\]]*\]$/, '');
-  return id ? target({ agent: pick, id }) : null;
-};
-const PAID = ['claude', 'codex', 'antigravity'] as const;
-const plansIn = (said: unknown): Plans => Object.fromEntries([...PAID, 'local' as const].flatMap((s) => { const v = (said as Plans | null)?.[s]; return v === 'normal' || v === 'large' ? [[s, v]] : []; }));
-async function presets(project: string, said?: Plans, phase?: Phase): Promise<ReadyLists> {
-  known(project);
-  await learnCodex();
-  const { here } = agents(), can = canPick(), own = can.some(isLocal);
-  const has = [...PAID.filter((s) => here.includes(s)), ...(own ? ['local' as const] : [])];
-  // until the person says it, what is on the computer is the best guess
-  const plans = said ? plansIn(said) : store.plans ?? Object.fromEntries(has.map((s) => [s, 'normal' as const]));
-  const list = presetsFor(plans, can, isLocal);
-  // no advice that leaves out what the person pays for, only because its models aren't known yet
-  const unknown = PAID.filter((s) => plans[s] && here.includes(s) && !can.some((m) => m.agent === s && !isLocal(m)));
-  const [who_, rules, files] = await Promise.all([demo ? practiceAnswers.who : who(project, program), readSettings(project).catch(() => null), git(project, ['ls-files']).then((o) => o.split('\n').length, () => 0)]);
-  const now = listInUse(list, who_);
-  return { plans, asked: Boolean(store.plans), chosen: demo || hasOwnList(rolesFile), here: has, list: [...list, ...(demo ? [] : ownSetups(rolesFile))], unknown, advised: unknown.length ? null : advise(list, plans, phase ?? rules?.rules.phase ?? 'prototype', files), ...(now ? { now } : {}) };
-}
-handle('settings-presets', presets);
-/** Work that is open goes on with the new list from its next helper on. */
-const relist = () => { for (const s of open.values()) void s.relist(); };
-handle('settings-preset', async (project: string, id: string, said?: Plans) => {
-  const { list, plans } = await presets(project, said);
-  const one = list.find((p) => p.id === id);
-  if (!one) throw Error('This list doesn’t fit what you have anymore. Pick another one.');
-  if (demo) practiceAnswers.who = one.steps.map((s) => ({ step: s.step, model: modelName(s.id), id: s.id, agent: s.agent }));
-  // what the person made or changed is their own work, so it stays to go back to
-  else { keepList(rolesFile, new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }));
-    if (one.own) useSetup(rolesFile, one.id); else { giveSteps(rolesFile, Object.fromEntries(one.steps.map((s) => [s.step, target(s)])), null, true); markReady(rolesFile); } }
-  if (said) store.plans = plans;
-  reviewers.forget();
-  relist();
-  return demo ? practiceAnswers.who : who(project, program);
-});
-handle('settings-give', (project: string, step: Job, to: { agent: Agent; id: string; effort?: string | null } | null) => {
-  known(project);
-  if (!STEPS.some(([s]) => s === step)) throw Error('Cairvio doesn’t know this step.');
-  const picked = to && canPick().find((m) => m.agent === to.agent && m.id === to.id);
-  if (to && !picked) throw Error('Cairvio doesn’t know this model.');
-  const effort = to?.effort === null ? 'providerDefault' : isEffort(to?.effort) ? to.effort : undefined;
-  if (demo) {
-    const rest = practiceAnswers.who.filter((w) => w.step !== step);
-    return practiceAnswers.who = picked ? [...rest, { step, model: modelName(picked.id), id: picked.id, agent: picked.agent, ...(effort && effort !== 'providerDefault' ? { effort } : {}) }] : rest;
-  }
-  giveSteps(rolesFile, { [step]: picked ? { ...target(picked), ...(effort ? { effort } : {}) } : null }, sessionModel());
-  reviewers.forget();
-  relist();
-  return who(project, program);
-});
-handle('settings-who', (project: string) => (demo ? practiceAnswers.who : who(known(project), program)));
-handle('askings', askings);
-handle('ask', (project: string, id: string) => (demo ? drawn(id, practiceAnswers.raw[id] ?? 'The practice project has no answer to this.') : ask(known(project), program, id)));
-handle('extras', (project: string) => (demo ? practiceAnswers.extras : extras(known(project), program)));
-handle('extra-look', (project: string, id: string, on: boolean) => (demo ? { files: ['cairvio.json', 'package.json'] } : lookAtExtra(ownCairvio, known(project), String(id), on === true)));
-handle('extra-switch', async (project: string, id: string, on: boolean) => {
-  if (demo) return practiceAnswers.extras = practiceAnswers.extras.map((x) => (x.id === id ? { ...x, on: on === true } : x));
-  const x = (await extras(mayChange(project), program)).find((e) => e.id === id);
-  if (!x) throw Error('Cairvio doesn’t know this extra.');
-  await switchExtra(ownCairvio, project, x.id, x.name, on === true);
-  return extras(project, program);
-});
+handleSettings(handle, { store: () => store, open, reviewers, locals, rolesFile, program, ownCairvio, demo, known, mayChange, agents, modelsOf, learnCodex });
 handle('sessions', () => store.sessions);
 handle('open', async (id: string) => { shownNow = id; await shutting.get(id); const s = sessionOf(id); unshut(id); delete s.info.unread; await s.load(); return s.view(); });
 handle('left', (id: string) => { if (shownNow === id) shownNow = null; });
@@ -1416,7 +897,7 @@ async function shutIt(id: string, pressed: boolean) {
     store.save();
     await gone;
     open.delete(id);
-    sessionOf(id);
+    settleClosed(info);
   }
   info.closed = Date.now();
   delete info.unread;
@@ -1536,59 +1017,9 @@ fitting = handleFitting(handle, {
   },
   tight: () => room.tight, quiet: (project) => wantedShelf.resting(project), tell: (project) => win?.webContents.send('fits', project),
 });
-handle('plugins', (project: string) => listPlugins(askPlugin, known(project)));
-handle('pages', async (project: string) => (await listPlugins(askQuick, known(project))).flatMap((p) => (p.state === 'on' && p.page) || []));
-/** What is on now also counts in talks that are open already. */
-const renewed = (project: string, only = false) => { for (const s of open.values()) if (!only || s.info.project === project) s.renew(); win?.webContents.send('pages'); return listPlugins(askPlugin, project); };
-handle('plugin-add', async (project: string) => {
-  const picked = win && await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: 'Choose the folder of the plugin' });
-  if (!picked || !picked.filePaths[0]) return null;
-  await addPlugin(askPlugin, mayChange(project), picked.filePaths[0]);
-  return listPlugins(askPlugin, project);
-});
-/** Only Windows has the installer that gets them. */
-const freeHere = async (project: string) => (await listFree(askPlugin, project)).map((t): FreeTool => (process.platform === 'win32' ? t : { ...t, needs: t.needs.map(({ winget: _, ...n }) => n) }));
-handle('plugin-get', (project: string, tool: string, need: string) => getNeed(String(tool), String(need), {
-  list: () => freeHere(known(project)),
-  parts: () => new Promise<void>((done) => { runNode([godotScript('windows.mjs'), 'parts', 'web'], { cwd: app.getPath('temp'), timeout: 10 * 60_000, maxBuffer: 1 << 20 }, () => done()); }),
-}));
-handle('plugin-engine', async (session: string) => {
-  const s = sessionOf(session), { project } = s.info;
-  if (demo || !godotIn(await folderOfApp(s))) return null;
-  const need = (await freeHere(project)).find((t) => t.name === 'godot')?.needs.find((n) => n.name === 'Godot');
-  return need?.winget && !need.here ? { project, tool: 'godot', need: need.name, web: need.web } : null;
-});
-handle('plugins-free', async (project: string) => ({ tools: await freeHere(known(project)), game: await isForGame(project).catch(() => false) }));
-handle('plugin-free', async (project: string, name: string) => { keepCopy(name); await addFree(askPlugin, mayChange(project), name); return listPlugins(askPlugin, project); });
-handle('plugin-on', async (project: string, name: string, print: string, where: PluginWhere) => { await switchPlugin(askPlugin, mayChange(project), name, String(print), where); fitting?.gone(project, name); return renewed(project, where === 'here'); });
-handle('plugin-off', async (project: string, name: string) => { await stopPlugin(askPlugin, mayChange(project), name); return renewed(project); });
-handle('plugin-remove', async (project: string, name: string) => { await removePlugin(askPlugin, mayChange(project), name); return renewed(project); });
-handle('spikes', (project: string) => spikesOf(known(project), store.sessions.filter((s) => s.project === project)));
-handle('spike-begin', (project: string, question: string, card?: Card) => beginSpike(project, String(question), card?.number, card?.title));
-/** The session of a spike that is written down. */
-async function learnedIn(id: string) {
-  const s = sessionOf(id);
-  await s.load();
-  const { spike } = s.info;
-  if (!spike?.note || !isSpike(s.topic) || (spike.topic ?? s.topic) !== s.topic) throw Error('It isn’t written down yet what this taught.');
-  return { s, spike, topic: s.topic };
-}
-handle('spike-build', async (id: string) => {
-  const { s, spike, topic } = await learnedIn(id);
-  if (spike.into && store.sessions.some((x) => x.id === spike.into)) return spike.into;
-  const words = buildIt(topic, spike.card);
-  const session = start(s.info.project, words, null, `Build: ${spike.question.slice(0, 73)}`, (at) => { if (spike.card) sessionOf(at).info.card = spike.card; return words; });
-  s.builds(session);
-  return session;
-});
-handle('spike-drop', async (id: string) => {
-  const { s, spike, topic } = await learnedIn(id);
-  if (s.info.state === 'working') return 'It is still working. Wait until it stops.';
-  // the page of the try-out is served from the folder that goes
-  if (wanted === id) { wanted = null; game.closed(); live?.close(); await phone.close(); }
-  const why = await (demo ? practiceDrop : (project: string, x: string) => dropSpike(program, project, x, spike.place))(mayChange(s.info.project), topic);
-  if (why === null) s.cleared();
-  return why;
+const { renewed } = handlePlugins(handle, {
+  store: () => store, open, win: () => win, fitting: () => fitting, askPlugin, askQuick, program, demo, known, mayChange, sessionOf, folderOfApp: (s) => folderOfApp(s), godotScript, beginSpike,
+  dropWanted: async (id) => { if (wanted === id) { wanted = null; game.closed(); live?.close(); await phone.close(); } }, start,
 });
 /** What the person says or presses, with what goes along while an app is open beside the talk. */
 async function say(id: string, text: string, found: PointedAt[], typed = false) {
@@ -2097,37 +1528,7 @@ handle('app-faults', async () => forWindow(await live?.faults()));
 handle('app-inside', () => live?.inside() ?? null);
 handle('app-press', (nth: number, id: string) => live?.press(nth, id) ?? null);
 handle('app-moment', async () => forWindow(await live?.moment()));
-async function expoOf(id: string) {
-  const s = sessionOf(id), root = s.info.beside?.folder || (s.topic && await folderOf(s.info.project, s.topic).catch(() => null)) || s.info.project;
-  const found = await findExpo(root);
-  return found && { ...found, root };
-}
-handle('phone-expo', async (id: string) => Boolean(await expoOf(id)));
-handle('phone-open', async (id: string) => {
-  // the page of a live copy can be reached without its window, and nothing but a press there may open a port
-  if (door) return { ok: false, why: 'failed', detail: 'This is a live copy of Cairvio, and it stays on this computer.' };
-  const s = sessionOf(id), address = demo ? process.env.CAIRVIO_PHONE_ADDRESS : undefined;
-  const { turn } = phone, expo = await expoOf(id);
-  if (turn !== phone.turn) return { ok: false, why: 'failed' };
-  // a project can have a site and an Expo app side by side: then what is open here goes to the phone
-  const at = wanted === id ? live?.at ?? null : null;
-  const opened = expo && (expo.whole || !at) ? await phone.openExpo(expo.folder, address) : await phone.open(at, s.info.project, s.topic ?? null, address);
-  return opened.ok ? { ...opened, state: { ...opened.state, qr: qrOf(opened.state.url) } } : opened;
-});
-// Practice looks at nothing real and changes nothing. A live copy opens no door, so it has nothing to let in.
-const gate = demo || door ? null : new Gate({ folder: join(app.getPath('userData'), 'letin'), program: process.execPath, address: lanAddress });
-if (gate) guardedBy(gate);
-handle('letin-look', (to: LetInTo) => gate?.look(to === 'expo' ? onPath('node') : undefined) ?? { why: 'unsure' });
-handle('letin-open', () => { if (!gate) throw Error('Practice changes nothing on your computer.'); return gate.open(); });
-handle('letin-keep', (on: boolean) => { if (!gate) throw Error('Practice changes nothing on your computer.'); return gate.keep(on === true); });
-handle('letin-settings', (which: 'network' | 'firewall') => shell.openExternal(which === 'network' ? 'ms-settings:network-status' : 'windowsdefender://network/'));
-handle('phone-stop', () => phone.close());
-handle('phone-clear', () => phone.clear());
-handle('phone-play', (id: string, what: Play) => phone.play(what, sessionOf(id).info.project));
-handle('phone-routes', (id: string) => routesOf(sessionOf(id).info.project));
-handle('phone-solve', async (id: string, event: string) => {
-  return solve(id, await phone.note(String(event), join(notes, id)), 'Something went wrong in the app on my phone. Find out why, and fix it.');
-});
+const { gate, expoOf } = handlePhone(handle, { phone, notes, demo, copy: Boolean(door), live: () => live, wanted: () => wanted, sessionOf, solve });
 async function solve(id: string, found: PointedAt | null, words: string) {
   const s = sessionOf(id);
   if (!found) throw Error('That is gone from the list.');
@@ -2213,7 +1614,7 @@ async function settleIn() {
     }
   }
   const off = takenOff(), counting = [...new Set(store.projects.flatMap((p) => onComputer(p.path)))].filter((a) => !off.includes(a));
-  if (counting.length) await putStopPoints(ownCairvio, counting);
+  if (counting.length) { await putStopPoints(ownCairvio, counting); store.invalidateProject(); }
 }
 
 if (leaving) void leave(program).finally(() => app.exit());
@@ -2223,7 +1624,7 @@ function run(): Promise<void> {
   app.on('second-instance', () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); });
   // what runs for this window ends with it, whichever way the program closes
   app.on('will-quit', () => { store?.saveNow(); gate?.shut(); stopScripts(); endApps(); stopRuns(); stopGuards(); apk.stopNow(); });
-  app.on('window-all-closed', () => { stopScripts(); endApps(); if (sendSoon) { clearTimeout(sendSoon); sendNews(); } app.quit(); });
+  app.on('window-all-closed', () => { stopScripts(); endApps(); if (sendSoon) { clearTimeout(sendSoon); sendNews(); } store?.saveNow(); app.quit(); });
   void leftover.clear();
   return app.whenReady().then(() => {
     Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);

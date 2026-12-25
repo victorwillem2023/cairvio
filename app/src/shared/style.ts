@@ -31,7 +31,7 @@ export interface StyleApi {
   make(session: string, words: string, from?: string): Promise<Style>;
   forget(id: string): Promise<Style[]>;
   /** The mix for the agent, with a picture of the app as it is and one with the mix on it. */
-  hand(session: string, mix: Mix): Promise<import('./types').Pointed>;
+  hand(session: string, mix: Mix): Promise<import('./types/studio').Pointed>;
 }
 
 const c = (paper: string, ink: string, a: string, b: string, d: string): Colours => ({ paper: `#${paper}`, ink: `#${ink}`, accents: [`#${a}`, `#${b}`, `#${d}`] });

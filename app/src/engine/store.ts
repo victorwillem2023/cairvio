@@ -6,13 +6,15 @@ import { buttonSaid } from '../shared/plain';
 import type { Agent, Backup, Effort, Model, PageCheck, Plans, Project, SessionInfo } from '../shared/types';
 import { stopsHere } from './antigravity';
 import { stopsOpenCode } from './opencode';
-import { held, readKept, saveFile } from './save';
+import { held, readKept, saveFile, saveFileAsync } from './save';
 
 interface Saved { projects: string[]; sessions: SessionInfo[]; pages: Record<string, PageCheck & { text: string }>; aside: Record<string, Aside>; agent: Agent; /** Agents ask before each step. */ asks?: true; /** Cairvio doesn't look for things to use again by itself. */ still?: true; models?: Partial<Record<Agent, Model[]>>; wants?: Partial<Record<Agent, string>>; efforts?: Partial<Record<Agent, Effort>>; /** Where the person puts new projects. */ newIn?: string; /** What the person pays for, as they said. */ plans?: Plans; /** Programs of others the person said no to. */ without?: string[]; backup?: Backup; bin?: InBin[] }
 /** A project the person threw away. `files`: its folder goes too, once its time is up. `beside`: the folders of its sessions, kept once the project itself went. `off`: its time is up and Cairvio's files are out of it; it is only known still, so opening the folder brings its sessions back. `born`: when its git was made, to know it from another project in the same place. `why`: what kept it from going. */
 export interface InBin { path: string; at: number; files: boolean; off?: true; beside?: string[]; born: number; why?: string }
 /** A file that is held this long isn't free in a moment, and closing Cairvio would lose what wasn't written. */
 const SAID = 15_000;
+/** How long projectAt() metadata is cached per path to avoid repeated sync file reads across all projects. */
+const PROJECT_TTL = 5_000;
 type Aside = { kind: string; weight: number; at?: number };
 
 /**
@@ -21,6 +23,7 @@ type Aside = { kind: string; weight: number; at?: number };
  */
 export class Store {
   private data: Saved = { projects: [], sessions: [], pages: {}, aside: {}, agent: 'claude' };
+  private projectCache = new Map<string, { at: number; project: Project }>();
 
   /** `unsaved`: hears the file that stays shut, and nothing once it is written. */
   constructor(private readonly file: string, private readonly unsaved: (file: string) => void = () => undefined) {
@@ -34,7 +37,23 @@ export class Store {
     }
   }
 
-  get projects(): Project[] { return this.data.projects.filter((p) => !this.thrown(p) && existsSync(p)).map(projectAt); }
+  get projects(): Project[] {
+    const now = Date.now();
+    const out: Project[] = [];
+    for (const p of this.data.projects) {
+      if (this.thrown(p)) continue;
+      if (!existsSync(p)) { this.projectCache.delete(p); continue; }
+      const hit = this.projectCache.get(p);
+      if (hit && now - hit.at < PROJECT_TTL) { out.push(hit.project); continue; }
+      const project = projectAt(p);
+      this.projectCache.set(p, { at: now, project });
+      out.push(project);
+    }
+    return out;
+  }
+  /** Non-thrown project paths without probing each folder's config files on disk. */
+  get projectPaths(): string[] { return this.bin.length ? this.data.projects.filter((p) => !this.thrown(p)) : this.data.projects; }
+  invalidateProject(path?: string) { if (path) this.projectCache.delete(path); else this.projectCache.clear(); }
   get sessions(): SessionInfo[] { return this.bin.length ? this.data.sessions.filter((s) => !this.thrown(s.project)) : this.data.sessions; }
   /** Also those of the projects in the bin. */
   get everySession(): SessionInfo[] { return this.data.sessions; }
@@ -42,13 +61,14 @@ export class Store {
   /** What is in the bin keeps its place in both lists, so taking it out again brings everything back as it was. */
   get bin(): InBin[] { return this.data.bin ?? []; }
   thrown(path: string): InBin | undefined { return this.bin.find((b) => b.path === path); }
-  throwAway(one: InBin) { this.data.bin = [one, ...this.bin.filter((b) => b.path !== one.path)]; this.save(); }
-  putBack(path: string) { this.data.bin = this.bin.filter((b) => b.path !== path); this.save(); }
+  throwAway(one: InBin) { this.data.bin = [one, ...this.bin.filter((b) => b.path !== one.path)]; this.projectCache.delete(one.path); this.save(); }
+  putBack(path: string) { this.data.bin = this.bin.filter((b) => b.path !== path); this.projectCache.delete(path); this.save(); }
   /** For good: another project can stand in that folder one day, and what was here isn't about that one. Gives its sessions. */
   forget(path: string): string[] {
     const gone = this.data.sessions.filter((s) => s.project === path).map((s) => s.id);
     this.data.sessions = this.data.sessions.filter((s) => s.project !== path);
     this.data.projects = this.data.projects.filter((p) => p !== path);
+    this.projectCache.delete(path);
     for (const kind of [this.data.pages, this.data.aside]) for (const k of Object.keys(kind)) if (k.startsWith(`${path}\n`)) delete kind[k];
     this.putBack(path);
     return gone;
@@ -101,7 +121,9 @@ export class Store {
     // opening one that is in the bin takes it out
     this.data.bin = this.bin.filter((b) => b.path !== path);
     this.save();
-    return projectAt(path);
+    const project = projectAt(path);
+    this.projectCache.set(path, { at: Date.now(), project });
+    return project;
   }
 
   addSession(s: SessionInfo) { this.data.sessions.unshift(s); this.save(); }
@@ -122,30 +144,66 @@ export class Store {
   setAside(project: string, part: string, { kind, weight }: Aside) { this.data.aside[`${project}\n${part}`] = { kind, weight, at: Date.now() }; this.save(); }
 
   private later: ReturnType<typeof setTimeout> | undefined;
+  private soon: ReturnType<typeof setTimeout> | undefined;
+  private gen = 0;
+  private writing: Promise<void> | null = null;
+  private dirtyAsync = false;
   /** Since when the file is held, how long until the next try, and whether the person heard it. */
   private shut: { since: number; wait: number; told: boolean } | undefined;
-  /** What the person did stands here already. So a file that another program holds is written once it is free, and what they pressed goes on. */
-  save() {
-    // the window stands still while it waits for the file, so that is done once and not at each try
-    try { saveFile(this.file, JSON.stringify(this.data, null, 2), this.shut ? 1 : undefined); } catch (e) {
-      if (!held(e)) throw e;
-      this.shut ??= { since: Date.now(), wait: 1000, told: false };
-      if (!this.shut.told && Date.now() - this.shut.since >= SAID) { this.shut.told = true; this.unsaved(this.file); }
-      this.later ??= setTimeout(() => {
-        this.later = undefined;
-        if (this.shut) this.shut.wait = Math.min(this.shut.wait * 2, 30_000);
-        try { this.save(); } catch { /* the next change says it */ }
-      }, this.shut.wait);
-      return;
-    }
+  private onHeld(e: unknown) {
+    if (!held(e)) throw e;
+    this.shut ??= { since: Date.now(), wait: 1000, told: false };
+    if (!this.shut.told && Date.now() - this.shut.since >= SAID) { this.shut.told = true; this.unsaved(this.file); }
+    this.later ??= setTimeout(() => {
+      this.later = undefined;
+      if (this.shut) this.shut.wait = Math.min(this.shut.wait * 2, 30_000);
+      try { this.save(); } catch { /* the next change says it */ }
+    }, this.shut.wait);
+  }
+  private onSaved() {
     clearTimeout(this.later);
     this.later = undefined;
     const told = this.shut?.told;
     this.shut = undefined;
     if (told) this.unsaved('');
   }
+  /** Coalesces frequent burst updates into a non-blocking async disk write; flushed synchronously by save() or saveNow(). */
+  saveSoon(delayMs = 1000) {
+    this.dirtyAsync = true;
+    if (this.soon || this.later) return;
+    this.soon = setTimeout(() => {
+      this.soon = undefined;
+      void this.flushAsync();
+    }, delayMs);
+    this.soon.unref?.();
+  }
+  private flushAsync(): Promise<void> {
+    if (this.writing || !this.dirtyAsync) return this.writing ?? Promise.resolve();
+    this.dirtyAsync = false;
+    const stamp = ++this.gen;
+    const payload = JSON.stringify(this.data, null, 2);
+    this.writing = saveFileAsync(this.file, payload, () => this.gen !== stamp, this.shut ? 1 : undefined).then(
+      (wrote) => { if (wrote && this.gen === stamp) this.onSaved(); },
+      (e) => { try { this.onHeld(e); } catch { this.dirtyAsync = true; /* keep dirty so saveNow() retries on exit */ } },
+    ).finally(() => {
+      this.writing = null;
+      if (this.dirtyAsync && !this.soon && !this.later && !this.shut) this.saveSoon(250);
+    });
+    return this.writing;
+  }
+  /** What the person did stands here already. So a file that another program holds is written once it is free, and what they pressed goes on. */
+  save() {
+    this.gen++;
+    this.dirtyAsync = false;
+    if (this.soon) { clearTimeout(this.soon); this.soon = undefined; }
+    // the window stands still while it waits for the file, so that is done once and not at each try
+    try { saveFile(this.file, JSON.stringify(this.data, null, 2), this.shut ? 1 : undefined); } catch (e) { this.onHeld(e); return; }
+    this.onSaved();
+  }
   /** Before the program ends: what still waited to be written. */
-  saveNow() { if (this.later) try { this.save(); } catch { /* it closes all the same */ } finally { clearTimeout(this.later); } }
+  saveNow() {
+    if (this.soon || this.later || this.dirtyAsync || this.writing) try { this.save(); } catch { /* it closes all the same */ } finally { clearTimeout(this.soon); clearTimeout(this.later); this.soon = undefined; this.later = undefined; }
+  }
 }
 
 /** A session from before this was kept, that was called by the command it began with. Only the box for a lesson did that for the person: every other one they typed. */

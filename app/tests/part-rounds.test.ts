@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { readCast } from '../src/engine/cast';
-import { linkPiece, makePiece, movePiece, readPieces } from '../src/engine/rounds';
+import { linkPiece, makePiece, movePiece, readMore, readNext, readPieces, saveNext } from '../src/engine/rounds';
 import { readTale, saveTale } from '../src/engine/tale';
 import { adviceOf, changedBelow, leaning, type Piece } from '../src/shared/rounds';
 
@@ -69,4 +69,76 @@ test('what helps most is what others stand on, then what changed below, then wha
   expect(adviceOf(all, true).map((a) => [a.id, a.part])).toEqual([['first', 'tide'], ['again', 'sail'], ['test', 'fish']]);
   expect(adviceOf(all, true)[0]!.title).toBe('Find out if “tide” is fun');
   expect(JSON.stringify(adviceOf(all, false))).not.toMatch(/fun|play/);
+});
+
+test('the page of a part says what is open, what was tried and what it still needs', () => {
+  put('world/swim.md', `# Swim
+
+## What it is
+
+You swim where the tide
+lets you.
+
+## Must not become
+
+A breath meter.
+
+## Open questions
+
+- [ ] Can you swim at night: yes or no?
+- [x] Do you drown?: No, you wash up.
+
+## Made of
+
+- [x] Stroke
+- [ ] Holding on
+- just a line
+
+## Versions
+
+- Ride the tide: it pulls you along (chosen)
+- Heavy water
+
+## Needs
+
+### Sounds
+
+- [ ] Under water
+
+### Numbers
+
+- [x] swim_speed
+
+### Something else
+
+- [ ] Not ours
+
+## Tests
+
+- 2026-12-10, 1 person: Lost the shore
+- 2026-12-17, 3 people: Everybody: fine
+- soon
+`);
+  expect(readMore(dir, 'swim')).toEqual({
+    is: 'You swim where the tide lets you.', not: 'A breath meter.',
+    questions: [{ text: 'Can you swim at night: yes or no?', done: false, answer: '' }, { text: 'Do you drown?', done: true, answer: 'No, you wash up.' }],
+    made: [{ text: 'Stroke', done: true }, { text: 'Holding on', done: false }],
+    versions: [{ name: 'Ride the tide', why: 'it pulls you along', chosen: true }, { name: 'Heavy water', why: '', chosen: false }],
+    needs: [{ kind: 'Sounds', all: [{ text: 'Under water', done: false }] }, { kind: 'Numbers', all: [{ text: 'swim_speed', done: true }] }],
+    tests: [{ at: '2026-12-17', people: 3, what: 'Everybody: fine' }, { at: '2026-12-10', people: 1, what: 'Lost the shore' }],
+  });
+  const before = text('world/swim.md');
+  movePiece(dir, 'swim', { from: undefined, to: 'try', now: day(1) });
+  for (const l of before.split('\n')) expect(text('world/swim.md')).toContain(l);
+  expect(readMore(dir, makePiece(dir, { kind: 'mechanic', name: 'Dive' }).key)).toEqual({ is: '', not: '', questions: [], made: [], versions: [], needs: [], tests: [] });
+});
+
+test('the next version has a page of its own, and what else stands on it stays', () => {
+  expect(readNext(dir)).toBeNull();
+  const v = { name: 'First evening', why: 'One friend can play it to the end.', parts: [{ key: 'swim', step: 'good' as const }, { key: 'pier', step: 'shape' as const }] };
+  expect(saveNext(dir, v)).toEqual(v);
+  put('docs/NEXT_VERSION.md', `${text('docs/NEXT_VERSION.md')}\n## Notes\n\nMine.\n`);
+  expect(saveNext(dir, { ...v, parts: [] })).toEqual({ ...v, parts: [] });
+  expect(text('docs/NEXT_VERSION.md')).toBe('# First evening\n\nOne friend can play it to the end.\n\n## Parts\n\n## Notes\n\nMine.\n');
+  expect(() => saveNext(dir, { ...v, parts: [{ key: '../x', step: 'good' }] })).toThrow(/can’t be/);
 });

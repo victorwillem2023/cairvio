@@ -1,5 +1,5 @@
 import { existsSync, readdirSync } from 'node:fs';
-import { isBack, PART_STEPS, type Piece, type PartStep, type Pieces, type Round } from '../shared/rounds';
+import { isBack, NEEDS, PART_STEPS, type NextVersion, type Piece, type PieceMore, type PartStep, type Pieces, type Round, type Tick } from '../shared/rounds';
 import { at, lf, pageOf, part, partsOf, put, read, write } from './pages';
 
 // Each part of a project is one page, so agents that work beside each other don't write in the same file. A character has a page already.
@@ -88,4 +88,46 @@ export function makePiece(project: string, { kind, name, uses = [] }: { kind: st
   for (let n = 2; taken(key); n++) key = `${base}_${n}`;
   write(project, `${folder}/${key}.md`, pageWith(`# ${title}\n`, { key, name: title, kind, step: 'dream', uses, rounds: [] }));
   return pageOfPiece(project, key).piece;
+}
+
+const itemsIn = (body: string) => body.split('\n').flatMap((l) => /^[-*]\s+(.+)$/.exec(l)?.[1]?.trim() ?? []);
+const ticksIn = (body: string) => itemsIn(body).flatMap((t): Tick[] => { const [, x, text] = /^\[([ xX])\]\s+(.+)$/.exec(t) ?? []; return text ? [{ text, done: x !== ' ' }] : []; });
+/** "name: the rest". What has no such part is all name. */
+const cut = (t: string): [string, string] => { const i = t.indexOf(': '); return i < 0 ? [t, ''] : [t.slice(0, i).trim(), t.slice(i + 2).trim()]; };
+
+/** What the page of a part says beside its step. */
+export function readMore(project: string, key: string): PieceMore {
+  const parts = partsOf(pageOfPiece(project, key).page), of = (head: string) => part(parts, head), needs = of('Needs').split(/^###\s+/m).slice(1);
+  return {
+    is: flat(of('What it is')), not: flat(of('Must not become')),
+    // the question ends at its question mark, so a colon in it cuts nothing
+    questions: ticksIn(of('Open questions')).map(({ text, done }) => { const [, q, a] = /^(.*?\?):\s+(.+)$/.exec(text) ?? [, ...(done ? cut(text) : [text, ''])]; return { text: q!, done, answer: a! }; }),
+    made: ticksIn(of('Made of')),
+    versions: itemsIn(of('Versions')).map((t) => { const chosen = /\s*\(chosen\)\s*$/i.test(t), [name, why] = cut(t.replace(/\s*\(chosen\)\s*$/i, '')); return { name, why, chosen }; }),
+    needs: NEEDS.flatMap((kind) => { const all = ticksIn(needs.find((n) => n.split('\n', 1)[0]!.trim().toLowerCase() === kind.toLowerCase()) ?? ''); return all.length ? [{ kind, all }] : []; }),
+    tests: itemsIn(of('Tests')).flatMap((t) => { const [, at, n, what] = /^(\d{4}-\d\d-\d\d(?: \d\d:\d\d)?),\s*(\d{1,4})\s+(?:person|people):\s*(.*)$/.exec(t) ?? []; return at ? [{ at, people: Number(n), what: what! }] : []; }).sort((a, b) => b.at.localeCompare(a.at)),
+  };
+}
+
+const NEXT = 'docs/NEXT_VERSION.md';
+/** The one version that is worked towards now. Null: nobody chose what goes in it. */
+export function readNext(project: string): NextVersion | null {
+  const page = lf(read(project, NEXT));
+  if (!page.trim()) return null;
+  const parts = partsOf(page), top = parts[0]!.body;
+  return {
+    name: /^#\s+(.+?)\s*$/m.exec(top)?.[1] ?? 'The next version', why: flat(top.replace(/^#\s+.+$/m, '')),
+    parts: itemsIn(part(parts, 'Parts')).flatMap((t) => { const [key, step] = cut(t); return KEY.test(key) && isStep(step) ? [{ key, step }] : []; }),
+  };
+}
+export function saveNext(project: string, { name, why, parts: all }: NextVersion): NextVersion {
+  const bad = all.find((p) => !KEY.test(p.key) || !isStep(p.step));
+  if (bad) throw Error(`“${bad.key}” can’t be in a version like this.`);
+  const parts = partsOf(lf(read(project, NEXT)));
+  parts[0]!.body = [`# ${flat(name) || 'The next version'}`, flat(why)].filter(Boolean).join('\n\n');
+  // its own words may be empty, and then the heading stays for the next time
+  const list = parts.find((p) => p.head.toLowerCase() === 'parts'), body = [...new Map(all.map((p) => [p.key, `- ${p.key}: ${p.step}`])).values()].join('\n');
+  if (list) list.body = body; else parts.push({ head: 'Parts', body });
+  write(project, NEXT, pageOf(parts));
+  return readNext(project)!;
 }

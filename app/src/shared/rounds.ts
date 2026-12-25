@@ -44,3 +44,20 @@ export function adviceOf(all: readonly Piece[], game: boolean): PartAdvice[] {
     return [];
   }).sort((a, b) => b.score - a.score).map(({ score: _, ...a }) => a);
 }
+
+/** Something that is there or still has to come. */
+export interface Tick { text: string; done: boolean }
+export const NEEDS = ['Moves', 'Look', 'Sounds', 'Effects', 'Numbers', 'Scenes', 'Screens'] as const;
+/** All that stands on the page of a part. A heading that isn't there is empty here. */
+export interface PieceMore {
+  is: string; not: string;
+  questions: (Tick & { answer: string })[];
+  made: Tick[];
+  versions: { name: string; why: string; chosen: boolean }[];
+  /** For Numbers the names of the numbers and never their values: those stand in the game. */
+  needs: { kind: (typeof NEEDS)[number]; all: Tick[] }[];
+  /** The newest first. */
+  tests: { at: string; people: number; what: string }[];
+}
+/** What has to be good before others get it. `parts`: how far each of them has to come. */
+export interface NextVersion { name: string; why: string; parts: { key: string; step: PartStep }[] }

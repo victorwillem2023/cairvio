@@ -11,7 +11,7 @@ export { FOLLOWS };
 export type Names = { [key: string]: string | Names };
 
 export const git = (cwd: string, args: string[], env: Record<string, string> = {}, timeout = 30_000) => new Promise<string>((done, fail) => {
-  execFile('git', ['-c', 'core.quotepath=off', ...args], {
+  execFile('git', ['-c', 'core.quotepath=off', '-c', 'core.longpaths=true', ...args], { // Windows leaves out files deep in folders without the second
     cwd, windowsHide: true, maxBuffer: 32 << 20, encoding: 'utf8', timeout, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...env },
   }, (error, out) => (error ? fail(Object.assign(error, { out })) : done(out)));
 });

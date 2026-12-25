@@ -7,7 +7,7 @@ description: Follows how fast a Godot game stays over its versions, on one fixed
 
 A game gets slow bit by bit, and nobody notices which step did it. `pace.mjs` beside this file plays the same route in earlier versions and in the game as it is now, one after another on this computer, and shows them in a line. It needs git, and a tag for each version.
 
-1. Choose a route once, through the busiest parts: `node <folder>/pace.mjs <game> --route "go:harbour Right:5 by:careful:20"`. The steps are those of `play.mjs look` (skill `godot:godot`). Fixed keys compare better than `by`, which can play another way in another version. It stands in `tests/pace.json` and belongs in the commit. Change it only when the old one can't be played any more.
+1. Choose a route once, through the busiest parts: `node <folder>/pace.mjs <game> --route "go:harbour Right:5 by:careful:20"`. The steps are those of `play.mjs look` (skill `godot:godot`). Fixed keys compare better than `by`, which can play another way in another version. It stands in `tests/pace.json` (for a game in a folder of the project `tests/pace-<folder>.json`) and belongs in the commit. Change it only when the old one can't be played any more.
 2. `node <folder>/pace.mjs <game>` compares the last four tags with now, and `node <folder>/pace.mjs <game> v1.0 abc123` any version git knows. The computer should have nothing else heavy to do: put `cairvio turn --for "Measuring <game>" --screen --` before it.
 3. Give the person the table. When a version is slower, find out what did it with `play.mjs speed`, and look between the versions with the versions in between. A game that has more in it may cost more: whether that is worth it, is for the person to say.
 

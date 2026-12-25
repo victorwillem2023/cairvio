@@ -107,10 +107,10 @@ export async function keysOf(folder: string): Promise<Brought['keys']> {
 export async function makeKeys(folder: string): Promise<string> {
   const to = join(folder, '.env');
   const has = kind(to), from = join(folder, '.env.example');
-  if (has === 'file') return to;
-  if (has || kind(from) !== 'file') throw Error('This project has something else under the name .env, so Cairvio leaves it alone.');
-  // on a Mac and on Windows .ENV is the same file
+  if (has === 'other' || (!has && kind(from) !== 'file')) throw Error('This project has something else under the name .env, so Cairvio leaves it alone.');
+  // on a Mac and on Windows .ENV is the same file, so it can be there and still go along
   const taken = (await git(folder, ['ls-files', '--', ':(icase).env'])).trim();
+  if (has && !taken) return to;
   if (taken || !await git(folder, ['check-ignore', '-q', '.env']).then(() => true, () => false)) throw Error('Git would take the file .env along with your code, and it is for keys. Ask an agent to put .env in .gitignore first.');
   writeFileSync(to, readFileSync(from), { flag: 'wx', mode: 0o600 });
   return to;

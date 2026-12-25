@@ -892,6 +892,9 @@ export interface SessionInfo {
 
 export interface Model { value: string; name: string; about: string; /** The full name it stands for. */ full?: string }
 
+/** What was said last in a session, in short. `you`: only words the person typed themselves; `it`: how its last answer begins. */
+export interface LastWords { you?: string; it?: string }
+
 /** What stands behind a link: a picture of the page. */
 export interface Peek { title: string; picture: string }
 
@@ -1633,6 +1636,8 @@ export interface Api {
   picture(id: string, picture: string): Promise<string>;
   /** The pictures of one look at the app after a change; none when they aren't kept anymore. */
   seen(id: string, look: string): Promise<string[]>;
+  /** What was said last in a session. Reading it doesn't open the session. */
+  lastWords(id: string): Promise<LastWords>;
   /** What an agent saw or tried in the app, with its pictures; null when it isn't kept anymore. */
   used(id: string, which: string): Promise<UsedNow | null>;
   /** Does it once more in the person's own app, where they can follow it; pressed again, it stops. Says why when it couldn't. */

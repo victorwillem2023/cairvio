@@ -66,6 +66,8 @@ import { reader, type ReadWork } from '../engine/reader';
 import { Reviewers } from '../engine/reviewer';
 import { toRest, Unwatched } from '../engine/rest';
 import { handleTurns } from './turns';
+import { handleGlance } from './glance';
+import { thingsOf } from '../shared/glance';
 import { practiceTurns } from '../engine/practice-turns';
 import { handleWaiting } from './waiting';
 import { allCommitted, asksFirst, finished, LEAVES, mustBeClean } from '../engine/shut';
@@ -187,7 +189,7 @@ import { LiveApp, type PointedAt } from './live';
 import { handleScans } from './scan';
 import { ScanWay } from '../engine/scanway';
 import { peekAt } from './peek';
-import type { Advice, Advised, Agent, Agents, Begin, Card, CardList, PartCards, Changes, CodePlace, Drawing, Learned, Made, MadeBy, Nearby, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, QuickVersion, QuickWay, Start, Rule, Rules, SessionInfo, SessionState, Shape, Story, Note, TryRun, TryTest, Version } from '../shared/types';
+import type { Advice, Advised, Agent, Agents, Begin, Card, CardList, PartCards, Changes, CodePlace, Drawing, Learned, MadeBy, Nearby, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, QuickVersion, QuickWay, Start, Rule, Rules, SessionInfo, SessionState, Shape, Story, Note, TryRun, TryTest, Version } from '../shared/types';
 import { Proofs } from './proof';
 
 import { Phone, routesOf } from './phone';
@@ -1000,10 +1002,9 @@ handle('doc-settle', async (project: string, path: string, points: Point[]) => {
     return withChoices(words, file);
   });
 });
-/** What the sessions of a project made, the latest session first. A page counts once it is committed, because then it is in the docs. */
+/** What the sessions of a project made, the latest session first. */
 handle('made', (project: string): MadeBy[] => store.sessions.filter((s) => s.project === known(project)).flatMap((s) => {
-  const pages = s.stages.includes('commit') ? (s.changes ?? []).flatMap((c) => c.areas.flatMap((a) => a.files)).filter((f) => /^docs\/.+\.md$/.test(f.path) && f.kind !== 'gone') : [];
-  const things = [...(s.made ?? []), ...pages.map((f): Made => ({ id: `page ${f.path}`, kind: 'page', name: f.name, path: f.path }))];
+  const things = thingsOf(s);
   return things.length ? [{ session: s.id, title: s.title, at: s.updated, things }] : [];
 }).sort((a, b) => b.at - a.at));
 /** The saved session is read once for all the things on the page that come from it. */
@@ -1399,6 +1400,7 @@ handle('extra-switch', async (project: string, id: string, on: boolean) => {
   return extras(project, program);
 });
 handle('sessions', () => store.sessions);
+handleGlance(handle, { sessions: () => store.sessions, open: (id) => open.get(id), toolsFor, talks: join(app.getPath('userData'), 'talks') });
 handle('open', async (id: string) => { shownNow = id; await shutting.get(id); const s = sessionOf(id); unshut(id); delete s.info.unread; await s.load(); return s.view(); });
 handle('left', (id: string) => { if (shownNow === id) shownNow = null; });
 handle('unshut', async (id: string) => { await shutting.get(id); unshut(id); });

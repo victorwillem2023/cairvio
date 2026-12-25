@@ -48,7 +48,7 @@ Ctrl K searches all of it.
 
 - **Agents:** Settings, Agents sets who plans, builds and reviews.
 - **Asking:** the agent works on by itself, and risky steps wait for you or are refused. Settings can make it ask before each step.
-- **Closing:** a closed session keeps its work, under "Closed". Finished ones close by themselves after ten minutes, but never with uncommitted work.
+- **Closing:** a closed session keeps its work, under "Closed". Finished ones close by themselves after ten minutes, but never with uncommitted work. Point at one to see its last pictures, its plan and what you said last.
 - **Throwing away:** you can bring a project back for thirty days.
 - **Backup:** Settings, Backup saves what git doesn't keep. It can hold keys, so keep it to yourself.
 

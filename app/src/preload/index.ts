@@ -326,6 +326,7 @@ const api: Api = {
   concepts: { draw: (id) => ipcRenderer.invoke('concepts-draw', id), again: (id) => ipcRenderer.invoke('concepts-again', id), pick: (id, version, made) => ipcRenderer.invoke('concepts-pick', id, version, made) },
   patch: (id, tree, path) => ipcRenderer.invoke('patch', id, tree, path),
   picture: (id, picture) => ipcRenderer.invoke('picture', id, picture),
+  lastWords: (id) => ipcRenderer.invoke('last-words', id),
   seen: (id, look) => ipcRenderer.invoke('seen', id, look),
   used: (id, which) => ipcRenderer.invoke('used', id, which),
   usedShow: (id, which) => ipcRenderer.invoke('used-show', id, which),

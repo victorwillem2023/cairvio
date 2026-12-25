@@ -17,7 +17,7 @@
 import '../tools/lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
 import { execFileSync } from 'node:child_process';
 import { saidInPrompt, typedPrint, notedFromTranscript } from './owner-words.mjs';
-import { GUARD_PATHS, homeGuards, finishes, needsWords, ownersOnly, pluginFolder, deniedShell, siblingShell } from './stop-shell.mjs';
+import { GUARD_PATHS, homeGuards, finishes, needsWords, pushesMain, ownersOnly, pluginFolder, deniedShell, siblingShell } from './stop-shell.mjs';
 export { saidInPrompt, typedPrint, notedFromTranscript, typedText } from './owner-words.mjs';
 export { needsWord, ownersOnly, deniedShell, siblingShell } from './stop-shell.mjs';
 import { cdTo } from './shell-words.mjs';
@@ -39,7 +39,9 @@ export function verdict(command, noted, now = Date.now(), ctx = {}) {
   const sib = siblingShell(command, ctx);
   const by = isStandalone ? 'cairvio stop-points' : 'workflow/scripts/stop-points.mjs';
   if (sib) return { ok: false, why: `Refused: ${sib}. (${by})` };
-  const words = needsWords(command);
+  const asked = needsWords(command);
+  // where work goes through a pull request, a push onto main is the merge itself
+  const words = ctx.pulls && asked.includes('push') && pushesMain(command, ctx.mains, ctx.onMain) ? [...new Set(['merge', ...asked])] : asked;
   if (!words.length) return { ok: true };
   // with pull requests a finish also puts the work on GitHub, so it waits for both words
   const word = [...words, ...(ctx.pulls && finishes(command) ? ['push'] : [])].find((w) => !(noted?.[w] && now - noted[w] <= HOLDS_MS));
@@ -192,6 +194,19 @@ function worksWithPulls(root) {
   return false;
 }
 
+/** What the main branch can be called here. */
+function mainsOf(root) {
+  try { const named = JSON.parse(readFileSync(join(root, 'cairvio.json'), 'utf8')).git?.main; if (named) return [named, 'main', 'master']; } catch { /* the usual names */ }
+  return ['main', 'master'];
+}
+/** The folder a command's git works in, as far as the command says. */
+function standsIn(command, cwd) {
+  const to = [...command.matchAll(/(?:\b(?:cd|chdir|pushd|set-location|sl)(?:\s+(?:\/d|-(?:Literal)?Path))?|\bgit(?:\.exe)?\s+-C)\s+("[^"]+"|'[^']+'|[^\s;&|]+)/gi)].at(-1)?.[1];
+  return to ? followPath(cwd, to.replace(/^["']|["']$/g, '')) : cwd;
+}
+/** The branch a folder is on, '' when git doesn't say. */
+const branchAt = (dir) => { try { return execFileSync('git', ['-C', dir, 'branch', '--show-current'], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
+
 /** The main folders of the other projects a command goes to first (cd, --project). */
 const elsewhere = (command, cwd) => [...command.matchAll(/(?:\b(?:cd|chdir|pushd|set-location|sl)(?:\s+(?:\/d|-(?:Literal)?Path))?\s+|--project[\s=]+)("[^"]+"|'[^']+'|[^\s;&|]+)/gi)]
   .flatMap(([, to]) => { const at = followPath(cwd, to.replace(/^["']|["']$/g, '')); return existsSync(at) ? [worktreesOf([at])[0] ?? at] : []; });
@@ -280,7 +295,7 @@ export function runHook(mode, input, strict = false, asked = null) {
     // the session's own folder: the one the agent was opened in, else the one its shell stands in, which it may have walked to
     const from = process.env.CLAUDE_PROJECT_DIR ? plainly(realExisting(process.env.CLAUDE_PROJECT_DIR)) : '';
     const opened = wts.slice(1).find((w) => plainly(w) === from), curWt = opened ?? wts.find((w) => { const n = plainly(w); return cwdN === n || cwdN.startsWith(`${n}/`); }) ?? '';
-    const v = verdict(command, transcript != null ? notedFromTranscript(transcript, typed) : all[key], Date.now(), { main: wts[0] ?? '', worktree: curWt, worktrees: wts, cwd: realExisting(cwd), sure: Boolean(opened), real: (p) => followPath(cwd, p), standalone: strict, pulls: (finishes(command ?? '') || /\bcode\b/.test(command ?? '')) && [wts[0] ?? cwd, ...elsewhere(command, cwd)].some(worksWithPulls) });
+    const v = verdict(command, transcript != null ? notedFromTranscript(transcript, typed) : all[key], Date.now(), { main: wts[0] ?? '', worktree: curWt, worktrees: wts, cwd: realExisting(cwd), sure: Boolean(opened), real: (p) => followPath(cwd, p), standalone: strict, mains: mainsOf(wts[0] ?? cwd), onMain: () => mainsOf(wts[0] ?? cwd).includes(branchAt(standsIn(command, cwd))), pulls: (finishes(command ?? '') || /\bpush\b|git\/refs\//i.test(command ?? '') || /\bcode\b/.test(command ?? '')) && [wts[0] ?? cwd, ...elsewhere(command, cwd)].some(worksWithPulls) });
     if (agy) agyReply(v.ok ? AGY_ALLOW : { decision: 'deny', reason: v.why });
     if (!v.ok) { process.stderr.write(`${v.why}\n`); process.exit(2); }
     process.exit(0);

@@ -11,7 +11,7 @@ import { git, gitQuiet, gh, ghRun, folderOf, main, FLOW, mainState, catchUp, car
 import { readConfig } from '../tools/lib/config.mjs';
 import { MAIN, ORIGIN_MAIN } from '../tools/lib/branch.mjs';
 import { orcaNote } from './session-adopt.mjs';
-import { heldMessage, removeFolder } from './session-stop.mjs';
+import { heldMessage, refuseOpenGame, removeFolder } from './session-stop.mjs';
 import { inMode } from '../tools/lib/standalone.mjs';
 import { checksOf, needsApproval, reviewsOf } from '../tools/lib/protect.mjs';
 import { shareProof } from '../tools/lib/proof.mjs';
@@ -49,9 +49,9 @@ function bodyOf(dir) {
 function retitle(topic, url, subject) {
   const key = `branch.${topic}.kitTitle`, was = gitQuiet(main, 'config', '--get', key);
   if (!was || was === subject) return;
-  const there = ghRun(['pr', 'view', url, '--json', 'title', '--jq', '.title']), [, repo, number] = /([^/]+\/[^/]+)\/pull\/(\d+)$/.exec(url) ?? [];
+  const there = ghRun(['pr', 'view', url, '--json', 'title', '--jq', '.title']), [, host, repo, number] = /^https?:\/\/([^/]+)\/([^/]+\/[^/]+)\/pull\/(\d+)$/.exec(url) ?? [];
   if (there.status !== 0 || there.stdout.trim() !== was || !repo) return;
-  const r = ghRun(['api', '-X', 'PATCH', `repos/${repo}/pulls/${number}`, '-f', `title=${subject}`]);
+  const r = ghRun(['api', '--hostname', host, '-X', 'PATCH', `repos/${repo}/pulls/${number}`, '-f', `title=${subject}`]);
   if (r.status === 0) git(main, 'config', key, subject);
   else console.log(`The pull request is still called "${was}" on GitHub: it did not take the new name.`);
 }
@@ -73,8 +73,10 @@ export async function openPullRequest(topic, dir, card, subject, o) {
   const was = seen.status === 0 && seen.stdout.trim(), along = was && alongIn(dir);
   // its text on GitHub can have been changed by someone, so it stays theirs
   if (along) console.log(`Also in the pull request, saved on ${MAIN} before. Its text on GitHub may not say so yet, so tell the owner:\n${along}`);
-  const url = was || gh('pr', 'create', '--base', MAIN, '--head', topic, '--title', subject, '--body', bodyOf(dir));
-  if (was) retitle(topic, url, subject); else git(main, 'config', `branch.${topic}.kitTitle`, subject);
+  // kept commits have names of their own: only the one the finish was given is the name of all of it
+  const name = (o.keepCommits && o.subject?.trim()) || subject;
+  const url = was || gh('pr', 'create', '--base', MAIN, '--head', topic, '--title', name, '--body', bodyOf(dir));
+  if (!was) git(main, 'config', `branch.${topic}.kitTitle`, name); else if (!o.keepCommits || o.subject) retitle(topic, url, name);
   git(main, 'config', 'branch.' + topic + '.kitPR', url);
   git(main, 'config', 'branch.' + topic + '.kitPartial', o.partial?.trim() ?? '');
   recordSessionDelivery(main, {
@@ -133,8 +135,10 @@ function requestMerge(pr, head, team, own) {
     throw new Error(checks.status === 8 ? 'Checks are still running. Try again when they finish.' : 'The checks are not green, so it is not merged:\n' + (said || checks.error?.message));
   }
   const results = JSON.parse(checks.stdout || '[]');
-  const red = results.filter(c => ['fail', 'cancel'].includes(c.bucket)).map(c => c.name);
+  const red = results.filter(c => c.bucket === 'fail').map(c => c.name);
   if (red.length) throw new Error(`A check on GitHub failed, so it is not merged: ${red.join(', ')}. Waiting doesn't help: repair it in the session and finish again.`);
+  const stopped = results.filter(c => c.bucket === 'cancel').map(c => c.name);
+  if (stopped.length) throw new Error(`A check was stopped on GitHub before it ended, so it is not merged: ${stopped.join(', ')}. Run it again there; nothing says yet that the work is wrong.`);
   if (!results.some(c => c.bucket === 'pass') || results.some(c => !['pass', 'skipping'].includes(c.bucket))) {
     throw new Error('Waiting for successful pull request checks.');
   }
@@ -197,6 +201,8 @@ export async function merge(topic) {
   if (FLOW !== 'pr' && !gitQuiet(main, 'config', '--get', 'branch.' + topic + '.kitPR')) throw new Error(inMode`This project sends features straight to main (node workflow/scripts/session.mjs --push).`);
   if (topic === MAIN || topic.startsWith('-')) throw new Error('Name the session branch to merge.');
   const dir = folderOf(topic);
+  // the folder goes after the merge, and what isn't saved in an open game would go with it
+  if (existsSync(dir)) refuseOpenGame(dir);
   const head = git(main, 'rev-parse', '--verify', 'refs/heads/' + topic);
   const ref = gitQuiet(main, 'config', '--get', 'branch.' + topic + '.kitPR') || topic;
   let pr = pullRequest(ref, topic, head);

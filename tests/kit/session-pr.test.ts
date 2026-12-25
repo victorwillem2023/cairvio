@@ -329,6 +329,27 @@ describe('the pull-request flow', () => {
     assert.deepEqual(renames(), ['Second"']);
   });
 
+  it('kept commits never give the pull request the name of the last one', () => {
+    const r = prRepo(), renames = () => readFileSync(r.ghLog, 'utf8').includes('"PATCH"');
+    run(r, 'tiles'); commitIn(r.wt('tiles'), 'b.txt', 'b\n', 'Map: tiles'); assert.ok(run(r, '--finish', 'tiles', '--subject', 'First').ok);
+    r.env.TITLE = 'First';
+    commitIn(r.wt('tiles'), 'c.txt', 'c\n', 'fix typo');
+    assert.ok(run(r, '--finish', 'tiles', '--keep-commits').ok);
+    assert.equal(renames(), false);
+    commitIn(r.wt('tiles'), 'd.txt', 'd\n', 'another typo');
+    assert.ok(run(r, '--finish', 'tiles', '--keep-commits', '--subject', 'Second').ok);
+    assert.match(readFileSync(r.ghLog, 'utf8'), /"--hostname","github\.com","-X","PATCH","repos\/me\/app\/pulls\/7","-f","title=Second"/);
+  });
+
+  it('a game that is open in Godot is closed before the merge takes its folder', () => {
+    const r = prRepo();
+    run(r, 'tiles'); commitIn(r.wt('tiles'), 'b.txt', 'b\n', 'Map: tiles'); assert.ok(run(r, '--finish', 'tiles').ok);
+    const wt = r.wt('tiles'), mark = join(resolve(wt, git(wt, 'rev-parse', '--git-dir')), 'cairvio-godot.json'), now = join(r.root, 'now');
+    writeFileSync(now, '{}'); writeFileSync(mark, JSON.stringify({ pid: process.pid, now }));
+    assert.match(run(r, '--merge', 'tiles').out, /is open in Godot/);
+    assert.ok(existsSync(wt) && !originHas(r, 'b.txt'));
+  });
+
   it('two changes of the same line leave main as it was, and say so', () => {
     const r = prRepo();
     const other = join(r.root, 'other');

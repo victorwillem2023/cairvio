@@ -62,6 +62,8 @@ function pullWord(c) {
   // a list of pull requests is only read; fields or a method make one
   const sends = /\s(?:-f|-F|--field|--raw-field|--input)\b|(?:-X|--method)[\s=]*["']?(?:POST|PATCH)\b/.test(c);
   if (pr('merge') || (api && (/\bpulls\/(?:\$\([^)]*\)|[^\s/"'])+\/merge\b/i.test(c) && /(?:-X|--method)[\s=]*["']?PUT\b/i.test(c) || (/\brepos\/[^\s"']+\/merges(?![\w/-])/i.test(c) && sends) || /\b(?:merge|enqueue)PullRequest\b|\benablePullRequestAutoMerge\b/.test(c)))) return 'merge';
+  // a branch moved straight on GitHub is a push
+  if (api && /\bgit\/refs\/heads\//i.test(c) && (sends || /(?:-X|--method)[\s=]*["']?(?:PUT|DELETE)\b/i.test(c))) return 'push';
   if (pr('create|new|ready|reopen|revert') || (api && ((/\brepos\/[^\s"']+\/pulls["']?(?=\s|$)/i.test(c) && sends && !/(?:-X|--method)[\s=]*["']?GET\b/i.test(c)) || /\b(?:createPullRequest|markPullRequestReadyForReview)\b/.test(c)))) return 'push';
   return null;
 }
@@ -92,6 +94,28 @@ export function needsWords(command) {
   if (sub('push') || session('push') || pull === 'push') return [...merges, ...(pull === 'push' && commits() ? ['commit'] : []), 'push'];
   if (commits() || session('finish|commit-notes')) return [...merges, 'commit'];
   return merges;
+}
+
+/** Whether a push puts work on the main branch itself. `names`: what that is called; `standing`: whether the command runs on it, asked only when the push doesn't say where it goes. */
+export function pushesMain(command, names = ['main', 'master'], standing = () => false) {
+  const read = asRun(command), is = (ref) => names.includes(ref.replace(/^\+/, '').replace(/^refs\/heads\//, ''));
+  const to = names.map((n) => n.replace(/[^\w-]/g, '\\$&')).join('|');
+  if (new RegExp(`\\bgit/refs/heads/(?:${to})(?![\\w./-])`, 'i').test(read) && needsWords(command).includes('push')) return true;
+  let here = null;
+  for (const seg of shellSegments(read)) {
+    const words = shellTokens(seg).map((t) => t.replace(/["'(){}]/g, '')), at = words.findIndex((t) => /^(?:.*[\\/])?git(?:\.exe)?$/i.test(t));
+    if (at < 0) continue;
+    const rest = words.slice(at + 1), goes = rest.findIndex((t) => /^(?:checkout|switch)$/i.test(t)), push = rest.findIndex((t) => /^push$/i.test(t));
+    if (goes >= 0) { const branch = rest.slice(goes + 1).find((t) => !t.startsWith('-')); if (branch) here = is(branch); }
+    if (push < 0) continue;
+    const said = rest.slice(push + 1);
+    if (said.some((t) => t === '--all' || t === '--branches' || t === '--mirror')) return true;
+    const refs = [];
+    for (let i = 0; i < said.length; i++) { if (/^(?:-o|--push-option|--receive-pack|--exec|--repo)$/.test(said[i])) i++; else if (said[i] && !said[i].startsWith('-') && !/^\d?[<>]/.test(said[i])) refs.push(said[i]); }
+    const [, ...specs] = refs, own = () => here ?? standing();
+    if (specs.length ? specs.some((r) => (/^\+?(?:HEAD|@)$/.test(r) ? own() : is(r.includes(':') ? r.slice(r.indexOf(':') + 1) : r))) : own()) return true;
+  }
+  return false;
 }
 
 /** Whether a gh command (its words, from its first own one) approves a pull request. */

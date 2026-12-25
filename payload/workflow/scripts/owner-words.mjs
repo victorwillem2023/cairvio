@@ -9,7 +9,7 @@ const NOT = /\b(?:not|don'?t|do not|never|no|isn'?t|aren'?t|wait|hold on|stop)\b
 const YES = /^(?:y|yes|yep|yeah|ok|okay|sure|go|go ahead|do it|please do|sounds good|lgtm|approved|yes please|ok go)(?:\s*,?\s*(?:please|thanks|thank you|go ahead|do it|commit(?: it)?))?$/;
 const DONE = /\b(?:done|finish(?:ed)? (?:it|all|#\d+)|commit(?: it| this| that| them| the change| the work)?|ship it|land it|merge it)\b/;
 // a pull request goes on main on a word of its own: "done" and "push" only open it
-const MERGE = /\b(?:merge (?:(?:the |this |that )?(?:pull request|pr)|it|this|that|them)|(?:put|land) (?:it|this|that) on (?:the )?main(?: branch)?)\b/;
+const MERGE = /\b(?:merge(?:$| (?:(?:the |this |that )?(?:pull request|pr)(?: ?#?\d+)?\b|#\d+|it|this|that|them))|(?:put|land) (?:it|this|that) on (?:the )?main(?: branch)?)\b/;
 const MERGE_ENDS = /^\s*(?:(?:now|then|please|too|as well|on github|(?:in|on)?to main)\b[\s,]*)*(?:$|[,!:)–-]|and\b)/;
 // "please don't merge it yet", "wait with the merge": wherever it stands, and whatever else they say yes to
 const NO_MERGE = /\b(?:don'?t|do not|not|never|wait|stop|hold (?:on|off))\b[^.!?;,\n]*\b(?:merg(?:e|ed|ing)|on (?:the )?main)\b/;
@@ -25,7 +25,7 @@ const sentences = (text) => text.split(/(?<=[.!?;\n])/).map((s) => s.trim()).fil
 // what may stand before the word in its part of the sentence: nothing, or a short approving lead-in ("ok,", "yes", "it's",
 // "that's all", "we're", "looks", "go ahead and", "please"). A description has more in front ("mark a ride as done", "rides
 // that are done", "rename the button to commit"), and that is a feature, not the owner's word.
-const LEAD = /^\s*(?:(?:ok|okay|yes|yeah|yep|great|good|perfect|nice|cool|thanks|thank you|lgtm|it works|works|looks good)\b[\s,!.]*)*(?:(?:it|that|this|we|i|everything|all|the change|the feature)(?:'s|'re|'m| is| are| am)?\s+)?(?:(?:all|looks|seems|really|now|finally|totally|so)\s+)?(?:(?:please|now|then|go ahead and|you can|you may|feel free to)\s+)?(?:(?:commit|done|finish it|ship it|merge it)\s+(?:and|then|and then)\s+)?$/;
+const LEAD = /^\s*(?:(?:ok|okay|yes|yeah|yep|great|good|perfect|nice|cool|thanks|thank you|lgtm|it works|works|looks good)\b[\s,!.]*)*(?:(?:it|that|this|we|i|everything|all|the change|the feature)(?:'s|'re|'m| is| are| am)?\s+)?(?:(?:all|looks|seems|really|now|finally|totally|so)\s+)?(?:(?:please|now|then|go ahead and|you can|you may|feel free to)\s+)?(?:(?:commit|done|finish it|ship it|merge it|squash)\s+(?:and|then|and then)\s+)?$/;
 
 function saidIn(sentence, word, ends) {
   const plain = sentence.replace(/[.!;\s]+$/, '');

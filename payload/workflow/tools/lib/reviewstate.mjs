@@ -118,7 +118,7 @@ export function nextStep(ctx, state) {
 }
 
 /** What to do when the review asks the owner something: a changed file is no answer, their words in the plan are. */
-export const askOwner = (topic) => `The review needs the owner. Tell them what it says, and write their answer in their own words in the plan of this work: ${standalone?.specDir ?? 'workflow/specs'}/${topic}.md in the session folder (make it when there is none). Then run the gate and the review again, which starts a fresh look.`;
+export const askOwner = (topic) => `The review needs the owner. Tell them what it says, and write their answer in their own words in the plan of this work: ${standalone?.specDir ?? 'workflow/specs'}/${topic}.md in the session folder (none there: copy the main folder's, or make it). Then run the gate and the review again, which starts a fresh look.`;
 
 export function recordVerdict(ctx, state, verdict, seconds) {
   const step = nextStep(ctx,state);

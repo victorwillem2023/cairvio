@@ -259,7 +259,7 @@ export function reviewInput(dir, ctx, previous, { inlineFullDiff = false } = {})
   if (incrementalOnly && !wholeToo) parts.push('Full change diff available via: git diff ' + ctx.base + ' ' + ctx.tree);
   const excludes = inlineFullDiff ? [] : DIFF_EXCLUDES;
   if (!inlineFullDiff) {
-    const excludedHit = spawnSync('git',['diff','--no-renames','--name-only',fromList[0],ctx.tree,'--',...EXCLUDED_FILES], {
+    const excludedHit = spawnSync('git',['diff','--no-renames','--name-only',wholeToo ? ctx.base : fromList[0],ctx.tree,'--',...EXCLUDED_FILES], {
       cwd:dir,encoding:'utf8',windowsHide:true,maxBuffer:160000
     });
     const skippedFiles = excludedHit.status === 0 ? String(excludedHit.stdout ?? '').split(/\r?\n/).filter(Boolean) : [];

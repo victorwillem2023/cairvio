@@ -206,6 +206,24 @@ describe('commands that get around the plain spelling', () => {
     assert.equal(needsWord('gh api -X PUT "repos/a/b/pulls/$(gh pr view --json number -q .number)/merge"'), 'merge');
   });
 
+  it('a push onto main itself waits for the merge where work goes through a pull request', () => {
+    const now = Date.now(), said = { commit: now, push: now }, why = (c: string, on = false) => verdict(c, said, now, { pulls: true, onMain: () => on }).why ?? '';
+    for (const c of ['git push origin HEAD:main', 'git push origin tiles:refs/heads/main', 'git push origin main', 'git -C ../app push -u origin main', 'git checkout main && git merge tiles && git push origin HEAD', 'git switch main && git merge tiles && git push', 'git push --all origin', 'gh api -X PATCH repos/a/b/git/refs/heads/main -f sha=abc', 'git push origin "tiles:main"']) assert.match(why(c), /merge it/, c);
+    for (const c of ['git push', 'git push -u origin tiles', 'git push origin HEAD', 'git push origin tiles:tiles', 'git push origin main:tiles', 'git push origin maintenance', 'git push -u origin tiles 2>&1', 'git checkout main && git pull && git checkout tiles && git push', 'gh pr create --fill']) assert.equal(why(c), '', c);
+    assert.match(why('git push', true), /merge it/);
+    assert.equal(why('git push origin tiles', true), '');
+    assert.equal(verdict('git push origin main', { push: now, merge: now }, now, { pulls: true }).ok, true);
+    // straight to main, a push is what they said yes to
+    assert.equal(verdict('git push origin main', said, now).ok, true);
+    assert.equal(needsWord('gh api -X PATCH repos/a/b/git/refs/heads/main -f sha=abc'), 'push');
+    assert.equal(needsWord('gh api repos/a/b/git/refs/heads/main'), null);
+  });
+
+  it('knows more ways to say yes to a merge', () => {
+    for (const t of ['merge', 'yes, merge', 'Merge.', 'merge pull request 7', 'merge PR #7', 'merge #7', 'squash and merge', 'merge the PR now']) assert.equal(saidInPrompt(t).merge, true, t);
+    for (const t of ['merge?', 'the merge', 'fix the merge', 'merge conflicts', 'merge the lists', "don't merge", 'when is the merge', 'I like the merge']) assert.equal(saidInPrompt(t).merge, undefined, t);
+  });
+
   it('never lets an agent approve, or choose how work gets on main', () => {
     for (const c of ['gh pr review 5 --approve', '(gh pr review 5 --approve)', 'out=$(gh pr review 5 --approve)', 'echo 5 | xargs gh pr review --approve', 'echo 5 | xargs -n 1 gh pr review -a', `echo '{"event":"APPROVE"}' | gh api repos/a/b/pulls/5/reviews --input -`]) assert.match(deniedShell(c) ?? '', /for a person/, c);
     for (const c of ['cairvio code --work main', 'npx cairvio@latest code --work main', 'cairvio --project ../x code --work pull-request', 'cairvio config set session.flow direct', 'cairvio config set session.approval false']) assert.match(deniedShell(c) ?? '', /owner's to choose/, c);

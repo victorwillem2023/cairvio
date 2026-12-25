@@ -7,6 +7,25 @@ const QUESTION = /^(?:what|how|why|is|are|was|does|do|did|can|could|should|would
 const CONDITION = /\b(?:if|when|whenever|once|after|before|until|unless|as soon as)\b/;
 const NOT = /\b(?:not|don'?t|do not|never|no|isn'?t|aren'?t|wait|hold on|stop)\b/;
 const YES = /^(?:y|yes|yep|yeah|ok|okay|sure|go|go ahead|do it|please do|sounds good|lgtm|approved|yes please|ok go)(?:\s*,?\s*(?:please|thanks|thank you|go ahead|do it|commit(?: it)?))?$/;
+// "yes, looks good", "yes save it", "yep, all good, go for it": more than one word, and each of them approves. With anything else in
+// it ("yes, but smaller", "yes and make it blue") it is no yes, and praise without a yes ("looks good", "nice, thanks") isn't one either.
+// "Save it" is a yes only this way: an app saves things too, so "trim the name, save it" is a feature.
+const SAYS_YES = /^(?:y|yes|yep|yup|yeah|ja|ok|okay|sure(?: thing)?|alright|absolutely|definitely|of course|go for it|go ahead|do it|do that|please do|lgtm|approved|sounds good|you (?:can|may)|save (?:it|this|that|them|everything|(?:the|my|this) (?:work|changes?)))$/;
+const AGREES = /^(?:please|thanks|thank you|now|then|perfect|great|nice|good|fine|cool|correct|right|exactly|awesome|(?:(?:it|this|that|everything|it all|all)(?:'s| is)? )?(?:all )?(?:looks?|works?|good|great|perfect|fine|right|correct)(?: (?:really |very |so )?(?:good|great|perfect|fine|nice|right|well))?(?: (?:now|to me))?|(?:and )?(?:save|commit|finish|keep|push)(?: (?:it|this|that|them|everything|the (?:work|change|changes)))?|done|finished|ship it|to main|on main|as it is|(?:great|good|nice) (?:work|job)|(?:to )?(?:both|all|all of (?:it|them)|everything))$/;
+/** Whether the whole message is made of yes and approval, with a yes in it. */
+function approves(text) {
+  const words = text.replace(/[,.!;\s–-]+/g, ' ').trim().split(' ');
+  if (words.length > 20 || words[0] === '') return false;
+  // which phrases it can be read as, from each word on: whether that way holds a yes
+  const ways = Array.from({ length: words.length + 1 }, () => new Set());
+  ways[0].add(false);
+  for (let i = 0; i < words.length; i++) for (const yes of ways[i]) for (let n = 1; n <= 6 && i + n <= words.length; n++) {
+    const phrase = words.slice(i, i + n).join(' ');
+    if (SAYS_YES.test(phrase)) ways[i + n].add(true);
+    else if (AGREES.test(phrase)) ways[i + n].add(yes);
+  }
+  return ways[words.length].has(true);
+}
 const DONE = /\b(?:done|finish(?:ed)? (?:it|all|#\d+)|commit(?: it| this| that| them| the change| the work)?|ship it|land it|merge it)\b/;
 // a pull request goes on main on a word of its own: "done" and "push" only open it
 const MERGE = /\b(?:merge(?:$| (?:(?:the |this |that )?(?:pull request|pr)(?: ?#?\d+)?\b|#\d+|it|this|that|them))|(?:put|land) (?:it|this|that) on (?:the )?main(?: branch)?)\b/;
@@ -56,8 +75,10 @@ export function saidInPrompt(prompt) {
   // the owner's approval: the skill asks for that, and the answer is its own message
   if (text.startsWith('/')) return { commit: false, push: false, clear: false };
   const parts = sentences(unquoted(text));
-  const commit = YES.test(text.replace(/[.!\s]+$/, '')) || parts.some((s) => saidIn(s, DONE, ENDS));
-  const push = parts.some((s) => saidIn(s, PUSH, PUSH_ENDS));
+  // "go ahead and push" is a yes to just that
+  const agreed = approves(text), forPush = PUSH.test(text) && !/\b(?:save|commit|finish|done)\b/.test(text);
+  const commit = YES.test(text.replace(/[.!\s]+$/, '')) || (agreed && !forPush) || parts.some((s) => saidIn(s, DONE, ENDS));
+  const push = parts.some((s) => saidIn(s, PUSH, PUSH_ENDS)) || (agreed && PUSH.test(text));
   const noMerge = NO_MERGE.test(unquoted(text)), merge = !noMerge && parts.some((s) => saidIn(s, MERGE, MERGE_ENDS));
   const clear = !commit && !push && !merge && /^(?:wait|stop|hold on|not yet|not done|no\b|don'?t (?:commit|push|merge)|do not (?:commit|push|merge))/.test(text);
   return { commit, push, clear, ...(merge ? { merge } : {}), ...(noMerge ? { noMerge } : {}) };

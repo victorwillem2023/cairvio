@@ -1,8 +1,8 @@
 import type { Remark } from '../shared/types';
 import { DATA, fence, list, patchOf, readOnce, rows, words, type OneShot, type ReadWork } from './reader';
 
-/** What the other agent gets beside the change. `still`: what the person read under the promises; `before`: what it said in its earlier looks, when only what came after those has to be read. */
-export interface LookAt extends ReadWork { still?: string[]; before?: Remark[]; signal?: AbortSignal }
+/** What the other agent gets beside the change. `still`: what the person read under the promises; `before`: what it said in its earlier looks, when only what came after those has to be read. `known`: what Cairvio found out already about this code. */
+export interface LookAt extends ReadWork { still?: string[]; known?: string[]; before?: Remark[]; signal?: AbortSignal }
 /** Another agent than the one that built it looks for mistakes. It only reads; what it finds goes back to be repaired. */
 export type SecondLook = (w: LookAt, model?: string) => Promise<Remark[]>;
 
@@ -37,6 +37,11 @@ const POINT = `- "what": what goes wrong, for someone who doesn't read code. One
 const SURE = "Before you write a point down, follow the code and make sure it really happens. Leave out taste, names, formatting and anything you only suspect. An empty list is a good answer.";
 const promisedIn = ({ promises = [], still = [] }: LookAt) => (promises.length || still.length ? `\n${fence('promises', [...promises.flatMap((p, i) => [`${i + 1}. ${p.say}`, ...(p.also ?? []).map((a) => `   - also: ${a}`)]), ...still.map((x) => `- also: ${x}`)].join('\n'))}\n` : '');
 
+const knownIn = ({ known = [] }: LookAt) => (known.length ? `
+Below is what was found out already about this very code. Don't do that work again: look where it can't see, and at what it says went wrong. That something passed is no proof that the code is right.
+${fence('known', known.map((k) => `- ${k}`).join('\n'))}
+` : '');
+
 const firstLook = (w: LookAt) => `Another agent made this change to an app. Look for mistakes in it before the owner accepts it. The folder you are in holds the code with the change in it; open the files around it, and change nothing.
 ${DATA}
 This is the one look at the whole change, and a later one only sees what is repaired. So be complete now: what you leave out is found by the owner.
@@ -61,7 +66,7 @@ export const secondPrompt = (w: LookAt) => `${w.before ? nextLook(w) : firstLook
 
 Changed files:
 ${w.files.map((f) => `- ${f}`).join('\n')}
-${promisedIn(w)}
+${promisedIn(w)}${knownIn(w)}
 ${fence('asked', w.asked)}
 
 ${patchOf(w.patch)}`;

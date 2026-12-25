@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { reviewContext, reviewFile } from './lib/reviewcontext.mjs';
 import { launchReview } from './lib/reviewer.mjs';
 import { askOwner, checkDecisionReadiness, finalizeReviewPass, flushPendingEvidence, gatePassed, loadReview, nextStep, sanitizeReviewEntryForOutput, saveReview } from './lib/reviewstate.mjs';
+import { lookBefore, unlooked } from './lib/reviewstands.mjs';
 import { standalone } from './lib/standalone.mjs';
 
 function run(dir, { shouldRun = false, builder, by } = {}) {
@@ -29,7 +30,7 @@ function run(dir, { shouldRun = false, builder, by } = {}) {
     // another reviewer than the owner's is only for when theirs said nothing about these very files
     if (by && state.silent?.key !== ctx.key) throw Error('--by is only for when the reviewer the owner chose gave no answer on these files. Run review --run without it first.');
     let verdict;
-    try { verdict = launchReview(dir,ctx,state.history.at(-1),builder,{ by }); }
+    try { verdict = launchReview(dir,ctx,lookBefore(dir,ctx,state.history.at(-1)),builder,{ by }); }
     catch (e) {
       if (e.noAnswer && !by) saveReview(dir, { ...state, silent: { key: ctx.key, model: e.noAnswer } });
       throw e;
@@ -51,7 +52,8 @@ function run(dir, { shouldRun = false, builder, by } = {}) {
       console.error(`Warning: review passed locally, but saving local history evidence failed (${finalized.evidenceError}). Retry saving evidence before finish.`);
     }
   }
-  const last = state.history.at(-1);
+  const over = step === 'owner' ? unlooked(dir, ctx, state.history) : null, newest = state.history.at(-1);
+  const last = over ? { ...newest, findings: [...newest.findings.filter((f) => f.action !== 'advice'), over] } : newest;
   console.log('Review ' + step + '. Repairs used: ' + state.repairs + '/2.');
   if (step === 'owner') {
     const readiness = checkDecisionReadiness(dir);
@@ -59,6 +61,7 @@ function run(dir, { shouldRun = false, builder, by } = {}) {
   }
   console.log(JSON.stringify(sanitizeReviewEntryForOutput(last),null,2));
   if (step === 'owner') console.log(askOwner(ctx.topic));
+  if (step === 'ready') console.log('This holds for as long as the change stays the same, also after a commit or when main moves. Leave the advice for the owner: changing something now costs another look.');
   if (step !== 'ready') process.exitCode = step === 'repair' ? 2 : 3;
 }
 

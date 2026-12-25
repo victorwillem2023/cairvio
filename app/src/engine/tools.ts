@@ -13,7 +13,7 @@ import type { Toolbox } from './toolbox';
 export type AgentQuery = (p: { prompt: AsyncIterable<SDKUserMessage>; options?: Options }) => Pick<Query, 'interrupt'> & Partial<Pick<Query, 'setPermissionMode' | 'setModel' | 'supportedModels' | 'setMcpServers'>> & { /** Not in its types yet: takes a message back that it didn't read. */ cancelAsyncMessage?: (id: string) => Promise<boolean> } & AsyncIterable<SDKMessage>;
 
 /** What the other agent looks with. `since`: the change it saw last, and what it said about it then. */
-export interface Beside { promises: Promised[]; still: string[]; since?: { tree: string; base?: string; remarks: Remark[] }; signal: AbortSignal }
+export interface Beside { promises: Promised[]; still: string[]; known: string[]; since?: { tree: string; base?: string; remarks: Remark[] }; signal: AbortSignal }
 
 export interface Tools<S> {
   /** How work gets on main here, and what GitHub says about a pull request. */

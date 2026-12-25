@@ -6,7 +6,7 @@ tier: build
 
 # /ship <topic>
 
-Run ONLY after the owner has tried this version (handed over via `.claude/skills/build/try-it.md`) and explicitly said done (`"finish it"`, `"commit and push"`). Never treat `"ok"` or `"continue"` as done.
+Run ONLY after the owner has tried this version (handed over via `.claude/skills/build/try-it.md`) and explicitly said done (`"finish it"`, `"commit and push"`, or a yes to your question to save it: `"yes, save it"`, `"yes, looks good"`). Never treat a loose `"ok"` or `"continue"` as done. One yes covers the whole finish: a check or review that stood in between needs no second one.
 
 Work in the session folder `../{{PREFIX}}-<topic>` (or the orchestrator folder from `session.mjs --list`).
 

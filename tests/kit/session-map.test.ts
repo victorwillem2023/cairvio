@@ -105,6 +105,14 @@ describe('finish and the pages the map writes', () => {
     assert.ok(f.ok, f.out);
     assert.match(f.out, /gate:ship passed on exactly these files: not checked again/);
     assert.equal(checked(), 0, 'no test ran');
+    // the ordinary checks count too, when they saw these very files from this very place
+    ran(r, 'plain');
+    addFile(r.wt('plain'), 'e.txt', 'add e');
+    execFileSync('node', ['--input-type=module', '-e', "import('./workflow/tools/lib/shippass.mjs').then((m) => m.recordGatePass('.', [m.treeOf('.'), process.argv[1], '', m.untrackedInputs('.')].join(' ')))", git(r.wt('plain'), 'merge-base', 'main', 'HEAD')], { cwd: r.wt('plain') });
+    const e = run(r, '--finish', 'plain');
+    assert.ok(e.ok, e.out);
+    assert.match(e.out, /passed on exactly these files: not run again/);
+    assert.equal(checked(), 0, 'no test ran');
     ran(r, 'moved');
     addFile(r.wt('moved'), 'c.txt', 'add c');
     passed(r.wt('moved'));

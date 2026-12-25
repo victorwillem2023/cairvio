@@ -74,5 +74,43 @@ export function untrackedInputs(dir) {
   return h.digest('hex');
 }
 
+/** The pages about the project that a finish writes again on top of main (`map` in the settings). Not the request rows, which are code. */
+export const writtenPages = (map = {}) => [...(map.out === false ? [] : [map.out ?? 'docs/MAP.md']), 'docs/README.md', map.infraOut ?? 'docs/run/INFRA-MAP.md'];
+
+/** Whether this project writes those pages with a script; without one they are somebody's own. */
+export const mapScript = (dir) => existsSync(join(dir, 'package.json')) && Boolean(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).scripts?.map);
+
 /** The files that differ between that tree and the folder's last commit (after --finish's squash, rebase and map). */
 export const changedSince = (dir, tree) => git(dir, ['diff', '--name-only', tree, 'HEAD']).split('\n').filter(Boolean);
+
+/** Whether the gate passed on these files. `extraBases`: other places the change was measured from. */
+export function gatePassed(dir, tree, base, { extraBases = [] } = {}) {
+  if (shipPassOf(dir) === tree) return true;
+  if (base === undefined) return gatePassOf(dir)?.split(' ')[0] === tree;
+  const recorded = gatePassOf(dir);
+  const inputs = untrackedInputs(dir);
+  if (recorded === [tree, base, '', inputs].join(' ')) return true;
+  if (standalone && recorded) {
+    const passKey = standalone.passKeyFor ? standalone.passKeyFor(dir) : (standalone.passKey ?? '');
+    const bases = [...new Set([base, ...extraBases].filter(Boolean))];
+    const suffix = ` ${inputs} ${passKey}`;
+    if (recorded.endsWith(suffix)) {
+      for (const b of bases) {
+        const prefix = `${tree} ${b} `;
+        if (!recorded.startsWith(prefix)) continue;
+        const flagStr = recorded.slice(prefix.length, recorded.length - suffix.length);
+        const tokens = flagStr.split(' ').filter(Boolean);
+        // Never accept a partial gate where the phase requires a full suite before shipping.
+        const needFull = standalone.levels?.ship === 'all' && standalone.config?.testPicking !== false;
+        let ok = !needFull || tokens.includes('--all') || tokens.includes('--ship');
+        for (let i = 0; ok && i < tokens.length; i++) {
+          if (tokens[i] === '--all' || tokens[i] === '--ship') continue;
+          if (tokens[i] === '--base' && tokens[i + 1] === b) { i++; continue; }
+          ok = false;
+        }
+        if (ok) return true;
+      }
+    }
+  }
+  return false;
+}

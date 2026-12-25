@@ -46,7 +46,7 @@ import { Runs } from './runs';
 import { Pulls } from './pulling';
 import type { AgentQuery, Tools as AllTools } from './tools';
 import { Vows } from './vows';
-import { UNKEPT, Work } from './work';
+import { heldForYes, UNKEPT, Work } from './work';
 
 export type { AgentQuery, Beside } from './tools';
 export type Tools = AllTools<Session>;
@@ -1301,6 +1301,7 @@ export class Session {
         if (Array.isArray(m.message.content)) {
           const results = m.message.content.filter((b) => b.type === 'tool_result');
           const before = this.t;
+          if (heldForYes(results)) this.info.due = this.t.stages.includes('commit') ? 'push' : 'commit';
           const began = results.flatMap((b) => { const call = b.type === 'tool_result' && this.running.get(b.tool_use_id); return call && (call.edits || call.ran) ? [call.at] : []; });
           const paths = new Map([...this.running].flatMap(([id, c]) => (/\.(?:png|jpe?g|webp)$/i.test(c.path) && !isPointed(c.path) ? [[id, resolve(this.cwd, c.path)] as const] : [])));
           this.t = applyLine(before, { ...m, message: { content: results } }, this.running);

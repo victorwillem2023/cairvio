@@ -1,5 +1,6 @@
 import type { Remark, Reviewer } from '../shared/types';
 import { withRemarks } from './pointed';
+import { knownOf } from './known';
 import { FIX, repairFirst } from './second';
 import { withSecond, youSaid } from './timeline';
 import { Part, type Desk } from './desk';
@@ -61,14 +62,14 @@ export class Looks extends Part {
   private lookedAt(eyes: Reviewer): Promise<void> {
     const by = eyes.agent, key = this.work.lookedKey(), code = this.work.changeKey(), about = this.combKey(), asked = this.work.request, stop = new AbortController();
     const { looked, changes = [] } = this.info, topics = looked?.topics ?? {};
-    const promises = this.vows.unsettled, still = this.info.promises?.still ?? [];
+    const promises = this.vows.unsettled, still = this.info.promises?.still ?? [], known = knownOf(this.info, this.t, this.work);
     this.checking = true;
     this.t = withSecond(this.t, 'reading', { by, remarks: [] });
     const mine = { code: about, stop };
     this.glass = mine;
     const look = async () => {
       const work = changes.filter((c) => topics[c.topic]?.tree !== c.tree);
-      const all = await Promise.allSettled(work.map(async (c) => this.tools.second!.look(this.info.project, c, asked, eyes, { promises, still, signal: stop.signal, ...(topics[c.topic] ? { since: topics[c.topic]! } : {}) })));
+      const all = await Promise.allSettled(work.map(async (c) => this.tools.second!.look(this.info.project, c, asked, eyes, { promises, still, known, signal: stop.signal, ...(topics[c.topic] ? { since: topics[c.topic]! } : {}) })));
       if (this.glass !== mine) return;
       this.glass = null;
       this.checking = false;

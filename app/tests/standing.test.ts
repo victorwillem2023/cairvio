@@ -3,12 +3,17 @@ import { describe, expect, it } from 'vitest';
 import { COMMIT_IT, PUSH_IT, Session, type Tools } from '../src/engine/session';
 import { saidInPrompt } from '../../payload/workflow/scripts/owner-words.mjs';
 
-/** An agent that gives one answer to each message, and counts how often it was started. */
-function talk(answers: string[]) {
+const HELD = 'Stop point: this commit waits for the owner. They have not said "done" in this chat in the last 3 hours.';
+/** An agent that gives one answer to each message, and counts how often it was started. With `held` a stop point refused its commit first. */
+function talk(answers: string[], held?: string) {
   const starts: (string | undefined)[] = [];
   const query = ({ prompt, options }: { prompt: AsyncIterable<SDKUserMessage>; options: { resume?: string } }) => (async function* () {
     starts.push(options.resume);
     for await (const _ of prompt) {
+      if (held) {
+        yield { type: 'assistant', session_id: 'a1', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: 'c', name: 'Bash', input: { command: 'cairvio session --finish x' } }] } };
+        yield { type: 'user', session_id: 'a1', parent_tool_use_id: null, message: { content: [{ type: 'tool_result', tool_use_id: 'c', is_error: true, content: held }] } };
+      }
       yield { type: 'assistant', session_id: 'a1', parent_tool_use_id: null, message: { content: [{ type: 'text', text: answers.shift() ?? 'Fine.' }] } };
       yield { type: 'result', subtype: 'success', is_error: false, session_id: 'a1' };
     }
@@ -93,7 +98,7 @@ it('starts the agent again with the next words after the plugins changed, and go
 describe('finished work that is not committed', () => {
   const change = { topic: 'x', base: 'b', tree: 't', code: 'c', map: [], areas: [{ path: 'src', name: 'Src', files: [] }] };
   const TWO = 'Only for two short answers.\n\n1. **May a fresh reviewer check it?** I advise yes.\n2. **May I save it then?** I advise yes.\n\nIf you agree with both, just reply "yes to both". After that I show you a plan.';
-  const working = (answers: string[]) => { const all = talk(answers); Object.assign(all.s.info, { changes: [change] }); const inside = all.s as unknown as { t: { stages: string[] } }; inside.t = { ...inside.t, stages: ['build'] }; return { ...all, inside }; };
+  const working = (answers: string[], held?: string) => { const all = talk(answers, held); Object.assign(all.s.info, { changes: [change] }); const inside = all.s as unknown as { t: { stages: string[] } }; inside.t = { ...inside.t, stages: ['build'] }; return { ...all, inside }; };
 
   it('keeps its button when the agent goes on about something else, also when code changed since', async () => {
     const { s, say, buttons, inside } = working([DONE, TWO, 'I looked, and all is well.']);
@@ -108,6 +113,17 @@ describe('finished work that is not committed', () => {
     expect(s.view().question).toMatchObject({ title: 'This work isn’t committed yet. The newest code isn’t reviewed' });
     expect(buttons()).toEqual(['done']);
     s.close();
+  });
+  it('has it when a stop point held the commit for their word, however the agent asks', async () => {
+    const { s, say, buttons } = working(['Cairvio wants your word once more before this can go in.'], HELD);
+    await say('Yes, but first tell me what it does');
+    expect(s.view().question).toMatchObject({ title: 'This work isn’t committed yet', choices: [{ key: 'done', label: 'Done, commit it' }] });
+    s.close();
+    const other = working(['It failed.'], 'Exit code 1');
+    await other.say('Go on');
+    expect(other.buttons()).toEqual([]);
+    other.s.close();
+    expect(buttons()).toEqual(['done']);
   });
   it('has none before anything was handed over or checked, and none after the commit', async () => {
     const { s, say, buttons, inside } = working(['It draws less light.', DONE, 'It is saved.']);

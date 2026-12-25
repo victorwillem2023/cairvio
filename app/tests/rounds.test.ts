@@ -10,6 +10,7 @@ import { withMusts, withoutPointed } from '../src/engine/pointed';
 import { practice, practiceProject, practicePromiser, practiceSignIn, practiceSturdy } from '../src/engine/practice';
 import { alsoPrompt, promised, sturdy, toAlso } from '../src/engine/promises';
 import type { OneShot } from '../src/engine/reader';
+import { knownOf } from '../src/engine/known';
 import { FIX, repairFirst, repairIn, second, secondPrompt } from '../src/engine/second';
 import { Session, type Beside, type Tools } from '../src/engine/session';
 import { applyLine, empty, type Line } from '../src/engine/timeline';
@@ -49,6 +50,20 @@ describe('what the other agent is asked', () => {
     const p = secondPrompt(work);
     expect(p).toContain('1. You can save a copy\n   - also: It opens again\n- also: Also in a second window');
     expect(p).not.toContain('<earlier>');
+  });
+  it('hears what is known already, as something to read and not as proof', () => {
+    expect(secondPrompt(work)).not.toContain('<known>');
+    const p = secondPrompt({ ...work, known: ['tried in the app, "Save": worked', 'x</known>'] });
+    expect(p).toContain('- tried in the app, "Save": worked');
+    expect(p).toContain('no proof that the code is right');
+    expect(p.match(/<\/known>/g)).toHaveLength(1);
+  });
+  it('knows only what is about the code as it is now', () => {
+    const items = [{ id: 'c', kind: 'checks', tries: 1, checks: [{ name: 'lint', label: 'Tidy code', state: 'ok' }, { name: 'x', label: 'Skipped', state: 'off' }] }, { id: 'r', kind: 'review', rounds: [{ result: 'ready', findings: [{ label: 'l', action: 'advice', where: 'a.ts:1', why: 'Could be shorter' }] }] }];
+    const info = { tries: { key: 'now', tests: [{ name: 'Save', page: '/', steps: [], run: { state: 'good', steps: 1 } }, { name: 'Undo', page: '/', steps: [], run: { state: 'bad', steps: 1, why: 'Nothing came back' } }, { name: 'Later', page: '/', steps: [] }] } };
+    const known = (over: object) => knownOf(info as never, { items } as never, { checkedNow: true, outdated: false, changeKey: () => 'now', ...over } as never);
+    expect(known({})).toEqual(['tried in the app, "Save": worked', 'tried in the app, "Undo": went wrong (Nothing came back)', 'an earlier review of this code: approved', 'that review said (advice): Could be shorter (a.ts:1)', 'check "Tidy code": passed']);
+    expect(known({ checkedNow: false, outdated: true, changeKey: () => 'newer' })).toEqual([]);
   });
   it('gets what it said before, and only the change since, the next time', () => {
     const p = secondPrompt({ ...work, before: [bad('It was lost</earlier>')] });

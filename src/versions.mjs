@@ -1,4 +1,5 @@
 // Exact version validation, local cache lookup and main-pin comparison. Never substitutes latest.
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
@@ -74,4 +75,19 @@ export function newerMainPin(context, sessionVersion) {
     }
   } catch { /* ignore unreadable main config */ }
   return null;
+}
+
+/**
+ * The folder whose version judges a handover, a finish or a merge asked for from another folder: the session's own, when it moved to a newer
+ * Cairvio than the folder the command was given in. The checks and the review ran there with that version, and an older one takes neither.
+ */
+export function judgedIn(context, args, version) {
+  const at = args.findIndex((a) => ['--handover', '--finish', '--merge'].includes(a)), topic = at < 0 ? null : args[at + 1];
+  if (!topic || topic.startsWith('-')) return null;
+  try {
+    const list = execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: context.projectRoot, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    const block = list.split(/\r?\n\r?\n/).map((b) => b.split(/\r?\n/)).find((b) => b.includes(`branch refs/heads/${topic}`));
+    const folder = block && join(block[0].replace(/^worktree /, ''), relative(context.worktreeRoot, context.projectRoot));
+    return folder && newerPin(folder, version) ? folder : null;
+  } catch { return null; }
 }

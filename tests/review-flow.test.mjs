@@ -115,6 +115,7 @@ test('a reviewer that gives no answer names who else can, and that one can do it
   const ctx = {base:'HEAD',tree:treeOf(main),plans:[],security:false}, bin = join(main,'../bin-' + process.pid), was = process.env.PATH;
   mkdirSync(bin); t.after(() => { process.env.PATH = was; rmSync(bin,{recursive:true,force:true}); });
   writeFileSync(join(bin,'agy'),'#!/bin/sh\nexit 0\n',{mode:0o755});
+  writeFileSync(join(bin,'codex'),'#!/bin/sh\nexit 0\n',{mode:0o755});
   writeFileSync(join(bin,'claude'),`#!/bin/sh\ncat > /dev/null\ncat <<'E'\n${JSON.stringify({result:JSON.stringify(clean)})}\nE\n`,{mode:0o755});
   process.env.PATH = bin + delimiter + was;
   assert.throws(() => launchReview(main,ctx,undefined,'opus'),e => /gemini-4-neon in antigravity gave no usable answer \(an empty answer\)/.test(e.message)

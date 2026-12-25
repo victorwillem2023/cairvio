@@ -10,3 +10,6 @@ export function isTreeish(dir: string, ref: string): boolean;
 export function untrackedInputs(dir: string): string;
 export function changedSince(dir: string, tree: string): string[];
 export function shipPassAdvice(dir: string): string[];
+export function gatePassed(dir: string, tree: string, base?: string, more?: { extraBases?: string[] }): boolean;
+export function writtenPages(map?: { out?: string | false; infraOut?: string }): string[];
+export function mapScript(dir: string): boolean;

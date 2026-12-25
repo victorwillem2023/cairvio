@@ -58,6 +58,14 @@ describe('the stop points', () => {
     assert.deepEqual(allows('change the colour of the header'), { commit: false, push: false });
   });
 
+  it('takes a yes with approval in it, and never one with something else in it', () => {
+    for (const yes of ['yes, save it', 'Yes save it please', 'yes, looks good', 'yep, all good, go for it', 'Yes! Perfect, thanks', 'yes it works', 'yes you can', 'yes, this looks good to me', 'ok, finish', 'save it', 'looks good, save it', 'yes, that’s good', 'yes to both', 'Yes. It looks great now.']) assert.deepEqual(allows(yes), { commit: true, push: false }, yes);
+    for (const no of ['yes, but smaller', 'yes and make it blue', 'yes, save it as a png', 'save it and show a message', 'when I press the button, save it', 'yes?', 'looks good?', 'looks good', 'nice, thanks', 'perfect', 'yes, the second one', 'yes, not yet', "yes looks good but don't save it", 'can you save it?', 'yes, it should save it when I close it', 'no, looks good', 'yes, good idea, add a list', 'save', 'make the header blue, save it', 'On close, save it.', 'Take the name, trim it, save it', 'Add an export button: save it', 'Make the header blue. Save it.', 'yes “make it blue”']) assert.deepEqual(allows(no), { commit: false, push: false }, no);
+    assert.deepEqual(allows('yes, save it and push it'), { commit: true, push: true });
+    assert.deepEqual(allows('yes, push it'), { commit: false, push: true });
+    assert.deepEqual(allows('on close, save it and push it'), { commit: false, push: false });
+  });
+
   it('takes a short yes as the commit the skill asked for (/setup: "on yes, one commit"), and never as a push', () => {
     for (const yes of ['yes', 'Yes.', 'ok', 'yes please', 'go ahead', 'ok, commit']) assert.deepEqual(allows(yes), { commit: true, push: false }, yes);
     assert.deepEqual(allows('yes, but make the header blue first'), { commit: false, push: false });

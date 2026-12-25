@@ -394,8 +394,8 @@ const tools: Tools = {
   cards: (project) => demo || ownBoard(project) || Boolean(boardRepo(project)),
   wanted: ((w) => ({ ...w, hint: (project, file) => [habits?.hint(project), sessionIn(file)?.spike ? '' : compassHint(compassOf(project), join(dirname(file), CARDS_FILE)), becomes?.hint(file), w.hint(project, file)].filter(Boolean).join('\n\n') }) satisfies typeof w)(wantedTools(wantedShelf, home, (project, w) => worth?.suggested(project, w))),
   likes: ((l) => ({ ...l, heard: (info, typed, folder) => { l.heard(info, typed, folder); void habits?.heard(info, typed); } }) satisfies typeof l)(likesTools(likes)),
-  second: { by: (project, built) => reviewers.of(project, built), look: async (project, c, asked, by, { promises, still, since, signal }) => {
-    const work = { ...await workOf(project, c, asked, promises), still, signal };
+  second: { by: (project, built) => reviewers.of(project, built), look: async (project, c, asked, by, { promises, still, known, since, signal }) => {
+    const work = { ...await workOf(project, c, asked, promises), still, known, signal };
     // an earlier change can be gone from git: then it is a first look again
     const after = since && await readSince(project, since.tree, c, since.base).catch(() => null);
     return lookers[by.agent]!(after ? { ...work, ...after, before: since.remarks } : work, by.id);

@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { cp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
+import { goneLine, keepInTerminals } from './mac';
 import { saveFile } from './save';
 
 // What the program puts on the computer, so that installing the exe is all there is to do: the `cairvio` command the agents call, and
@@ -61,6 +62,7 @@ export function commandFiles(program: string, node: string | null, self: string,
     ].join('\r\n'),
     cairvio: [
       '#!/bin/sh',
+      ...(process.platform === 'darwin' ? [goneLine(forSh(program))] : []),
       ...(node ? [`if [ -x ${forSh(node)} ]; then exec ${forSh(node)} ${forSh(program)} "$@"; fi`] : []),
       `ELECTRON_RUN_AS_NODE=1 exec ${forSh(self)} ${forSh(program)} "$@"`, '',
     ].join('\n'),
@@ -115,6 +117,7 @@ if ($new -ne $old) {
   [Environment]::SetEnvironmentVariable('CAIRVIO_BIN_PUT', $null, 'User') # tells the open programs that something changed
 }`;
 export const keepOnPath = (folder: string, put: boolean) => new Promise<boolean>((done) => {
+  if (process.platform === 'darwin') try { keepInTerminals(folder, put); return done(true); } catch { return done(false); }
   if (!windows()) return done(true);
   execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(PATH_SCRIPT, 'utf16le').toString('base64')], {
     windowsHide: true, timeout: 60_000, env: { ...process.env, CAIRVIO_BIN: folder, CAIRVIO_BIN_PUT: put ? '1' : '' },

@@ -95,7 +95,7 @@ export function handleBeside(handle: Handle, w: With) {
       again: () => w.shop.again(id, at.folder, at.way), quiet: () => w.shop.quiet(id),
     });
   });
-  handle('live-makes', (id: string) => Boolean(wayIn(id)?.way.build));
+  handle('live-makes', (id: string) => { const way = wayIn(id)?.way; return Boolean(way?.build) && !(process.platform !== 'win32' && way!.made?.endsWith('.exe')); }); // that one is only made on Windows
   const making = new Map<string, Promise<string | null>>();
   /** The code each talk's new program was made of. */
   const made = new Map<string, string>();

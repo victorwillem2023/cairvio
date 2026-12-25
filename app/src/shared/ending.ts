@@ -1,4 +1,5 @@
 import { flowOf, isProven, type FlowStop } from './flow';
+import { pullStep, viaPull } from './pull';
 import type { ChatCard, Effect, Question, Reviewer, SessionView } from './types';
 
 /** What a number that went up means for the person, in everyday words. */
@@ -57,6 +58,8 @@ export function offerNow(view: SessionView, { keep = false, next = false }: { ke
   if (keep) return 'keep';
   // the agent still asks something, so the rest can wait
   if (view.question || view.spike?.note) return null;
+  // its pull request waits for a press of theirs, and starting something else would leave this work off main
+  if (viaPull(view) && pullStep(view).state === 'stuck') return null;
   // an idea for Cairvio stands there folded until it gets an answer, and going on doesn't have to wait for that
   if (next) return 'next';
   if (view.wanted && !view.wanted.choice) return null;

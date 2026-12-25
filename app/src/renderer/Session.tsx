@@ -223,10 +223,10 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
           {offer === 'rest' && !(first && isPlaying(first)) && !view.wanted && !view.handy && <><HabitCard project={view.project} session={view.id} /><FitCard project={view.project} session={view.id} /></>}
           {view.spike?.note && <LearnedCard view={view} spike={view.spike} onSession={onSession} />}
           {offer === 'rest' && view.stages.includes('push') && <PackageNews project={view.project} onOpen={onSession} />}
+          <ProgramCard key={`program ${view.id}`} session={view.id} busy={busy} />
           {view.pull && !busy && <PullCard session={view.id} pull={view.pull} here={view.landed === 'main'} />}
           {!busy && <Ending view={view} idea={offer !== 'idea' && ideaCard} onAct={onAct} />}
           {offer === 'next' && next && !view.live && <NextCard project={view.project} card={next} onSession={onSession} onBoard={onBoard} />}
-          <ProgramCard key={`program ${view.id}`} session={view.id} busy={busy} />
           {view.live && <li className="say"><Markdown text={agentSaid(view.live)} /></li>}
           {(busy ? !view.live : view.doing) && <Now doing={view.doing} looks={view.looks === true} onStop={busy ? () => void cairvio.stop(view.id) : undefined} />}
           {view.wakeAt && <li className="soft thinking"><Icon name="clock" />Goes on by itself at {new Date(view.wakeAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}. Keep this program open.{!busy && <button className="link" onClick={() => void cairvio.stop(view.id)}>Stop</button>}</li>}

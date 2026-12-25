@@ -77,3 +77,11 @@ it('offers what they chose to keep, and then the next card, also while an idea f
   expect(offerNow(view, {})).toBeNull();
   expect(offerNow(view, { keep: true, next: true })).toBe('keep');
 });
+
+it('offers nothing new while the pull request needs a press, and the next card while it waits for others', () => {
+  const done = (state: string, more: Record<string, unknown> = {}) => view({ state: 'quiet', stages: ['commit', 'push'], question: null, pull: { url: 'https://github.com/a/b/pull/1', state }, ...more });
+  for (const state of ['ready', 'failed', 'asks', 'behind', 'merged']) expect(offerNow(done(state, { pull: { url: 'x', state, checks: { of: 1, done: 1, failed: ['test'] }, asks: ['Kim'] } }), { next: true }), state).toBeNull();
+  for (const state of ['busy', 'waits', 'draft', 'held', 'closed']) expect(offerNow(done(state), { next: true }), state).toBe('next');
+  expect(offerNow(done('merged', { landed: 'main' }), { next: true })).toBe('next');
+  expect(offerNow(done('ready'), { keep: true, next: true })).toBe('keep');
+});

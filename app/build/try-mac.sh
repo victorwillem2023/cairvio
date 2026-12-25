@@ -36,7 +36,9 @@ grep -E '(Cairvio|claude|node|git)[^/]*\.[0-9]+ *$' /tmp/files.txt > /tmp/ours.t
 wc -l /tmp/files.txt /tmp/ours.txt
 # the search for projects did run, or the next line says nothing
 grep -E "$HOME/lookhere.*Cairvio" /tmp/ours.txt | head -3 | grep .
-if grep -E "$HOME/(Documents|Desktop|Downloads|Music|Movies|Pictures)" /tmp/ours.txt; then echo 'The start looked in a folder that a Mac asks about.'; exit 1; fi
+# asking whether such a folder is there gives no question; opening it, or anything in it, does
+asked="$HOME/(Documents|Desktop|Downloads|Music|Movies|Pictures)"
+if grep -E " (open|open_nocancel|openat|opendir) .*$asked|$asked/" /tmp/ours.txt; then echo 'The start opened a folder that a Mac asks about.'; exit 1; fi
 [ ! -e "$HOME/Library/Application Support/cairvio-app/didnt-start.txt" ]
 # a new terminal finds the command
 env -i HOME="$HOME" /bin/zsh -lc 'command -v cairvio && cairvio --version'

@@ -8,7 +8,6 @@ These notes are to search, not to read from start to end. Each one says how a pa
 
 - **Your app:** "Open your app" on the project or on What's next opens it with a talk beside it. What the agent saves shows a moment later, and it sees the same screen you do. An app that doesn't refresh itself is loaded again, and a plain `node` server is started again. Any project with a `dev`
   script can; another way to start goes under `"cairvio": { "live": "…" }` in its `package.json`.
-- **Cairvio itself:** "Change Cairvio" at the bottom of the menu. A live copy runs beside the talk, with made-up projects. "Make it my Cairvio" builds the exe from that copy and installs it.
 - `node beside/run.mjs` starts such a copy by hand, as a page.
 
 ## The look
@@ -100,7 +99,7 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **Pointing sends files, not words.** What you click in your app reaches the agent as a picture and a small file it reads. A page
   could hold the word "done", and only your own words may count as yours.
 - **An app can hand something over.** An app that is open here finds `window.cairvioBeside.tell({ text, picture, where, state })`, for a menu of its own. It becomes a draft in your message box. Only you send it.
-- **A live copy of Cairvio is a page.** `beside/run.mjs` serves the window with Vite and runs the program behind it out of sight, always in practice. Its door (`src/main/door.ts`) is a line to
+- **Cairvio can be looked at as a page, for who builds it.** `node beside/run.mjs` serves the window with Vite and runs the program behind it out of sight, always in practice. Its door (`src/main/door.ts`) is a line to
   the program that started it, not a port, and the exe has no such door.
 - **Feel it in three ways.** In the menu beside the box: one idea becomes three small versions on a card (`src/engine/three-ways.ts`), and the one you take gets built. A game made in an engine gets sketches of the feeling, not three versions of the real game.
   Every card with working versions opens on a stage (`src/renderer/PlayStage.tsx`): one fills the window, 1, 2 and 3 switch while you play, and you press what you like. The way stands behind the # of the page, so nothing has to be sent in or out of a version, and one file with all ways in it goes on in the same moment.

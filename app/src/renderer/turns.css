@@ -1,5 +1,5 @@
-/* who has the computer: at the bottom of the list, above the way to change Cairvio */
-.sidebar > .turns { margin-top: auto; padding-bottom: 10px; } .sidebar > .turns + .own { margin-top: 0; }
+/* who has the computer: at the bottom of the list */
+.sidebar > .turns { margin-top: auto; padding-bottom: 10px; }
 .turns ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0; padding: 0; list-style: none; } .turns li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 0 10px; padding: 6px 10px; } .turns li > :first-child { margin-top: 2px; }
 .turns .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .turns small { display: block; white-space: normal; } .turns li > .button { grid-column: 2; justify-self: start; margin-top: 6px; }
 .turns > p { margin: 2px 10px 0 35px; font-size: 12px; }

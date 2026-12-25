@@ -7,7 +7,7 @@ import { folderOf, readChanges } from '../src/engine/changes';
 import { answers } from '../src/engine/live';
 import { withBeside, withoutPointed, withPointed } from '../src/engine/pointed';
 import { Session, type AgentQuery, type Tools } from '../src/engine/session';
-import { freshen, hasHistory, houseRules, isCairvio, linkPackages, makeFolder, ownPackages, runOnce, saidAddresses, stopRuns, upToDate, wayOf, Workshop } from '../src/engine/workshop';
+import { freshen, houseRules, isCairvio, linkPackages, makeFolder, saidAddresses, wayOf, Workshop } from '../src/engine/workshop';
 import { pack, unpack } from '../src/shared/pack';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -30,15 +30,12 @@ afterEach(() => shop.stopAll());
 describe('a talk beside the open app', () => {
   it('knows how a project shows itself', () => {
     expect(wayOf(project({ scripts: { dev: 'vite' } }))).toEqual({ command: 'npm run dev' });
-    expect(wayOf(project({ scripts: { dev: 'x' }, cairvio: { live: 'node a.mjs', build: 'make', made: 'dist/a.exe' } }))).toEqual({ command: 'node a.mjs', build: 'make', made: 'dist/a.exe' });
-    expect(wayOf(project({ cairvio: { live: 'x', build: 'make', made: '../a.exe' } }))).toEqual({ command: 'x' });
+    expect(wayOf(project({ scripts: { dev: 'x' }, cairvio: { live: 'node a.mjs', } }))).toEqual({ command: 'node a.mjs' });
     expect(wayOf(project({}))).toBeNull();
     // this repo says so itself
     const own = join(import.meta.dirname, '..', '..');
     expect(isCairvio(own)).toBe(true);
-    const unzipped = mkdtempSync(join(tmpdir(), 'cairvio-'));
-    expect([hasHistory(project({})), hasHistory(unzipped)]).toEqual([true, false]);
-    expect(wayOf(own)).toMatchObject({ command: 'node app/beside/run.mjs', made: 'app/dist/Cairvio-Setup.exe' });
+    expect(wayOf(own)).toMatchObject({ command: 'node app/beside/run.mjs' });
   });
   it('gets a folder of its own, with the packages and settings of this computer, and leaves the main one alone', async () => {
     const dir = project({ scripts: { dev: 'node server.mjs' } });
@@ -58,50 +55,27 @@ describe('a talk beside the open app', () => {
     const { folder } = await makeFolder(dir, 'cccc0000');
     expect(readFileSync(join(folder, '.env'), 'utf8')).toBe('KEY=1\r\nLAST=2');
   });
-  it('brings an unused folder up to date, leaves one with work in it alone, and knows when main went on', async () => {
+  it('brings an unused folder up to date, and leaves one with work in it alone', async () => {
     const dir = project({ scripts: { dev: 'x' } });
     const { folder } = await makeFolder(dir, 'dddd0000');
-    expect(await upToDate(dir, folder)).toBe(true);
     writeFileSync(join(dir, 'new.txt'), '1'); git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'c');
-    expect(await upToDate(dir, folder)).toBe(false);
     writeFileSync(join(folder, 'mine.txt'), '1');
     await freshen(dir, folder);
-    expect(await upToDate(dir, folder)).toBe(false);
+    expect(existsSync(join(folder, 'new.txt'))).toBe(false);
     rmSync(join(folder, 'mine.txt'));
     await freshen(dir, folder);
-    expect(await upToDate(dir, folder)).toBe(true);
+    expect(existsSync(join(folder, 'new.txt'))).toBe(true);
   });
-  it('fetches packages where the main folder had none, and links them once it has', async () => {
+  it('links packages once the main folder has them', async () => {
     const dir = project({ name: 'shop', version: '1.0.0' });
     writeFileSync(join(dir, 'package-lock.json'), '{}'); git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'b');
     rmSync(join(dir, 'node_modules'), { recursive: true });
     const { folder } = await makeFolder(dir, 'eeee0000');
     expect(existsSync(join(folder, 'node_modules'))).toBe(false);
-    expect(await ownPackages(folder, process.env, 'node -e "require(\'fs\').mkdirSync(\'node_modules/two\',{recursive:true})"')).toBeNull();
-    expect(existsSync(join(folder, 'node_modules', 'two'))).toBe(true);
     const later = await makeFolder(dir, 'ffff0000');
     mkdirSync(join(dir, 'node_modules', 'one'), { recursive: true });
     await linkPackages(dir, later.folder);
     expect(existsSync(join(later.folder, 'node_modules', 'one'))).toBe(true);
-  });
-  it('ends a build that still runs when the program closes', async () => {
-    const run = runOnce(tmpdir(), 'node -e "setTimeout(()=>{},60000)"', process.env);
-    await new Promise((r) => setTimeout(r, 300));
-    stopRuns();
-    expect(await run).not.toBeNull();
-  });
-  it('gets packages of its own before it becomes a program, and the main ones stay', async () => {
-    const dir = project({ name: 'shop', version: '1.0.0' });
-    writeFileSync(join(dir, 'package-lock.json'), '{}');
-    git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'b');
-    const { folder } = await makeFolder(dir, 'bbbb0000');
-    expect(await ownPackages(folder, process.env, 'node -e "process.exit(1)"')).not.toBeNull();
-    expect(lstatSync(join(folder, 'node_modules')).isSymbolicLink()).toBe(true);
-    expect(await ownPackages(folder, process.env, 'node -e "require(\'fs\').mkdirSync(\'node_modules/two\',{recursive:true})"')).toBeNull();
-    expect(lstatSync(join(folder, 'node_modules')).isSymbolicLink()).toBe(false);
-    expect(existsSync(join(folder, 'node_modules', 'two'))).toBe(true);
-    expect(existsSync(join(dir, 'node_modules', 'one', 'index.js'))).toBe(true);
-    expect(existsSync(`${folder}-packages`)).toBe(false);
   });
   it('falls back on git when Cairvio can’t make the folder', async () => {
     const dir = project({ scripts: { dev: 'x' } });
@@ -145,10 +119,6 @@ describe('a talk beside the open app', () => {
   it('reads the address a program prints', () => {
     expect(saidAddresses('  \x1b[32m➜\x1b[39m  Local:   \x1b[36mhttp://localhost:\x1b[1m5173\x1b[22m/\x1b[39m')).toEqual(['http://localhost:5173/']);
     expect(saidAddresses('see https://vite.dev/ and http://10.0.0.2:5173/')).toEqual([]);
-  });
-  it('gives the last words of a build that failed, and none when it worked', async () => {
-    expect(await runOnce(tmpdir(), 'node -e "console.log(1)"', process.env)).toBeNull();
-    expect(await runOnce(tmpdir(), 'node -e "console.log(\'bad icon\'); process.exit(2)"', process.env)).toBe('bad icon');
   });
   it('works in its own folder, and what comes along is never taken for the person’s words', async () => {
     const own = mkdtempSync(join(tmpdir(), 'cairvio-live-'));

@@ -1,10 +1,10 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { appendFile, copyFile, lstat, mkdir, readFile, realpath, rename, rm, rmdir, symlink, unlink, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises';
 import { connect } from 'node:net';
 import { basename, dirname, join } from 'node:path';
 import { NO_COMMIT } from '../shared/first';
-import { git, mainOf } from './changes';
+import { git } from './changes';
 import { unborn } from './first';
 import { answers, localAddress } from './live';
 import { EARLY, Family, stopped } from './apk-family';
@@ -13,8 +13,8 @@ import type { Leftover } from './leftover';
 import { freePort, opens } from './ports';
 import { runsIn, whose } from './whose';
 
-/** How a project shows itself while it is changed. `build` and `made`: how it becomes a program again, and where that then stands. */
-export interface Way { command: string; /** The address this app always has. What the person saved in it belongs to that. */ port?: number; build?: string; made?: string }
+/** How a project shows itself while it is changed. */
+export interface Way { command: string; /** The address this app always has. What the person saved in it belongs to that. */ port?: number }
 
 /** A project says so itself under "cairvio" in its package.json; otherwise its "dev" script does it. */
 export function wayOf(folder: string): Way | null {
@@ -23,8 +23,7 @@ export function wayOf(folder: string): Way | null {
     const word = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
     const command = word(cairvio?.live) ?? (word(scripts?.dev) ? 'npm run dev' : undefined);
     if (!command) return null;
-    const build = word(cairvio?.build), made = word(cairvio?.made);
-    return { command, ...(build && made && !made.split(/[\\/]/).includes('..') ? { build, made } : {}) };
+    return { command };
   } catch { return null; }
 }
 
@@ -38,9 +37,6 @@ export function standsStill(folder: string, way: Way): boolean {
 
 /** Cairvio's own code, the project that can show Cairvio itself. */
 export const isCairvio = (folder: string) => { try { return (JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) as { name?: string }).name === 'cairvio' && existsSync(join(folder, 'app', 'beside', 'run.mjs')); } catch { return false; } };
-
-/** Whether a folder of its own can be made of it: a copy out of a zip has no history, and git makes nothing of that. */
-export const hasHistory = (folder: string) => existsSync(join(folder, '.git'));
 
 export interface Folder { folder: string; topic: string }
 
@@ -283,55 +279,10 @@ export function endTree({ pid }: ChildProcess, how: NodeJS.Signals = 'SIGTERM') 
   else try { process.kill(-pid, how); } catch { /* gone already */ }
 }
 
-const busy = new Set<ChildProcess>();
-/** Ends what `runOnce` still runs, for when this program closes. */
-export const stopRuns = () => { for (const c of busy) endTree(c); busy.clear(); };
-
-/** Runs one command to its end. Its last words when it didn't work. */
-export const runOnce = (folder: string, command: string, env: NodeJS.ProcessEnv) => new Promise<string | null>((done) => {
-  let said = '';
-  const child = spawn(command, { cwd: folder, shell: true, windowsHide: true, detached: process.platform !== 'win32', env, stdio: ['ignore', 'pipe', 'pipe'] });
-  busy.add(child);
-  const hear = (d: Buffer) => { said = (said + d.toString('utf8')).slice(-8000); };
-  child.stdout!.on('data', hear);
-  child.stderr!.on('data', hear);
-  child.on('error', (e) => { busy.delete(child); done(e.message); });
-  child.on('close', (code) => { busy.delete(child); done(code === 0 ? null : plain(said).trim().split('\n').slice(-12).join('\n') || END); });
-});
-
-/** Where packages are fetched before they go in. */
-export const besideOf = (folder: string) => `${folder}-packages`;
-
 /** The newest of the project's own folder in a folder where nothing was done yet. What is in the way stays as it is. */
 export async function freshen(project: string, folder: string): Promise<void> {
   if ((await git(folder, ['status', '--porcelain'])).trim()) return;
   await git(folder, ['merge', '--ff-only', '-q', (await git(project, ['rev-parse', 'HEAD'])).trim()]);
-}
-/** Whether the folder has all that is on main now. */
-export const upToDate = async (project: string, folder: string) => git(folder, ['merge-base', '--is-ancestor', (await git(project, ['rev-parse', await mainOf(project)])).trim(), 'HEAD']).then(() => true, () => false);
-
-/**
- * Gives a folder packages of its own where it only points at those of the main one. What becomes a program needs them: a packer leaves out
- * what lies behind a link. They are fetched beside it first, so the app goes on running, and the main folder's are never touched.
- */
-export async function ownPackages(folder: string, env: NodeJS.ProcessEnv, install = 'npm ci --no-audit --no-fund'): Promise<string | null> {
-  for (const lock of (await git(folder, ['ls-files', '--', 'package-lock.json', '**/package-lock.json'])).split('\n').filter(Boolean)) {
-    const at = join(folder, dirname(lock)), link = join(at, 'node_modules');
-    const there = await lstat(link).catch(() => null);
-    if (there && !there.isSymbolicLink()) continue;
-    const next = besideOf(folder);
-    await rm(next, { recursive: true, force: true });
-    await mkdir(next, { recursive: true });
-    try {
-      for (const file of ['package.json', 'package-lock.json']) await copyFile(join(at, file), join(next, file));
-      const why = await runOnce(next, install, env);
-      if (why !== null) return why;
-      await mkdir(join(next, 'node_modules'), { recursive: true });
-      if (there) await unlink(link).catch(() => rmdir(link)); // only the link: what it points at stays. Windows can want the second one
-      await rename(join(next, 'node_modules'), link);
-    } finally { await rm(next, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined); }
-  }
-  return null;
 }
 
 /** What the agent has to know once, in a file, because these are not the person's words. */

@@ -82,8 +82,6 @@ interface Props {
   pages?: string[];
   onPlace: (place: Where) => void;
   onFind: () => void;
-  /** Change Cairvio itself while it is open. */
-  onOwn: () => void;
 }
 
 /** The group and what is under it. A press on a part shows only that one, a press on top shows everything again. */
@@ -110,7 +108,7 @@ function Tree({ linked, project, sessions, whole, onWhole, onLinked }: Pick<Prop
   );
 }
 
-export function Sidebar({ projects, project, unmade, start, onStart, linked, onLinked, under, whole, onWhole, sessions, openId, onProject, onAdd, onThrow, binned, onBin, onOpen, onPage, onShut, place, pages, onPlace, onFind, onOwn }: Props) {
+export function Sidebar({ projects, project, unmade, start, onStart, linked, onLinked, under, whole, onWhole, sessions, openId, onProject, onAdd, onThrow, binned, onBin, onOpen, onPage, onShut, place, pages, onPlace, onFind }: Props) {
   const letter = (name: string) => <span className="letter" aria-hidden="true">{name[0]?.toUpperCase()}</span>;
   const near = inSight(sessions, project.path, linked), seen = near.filter((s) => !s.closed), shut = near.filter((s) => s.closed).sort((a, b) => b.closed! - a.closed!);
   // what waits in another project is only said in this list, and a dot on its button says that there is something
@@ -172,7 +170,6 @@ export function Sidebar({ projects, project, unmade, start, onStart, linked, onL
         </details>
       )}
       <Turns />
-      <button className="row own" title="Change this program while it is open" onClick={onOwn}><Icon name="change" /><span className="name">Change Cairvio</span></button>
     </nav>
   );
 }

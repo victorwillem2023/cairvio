@@ -595,8 +595,7 @@ iframe { border: 0; display: block; transform-origin: 0 0; background: #fff; col
 .menupic .old { opacity: .55; } .menupic .bubble > path:first-child { fill: #1f4a80; stroke: var(--blue); } .menupic .bubble .words { stroke: #dbe8fb; }
 @media (max-width: 1000px) { .menupic { flex-basis: 190px; } }
 /* Changing an app while it is open. */
-.make { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 14px; border-bottom: 1px solid var(--line); } .make > .soft { flex: 1 1 200px; } .make details { flex: 1 0 100%; } .make pre { max-height: 180px; overflow: auto; white-space: pre-wrap; }
-.sidebar:has(> .own) { display: flex; flex-direction: column; } .sidebar > * { flex: none; } .sidebar > .own { width: auto; margin-top: auto; color: var(--dim); } .sidebar > .own:hover { color: inherit; }
+.sidebar:has(> .turns) { display: flex; flex-direction: column; } .sidebar > * { flex: none; }
 .shell:has(.live) :is(.notice.over, .thrown) { left: 16px; max-width: 280px; flex-wrap: wrap; transform: none; } .notice.over { position: fixed; z-index: 6; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: 560px; }
 /* at the bottom it would lie over the box to type in; beside an app there is only room at the left */
 .notice.over.opened { top: 20px; bottom: auto; } .shell:has(.live) .notice.over.opened { top: auto; bottom: 24px; }

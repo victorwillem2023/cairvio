@@ -17,9 +17,7 @@
     "typecheck": "node scripts/typecheck.mjs"
   },
   "cairvio": {
-    "live": "node app/beside/run.mjs",
-    "build": "npm --prefix app run exe",
-    "made": "app/dist/Cairvio-Setup.exe"
+    "live": "node app/beside/run.mjs"
   },
   "engines": {
     "node": ">=24"

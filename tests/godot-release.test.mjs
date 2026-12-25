@@ -1,28 +1,15 @@
 // What makes a Godot game ready for players (templates/plugins/godot/skills): saves, text, controls and colours.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import test from 'node:test';
 import { colourAt, compare, readPng, sheet } from '../templates/plugins/godot/skills/controls/colours.mjs';
 import { canChange, inActions, inCode, onScreens } from '../templates/plugins/godot/skills/controls/controls.mjs';
 import { elsewhere, lost } from '../templates/plugins/godot/skills/saves/saves.mjs';
 import { screensIn, screensOf, trouble } from '../templates/plugins/godot/skills/translate/fits.mjs';
 import { look, rowsOf } from '../templates/plugins/godot/skills/translate/loose.mjs';
-
-const skills = join(import.meta.dirname, '../templates/plugins/godot/skills');
-const engine = [process.env.GODOT, ...(process.env.PATH ?? '').split(delimiter).map(d => join(d, 'godot'))].find(f => f && existsSync(f)), NONE = { skip: !engine && 'there is no Godot here' };
-/** A small game with these files, gone after the test. */
-function game(t, files, config = '') {
-  const dir = mkdtempSync(join(tmpdir(), 'godot-release-')), root = join(dir, 'game');
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const all = { 'project.godot': `config_version=5\n[application]\nconfig/name="Coin Quest"\nrun/main_scene="res://main.tscn"\n${config}`, ...files };
-  for (const [f, text] of Object.entries(all)) { mkdirSync(dirname(join(root, f)), { recursive: true }); writeFileSync(join(root, f), text); }
-  return root;
-}
-const run = (script, ...args) => { const r = spawnSync(process.execPath, [join(skills, script), ...args], { encoding: 'utf8', env: { ...process.env, GODOT: engine ?? '' } }); return { ...r, said: r.stdout + r.stderr }; };
-const scene = (type, rest = '') => `[gd_scene format=3]\n[ext_resource type="Script" path="res://main.gd" id="1"]\n[sub_resource type="LabelSettings" id="b"]\nfont_size = 48\n[node name="Main" type="${type}"]\nscript = ExtResource("1")\n${rest}`;
+import { engine, game, NONE, run, scene } from './godot-game.mjs';
 
 test('a save lost something only when what was there is gone or different', () => {
   assert.deepEqual(lost({ coins: 3, bag: ['key'], at: { x: 0.1 } }, { coins: 3, bag: ['key', 'map'], at: { x: 0.1 + 1e-9 }, new: 1 }), []);

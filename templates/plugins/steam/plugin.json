@@ -1,0 +1,31 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "steam",
+  "version": "1.0.0",
+  "description": "Your agent prepares a game for Steam: it checks the finished game, the pictures and the texts of the store page, writes the files for Steam's own upload program, and says by which day each step has to be done. You keep the account, the payment and the button that releases it.",
+  "license": "MIT",
+  "extensions": {
+    "com.cairvio": {
+      "title": "Steam",
+      "use": "A game ready for sale on Steam",
+      "by": "Cairvio",
+      "web": "https://partner.steamgames.com/doc/gettingstarted",
+      "needs": [
+        {
+          "name": "Node.js",
+          "least": "22",
+          "web": "https://nodejs.org/",
+          "programs": ["node"]
+        }
+      ],
+      "untried": "Uploading to a real Steam account.",
+      "also": "To upload you need a Steamworks account, which costs $100 for each game, and Steam's own SDK.",
+      "when": {
+        "says": "The owner wants to sell or publish their game on Steam.",
+        "words": ["on steam", "to steam", "for steam", "steam page", "steam release", "steamworks", "steam store", "steam deck", "steam demo", "steam next fest", "op steam", "naar steam", "voor steam", "steampagina"],
+        "not": ["steam engine", "steam train", "steam boiler", "log in with steam", "sign in with steam", "inloggen met steam", "stoomtrein"],
+        "game": true
+      }
+    }
+  }
+}

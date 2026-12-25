@@ -170,7 +170,7 @@ func _drawn(after: String) -> void:
 	while top and top.get_child_count() == 1:
 		top = top.get_child(0)
 	var parts := []
-	for part in top.get_children() if top else []:
+	for part in top.get_children() if top and not job.get("whole") else []:
 		if parts.size() == 20:
 			break
 		if not (part is Node3D or part is CanvasItem or part is CanvasLayer) or not part.visible:

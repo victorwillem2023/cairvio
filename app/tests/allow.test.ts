@@ -367,16 +367,15 @@ describe('a change that reaches further', () => {
     expect(sent).toHaveLength(before);
     const rules = await until('reach');
     expect(rules.title).toBe('This makes 2 rules looser');
+    expect(rules.kind === 'reach' && rules.choices.map((c) => c.label)).toEqual(['Allow it', 'Put it back']);
     await s.answer(rules.id, ['type']);
     expect(typed).toBe(1);
-    await s.answer(s.view().question!.id, ['done']);
-    expect(s.view().question).toMatchObject({ kind: 'reach', title: 'Your yes isn’t there yet' });
+    // Cairvio looks whether it worked, and says so when it didn't
+    expect(s.view().question).toMatchObject({ kind: 'reach', title: 'That didn’t work: some rules are still not accepted' });
     expect(sent).toHaveLength(before);
-    // a closed terminal can be opened again
+    open = [];
     await s.answer(s.view().question!.id, ['type']);
     expect(typed).toBe(2);
-    open = [];
-    await s.answer(s.view().question!.id, ['done']);
     await vi.waitFor(() => expect(sent).toHaveLength(before + 1), { timeout: 10_000 });
     expect(String(sent.at(-1)!.message.content)).toContain('loosened-ok.json');
     s.close();

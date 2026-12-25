@@ -1,3 +1,4 @@
+import { PULL_NOTE } from '../shared/pull';
 import type { Linked, SessionInfo } from '../shared/types';
 
 type Of = Pick<SessionInfo, 'project' | 'state' | 'closed'>;
@@ -25,5 +26,6 @@ export function note(s: SessionInfo): string {
   const at = s.stages.at(-1);
   // work without a plan, and work that goes on after its commit, changes files without a new stage
   if (s.state === 'working' && s.loose && (!at || at === 'plan' || at === 'commit' || at === 'push')) return STAGE.build;
+  if (s.pull && s.landed !== 'main' && s.state !== 'working' && !s.loose) return s.pull.lost ? 'Can’t see it on GitHub' : PULL_NOTE[s.pull.state];
   return at ? STAGE[at] : s.state === 'working' ? 'Making a plan' : '';
 }

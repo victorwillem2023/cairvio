@@ -31,7 +31,7 @@ with their own change.
 - **Talk on the card**: a question about a card is a comment on it, not a chat message, so the next person finds it.
 
 ## Review between people
-- Team projects use `session.flow` set to `"pr"`. Run `npm run protect` at setup and again after upgrading from checks alone.
+- Team projects use `session.flow` set to `"pr"` (`cairvio code --work pull-request --approval yes`). Run `npm run protect` at setup and again after upgrading from checks alone.
   It requests a passing gate and one approval on GitHub. New commits dismiss stale approvals.
 - `--finish` publishes the branch. After checks and approval, use `node workflow/scripts/session.mjs --merge <topic>`.
   If GitHub cannot confirm approval, check the repository rules with the owner. A queued merge keeps the session until it lands.

@@ -14,6 +14,8 @@ export const EXAMPLES: Example[] = [
   { name: 'an adventure with people who talk', moment: 'start', text: 'An adventure game about a lighthouse keeper with a secret, where you talk to people in the village', must: 'story' },
   { name: 'a card with quests', moment: 'card', text: 'Quests from the villagers', about: 'A small farm game', game: true, must: 'story' },
   { name: 'a Dutch game with a tale', moment: 'start', text: 'Een spelletje met een verhaal over een verdwenen boot, met personages en keuzes', must: 'story' },
+  { name: 'a game with monsters to design', moment: 'start', text: 'A cosy game with a brave knight and three friendly monsters', must: 'characters' },
+  { name: 'a new villager', moment: 'card', text: 'A baker who walks around, as a new character', about: 'A 3D farm game', files: GODOT, game: true, must: 'characters' },
   { name: 'a puzzle game', moment: 'start', text: 'A puzzle game where you slide blocks until the colours match', not: ['story', 'unity', 'unreal', 'scans', 'blender'] },
   { name: 'a recipe app with stories in its name', moment: 'card', text: 'Show the story behind each recipe', about: 'A recipe app', not: 'all' },
   { name: 'a game without a story, said so', moment: 'start', text: 'A quick racing game, no story, just one track', not: ['story'] },
@@ -23,6 +25,11 @@ export const EXAMPLES: Example[] = [
   { name: 'a dialog in an app', moment: 'card', text: 'A dialog that asks before you delete', about: 'A planner', not: 'all' },
   { name: 'a plot that is a chart', moment: 'start', text: 'An app that makes a plot of my running times', not: 'all' },
   { name: 'a game that says it has none', moment: 'start', text: 'Een spelletje zonder verhaal, alleen blokjes stapelen', not: ['story'] },
+  // Balance
+  { name: 'a game that is too hard', moment: 'card', text: 'The last waves are too hard, make them easier', about: 'A tower game', files: GODOT, game: true, must: 'balance' },
+  { name: 'a menu in a Godot game', moment: 'card', text: 'A menu with a start button', about: 'A sailing game', files: GODOT, game: true, not: ['balance', 'characters', 'story'] },
+  { name: 'a game made in Unity that is too easy', moment: 'card', text: 'It is too easy to win', about: 'A racing game', files: UNITY, game: true, not: ['balance'] },
+  { name: 'the balance on an account', moment: 'card', text: 'Show the account balance on top', about: 'A budget app', not: 'all' },
   // Music and sounds
   { name: 'a game that is still silent', moment: 'card', text: 'Add music and sound effects', about: 'A jumping game', game: true, must: 'music' },
   { name: 'Dutch sounds', moment: 'card', text: 'Geluiden bij het springen', about: 'Een springspel', game: true, must: 'music' },
@@ -45,6 +52,16 @@ export const EXAMPLES: Example[] = [
   { name: 'an engine a game is made with already', moment: 'card', text: 'A boss that throws rocks', about: 'A jumping game', files: GODOT, game: true, must: 'godot', not: ['unity', 'unreal'] },
   { name: 'a Dutch platformer', moment: 'start', text: 'Een platformspel met vijanden', must: 'godot', not: ['story'] },
   { name: 'a game that never says it is one', moment: 'start', text: 'A metroidvania about a fox', must: 'godot' },
+  // Shorts and ads
+  { name: 'a trailer for an app', moment: 'card', text: 'Make a trailer of the app for TikTok', about: 'A route planner', must: 'shorts' },
+  { name: 'a Dutch promo', moment: 'card', text: 'Een promofilmpje om te laten zien wat het kan', about: 'Een app voor recepten', must: 'shorts' },
+  { name: 'a promo video at the end', moment: 'work', text: 'The landing page is done, now a short promo video for it', about: 'A planner', must: 'shorts' },
+  { name: 'an app about films', moment: 'card', text: 'Show the trailer of each movie', about: 'A film list', not: 'all' },
+  { name: 'a code for a discount', moment: 'card', text: 'A promo code at the checkout', about: 'A shop', not: 'all' },
+  { name: 'signing in with another app', moment: 'card', text: 'Sign in with TikTok', about: 'A planner', not: 'all' },
+  { name: 'a trailer behind a bicycle', moment: 'card', text: 'Say whether a trailer for the dog fits on the path', about: 'A cycling route planner', not: ['shorts'], reads: true },
+  { name: 'an app that shows ads', moment: 'card', text: 'Show an ad below the list', about: 'A planner', not: 'all' },
+  { name: 'something that is short', moment: 'card', text: 'A shorter text on the start screen', about: 'A planner', not: 'all' },
   // Words that only look right
   { name: 'a kitchen blender', moment: 'card', text: 'A recipe for the blender', about: 'A recipe app', not: 'all' },
   { name: 'how hard it is', moment: 'card', text: 'Difficulty levels: easy and hard', about: 'A puzzle game', game: true, not: ['levels'] },

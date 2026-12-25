@@ -2,14 +2,15 @@
 // Plays a Godot game without the person: to look at it at any spot, or many whole games in seconds to see how hard it is.
 //   node play.mjs look <folder with project.godot> Right:2 Right+Space:0.5 wait:1 go:300 by:careful:3 click:0.5,0.4 turn:engine=1.2
 //   node play.mjs runs <folder with project.godot> --by careful,bold --turn engine=0.8,1,1.2 --times 5
+//   node play.mjs who <folder with project.godot>     the players its play.gd has, and what stands where, as JSON
 //   node play.mjs speed <folder with project.godot> by:careful:30     the slowest moments, and what costs the most to draw
 //   node play.mjs scene scene.json picture.png [--scans <folder with fetched models>] [--size 1280x720]     a scene written down as data, scene.gd says how
 // Nothing the person saved in the game is read or changed. It needs Godot 4.5 or newer.
 import { spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { availableParallelism, homedir, tmpdir } from 'node:os';
-import { delimiter, join, resolve } from 'node:path';
+import { delimiter, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const win = process.platform === 'win32';
@@ -76,6 +77,12 @@ export const clear = dir => { rmSync(dir, { recursive: true, force: true, maxRet
 process.on('exit', () => { running.forEach(end); for (const dir of places) try { clear(dir); } catch { /* still held */ } });
 for (const how of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(how, () => process.exit(1));
 
+/** A program that shows the rounds holds this line open. Once it lets go, or is gone, the games end here and take their folders along: Windows has no gentler way to ask. */
+export function heldBy() {
+  process.stdin.on('close', () => process.exit(1)).on('error', () => process.exit(1)).resume();
+  process.stdin.unref?.();
+}
+
 /** The memory of a program and what it started, in MB. 0 when the computer doesn't say. */
 function memory(pid) {
   const say = (p, a) => spawnSync(p, a, { encoding: 'utf8', windowsHide: true }).stdout ?? '';
@@ -119,12 +126,59 @@ function withSettings(home) {
   for (const f of existsSync(from) ? readdirSync(from) : []) if (/^editor_settings-.*\.tres$/.test(f)) { mkdirSync(join(home, to), { recursive: true }); copyFileSync(join(from, f), join(home, to, f)); }
 }
 
+/** What stands in a lock, or null when it is gone or held for a moment. */
+const inLock = lock => { try { return readFileSync(lock, 'utf8'); } catch { return null; } };
+const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+/** Takes away a lock nobody works with any more. Only one at a time may, and only that very lock: the next one is somebody's. */
+function free(lock, was) {
+  const claim = `${lock}.free`;
+  try { writeFileSync(claim, '', { flag: 'wx' }); } catch { try { if (Date.now() - statSync(claim).mtimeMs > 10_000) rmSync(claim, { force: true }); } catch { /* it just went */ } return; }
+  try { if (inLock(lock) === was) rmSync(lock, { force: true }); } finally { rmSync(claim, { force: true }); }
+}
+/** One at a time takes in the files of a game: two at once write through each other. */
+async function alone(lock, run) {
+  const mine = `${process.pid} ${randomUUID()}`;
+  let seen = '', still = 0;
+  for (let odd = 0; ;) {
+    // Windows refuses a file for a moment while another lets go of it
+    try { writeFileSync(lock, mine, { flag: 'wx' }); break; } catch (e) { if (e.code !== 'EEXIST' && ++odd > 10) throw e; }
+    const was = inLock(lock);
+    let beat = 0;
+    try { beat = statSync(lock).mtimeMs; } catch { /* it just went */ }
+    still = seen === `${was} ${beat}` ? still + 1 : 0;
+    seen = `${was} ${beat}`;
+    // whoever works with it touches it every few seconds. One without a sign of life for half a minute is gone, also when its number now belongs to another program
+    if (was !== null && ((was && !alive(Number(was.split(' ')[0]))) || still > 150)) free(lock, was);
+    await new Promise(r => setTimeout(r, 200));
+  }
+  const letGo = () => { if (inLock(lock) === mine) rmSync(lock, { force: true }); };
+  const beat = setInterval(() => { try { utimesSync(lock, new Date(), new Date()); } catch { /* held for a moment */ } }, 3000);
+  process.on('exit', letGo);
+  try { return await run(); } finally { clearInterval(beat); process.off('exit', letGo); letGo(); }
+}
+
+/** Has Godot take in new files and class names, when something changed. */
+export async function ready(root) {
+  const own = join(root, '.godot'), mark = join(own, 'play.txt'), taken = print => existsSync(mark) && readFileSync(mark, 'utf8') === print;
+  if (taken(printOf(root))) return;
+  // before Godot fills it, so that it never lands in a commit
+  mkdirSync(own, { recursive: true });
+  writeFileSync(join(own, '.gitignore'), '*\n');
+  await alone(join(own, 'play.lock'), async () => {
+    const print = printOf(root);
+    if (taken(print)) return; // the one before did it
+    const { text, code, late } = await away((home, env) => { withSettings(home); return start(godot(), ['--headless', '--path', root, '--import'], { limit: 600_000, env }); });
+    if (late || code) throw Error(`Godot could not take in the files of the game.\n${text.trim().split('\n').slice(-12).join('\n')}`);
+    writeFileSync(mark, print);
+  });
+}
+
 /** Starts the game once with a job for play.gd. */
-async function playOnce(root, job, { limit, most, web = false, size = '1280x720', script = 'play.gd' }) {
+export async function playOnce(root, job, { limit, most, web = false, size = '1280x720', script = 'play.gd' }) {
   return away(async (_home, own) => {
     // without a screen there is a stand-in for one on Linux, where nobody's mouse is
     const screen = Boolean(win || process.platform === 'darwin' || process.env.DISPLAY || process.env.WAYLAND_DISPLAY);
-    let program = godot(), args = ['--path', root, '--fixed-fps', '60', '--disable-vsync', '--script', join(fileURLToPath(new URL('.', import.meta.url)), script)];
+    let program = godot(), args = ['--path', root, '--fixed-fps', '60', '--disable-vsync', '--script', isAbsolute(script) ? script : join(fileURLToPath(new URL('.', import.meta.url)), script)];
     if (!job.pictures) args = ['--headless', ...args];
     else {
       args = ['--audio-driver', 'Dummy', '--windowed', '--resolution', size, ...(screen ? ['--position', '-9000,-9000'] : []), ...(web ? ['--rendering-method', 'gl_compatibility'] : []), ...args];
@@ -183,7 +237,7 @@ export function slow(plays) {
   return out;
 }
 
-const USE = 'Use: node play.mjs look <folder> [steps] [--web] [--size 1280x720] [--out folder], or node play.mjs speed <folder> steps [--web], or node play.mjs runs <folder> [--by way,way] [--turn key=1,2] [--times 5] [--most 300] [--from spot]. All: [--scene res://x.tscn] [--helper play.gd] [--seed 1].';
+const USE = 'Use: node play.mjs look <folder> [steps] [--web] [--size 1280x720] [--out folder], or node play.mjs speed <folder> steps [--web], or node play.mjs runs <folder> [--by way,way] [--turn key=1,2] [--times 5] [--most 300] [--from spot] [--each], or node play.mjs who <folder>. All: [--scene res://x.tscn] [--helper play.gd] [--seed 1].';
 async function main([what, folder, ...rest]) {
   if (what === 'where') { console.log(godot()); return; }
   if (what === 'scene') {
@@ -196,15 +250,16 @@ async function main([what, folder, ...rest]) {
     console.log([resolve(list[1]), ...trouble.map(t => `- ${t}`)].join('\n'));
     return;
   }
-  if (!['look', 'speed', 'runs'].includes(what) || !folder) throw Error(USE);
+  if (!['look', 'speed', 'runs', 'who'].includes(what) || !folder) throw Error(USE);
+  if (process.env.CAIRVIO_HELD) heldBy();
   const root = resolve(folder);
   if (!existsSync(join(root, 'project.godot'))) throw Error(`There is no project.godot in ${root}.`);
-  const o = { turn: [] }, steps = [], known = what === 'look' ? ['web', 'size', 'out'] : what === 'speed' ? ['web'] : ['by', 'turn', 'times', 'most', 'from'];
+  const o = { turn: [] }, steps = [], known = what === 'look' ? ['web', 'size', 'out'] : what === 'speed' ? ['web'] : what === 'who' ? [] : ['each', 'by', 'turn', 'times', 'most', 'from'];
   for (let i = 0; i < rest.length; i++) {
     const name = /^--(.+)$/.exec(rest[i])?.[1];
-    if (!name) { if (what === 'runs') throw Error(`"${rest[i]}" isn't known here. ${USE}`); steps.push(stepOf(rest[i])); continue; }
+    if (!name) { if (what === 'runs' || what === 'who') throw Error(`"${rest[i]}" isn't known here. ${USE}`); steps.push(stepOf(rest[i])); continue; }
     if (![...known, 'scene', 'helper', 'seed'].includes(name)) throw Error(`--${name} isn't known here. ${USE}`);
-    if (name === 'web') { o.web = true; continue; }
+    if (name === 'web' || name === 'each') { o[name] = true; continue; }
     const value = rest[++i];
     if (value === undefined) throw Error(`--${name} needs something after it.`);
     if (name === 'turn') o.turn.push(value); else o[name] = value;
@@ -220,15 +275,14 @@ async function main([what, folder, ...rest]) {
     for (const f of ['state', 'by']) if (!new RegExp(`^func ${f}\\(`, 'm').test(code)) throw Error(`${helper} has no func ${f}.`);
   }
 
-  // Godot has to know new files and class names first
-  const own = join(root, '.godot'), mark = join(own, 'play.txt'), print = printOf(root);
-  if (!existsSync(mark) || readFileSync(mark, 'utf8') !== print) {
-    // before Godot fills it, so that it never lands in a commit
-    mkdirSync(own, { recursive: true });
-    writeFileSync(join(own, '.gitignore'), '*\n');
-    const { text, code, late } = await away((home, env) => { withSettings(home); return start(godot(), ['--headless', '--path', root, '--import'], { limit: 600_000, env }); });
-    if (late || code) throw Error(`Godot could not take in the files of the game.\n${text.trim().split('\n').slice(-12).join('\n')}`);
-    writeFileSync(mark, print);
+  await ready(root);
+  const own = join(root, '.godot');
+
+  if (what === 'who') {
+    const { ours, wrong } = await playOnce(root, { ...job, pictures: false, who: true }, { limit: 60_000 }), who = ours.find(x => x.kind === 'who');
+    if (wrong.length || !who) throw Error(wrong[0] ?? 'The game ended by itself before it was over.');
+    console.log(JSON.stringify(who.what));
+    return;
   }
 
   if (what === 'look') {
@@ -278,7 +332,11 @@ async function main([what, folder, ...rest]) {
       got.errors.forEach(e => errors.add(e));
       const run = got.ours.find(x => x.kind === 'run');
       if (got.wrong.length || !run) wrong.push(...(got.wrong.length ? got.wrong : ['A game ended by itself before it was over.']));
-      else one.g.runs.push(run.what);
+      else {
+        one.g.runs.push(run.what);
+        // for a program that shows the rounds while they come in
+        if (o.each) console.log(`@round ${JSON.stringify({ by: one.g.by, turns: Object.fromEntries(one.g.turns), seed: one.seed, ...run.what })}`);
+      }
     }
   }));
   if (wrong.length) throw Error([wrong[0], ...errors].join('\n'));

@@ -39,6 +39,7 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   checks and phases, so the window can't know a check the gate doesn't. The file keeps only what you chose yourself, also when you go to another phase. Saving commits that
   one file on main, because sessions start from there, and undoes itself when git refuses. "How it goes" runs commands that only read, and
   draws the answer. What it doesn't recognise is shown whole, with everyday names in place of the commands.
+- **The message box holds only your words**, with the plus, Point and the send button. How freely the agent works, which model it uses and what your words become stand on a line under it (`under` in `Composer.tsx`), so a long text keeps the whole width.
 - **What the agent can do has one list.** `src/shared/skills.ts` names each skill in everyday words, and says where it is offered: on a card, beside the box
   under the board and in Search. A press starts a session with it. `src/shared/plain.ts` holds the everyday name of every command, and the window
   shows that name instead of the command: what a button sends to the agent stays the same, and what you typed stays as you typed it. Switching an extra on or off goes the same way, so you see the change before it is committed.
@@ -48,16 +49,19 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 ### From plan to handed over
 
 - **New work starts with three lines.** What it is for, what good looks like, and what it must not become. The agent fills them in and goes straight on (`src/engine/brief.ts`). Press a line to correct it; small changes get none, and neither does work another agent takes over halfway.
+- **A project has the same three lines.** They stand once, under "In short" in `docs/PRODUCT.md`, and on the project page as "What this project is" (`src/engine/compass.ts`). Saving commits only that page, and only when nobody else has changes in it. Every agent hears them when it starts. When a new idea clearly goes against a line, it says so once on a card with something that would fit; "Build it as I said" always works.
 - **A plan can still change.** Before you say yes you can see three ways it can look, and after it you can take one point back ("Change something in it"). An
   agent that only reads offers other ways. What you pick travels as a file, and the code is read back against the changed plan.
 - **More than one question under "Needed from you" gets an answer each**, a button or a few words, and they go in one message (`askFrom` and `answersTo` in `src/engine/ask.ts`).
 - **An agent can make a card for the chat, out of Cairvio's own blocks**: text, points, a picture, a choice (with its advice picked already) and a question to type at (`src/engine/chatcards.ts`). It writes the card as words in a file of its session, so
   every agent can, and the window draws it. A card has one of two buttons, and an agent can't make others: "Add to the board", for something new you bring up in the middle of other work, and "Send my answer". What you send stands between quotes,
   so a card never counts as your yes to a commit or a push. Pictures come only from the folder of that session. The idea is that of A2UI; its own library isn't used, because it brings a second way of drawing and older packages.
+- **Something new you ask for gets a talk of its own.** The agent answers in a line and writes a card with `asked`; Cairvio puts it on the board and starts it by itself (`src/engine/followup.ts`, `src/main/followup.ts`). It waits while what it builds on isn't on main, while your plan is tight or while all places are taken. "Keep it here" brings it back. What is new and what stays is said in one place, `OWN_WORK` and `SAME_WORK` in `src/shared/followup.ts`.
+- **The same goes for something big in the bar on Godot.** The quick one may answer with a `card`; the bar asks once, and after a press the card waits until the open game is committed and on main, because its copy starts from there (`src/engine/barcards.ts`, `src/main/barcards.ts`). "Switch to it" puts that copy's Godot in the place of the open one, which steps aside, and the bar names the version.
 - **The code is read back.** After planned work is handed over, a fresh agent that can only read files says what the change does,
   without knowing what you asked. Only then it is laid beside your words and the plan. A difference becomes a question that comes
   before "done". It reads each version of the code once, on your own plan.
-- **The other agent can check the work.** "Let Codex check it" stands under what changed, or "Let Claude check it" when Codex built it. That agent
+- **The other agent can check the work.** "Let Codex check it" stands under the agent's last words once the work stands still, or "Let Claude check it" when Codex built it. That agent
   gets the change and what you asked, can only read, and lists what is wrong. You tick what goes back; the list travels as a file, because
   another agent wrote it. It never starts by itself, since it uses that agent's plan.
 - **A change can show itself.** "See how it works" lets a fresh agent follow the change through the code and give back a few steps: what goes from where to where,
@@ -85,6 +89,8 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **An app can hand something over.** An app that is open here finds `window.cairvioBeside.tell({ text, picture, where, state })`, for a menu of its own. It becomes a draft in your message box. Only you send it.
 - **A live copy of Cairvio is a page.** `beside/run.mjs` serves the window with Vite and runs the program behind it out of sight, always in practice. Its door (`src/main/door.ts`) is a line to
   the program that started it, not a port, and the exe has no such door.
+- **Feel it in three ways.** In the menu beside the box: one idea becomes three small versions on a card (`src/engine/three-ways.ts`), and the one you take gets built. A game made in an engine gets sketches of the feeling, not three versions of the real game.
+  Every card with working versions opens on a stage (`src/renderer/PlayStage.tsx`): one fills the window, 1, 2 and 3 switch while you play, and you press what you like. The way stands behind the # of the page, so nothing has to be sent in or out of a version, and one file with all ways in it goes on in the same moment.
 - **Try a look on your app.** "Try a look" lays a whole style over the app that is open, such as pixel art or a foggy evening, blends two of them, or makes one of your own words with Claude (`src/main/style.ts`,
   `src/engine/style-*.ts`). It works on the colours in your app's style, and on its corners, shadows and letters; pictures, maps and games stay as they are. Nothing in your app changes: closing it takes the style off.
   It says which text on the screen gets hard to read. "Make this my look" has your agent build it, with a picture of before and after. The letters it tries are free (OFL).
@@ -135,6 +141,8 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   the first time a scene uses them, by name only, and then stay on this computer. All of it is CC0: free to use, change and sell. "Build this" hands the session the scene, two pictures and the code that made its things and its light.
 - **A model of your own** (from Blender, for example) is a `.glb` in `~/.cairvio/models`. `src/engine/models.ts` finds it by its file name, and refuses
   one that is over 30 MB or has files beside it.
+- **Effects and materials** (`src/engine/effects.ts`, `src/engine/clips.ts`) stand on the shelf of parts as kinds of their own, for games in Godot. Their preview is always a film by Godot, never a drawing: `film.mjs` of the
+  Godot tool makes it in an empty game, `Clips` keeps it by what is in the files, the version of Godot and the way the game draws, and gives the older one, marked, while a new one is made. `data.mjs` refuses anything that could run.
 - **Your shelf** (`src/engine/keep.ts`) keeps things and materials from scenes, in the program's own folder and for all projects.
   Each is a small scene of its own, so it is checked and shown the same way.
 - **A sprite is a drawing too.** Its file (`src/shared/sprite.ts`) holds each picture as rows of letters, one for each pixel, so an agent can
@@ -167,6 +175,8 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **A Godot game works there too**, as its web export. The free Godot tool has a small server for it (`templates/plugins/godot/skills/godot/preview.mjs`)
   that exports the game again when a file changed. Tried with Godot 4.8, with and without threads, on Linux. A Unity or Unreal project is seen as a game,
   but nothing here makes it into a page yet.
+- **A sound has one name.** It is `sounds/<name>.wav` in the game (`game/sounds/` when Godot's project stands in `game/`), with its notes in a `.json` beside it, and scenes of the story and the code both say that name. So another sound for the same moment only replaces the file. `src/engine/sounds.ts` finds who says it,
+  has an agent write three as notes, and turns those into sound with the script of the Music plugin (`tune.mjs`). It never writes over a file that wasn't made here or that somebody changed. The Sounds page is `src/renderer/Sounds.tsx`; the choice on a scene is in `SoundPick.tsx`. In Godot `sounds.gd` of that plugin plays them.
 - **The real program opens with a bar on top.** "Open in Godot" starts the editor on the session's own files. `src/engine/atop.ts` is everything without a window, `src/main/atop.ts` the bar, and `templates/bars/godot` the
   add-on that reads and changes the open level. They talk through files in a folder of the program's own, so no port is opened. Claude gets the level as data and no tools, and gives back a list of plain changes: no code and no files
   can be in it. The add-on checks the whole list first and does it as one step to undo. What has to be made goes to the agent of the session (`fromBar`), never as words of the person that could be a yes. That one makes new files and writes `godot-ready.json`; only a list from there may name files of the game. While Godot is open, Claude in the chat can't write that game's levels with its own editing tools, because Godot would wipe that out. The level is saved before and after each change and whenever Cairvio gets the focus (`keep`), never over a change from outside, with the last twenty files in the notes of the session. Going there minimizes Cairvio when both lie over each other (`src/main/aside.ts`, for every program).
@@ -200,15 +210,19 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **Two sessions in one place.** `src/engine/beside.ts` lets git try the merge of two sessions on commits nothing points at. Only a real clash is
   asked about, once, and you say who goes first.
 - **Newer versions come to you.** `src/engine/packages.ts` reads the packages of a project from main, and asks npm, and GitHub for your own repos, what is
-  newer and which versions have a known security hole. "What's next" and the end of a finished timeline show it as one folded line. Cairvio's own
+  newer and which versions have a known security hole. The end of a finished timeline shows it as one folded line, and "What's next" in its one box. Cairvio's own
   rules (`updates.mjs`) say what is a small step and what needs a look, and a changed licence always needs one. A version waits a week, unless it closes a hole.
   A press starts a session with the list as a file, so your tests run and it waits for your yes. "Not now" lasts until there is something newer. It knows npm packages in
   the `package.json` at the top of a project; it sends their names and versions to npm, never those of another registry.
+- **What is good to know about a project is one box** (`GoodToKnow.tsx`), above the board and made like the one at the end of the work. A package with a known security hole has a line of its own there, on top, and
+  "Not now" on the other updates leaves it. All else waits behind "Good to know": a design review, updates, something you keep saying, a plugin. Something new to tell about a project goes in there. With nothing to say there is no box.
 - **Taking back is a new change.** "Shipped lately" under the board lists what went to main and what was built on it since. Taking one back starts
   a session that undoes it as a new change, with its own plan, checks and your yes.
 - **Healthy code is asked about where you decide anyway.** Before you say yes to a plan, you hear when it lands in a spot that
   Cairvio warns about. After the work, the timeline shows whether the change made the code simpler or more tangled, measured from
-  git with Cairvio's own rules on both sides of the change. "What's next" recommends one design review at a time, only on numbers
+  git with Cairvio's own rules on both sides of the change. That stands at the end too (`src/shared/ending.ts`), only about the code as it is now:
+  a warning in the bar on top when something got worse, one quiet line when not, and nothing while the agent works. After the commit it is a folded line in the talk.
+- **The end is one box** (`Ending.tsx`): what you asked for and who can check it, a line each. Code that got worse stands in the bar on top, with "Make it simpler" and "Why?"; while something else goes first there it waits with the rest. All else waits behind "Good to know", so something new for the end goes in there. After the commit one thing is offered at a time (`offerNow` in `src/shared/ending.ts`): a system you chose to keep, the next card, an idea of the agent, and then newer packages, a habit or a plugin. An idea that has to wait stands with the rest behind the quiet line. What happened before stays in the talk as thin lines you can open. "What's next" recommends one design review at a time, only on numbers
   from `cairvio health`, `arch` and `drift`. What you set aside stays quiet until it is clearly worse; only a change
   to the map of your app that waits for your answer comes back after a day. That change stays yours: the window only opens a terminal for it.
 - **The architecture page is measured, not drawn.** `wholeOf` in `src/engine/shape.ts` reads the parts and what uses what from git on
@@ -238,7 +252,7 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   word, one small reading, at most three a day, says whether they ask for the same. The offer is one folded line, and nothing holds before "Remember it". A rule that could decide something for the person is never offered.
   It all stands in `habits.json` in the program's own folder, under "What it learned", with a switch for each and one that stops the noticing.
 - **You see what your words become, and can decide it.** When you type what you want, the agent says whether it makes a part of the app, a card, a script,
-  a skill or a plugin, as a small label under your words. Press it to change that. Or decide it first: in the menu beside the box, or by starting with
+  a skill or a plugin, as a small label under your words. Press it to change that. Or decide it first: in the menu under the box, or by starting with
   `/app`, `/card`, `/script`, `/skill` or `/plugin` (`src/shared/becomes.ts`). Nothing reads along while you type.
 - **Cairvio suggests a plugin that fits.** Each plugin says when it is useful (`when` in its `plugin.json`, read by `src/plugin-when.mjs`). When a
   project starts, a card is added or work is committed, Cairvio lays the words beside that (`src/engine/fitting.ts`), which uses no AI. Only when
@@ -267,14 +281,29 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **A closed session is only out of the list.** The cross beside a session, or "Close" in it, ends its agent and its app and puts it under "Closed". Its talk, folder and
   work stay, and opening it brings it back as after a restart. A finished one goes there by itself, ten minutes after the person last had it open (`src/engine/shut.ts`):
   committed work, or a talk that changed nothing. One that asks something, was not read, or has a change that isn't committed never does.
+  Pointing at one shows a card (`src/renderer/Glance.tsx`) with its last pictures, its plan and pages, and the last words the person typed. `src/engine/glance.ts` reads those
+  from the saved talk without opening the session, so nothing about it changes. Words that a button sent are never shown as theirs.
 - **Throwing a project away can be undone.** "Throw away" stands in the menu with your projects. It either only takes the project out of Cairvio, or its folder
   goes too. A project that is only taken out keeps its folder. After thirty days `src/engine/unlink.ts` takes Cairvio's own files out of it with `cairvio eject`, as one
   commit on this computer: without that commit the stop points would hold every agent there. Its settings stay in git's history, what you changed in its part of a file
   stays, and nothing is pushed. Opening the folder again brings its sessions back. A folder that goes stays where it is
   for thirty days, and then `src/engine/bin.ts` hands it to the computer's own bin with the folders of its sessions, unless
   something in it changed after you threw it away. A folder that isn't one whole git project, or that has another project in it, always stays. Nothing online is touched.
+- **What the agent does in a real program shows in the talk.** After each step in Blender, Unity, Unreal or Godot, `src/main/programs.ts` takes one still of that program's
+  window and says how old it is. It never takes the rest of the screen, keeps nothing on the disk and sends nothing away. A press brings the program to the front,
+  and Cairvio steps aside when it lies over it (`src/main/aside.ts`).
+  `src/engine/programs.ts` knows the window by its title: one of another project is never shown, and with two that can be it, it says so instead of guessing.
+  Without a window it shows the last picture the program made, and opens the saved model.
 - **Nothing lives only here.** The program keeps a list of projects and sessions. The work is in your repo, on GitHub and in
   Claude Code's own history.
+
+## Work that goes through a pull request
+
+A project on GitHub can choose this under Settings, Code and cards (`cairvio code --work pull-request`, `session.flow` in cairvio.json).
+Straight to main stays the default. `src/engine/pulls.ts` asks GitHub with `gh` how the pull request stands, about once a minute, and never
+takes that from what the agent says. `src/shared/pull.ts` makes the last step of the flow out of it. Opening one and merging it each wait
+for the person's own words. What reviewers write goes to the agent only after a press, in a file that says those are other people's words;
+only people of the project count. The session stays in the list until its work is on main here too.
 
 ## What an app can tell Cairvio
 

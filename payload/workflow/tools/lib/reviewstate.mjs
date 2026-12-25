@@ -10,7 +10,9 @@ import { renderHandoverSummary } from './history-render.mjs';
 import { openHistoryStore } from './history-store.mjs';
 import { readConfig } from './config.mjs';
 import { mainOf } from './sessionclaims.mjs';
-import { gatePassOf, shipPassOf, untrackedInputs } from './shippass.mjs';
+import { gatePassed } from './shippass.mjs';
+import { aboutOf, looksAt, MOST_LOOKS, unlooked } from './reviewstands.mjs';
+export { gatePassed };
 import { standalone } from './standalone.mjs';
 
 export const LIMIT = 2;
@@ -20,6 +22,7 @@ export const LIMIT = 2;
  */
 export function sanitizeReviewEntryForOutput(entry) {
   if (!entry || typeof entry !== 'object') return entry;
+  if (entry.asked) { const { asked: _asked, ...rest } = entry; entry = rest; }
   if (!Array.isArray(entry.decisionAssessment)) return entry;
   return {
     ...entry,
@@ -102,6 +105,8 @@ export function nextStep(ctx, state) {
     if (last.findings.some(f => f.action === 'block')) return state.repairs >= LIMIT ? 'owner' : 'repair';
     return 'ready';
   }
+  if (last && ctx.stands?.(last)) return 'ready';
+  const spent = looksAt(state.history, ctx.scope) >= MOST_LOOKS;
   if (last?.findings.some(f => f.action !== 'advice')) {
     if (ctx.scope !== last.scope) return 'review';
     const resolvedDecision =
@@ -112,22 +117,23 @@ export function nextStep(ctx, state) {
       disputedDecisionsResolved(ctx, last);
     if (state.repairs >= LIMIT) return 'owner';
     if (last.findings.some(f => f.action === 'owner') && !resolvedDecision) return 'owner';
-    return 'recheck';
+    return spent ? 'owner' : 'recheck';
   }
-  return ctx.due ? 'review' : 'skip';
+  return !ctx.due ? 'skip' : spent ? 'owner' : 'review';
 }
+
+/** What to do when the review asks the owner something: a changed file is no answer, their words in the plan are. */
+export const askOwner = (topic) => `The review needs the owner. Tell them what it says, and write their answer in their own words in the plan of this work: ${standalone?.specDir ?? 'workflow/specs'}/${topic}.md in the session folder (none there: copy the main folder's, or make it). Then run the gate and the review again, which starts a fresh look.`;
+
+/** The owner's word for a finish outlives a check or a review that stood in between. */
+const STILL_YES = 'What the owner said for this finish still counts: do not ask for it again, unless a repair changed what the work does.';
 
 export function recordVerdict(ctx, state, verdict, seconds) {
   const step = nextStep(ctx,state);
   if (!['review','recheck'].includes(step)) throw Error('No review pending: ' + step);
-  const {key, tree, scope, decisionResolutionDigest, decisionResolutions} = ctx;
   const entry = {
     ...verdict,
-    key,
-    tree,
-    scope,
-    ...(decisionResolutionDigest ? { decisionResolutionDigest } : {}),
-    ...(decisionResolutions ? { decisionResolutions } : {}),
+    ...aboutOf(ctx),
     seconds,
     recheck: step === 'recheck',
   };
@@ -204,11 +210,7 @@ export function finalizeReviewPass(dir, {
   if (appendDirectly) {
     const entry = {
       ...enrichedVerdict,
-      key: ctx.key,
-      tree: ctx.tree,
-      scope: ctx.scope,
-      ...(ctx.decisionResolutionDigest ? { decisionResolutionDigest: ctx.decisionResolutionDigest } : {}),
-      ...(ctx.decisionResolutions ? { decisionResolutions: ctx.decisionResolutions } : {}),
+      ...aboutOf(ctx),
       seconds,
       recheck: false,
     };
@@ -330,37 +332,6 @@ export function flushPendingEvidence(dir, { home } = {}) {
   }
 }
 
-export function gatePassed(dir, tree, base, { extraBases = [] } = {}) {
-  if (shipPassOf(dir) === tree) return true;
-  if (base === undefined) return gatePassOf(dir)?.split(' ')[0] === tree;
-  const recorded = gatePassOf(dir);
-  const inputs = untrackedInputs(dir);
-  if (recorded === [tree, base, '', inputs].join(' ')) return true;
-  if (standalone && recorded) {
-    const passKey = standalone.passKeyFor ? standalone.passKeyFor(dir) : (standalone.passKey ?? '');
-    const bases = [...new Set([base, ...extraBases].filter(Boolean))];
-    const suffix = ` ${inputs} ${passKey}`;
-    if (recorded.endsWith(suffix)) {
-      for (const b of bases) {
-        const prefix = `${tree} ${b} `;
-        if (!recorded.startsWith(prefix)) continue;
-        const flagStr = recorded.slice(prefix.length, recorded.length - suffix.length);
-        const tokens = flagStr.split(' ').filter(Boolean);
-        // Never accept a partial gate where the phase requires a full suite before shipping.
-        const needFull = standalone.levels?.ship === 'all' && standalone.config?.testPicking !== false;
-        let ok = !needFull || tokens.includes('--all') || tokens.includes('--ship');
-        for (let i = 0; ok && i < tokens.length; i++) {
-          if (tokens[i] === '--all' || tokens[i] === '--ship') continue;
-          if (tokens[i] === '--base' && tokens[i + 1] === b) { i++; continue; }
-          ok = false;
-        }
-        if (ok) return true;
-      }
-    }
-  }
-  return false;
-}
-
 /**
  * Shared readiness check for handover, direct finish, and PR completion.
  * Zero-allocation when no history exists; optional ideas and advisory overlaps never block.
@@ -477,10 +448,10 @@ export function requireReview(dir, opts) {
   const ctx = reviewContext(dir, opts?.tree ? { tree: opts.tree, home: opts?.home } : { home: opts?.home });
   const state = loadReview(dir);
   const step = nextStep(ctx,state);
-  const readiness = checkDecisionReadiness(dir, { home: opts?.home, reviewSkipped: step === 'skip', expectedReviewKey: ctx.key });
+  const readiness = checkDecisionReadiness(dir, { home: opts?.home, reviewSkipped: step === 'skip', expectedReviewKey: step === 'ready' ? state.history.at(-1).key : ctx.key });
   if (!gatePassed(dir,ctx.tree,ctx.base,opts)) {
     if (readiness.summaryText) console.log(readiness.summaryText);
-    throw Error('Run the gate on the current files before handover or finish. Review pending.');
+    throw Error('Run the gate on the current files before handover or finish. Review pending. ' + STILL_YES);
   }
   if (step === 'skip') {
     if (readiness.summaryText) console.log(readiness.summaryText);
@@ -491,7 +462,8 @@ export function requireReview(dir, opts) {
   }
   if (step !== 'ready') {
     if (readiness.summaryText) console.log(readiness.summaryText);
-    throw Error('Review pending (' + step + '). Follow the independent review step in /build in ' + dir + ' before handover or finish.');
+    if (step === 'owner') throw Error(['Review pending (owner).', unlooked(dir, ctx, state.history)?.evidence, askOwner(ctx.topic)].filter(Boolean).join(' '));
+    throw Error('Review pending (' + step + '). Follow the independent review step in /build in ' + dir + ' before handover or finish. ' + STILL_YES);
   }
   if (readiness.summaryText) console.log(readiness.summaryText);
   if (!readiness.ready) {

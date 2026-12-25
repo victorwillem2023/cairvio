@@ -1,18 +1,20 @@
 import { CHECKS } from './checks';
+import { pullStep, viaPull } from './pull';
+import { goesOn, keptState, roundState, unshownAfter } from './round';
 import { solveTip, tipOf } from './tips';
-import type { Check, PromiseRow, Question, SessionView, TryTest, VerdictLine } from './types';
+import type { Check, Effect, PromiseRow, Question, SessionView, TryTest, VerdictLine } from './types';
 
-export type StepId = 'plan' | 'build' | 'checks' | 'proof' | 'review' | 'yes';
+export type StepId = 'plan' | 'build' | 'checks' | 'proof' | 'review' | 'yes' | 'pull';
 /** `stuck`: it waits for the person; `open`: nothing stands in the way, and it isn't all there either; `later`: not yet its turn. */
 export type StepState = 'done' | 'busy' | 'stuck' | 'open' | 'later';
 export interface FlowStep { id: StepId; name: string; state: StepState; /** How much of it is there, when that can be counted. */ part?: { done: number; of: number } }
 /** What a press on the button does. `answer`: an answer to the question under the talk; `say`: words to the agent. */
-export type FlowAct = { do: 'show'; step: StepId; /** What to open there: a promise, a test, or a part of that page by the name of its line. */ row?: string } | { do: 'try'; tests: number[] } | { do: 'stop' } | { do: 'gap'; promise: string } | { do: 'second' } | { do: 'say'; text: string } | { do: 'answer'; question: string; key: string };
+export type FlowAct = { do: 'show'; step: StepId; /** What to open there: a promise, a test, or a part of that page by the name of its line. */ row?: string } | { do: 'try'; tests: number[] } | { do: 'stop' } | { do: 'gap'; promise: string } | { do: 'second' } | { do: 'fix-pull' } | { do: 'say'; text: string } | { do: 'answer'; question: string; key: string };
 /** The one line under the steps: where it stands still, and what solves that. */
-export interface FlowStop { tone: 'look' | 'good' | 'busy' | 'open'; say: string; more?: string; button?: { label: string; act: FlowAct } }
+export interface FlowStop { tone: 'look' | 'good' | 'busy' | 'open'; say: string; more?: string; button?: { label: string; act: FlowAct }; /** A quieter one beside it. */ also?: { label: string; act: FlowAct } }
 export interface Flow { steps: FlowStep[]; stop: FlowStop | null }
 
-const NAMES: Record<StepId, string> = { plan: 'Plan', build: 'Build', checks: 'Checks', proof: 'Proof', review: 'Review', yes: 'Your yes' };
+const NAMES: Record<StepId, string> = { plan: 'Plan', build: 'Build', checks: 'Checks', proof: 'Proof', review: 'Review', yes: 'Your yes', pull: 'Pull request' };
 type Told = 'checks' | 'proof' | 'review';
 /** Where each line of the verdict belongs. */
 export const LINES: Record<Told, VerdictLine['id'][]> = {
@@ -57,9 +59,24 @@ export function repairOf(view: SessionView): FlowAct | null {
   return key ? { do: 'answer', question: q!.id, key } : { do: 'say', text: `Repair what stops it: ${stops.map((c) => c.label).join(', ')}. Then run the checks again.` };
 }
 
+/** Has the agent make the code simpler before the person decides. Names come from the project, so they stand between quotes. */
+export function simplerOf(view: SessionView, effects: Effect[]): FlowAct | null {
+  const up = effects.flatMap((e) => e.moved).filter((m) => m.after > m.before);
+  if (!up.length || !canAsk(view)) return null;
+  return { do: 'say', text: ['Make the code of this change simpler first. This got worse:', ...up.map((m) => `- ${m.what}: ${m.before} to ${m.after}${m.where.length ? ` (${m.where.map((w) => JSON.stringify(w)).join(', ')})` : ''}`), 'Keep everything working the same and touch nothing else. Then run the checks again and hand it over again.'].join('\n') };
+}
+
+/** Code that got harder to follow stops nothing. So it says what that means, and the person chooses. */
+function harderStop(view: SessionView, look: VerdictLine): FlowStop {
+  const why = { do: 'show' as const, step: 'checks' as const, row: 'shape' };
+  const simpler = simplerOf(view, view.items.flatMap((it) => (it.kind === 'effect' ? [it.effect] : [])));
+  return { tone: 'look', say: look.say, more: 'The next change here can take longer and go wrong sooner. It doesn’t stop you.', ...(simpler ? { button: { label: 'Make it simpler', act: simpler }, also: { label: 'Why?', act: why } } : { button: { label: 'Why?', act: why } }) };
+}
+
 function checksStop(view: SessionView, look: VerdictLine): FlowStop {
   const said = { tone: 'look' as const, say: look.say, ...(look.more ? { more: look.more } : {}) };
   const { stops } = gateOf(view), repair = repairOf(view);
+  if (look.id === 'shape') return harderStop(view, look);
   if (look.id !== 'checks') return { ...said, button: { label: 'Show me', act: { do: 'show', step: 'checks' } } };
   if (!stops.length) return { ...said, button: { label: 'Run the checks', act: { do: 'say', text: AGAIN.checks } } };
   const why = catches(stops[0]!);
@@ -84,6 +101,29 @@ function proofStop(view: SessionView, look: VerdictLine | undefined): FlowStop |
 const ASKS = 'Answer it below.';
 const asking = (q: Question): FlowStop => ({ tone: 'look', say: 'It needs an answer from you, below', ...(q.title ? { more: q.title } : {}) });
 
+const step = (id: StepId, state: StepState, part?: FlowStep['part']): FlowStep => ({ id, name: NAMES[id], state, ...(part ? { part } : {}) });
+type Own = Exclude<StepId, 'pull'>;
+const OWN: Own[] = ['plan', 'build', 'checks', 'proof', 'review', 'yes'];
+const orderOf = (view: SessionView): StepId[] => [...OWN, ...(viaPull(view) ? ['pull' as const] : [])];
+
+/** After the yes. What never happened gets no tick, and what changes after it goes round again. */
+function keptFlow(view: SessionView, mine: PromiseRow[]): Flow {
+  const { stages, question: q } = view;
+  const shown = mine.filter((r) => isProven(r) && !r.saved).length, checks = view.items.findLast((it) => it.kind === 'checks');
+  const was: Record<Own, boolean> = { plan: true, build: true, yes: true, checks: checks?.kind === 'checks' && !checks.checks.some((c) => c.state === 'failed'), proof: mine.length ? shown === mine.length : Boolean(view.wasShown),
+    review: view.items.some((it) => (it.kind === 'review' && it.rounds.at(-1)?.result !== 'skipped') || (it.kind === 'second' && it.state === 'read')) };
+  const asks = q && q.kind !== 'reply' ? q : null, missing = unshownAfter(view, { shown, of: mine.length, was: was.proof });
+  const steps = OWN.map((id) => step(id, keptState(view, id, was[id], Boolean(asks)), id === 'proof' && mine.length && !view.since ? { done: shown, of: mine.length } : undefined));
+  const last = viaPull(view) ? pullStep(view) : null;
+  // a new round goes through the other steps first
+  if (last) return { steps: [...steps, step('pull', view.round?.at && (goesOn(view) || asks) ? 'later' : last.state)], stop: last.stop };
+  const yes = q?.choices.find((c) => c.key === 'done' || c.key === 'commit-push'), where = stages.includes('push') ? 'It is on GitHub.' : 'It is kept on this computer.';
+  const stop: FlowStop | null = asks ? asking(asks) : goesOn(view) ? null
+    : view.loose ? { tone: 'look', say: 'It changed again after your yes', more: 'That part isn’t committed yet.', ...(yes ? { button: { label: yes.label, act: { do: 'answer', question: q!.id, key: yes.key } } } : {}) }
+    : { tone: 'good', say: 'You said yes to this', more: missing ? `${where} ${missing}` : where, ...(missing ? { button: { label: 'Show me', act: { do: 'show', step: 'proof' } } } : {}) };
+  return { steps, stop };
+}
+
 /** The way of one piece of work, from the plan to the person's yes. Null when there is no such way: a talk, or an idea that is only tried. */
 export function flowOf(view: SessionView): Flow | null {
   const { stages, verdict, promised, question: q, trying } = view;
@@ -93,22 +133,16 @@ export function flowOf(view: SessionView): Flow | null {
   const waits = plan?.kind === 'plan' && plan.state === 'open', built = stages.includes('build') || stages.includes('check') || Boolean(view.changes?.length);
   const rows = promised?.rows ?? [], gap = rows.find((r) => r.gap);
   const mine = rows.filter((r) => !r.extra), done = mine.filter(isProven).length;
-  const step = (id: StepId, state: StepState, part?: FlowStep['part']): FlowStep => ({ id, name: NAMES[id], state, ...(part ? { part } : {}) });
   const count = mine.length ? { done, of: mine.length } : undefined;
-  const order: StepId[] = ['plan', 'build', 'checks', 'proof', 'review', 'yes'];
-  if (kept) {
-    // what never happened gets no tick, also after the yes
-    const shown = mine.filter((r) => isProven(r) && !r.saved).length, checks = view.items.findLast((it) => it.kind === 'checks');
-    const was: Record<StepId, boolean> = { plan: true, build: true, yes: true, checks: checks?.kind === 'checks' && !checks.checks.some((c) => c.state === 'failed'), proof: mine.length ? shown === mine.length : Boolean(view.wasShown),
-      review: view.items.some((it) => (it.kind === 'review' && it.rounds.at(-1)?.result !== 'skipped') || (it.kind === 'second' && it.state === 'read')) };
-    return { steps: order.map((id) => step(id, was[id] ? 'done' : 'open', id === 'proof' && mine.length ? { done: shown, of: mine.length } : undefined)), stop: working ? null : { tone: 'good', say: 'You said yes to this', more: stages.includes('push') ? 'It is on GitHub.' : 'It is kept on this computer.' } };
-  }
+  if (kept) return keptFlow(view, mine);
+  const order = orderOf(view);
 
   if (!verdict) {
     const at: StepId = waits || (!built && !stages.includes('plan')) ? 'plan' : 'build';
     // a question in between holds it up as much as a plan that waits
     const held = !working && (waits || Boolean(q));
-    const steps = order.map((id) => step(id, order.indexOf(id) < order.indexOf(at) ? 'done' : id === at ? (held ? 'stuck' : working ? 'busy' : 'open') : 'later', id === 'proof' ? count : undefined));
+    const now = held ? 'stuck' : working ? 'busy' : 'open', whole = mine.length > 0 && done === mine.length;
+    const steps = order.map((id) => step(id, at === 'plan' ? (id === 'plan' ? now : 'later') : id === 'pull' ? 'later' : roundState(view, id, { now, whole }), id === 'proof' ? count : undefined));
     const stop: FlowStop | null = working ? null
       : gap ? { tone: 'look', say: `You also asked: ${gap.say}`, more: 'The plan doesn’t have it yet.', button: { label: 'Put it in', act: { do: 'gap', promise: gap.id } } }
       : waits ? { tone: 'look', say: 'The plan waits for your yes', more: ASKS }
@@ -127,7 +161,7 @@ export function flowOf(view: SessionView): Flow | null {
   const told = (['checks', 'proof', 'review'] as const).map((id) => step(id, state(id), id === 'proof' ? count : undefined));
   const held = told.find((s) => s.state === 'stuck');
   const asks = q && q.kind !== 'reply' ? q : null;
-  const yes = q?.kind === 'reply' ? q.choices.find((c) => c.key === 'done') : undefined;
+  const yes = q?.kind === 'reply' ? q.choices.find((c) => c.key === 'done' || c.key === 'commit-push') : undefined;
   const unshown = mine.length - done;
   const stop = ((): FlowStop => {
     const going: FlowStop | null = trying?.now ? { tone: 'busy', say: `${trying.now.hidden ? 'Trying it out of sight' : 'Trying it in your app'}: ${tests[trying.now.test]?.name ?? ''}`, button: { label: 'Stop', act: { do: 'stop' } } } : null;
@@ -136,7 +170,7 @@ export function flowOf(view: SessionView): Flow | null {
     if (asks) return asking(asks);
     if (held) return stops[held.id as Told]!;
     if (going) return going;
-    if (told.some((s) => s.state === 'busy')) return { tone: 'busy', say: 'Still looking at it' };
+    if (told.some((s) => s.state === 'busy')) { const run = lines.checks.find((l) => l.tone === 'busy'); return { tone: 'busy', say: run?.say ?? 'Still looking at it', ...(run?.more ? { more: `${run.more}.` } : {}) }; }
     // nothing holds it up, but there is more to see before a yes
     if (left.length) return { tone: 'open', say: `${many(left.length, 'thing has', 'things have')} not been tried in your app yet`, more: 'Cairvio can do that while you watch.', button: { label: tests.length === left.length ? 'Try everything' : 'Try the rest', act: { do: 'try', tests: left } } };
     const more = unshown ? `Nothing shows ${many(unshown, 'promise', 'promises')} yet, so look at ${unshown === 1 ? 'that one' : 'those'} yourself.` : mine.some((r) => r.stage === 'settled') ? 'Everything it promised was shown, or settled by you.' : 'Everything it promised was shown.';
@@ -145,5 +179,5 @@ export function flowOf(view: SessionView): Flow | null {
     return { tone: whole && !failed ? 'good' : 'open', say: 'Ready for your yes', ...(mine.length ? { more: failed ? `${more} ${many(failed, 'test', 'tests')} couldn’t be done in your app.` : more } : whole ? {} : { more: 'Nothing shows yet that it does what you asked, so look at it yourself.' }), ...(yes ? { button: { label: yes.label, act: { do: 'answer', question: q!.id, key: yes.key } } } : {}) };
   })();
   const ready = !asks && !held && !told.some((s) => s.state === 'busy');
-  return { steps: [step('plan', 'done'), step('build', 'done'), ...told, step('yes', ready || (asks && !held) ? 'stuck' : 'later')], stop };
+  return { steps: [step('plan', 'done'), step('build', 'done'), ...told, step('yes', ready || (asks && !held) ? 'stuck' : 'later'), ...(viaPull(view) ? [step('pull', 'later')] : [])], stop };
 }

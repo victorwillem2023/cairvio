@@ -2,7 +2,7 @@
 // update that keeps a project's own edited owner-words.mjs still gives stop-points.mjs every name it imports.
 import { homedir } from 'node:os';
 import { basename, resolve } from 'node:path';
-import { bareWords, blocksOf, braced, ENV_PRE, givenText, insides, joined, shellSegments, shellTokens, standing, ticksOpened, withoutHeredocs } from './shell-words.mjs';
+import { bareWords, blocksOf, braced, ENV_PRE, givenText, insides, joined, shellSegments, shellTokens, standing, ticksOpened, windowsDrive, withoutHeredocs } from './shell-words.mjs';
 import { LOOKS, TAKES_AWAY, WRITES } from './stop-files.mjs';
 
 export { GUARD_PATHS, homeGuards, ownersOnly, pluginFolder } from './stop-files.mjs';
@@ -53,9 +53,33 @@ const GIT_TO = `git(?:\\.exe)?["']?(?:\\s+(?:-(?:[Cc]|WorkingDirectory|WindowSty
 // where a command starts: also in a PowerShell block ({git push}), by its full path, and after Start-Process or cmd /c
 const START = `(?:^|[;&|({\\n])\\s*(?:(?:start-process|saps|start)\\s+(?:-FilePath\\s+)?|cmd(?:\\.exe)?\\s+/c\\s+)?(?:"[^"\\n]*[\\\\/]|'[^'\\n]*[\\\\/]|["']|[^\\s"';&|({]*[\\\\/])?`;
 
-/** What a shell command would do that waits for the owner: 'commit', 'push' or null. */
-export function needsWord(command) {
-  const read = joined(ticksOpened(withoutMessages(withoutHeredocs(withoutSearches(command)))));
+/** Opening, readying or landing a pull request through gh, also by its API. The whole line is read: a word too many waits for the owner, one too few doesn't. */
+function pullWord(c) {
+  // in capitals only where a command starts, like git: a message may say "GH PR merge"
+  const gh = (rest) => { const at = `gh(?:\\.exe)?["']?(?:\\s+(?:-R|--repo|--hostname)[\\s=]+\\S+)*\\s+["']?${rest}`; return new RegExp(`\\b${at}`).test(c) || new RegExp(`${START}${at}`, 'i').test(c); };
+  const pr = (verbs) => gh(`pr["']?(?:\\s+(?:-R|--repo)[\\s=]+\\S+)*\\s+["']?(?:${verbs})(?![\\w-])`);
+  const api = gh('api\\b');
+  // a list of pull requests is only read; fields or a method make one
+  const sends = /\s(?:-f|-F|--field|--raw-field|--input)\b|(?:-X|--method)[\s=]*["']?(?:POST|PATCH)\b/.test(c);
+  if (pr('merge') || (api && (/\bpulls\/(?:\$\([^)]*\)|[^\s/"'])+\/merge\b/i.test(c) && /(?:-X|--method)[\s=]*["']?PUT\b/i.test(c) || (/\brepos\/[^\s"']+\/merges(?![\w/-])/i.test(c) && sends) || /\b(?:merge|enqueue)PullRequest\b|\benablePullRequestAutoMerge\b/.test(c)))) return 'merge';
+  // a branch moved straight on GitHub is a push
+  if (api && /\bgit\/refs\/heads\//i.test(c) && (sends || /(?:-X|--method)[\s=]*["']?(?:PUT|DELETE)\b/i.test(c))) return 'push';
+  if (pr('create|new|ready|reopen|revert') || (api && ((/\brepos\/[^\s"']+\/pulls["']?(?=\s|$)/i.test(c) && sends && !/(?:-X|--method)[\s=]*["']?GET\b/i.test(c)) || /\b(?:createPullRequest|markPullRequestReadyForReview)\b/.test(c)))) return 'push';
+  return null;
+}
+
+/** The command as far as something in it runs. */
+export const asRun = (command) => joined(ticksOpened(withoutMessages(withoutHeredocs(withoutSearches(command)))));
+
+/** Whether a command finishes a session. In a project that works with pull requests that also puts the work on GitHub. */
+export const finishes = (command) => /\bsession(?:\.mjs)?\b[^|;&\n]*--finish\b/.test(asRun(command));
+
+/** What a shell command would do that waits for the owner: 'merge' (a pull request onto main), 'push', 'commit' or null. */
+export const needsWord = (command) => needsWords(command)[0] ?? null;
+
+/** Every word it waits for: a merge is no yes to the commit or the push in the same line. */
+export function needsWords(command) {
+  const read = asRun(command);
   // Start-Process git -ArgumentList @("-C","C:\app","push"): the list as plain words
   const lists = shellSegments(read).filter((s) => /\b(?:start-process|saps)\b/i.test(s)).map((s) => s.replace(/[@()"',]+/g, ' '));
   const c = [read, ...lists].join('\n');
@@ -63,12 +87,28 @@ export function needsWord(command) {
   const sub = (name) => new RegExp(`(?:^|[\\s;&|({/\\\\"'])${GIT_TO}${name}(?![\\w-])`).test(c) || new RegExp(`${START}${GIT_TO}${name}(?![\\w-])`, 'i').test(c);
   // the session script by its file or through npm (npm run session -- x --finish)
   const session = (flags) => new RegExp(`\\bsession(?:\\.mjs)?\\b[^|;&\\n]*--(?:${flags})\\b`).test(c);
-  const merge = `gh(?:\\.exe)?["']?(?:\\s+(?:-R|--repo)[\\s=]+\\S+)?\\s+["']?pr["']?\\s+["']?merge\\b`;
-  if (sub('push') || session('push') || new RegExp(`\\b${merge}`).test(c) || new RegExp(`${START}${merge}`, 'i').test(c)) return 'push';
+  const pull = session('merge') ? 'merge' : pullWord(c);
+  const merges = pull === 'merge' ? ['merge'] : [];
   // every git command that makes a commit: commit and merge, and cherry-pick, revert, am and rebase (stopping one is free)
-  if (['commit', 'merge', 'cherry-pick', 'revert', 'am', 'rebase'].some((n) => sub(`${n}(?!["']?\\s+--(?:abort|quit))`)) || session('finish|merge|commit-notes')) return 'commit';
-  return null;
+  const commits = () => ['commit', 'merge', 'cherry-pick', 'revert', 'am', 'rebase'].some((n) => sub(`${n}(?!["']?\\s+--(?:abort|quit))`));
+  if (sub('push') || sub('send-pack') || session('push') || pull === 'push') return [...merges, ...(pull === 'push' && commits() ? ['commit'] : []), 'push'];
+  if (commits() || session('finish|commit-notes')) return [...merges, 'commit'];
+  return merges;
 }
+
+/** Whether a gh command (its words, from its first own one) approves a pull request. */
+function approves(toks, from, seg, command) {
+  const group = toks[from]?.toLowerCase();
+  if (group === 'api') return (/\bpulls\/[^\s/]+\/reviews\b/i.test(seg) || /PullRequestReview\b/.test(seg)) && (/\bAPPROVE\b/.test(command) || /\s--input\b/.test(seg)); // what a file holds can't be seen here
+  let i = from + 1;
+  while (toks[i]?.startsWith('-')) i += /^(?:-R|--repo)$/.test(toks[i]) ? 2 : 1;
+  // short options can stand together: -ab "fine"
+  return group === 'pr' && toks[i]?.toLowerCase() === 'review' && toks.slice(i + 1).some((t) => /^(?:--approve(?:=.*)?|-[cr]*a\w*)[)}`]*$/i.test(t));
+}
+
+/** Whether a cairvio command (its words after the name) changes how finished work gets on main. Code that leaves GitHub takes the pull requests with it. */
+const choosesWay = (own, pulls) => (own.includes('code') && own.some((t) => /^--work\b/.test(t) || (pulls && /^--(?:here|to)\b/.test(t))))
+  || (own.includes('config') && own.includes('set') && own.some((t) => /^session(?:\.(?:flow|approval))?(?:=|$)/.test(t)));
 
 const binRe = (names) => new RegExp(`^(?:"[^"]*(?:${names})(?:\\.(?:exe|cmd))?"|'[^']*(?:${names})(?:\\.(?:exe|cmd))?'|(?:[^\\s]*[/\\\\])?(?:${names})(?:\\.(?:exe|cmd))?)(?=\\s|$)`, 'i');
 const GIT_CMD = binRe('git');
@@ -95,19 +135,19 @@ function takesCairvioOff(seg) {
  * settings.json permission enforcement, such as Antigravity): skipping the push guard, force-pushing, sign-offs, --ok-loosened,
  * waiver PR labels, and applying or destroying infrastructure. Returns the reason, or null.
  */
-export function deniedShell(command, { standalone = false } = {}, depth = 0) {
+export function deniedShell(command, { standalone = false, pulls = false } = {}, depth = 0) {
   // read both ways: a backslash at a line end goes on in Bash, and is the end of a folder's name in PowerShell
   const asWritten = withoutHeredocs(command);
   command = joined(asWritten);
-  const inside = insides(command).map((s) => s.trim()).filter((s) => /^\S*cairvio/i.test(s)).map((s) => s.replace(/[)`][\s\S]*$/, ''));
+  const inside = insides(command).map((s) => s.trim()).filter((s) => /^\S*(?:cairvio|gh(?:\.exe)?\s)/i.test(s)).map((s) => s.replace(/[)`][\s\S]*$/, ''));
   for (const raw of [...new Set([...shellSegments(command), ...shellSegments(asWritten)])].flatMap((s) => [s, ...blocksOf(s)]).concat(inside)) {
     // a command given to another shell as text: bash -c "...", eval "..."
     const words = shellTokens(raw.replace(ENV_PRE, ''));
-    if (/^(?:eval|iex|invoke-expression)$/i.test(words[0] ?? '') && depth < 4) { const why = deniedShell(words.slice(1).join(' '), { standalone }, depth + 1); if (why) return why; }
+    if (/^(?:eval|iex|invoke-expression)$/i.test(words[0] ?? '') && depth < 4) { const why = deniedShell(words.slice(1).join(' '), { standalone, pulls }, depth + 1); if (why) return why; }
     const shell = words.findIndex((t) => /(?:^|[\\/])(?:ba|z|da|k)?sh(?:\.exe)?$|(?:^|[\\/])(?:cmd|pwsh|powershell)(?:\.exe)?$/i.test(t));
     const given = shell < 0 ? -1 : words.findIndex((t, i) => i > shell && /^(?:-\w*c|-Command|\/[ck])$/i.test(t));
-    if (given > 0 && depth < 4) { const why = deniedShell(words.slice(given + 1).join(' '), { standalone }, depth + 1); if (why) return why; }
-    const seg = raw.replace(/^[({\s]+/, '').replace(/^(?:(?:sudo|command|builtin|env|nohup|time|timeout\s+[\d.]+[smhd]?|!)\s+(?:-\S+\s+)*)+/i, '').replace(ENV_PRE, '');
+    if (given > 0 && depth < 4) { const why = deniedShell(words.slice(given + 1).join(' '), { standalone, pulls }, depth + 1); if (why) return why; }
+    const seg = raw.replace(/^[({\s]+/, '').replace(/^(?:(?:sudo|command|builtin|env|nohup|time|timeout\s+[\d.]+[smhd]?|!)\s+(?:-\S+\s+)*)+/i, '').replace(ENV_PRE, '').replace(/^xargs\s+(?:-\S+\s+(?:(?:\{\}|%|\d+)\s+)?)*/, '');
     if (!seg) continue;
     if (GIT_CMD.test(seg)) {
       const rest = seg.replace(GIT_CMD, '');
@@ -130,7 +170,10 @@ export function deniedShell(command, { standalone = false } = {}, depth = 0) {
         const f = toks[i++];
         if ((f === '-R' || f === '--repo' || f === '--hostname') && i < toks.length) i++;
       }
-      if (toks[i]?.toLowerCase() === 'pr' && toks[i + 1]?.toLowerCase() === 'edit') {
+      if (approves(toks, i, seg, asWritten)) return 'approving a pull request is for a person, never for an agent';
+      if (/^pr$/i.test(toks[i])) while (toks[i + 1]?.startsWith('-')) i += /^(?:-R|--repo)$/.test(toks[i + 1]) ? 2 : 1;
+      const verb = `${toks[i]} ${toks[i + 1]}`.toLowerCase();
+      if (verb === 'pr edit') {
         const labels = [];
         for (let j = i + 2; j < toks.length; j++) {
           const t = toks[j];
@@ -165,6 +208,7 @@ export function deniedShell(command, { standalone = false } = {}, depth = 0) {
       if (toks.includes('--ok-loosened')) {
         return '`--ok-loosened` runs only in the owner\'s own terminal';
       }
+      if (choosesWay(toks.slice(cairvioIdx + 1), pulls)) return 'how finished work gets on main is the owner\'s to choose: in Cairvio under Settings, Code and cards, or with this command in their own terminal';
       let subIdx = cairvioIdx + 1;
       if (toks[subIdx] === '--project') subIdx += 2;
       const sub = toks[subIdx];
@@ -213,11 +257,7 @@ export function siblingShell(command, { main = '', worktree = '', worktrees = []
     const t = norm(target), d = norm(dir);
     return t === d || t.startsWith(`${d}/`);
   };
-  // Git Bash writes C:\\ as /c/
-  const drive = (t) => {
-    const p = t.replace(/^(?:~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)(?=[\\/]|$)/i, () => homedir());
-    return process.platform === 'win32' ? p.replace(/^\/([a-z])(?=\/|$)/i, '$1:/') : p;
-  };
+  const drive = (t) => windowsDrive(t.replace(/^(?:~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)(?=[\\/]|$)/i, () => homedir()));
   const hit = (path) => siblings.find((s) => inDir(path, s) && (sure || !inDir(real(shell.at), s)));
   // a name with a wildcard, or for what takes away a folder above it: `rm -rf ../app-*`, `rm -rf ..`
   const wide = (path, takes) => {

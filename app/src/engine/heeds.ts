@@ -91,11 +91,11 @@ export class Heeds extends Part {
     };
   }
 
-  /** The looser rules wait for a yes in the terminal, or that yes wasn't there when Cairvio looked. */
-  private typing: '' | 'typing' | 'unseen' = '';
+  /** The person allowed the looser rules, and some still weren't accepted when Cairvio looked. */
+  private unseen = false;
   /** Nothing read from older code counts. */
   nowReach() { return this.info.reach?.key === this.work.lookedKey() ? this.info.reach : undefined; }
-  reached() { return this.tools.reach && this.t.topics.length && !this.t.stages.includes('commit') ? reachQuestion(this.nowReach(), this.info.heeded ?? [], this.typing) : null; }
+  reached() { return this.tools.reach && this.t.topics.length && !this.t.stages.includes('commit') ? reachQuestion(this.nowReach(), this.info.heeded ?? [], this.unseen) : null; }
   async reaches() {
     const { reach } = this.tools;
     const key = this.work.lookedKey();
@@ -113,7 +113,7 @@ export class Heeds extends Part {
     if (key !== this.work.lookedKey()) return;
     // no answer is said, and asked again the next time the same code is looked at
     this.info.reach = all ? { key, hosts: all.flatMap((r) => r.hosts), data: all.flatMap((r) => r.data), rules: all.flatMap((r) => r.rules), ...(all.some((r) => r.unread) ? { unread: 'rules' as const } : {}), ...((left) => (left ? { left } : {}))(all.some((r) => r.left === 'in') ? 'in' as const : all.find((r) => r.left)?.left) } : { key, hosts: [], data: [], rules: [], unread: 'all' };
-    this.typing = '';
+    this.unseen = false;
   }
   async allow(ask: ReachAsk, key: string) {
     const { reach } = this.tools;
@@ -121,14 +121,14 @@ export class Heeds extends Part {
     if (ask.what === 'rules' && key !== 'out') {
       const here = this.reached()?.id;
       const topics = (this.info.changes ?? []).map((c) => c.topic);
-      if (key === 'type') { this.typing = 'typing'; await Promise.all(topics.map((t) => reach.type(this.info.project, t))); this.touch(); return; }
-      if (key !== 'done') return;
+      if (key !== 'type') return;
+      await Promise.all(topics.map((t) => reach.type(this.info.project, t)));
       const left = await Promise.all(topics.map((t) => reach.loose(this.info.project, t).catch(() => null)));
       // looking takes a while, and the person can have answered it another way
       if (this.reached()?.id !== here) return;
-      if (left.some((l) => l === null || l.length)) { this.typing = 'unseen'; this.touch(); return; }
+      if (left.some((l) => l === null || l.length)) { this.unseen = true; this.touch(); return; }
     }
-    this.typing = '';
+    this.unseen = false;
     answeredKeys(ask, key === 'out' || key === 'look' ? key : 'yes').forEach((k) => this.heeded(k));
     if (ask.what === 'host' && key === 'yes') reach.yes(this.info.project, ask.host);
     const words = reachWords(ask, key);

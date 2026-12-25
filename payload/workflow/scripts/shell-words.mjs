@@ -3,6 +3,53 @@
 /** A line that goes on under itself, as one line. */
 export const joined = (command) => String(command ?? '').replace(/(?:\\|\s`)\r?\n/g, ' ');
 
+/**
+ * The command without its comments: the apostrophe in `# it's tested` opens no text, or everything below it would be out of sight.
+ * And a Windows folder with a \ at its end ("C:\app\") closes where PowerShell closes it.
+ */
+export function withoutComments(command) {
+  const s = String(command ?? '').replace(/"((?:[A-Za-z]:|\.{1,2}|\$\w+)\\(?:[^"\n]*\\)?)"(?=[ \t]*(?:[;&|\n]|$))/g, (_m, folder) => `"${folder.slice(0, -1)}"`).replace(/ {200,}/g, ' ');
+  if (!s.includes('#')) return s;
+  let out = '', quote = '';
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '\\' && quote !== "'" && i + 1 < s.length) { out += ch + s[++i]; continue; }
+    if (quote) { if (ch === quote) quote = ''; } else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === '#' && /^$|[\s;&|(]/.test(s[i - 1] ?? '')) { while (i + 1 < s.length && s[i + 1] !== '\n') i++; continue; }
+    out += ch;
+  }
+  return out;
+}
+
+/**
+ * The command as Bash reads a \ before a space, a quote or a bracket: `cd my\ app` goes to "my app", so such a word goes in quotes here.
+ * In PowerShell the same \ ends a folder, so a stop point looks at both.
+ */
+export function escapesRead(command) {
+  const s = String(command ?? '');
+  if (!/\\[ \t'"()[\]&;#]/.test(s)) return s;
+  // of the word it stands in: as it is, without its \, and with each sign after a \ in quotes of its own
+  let out = '', raw = '', plain = '', apart = '', escaped = false, quoted = false;
+  const wordEnds = () => {
+    const name = /^\w+=/.exec(plain)?.[0] ?? '';
+    out += !escaped ? raw : quoted ? apart : `${name}"${plain.slice(name.length)}"`;
+    raw = plain = apart = ''; escaped = quoted = false;
+  };
+  const add = (as, bare = as, own = as) => { raw += as; plain += bare; apart += own; };
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i], next = s[i + 1] ?? '';
+    if (ch === '"' || ch === "'") {
+      let end = i + 1;
+      while (end < s.length && s[end] !== ch) end += ch === '"' && s[end] === '\\' ? 2 : 1;
+      add(s.slice(i, end + 1)); quoted = true; i = end;
+    } else if (ch === '\\' && next && ' \t\'"()[]&;#'.includes(next)) {
+      add(ch + next, next, next === "'" ? `"'"` : `'${next}'`); escaped = true; quoted ||= next === '"'; i++;
+    } else if (ch === '\\' && next) { add(ch + next); i++; } else if (/[\s;&|()<>]/.test(ch)) { wordEnds(); out += ch; } else { if (ch === '`' || ch === '$') quoted = true; add(ch); }
+  }
+  wordEnds();
+  return out;
+}
+
 /** What runs inside another command: (...), and $(...) or `...` also between double quotes. A bracket in a message runs nothing. */
 export function insides(command) {
   const out = [], s = String(command ?? '');
@@ -75,7 +122,10 @@ export function givenText(words) {
   if (/^(?:eval|iex|invoke-expression)$/i.test(w[0] ?? '')) return w.slice(1).join(' ');
   if (!/(?:^|[\\/])(?:(?:ba|z|da|k)?sh|cmd|pwsh|powershell)(?:\.exe)?$/i.test(w[0] ?? '')) return '';
   const at = w.findIndex((t, i) => i > 0 && /^(?:-\w*c|-Command|\/[ck])$/i.test(t));
-  return at > 0 ? w.slice(at + 1).join(' ') : '';
+  if (at > 0) return w.slice(at + 1).join(' ');
+  // Windows PowerShell runs a text without -Command too
+  if (!/(?:pwsh|powershell)(?:\.exe)?$/i.test(w[0]) || w.some((t) => /^-(?:f|file|e|ec|enc\w*)$/i.test(t))) return '';
+  return w.slice(1).filter((t, i, all) => !t.startsWith('-') && !/^-(?:ex\w*|ep|version|w\w*|inputformat|outputformat)$/i.test(all[i - 1] ?? '')).join(' ');
 }
 
 /** `{a,b}` in a word as the words Bash makes of it. */
@@ -94,7 +144,8 @@ export function withoutHeredocs(command) {
   return out !== s && !/[`]|\$\(|<\(|hooks/i.test(out) && rest.every((seg) => HARMLESS.test(shellTokens(seg.replace(ENV_PRE, ''))[0] ?? 'true')) ? out : s;
 }
 
-export const ENV_PRE = /^(?:[\w.]+=[^\s]+\s+)*/;
+/** Settings before a command: A=1 B="two words" git push. */
+export const ENV_PRE = /^(?:[\w.]+=(?:"[^"]*"|'[^']*'|[^\s"'])*\s+)*/;
 
 /** Splits a shell segment into unquoted tokens (preserving quoted strings as single tokens). */
 export function shellTokens(seg) {
@@ -117,6 +168,8 @@ export function shellTokens(seg) {
   return out;
 }
 
+// what can stand before a command in the same segment: a bracket, $( with or without a name for it, and the words of an if or a loop
+const OPENS = /^(?:[({\s]+|(?:\w+=)?["']?\$\(|(?:if|then|elif|else|do|while|until|!)\s+)+/;
 const MOVES = /^(?:cd|chdir|(?:Set|Push|Pop)-Location|sl|pushd|popd)$/i;
 /**
  * Follows where a shell stands, one segment after the other: `to(at, folder)` says where a cd ends. What a (...) does to it is over
@@ -133,11 +186,11 @@ export function standing(start, to) {
       do { was = bare; bare = bare.replace(/\$?\([^()]*\)/g, (m) => (m[0] === '$' ? '' : m.replace('(', '\x01').replace(')', '\x02'))); } while (bare !== was);
       const signs = bare.replace(/[^()\x01\x02]/g, '');
       for (const s of signs) if (s === '(' || s === '\x01') outer.push([at, before]);
-      const seg = segment.replace(/^[({\s]+/, '').replace(ENV_PRE, '');
+      const seg = segment.replace(OPENS, '').replace(ENV_PRE, '');
       const words = bareWords(shellTokens(seg.replace(/^\\(?=\w)/, '')));
       const [verb = '', ...rest] = words.map((w) => w.replace(/^-(?:Literal)?Path:/i, ''));
       if (MOVES.test(verb.replace(/[)}]+$/, ''))) {
-        const name = verb.replace(/[)}]+$/, ''), folder = rest.map((t) => t.replace(t.includes('{') ? /\)+$/ : /[)}]+$/, '')).find((t) => t && (t === '-' || !t.startsWith('-')) && !/^\/d$/i.test(t));
+        const name = verb.replace(/[)}]+$/, ''), folder = rest.map((t) => /\([^()]*\)$/.test(t) ? t : t.replace(t.includes('{') ? /\)+$/ : /[)}]+$/, '')).find((t) => t && (t === '-' || !t.startsWith('-')) && !/^\/d$/i.test(t));
         if (/^pop/i.test(name)) { if (pushed.length) go(pushed.pop()); }
         else {
           if (/^push/i.test(name)) pushed.push(at);
@@ -148,6 +201,9 @@ export function standing(start, to) {
     },
   };
 }
+
+/** Git Bash writes C:\\ as /c/. */
+export const windowsDrive = (path) => (process.platform === 'win32' ? path.replace(/^\/([a-z])(?=\/|$)/i, '$1:/') : path);
 
 /**
  * "cd there first", to put before a command that ran in another folder. A folder like C:\ would end the quotes with an escaped one, and
@@ -173,6 +229,8 @@ export function ticksOpened(command) {
     const ch = s[i];
     out += ch;
     if (quote === "'") { if (ch === "'") quote = ''; continue; }
+    // PowerShell's way to go on on the next line
+    if (ch === '`' && !open && !quote && /\s/.test(s[i - 1] ?? '') && /^\r?\n/.test(s.slice(i + 1, i + 3))) continue;
     if (ch === '\\' && i + 1 < s.length) out += s[++i];
     else if (ch === '"') quote = quote ? '' : '"';
     else if (ch === "'" && !quote) quote = "'";

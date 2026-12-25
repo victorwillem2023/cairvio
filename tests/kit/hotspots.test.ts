@@ -2,11 +2,12 @@
 // where bugs gather, flaky tests and import circles, each with the principle behind it.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { longFunctions } from '../../payload/workflow/tools/lib/funclen.mjs';
 import { churn, fixStreaks, hotspotLines, hotspots } from '../../payload/workflow/tools/lib/hotspots.mjs';
 
 describe('what the code says to work on', () => {
   const changes = churn(['src/a.ts', '', 'src/a.ts', 'src/b.ts', '', 'src/a.ts', 'src/b.ts', 'src/c.ts', '', 'src/b.ts', 'src/c.ts', 'src/c.ts'].join('\n'));
-  const baseline = { sizes: { 'src/a.ts': 600, 'src/z.ts': 900 }, functions: { 'src/a.ts|plan': 90 }, untested: ['src/b.ts', 'src/q.ts'], cycles: [['src/x.ts', 'src/y.ts']] };
+  const baseline = { sizes: { 'src/a.ts': 600, 'src/z.ts': 900 }, functions: longFunctions(new Map([['src/a.ts', `function plan() {\n${'  go();\n'.repeat(88)}}\n`]]), 60), untested: ['src/b.ts', 'src/q.ts'], cycles: [['src/x.ts', 'src/y.ts']] };
   it('counts how often each file changed', () => {
     assert.deepEqual([changes.get('src/a.ts'), changes.get('src/c.ts'), changes.get('src/z.ts')], [3, 3, undefined]);
   });

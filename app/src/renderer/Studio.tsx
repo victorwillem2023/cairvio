@@ -5,7 +5,7 @@ import { TIDY } from '../shared/kinds';
 import type { Do, Move, Piece, Told, Touched } from '../main/touch';
 import { Composer } from './Composer';
 import { FromApp } from './FromApp';
-import { filmOf } from './film';
+import { filmOf } from './studiofilm';
 import { Icon } from './Icon';
 import { TAKES } from '../shared/like';
 import { around, originOf, comesUp, openedOn, roundWith } from './easel';

@@ -11,7 +11,9 @@ import { Agreed, alarmsIn, serves } from './rest';
 import { buttonSaid } from '../shared/plain';
 import { NO_OTHERS } from '../shared/starting';
 import { ACTIONS_HINT, asksPlan, answersTo, askFrom, asksMore, agreed, plainYes, runReplyAction, stripActions } from './ask';
-import { confirming, isAsking } from './confirming';
+import { givesOver, isYes } from './actions';
+import { confirming } from './confirming';
+import { goesAlong } from './along';
 import { heldBy, keepPart, keptPart, tooFull, writeNotes } from './onward';
 import { TAKEN_BACK, fromBarText, withDuring, withStopped, withBeside, withoutPointed, withHanded, withOnward, withDrawing, withMusts, withPointed, isPointed } from './pointed';
 import { cameIn } from './legs';
@@ -20,14 +22,18 @@ import { repoAt } from './shut';
 import { headOf, isSpike, spikeIn, threwAway } from './spike';
 import { openLine } from './live';
 import { find, madeOf, together } from './made';
+import { inShort, YOU } from '../shared/glance';
 import { judging, lookAtIt, lookedIn, type Shown } from './seen';
-import { add, applyLine, cut, empty, withChanges, withEffect, withIntent, withSeen, lookingAt, withoutChanges, withSecond, sentBack, stuckOn, isAsked, PASSED, pictureName, youSaid, type Line, type Running, type Timeline } from './timeline';
+import { add, applyLine, cut, empty, withChanges, withEffect, withIntent, withSeen, lookingAt, withoutChanges, withSecond, sentBack, isAsked, PASSED, pictureName, youSaid, type Line, type Running, type Timeline } from './timeline';
+import { commits, roundNow } from './round';
 import { stepFor, UNSURE, WORDS } from './steps';
 import { BRIEF_FILE, briefHint } from './brief';
 import { DECIDED_FILE, decidedHint } from './decided';
 import { HEARD_FILE } from './likes';
 import { ownLooks } from './reads';
 import { READY_FILE, smallOf } from './atop';
+import { hearAfar } from './hearing';
+import { stuckOn } from './fails';
 import { asksIfBusy, busyWords, doingNow, Underway, type Waiting } from './midway';
 import { CARDS_FILE, cardsHint, ideaHint, isPiece } from './chatcards';
 import { BECOMES_FILE } from './becomes';
@@ -40,9 +46,10 @@ import { Looks } from './looks';
 import { AGAIN, endedBy, unreached } from './offline';
 import { markOf, Offers, oneLine } from './offers';
 import { Runs } from './runs';
+import { Pulls } from './pulling';
 import type { AgentQuery, Tools as AllTools } from './tools';
 import { Vows } from './vows';
-import { UNKEPT, Work } from './work';
+import { heldForYes, UNKEPT, Work } from './work';
 
 export type { AgentQuery, Beside } from './tools';
 export type Tools = AllTools<Session>;
@@ -71,7 +78,7 @@ const LIKE_THIS = `Yes, build it like the drawing I picked. It is the design to 
 
 /** The same for a video or music, which is ready as it is. */
 const USE_THIS = `Use the one I made in the timeline and picked, where it belongs in this work, with its files as they are, ${NO_OTHERS}`;
-const holdsYes = (text: string) => { const said = saidInPrompt(withoutPointed(text)); return said.commit || said.push; };
+const holdsYes = (text: string) => { const said = saidInPrompt(withoutPointed(text)); return Boolean(said.commit || said.push || said.merge); };
 /** A yes that says itself what it is for. */
 const NAMED = /\b(?:commit|push|ship|land|merge|done|finish)/i;
 const LOOSE_YES = 'I typed a short “yes” while the card about a plugin was open. Nothing is switched on or agreed to by that. Ask again what you need my answer for.';
@@ -133,7 +140,7 @@ interface Ask { question: string; multiSelect?: boolean; options: { label: strin
 
 /** The question without the buttons that agree to something the person hasn't seen yet. */
 function unanswered(q: Question): Question {
-  const open = (all: Choice[]) => all.filter((c) => c.key !== 'done' && c.key !== 'push' && c.key !== 'yes' && c.key !== 'commit-push');
+  const open = (all: Choice[]) => all.filter((c) => !isYes(c.key));
   return { ...q, choices: open(q.choices), ...(q.kind === 'reply' && q.each ? { each: q.each.map((e) => ({ ...e, choices: open(e.choices) })) } : {}) } as Question;
 }
 const line1 = (text: string) => text.trim().split('\n')[0]!.slice(0, 200);
@@ -153,7 +160,7 @@ const MOST_PICKED = 100;
 
 const wait = (ms: number) => Math.min(ms, 2 ** 31 - 1);
 /** Words the stop points take as a yes to just that. */
-export const COMMIT_IT = 'Commit the work.', PUSH_IT = 'Push it to GitHub now.';
+export const COMMIT_IT = 'Commit the work.', PUSH_IT = 'Push it now.';
 
 export class Session {
   private t: Timeline;
@@ -241,6 +248,7 @@ export class Session {
   private readonly offers: Offers;
   private readonly handover: Handover;
   private readonly builders: Builders;
+  private readonly pulls: Pulls;
 
   constructor(readonly info: SessionInfo, private tools: Tools) {
     const desk = this.desk();
@@ -252,6 +260,7 @@ export class Session {
     this.heeds = new Heeds(desk, this.work);
     this.offers = new Offers(desk, this.work);
     this.handover = new Handover(desk, this.work, this.vows, this.looks, this.runs, this.heeds, this.offers);
+    this.pulls = new Pulls(desk);
     this.t = this.fresh();
     this.triedOut = Boolean(info.spike?.end);
     // The program closed while the agent was busy: that is a stop halfway, not a session that is still working.
@@ -286,7 +295,7 @@ export class Session {
       get finished() { return s.finished; },
       get delivered() { return s.delivered; },
       get handed() { return s.handed; },
-      get stillOn() { return s.stillOn; },
+      get stillOn() { return s.stillOn; }, get checking() { return s.checking; },
       get asksOwn() { return s.asksOwn; },
       get looking() { return s.looking; },
       get blind() { return s.blind; },
@@ -294,12 +303,12 @@ export class Session {
       get closes() { return s.closes; },
       watch: () => s.tools.watch?.(s),
       touch: () => s.touch(), now: () => s.now(), nextId: () => s.nextId(), becomes: (state) => s.becomes(state),
-      say: (text, pointed, button) => s.say(text, pointed, button), send: (text, person) => s.send(text, person),
+      say: (text, pointed, button) => s.say(text, pointed, button), send: (text, person) => s.send(text, person), goOn: (model) => s.goOn(model),
     };
   }
 
   get question(): Question | null {
-    return this.pending[0]?.question ?? (this.trouble ? this.troubleQuestion(this.trouble) : this.closing && this.spiking ? (this.info.spike?.note && !this.info.spike.end ? null : this.closing) : this.closing && (this.heeds.difference() ?? this.heeds.clash() ?? this.heeds.place() ?? (this.handover.unread ? unanswered(this.closing) : this.heeds.reached() ?? this.heeds.style() ?? this.mending(this.unreviewed(this.closing)))));
+    return this.pending[0]?.question ?? (this.trouble ? this.troubleQuestion(this.trouble) : this.closing && this.spiking ? (this.info.spike?.note && !this.info.spike.end ? null : this.closing) : this.closing && (this.heeds.difference() ?? this.heeds.clash() ?? this.heeds.place() ?? (this.handover.unread ? unanswered(this.closing) : this.heeds.reached() ?? this.heeds.style() ?? this.pulls.named(this.mending(this.unreviewed(this.closing))))));
   }
   /**
    * Finished work keeps its commit, whatever the talk went on about: the agent's last words can be about something else. Finished is what was handed over before, or what
@@ -310,18 +319,20 @@ export class Session {
     this.added = '';
     // a first version is only played with: nothing of it is asked for a yes yet
     if (this.playing) return null;
-    if (this.spiking || this.trouble || this.helped.length || this.info.wakeAt || (q && (q.kind !== 'reply' || q.choices.some((c) => c.key !== 'yes')))) return q;
+    if (this.spiking || this.trouble || this.helped.length || this.info.wakeAt || (q && (q.kind !== 'reply' || q.choices.some((c) => c.key !== 'yes' && !c.key.startsWith('reply:'))))) return q;
     const { stages } = this.t, { due } = this.info;
     const commit = !stages.includes('commit') && this.work.planned && Boolean(this.info.changes?.length) && !this.work.halfway && (due === 'commit' || this.work.checkedWork);
     // a push while there is newer work would leave that work behind
-    if (!commit && !(due === 'push' && !this.t.loose && stages.includes('commit') && !stages.includes('push'))) return q;
+    if (!commit && !(due === 'push' && !this.info.pull && !this.t.loose && stages.includes('commit') && !stages.includes('push'))) return q;
     const choice: Choice = commit ? { key: 'done', label: q ? 'Commit it as it is' : 'Done, commit it' } : { key: 'push', label: 'Push it' };
     const id = q?.id ?? was ?? this.nextId();
     this.added = id;
     return q ? { ...q, choices: [...q.choices, choice] } as Question : { kind: 'reply', id, title: commit ? UNKEPT : 'It is committed, and not on GitHub yet', choices: [{ ...choice, main: true }] };
   }
+  /** Its checks still run, out of sight of the talk. */
+  private get checking() { return Boolean(this.t.afar && !this.t.afar.stale && this.run && behind(this.run)); }
   /** The commit is on offer, by the agent or because it still was. */
-  private get stillOn() { return !this.helped.length && this.closing?.kind === 'reply' && this.closing.choices.some((c) => c.key === 'done'); }
+  private get stillOn() { return !this.helped.length && this.closing?.kind === 'reply' && this.closing.choices.some((c) => givesOver(c.key)); }
   /** What the agent asked itself, without that button. */
   private ownAsk: Question | null = null;
   /** What is known about the work comes in after the agent stopped. So its commit can stand there a moment later, and goes when nothing is left to commit or the checks were about older code. */
@@ -343,11 +354,11 @@ export class Session {
   }
   /** Committing goes before a review when the person wants that, and they know it then. */
   private unreviewed(q: Question): Question {
-    return q.kind !== 'reply' ? q : q.choices.some((c) => c.key === 'commit-push') && this.tools.usesPr?.(this.info.project) ? { ...q, choices: q.choices.map((c) => (c.key === 'commit-push' ? { ...c, label: 'Make a PR' } : c)) } : q.title === UNKEPT && this.work.outdated && !this.looks.reviewedAgain && (this.work.partial || this.info.second?.key !== this.work.lookedKey()) ? { ...q, title: `${UNKEPT}. The newest code isn’t reviewed` } : q;
+    return q.kind === 'reply' && q.title === UNKEPT && this.work.outdated && !this.looks.reviewedAgain && (this.work.partial || this.info.second?.key !== this.work.lookedKey()) ? { ...q, title: `${UNKEPT}. The newest code isn’t reviewed` } : q;
   }
   /** Work with a failed check can't be committed, so repairing it comes first. */
   private mending(q: Question): Question {
-    if (q.kind !== 'reply' || !this.work.planned || !q.choices.some((c) => c.key === 'done' || c.key === 'push') || !this.work.failing.length) return q;
+    if (q.kind !== 'reply' || !this.work.planned || !q.choices.some((c) => givesOver(c.key) || c.key === 'push') || !this.work.failing.length || this.checking) return q;
     return { ...q, choices: [...q.choices.map(({ main: _main, ...c }) => c), { key: 'repair', label: 'Repair it', main: true }] };
   }
 
@@ -359,7 +370,7 @@ export class Session {
   view(): SessionView {
     const { spike, parts: _parts, ...info } = this.info, builds = this.builders.shown;
     return {
-      ...info, ...(spike && this.spiking ? { spike } : {}), stages: this.t.stages, items: this.inWords(), live: this.live, question: this.question,
+      ...info, ...(spike && this.spiking ? { spike } : {}), stages: this.t.stages, ...(this.pulls.through ? { throughPull: true as const } : {}), round: roundNow(this.t, this.work), items: this.inWords(), live: this.live, question: this.question,
       ...(this.info.state === 'working' && (this.glancing || lookingAt(this.t)) ? { looks: true } : {}),
       ...((this.info.state === 'working' || this.helped.length) && this.moved ? { doing: this.doing } : {}),
       ...(this.t.app.url || this.t.topics.length ? { app: this.t.app } : {}),
@@ -462,7 +473,7 @@ export class Session {
     if (this.info.intent) this.t = withIntent(this.t, 'read', this.info.intent.points);
     // "nothing wrong" was about the code as it was then
     if (this.info.second && (this.info.second.remarks.length || this.info.second.key === this.work.lookedKey())) this.t = withSecond(this.t, 'read', this.info.second);
-    if (last?.kind === 'say' || last?.kind === 'plan') { this.lastSaid = lastWords(lines); if (this.info.stands && !askFrom(this.lastSaid, '') && this.info.stands.key === this.work.changeKey()) this.lastSaid = this.info.stands.said; this.closing = this.withCommit(askFrom(this.lastSaid, this.nextId())); if (this.closing && this.closing.id === this.added && this.info.state === 'quiet') this.info.state = 'needs-you'; void this.heeds.placed(); void this.vows.promise(); }
+    if (last?.kind === 'say' || last?.kind === 'plan') { this.lastSaid = lastWords(lines); if (this.info.stands && !askFrom(this.lastSaid, '') && this.info.stands.key === this.work.changeKey()) { this.lastSaid = this.info.stands.said; this.answered = this.info.stands.answered ?? []; } this.closing = this.withCommit(askFrom(this.lastSaid, this.nextId())); if (this.closing && this.closing.id === this.added && this.info.state === 'quiet') this.info.state = 'needs-you'; void this.heeds.placed(); void this.vows.promise(); }
     // Closed while a question was open inside a turn: that turn never finished.
     else if (last && this.info.state === 'needs-you') this.trouble ??= { kind: 'stopped' };
     this.offers.counted = this.work.ran.length;
@@ -490,7 +501,7 @@ export class Session {
 
   /** Where the agent works. A talk beside the open app has a folder of its own from the start, until the work is finished; otherwise the agent makes one. */
   get cwd() { const own = this.info.beside?.folder; return own && !isOver(own) ? own : this.info.project; }
-  private fresh(): Timeline { const t = empty(this.info.card), topic = this.info.beside?.topic; return topic ? { ...t, topics: [topic] } : t; }
+  private fresh(): Timeline { const t = { ...empty(this.info.card), home: this.info.project }, topic = this.info.beside?.topic; return topic ? { ...t, topics: [topic] } : t; }
 
   /** What the person typed, or the words on the button they pressed. `beside`: files about the app that is open. `typed`: they wrote every word of it themselves. */
   say(text: string, pointed: (Pointed & { files: string[] })[] = [], button = false, beside: string[] = [], typed = false) {
@@ -499,7 +510,7 @@ export class Session {
     this.offers.passCards();
     if (!this.t.items.length) this.info.pressed ??= [];
     if (button) this.press(withoutPointed(words));
-    if (typed && !button) this.info.typed = [...new Set([...(this.info.typed ?? []), markOf(withoutPointed(words))])].slice(-MOST_TYPED);
+    if (typed && !button) { this.info.typed = [...new Set([...(this.info.typed ?? []), markOf(withoutPointed(words))])].slice(-MOST_TYPED); this.info.said = inShort(withoutPointed(words), YOU); }
     const musts = this.work.waits && (plainYes(words) || agreed(words, false)) ? this.vows.musts() : null;
     this.t = youSaid(this.t, withoutPointed(words), pointed.map(({ files: _files, ...p }) => p));
     if (!button && !pointed.length && (this.info.state === 'working' || this.helped.length) && this.run?.query && !this.pending.length && asksIfBusy(words)) {
@@ -539,10 +550,16 @@ export class Session {
     if (q.kind === 'reach') return this.heeds.allow(q.ask, keys[0] ?? '');
     if (q.kind === 'style') { q.values.forEach((v) => this.heeds.heeded(styleKey(v))); this.say(keys[0] === 'new' ? NEW_STYLE : MY_STYLE); return; }
     if (q.kind === 'reply' && keys[0] === 'repair') { this.say(MEND(this.work.failing.map((c) => c.label)), [], true); return; }
-    if (q.kind === 'reply' && q.each && !q.choices.some((c) => c.key === keys[0])) { const said = answersTo(q.each, keys); if (said) { const pressed = [...this.answered, ...q.each.flatMap((e, i) => (keys.some((k) => k.startsWith(`${i}:`) || k.startsWith(`${i}=`)) ? [e.text] : []))]; this.say(said); this.answered = pressed; } return; }
+    if (q.kind === 'reply' && q.each && !q.choices.some((c) => c.key === keys[0])) { const said = answersTo(q.each, keys); if (said) { const pressed = [...this.answered, ...q.each.flatMap((e, i) => (keys.some((k) => k.startsWith(`${i}:`) || k.startsWith(`${i}=`)) ? [e.text] : []))]; this.info.said = ''; this.say(said); this.answered = pressed; } return; }
+    const opens = q.kind === 'reply' && q.choices.some((c) => c.key === keys[0]) ? this.pulls.yes(keys[0]!) : null;
+    if (opens) { this.say(opens); return; }
     // a button that Cairvio added or kept answers nothing the agent asked last, so its words say themselves what they are for
     if (q.kind === 'reply' && (q.id === this.added || q.id === this.restored?.id) && (keys[0] === 'done' || keys[0] === 'push') && q.choices.some((c) => c.key === keys[0])) { this.say(keys[0] === 'done' ? COMMIT_IT : PUSH_IT); return; }
-    if (q.kind === 'reply') { const k = keys[0]; if (k && q.choices.some((c) => c.key === k)) await runReplyAction(k, { project: this.info.project, topic: this.topic, tools: this.tools, say: (t) => this.say(t) }); return; }
+    if (q.kind === 'reply') {
+      const k = keys[0];
+      if (k && q.choices.some((c) => c.key === k)) await runReplyAction(k, { project: this.info.project, topic: this.topic, tools: this.tools, say: (t) => this.say(t) });
+      return;
+    }
     const p = this.pending[0];
     if (p) this.settle(p, keys);
   }
@@ -691,8 +708,8 @@ export class Session {
   /** Names that turned out to have no folder: a command can only mention one, or it was finished. */
   private homeless = new Set<string>();
   get topics(): string[] { return this.t.topics; }
-  /** The person goes on with it in a terminal, where nobody sees what changes. */
-  elsewhere() { this.t = { ...this.t, ran: true, places: [...(this.t.places ?? []), UNSURE] }; this.touch(); }
+  /** The person goes on with it in a terminal, where nobody sees what changes or what they say. */
+  elsewhere() { this.info.said = ''; this.t = { ...this.t, ran: true, places: [...(this.t.places ?? []), UNSURE] }; this.touch(); }
   /** Its talk couldn't be read back, so nobody knows what it did. */
   unknown = false;
   get liveUrl(): string | undefined { return this.handedAt?.topic === this.topic ? this.handedAt?.url : undefined; }
@@ -713,7 +730,7 @@ export class Session {
     if (this.spiking) { if (this.info.state !== 'working') await this.learn(); return; }
     const { look } = this.tools;
     if (this.looking) { this.lookOnce = true; return; }
-    if (!look || this.lookAgain || !this.t.topics.length || this.t.stages.includes('commit')) return;
+    if (!look || this.lookAgain || !this.t.topics.length || this.t.stages.includes('commit') || commits(this.running)) return;
     this.looking = true;
     try {
       for (const topic of this.t.topics.filter((x) => !isSpike(x))) {
@@ -723,7 +740,7 @@ export class Session {
           console.error('Cairvio could not read what changed:', e instanceof Error ? e.message : e);
           return null;
         });
-        if (!c || this.t.stages.includes('commit')) continue;
+        if (!c || this.t.stages.includes('commit') || commits(this.running)) continue;
         const others = (this.info.changes ?? []).filter((x) => x.topic !== topic);
         if (!c.areas.length) {
           // Undone, or on main already: main moved along in that case, and the card stays.
@@ -800,7 +817,7 @@ export class Session {
     return !this.helped.length && (this.handsOver || Boolean(openLine(this.lastSaid)) || this.t.stages.includes('check'));
   }
   /** The agent itself asks for the commit or the push. The button Cairvio keeps there when the talk goes on is no hand-over. */
-  private get handsOver() { const { closing } = this; return closing?.kind === 'reply' && closing.id !== this.added && closing.choices.some((c) => c.key === 'done' || c.key === 'push'); }
+  private get handsOver() { const { closing } = this; return closing?.kind === 'reply' && closing.id !== this.added && closing.choices.some((c) => givesOver(c.key) || c.key === 'push'); }
   /** The hand-over holds a question that nobody answered. Once it stands again after words they typed, those were the answer; after buttons only what they pressed is. */
   private get asksOwn() { return Boolean(this.closing && !(this.info.stands && !this.answered.length) && asksMore(this.closing, this.lastSaid, this.answered)); }
   /** The question that got its button from Cairvio, and not from the agent. */
@@ -839,6 +856,8 @@ export class Session {
   }
 
   // what the window asks for and one of the parts does
+  fixPull() { this.pulls.fix(); }
+  lookPull() { return this.pulls.look(); }
   secondLook() { return this.looks.secondLook(); }
   fixLater(picked: number[]) { return this.looks.fixLater(picked); }
   laterAt(picked: number[]): Remark[] { return this.looks.laterAt(picked); }
@@ -857,6 +876,8 @@ export class Session {
   }
   /** Something they had done in a real program with Cairvio's bar on it. It stands in the talk, and nothing in it is a yes to anything here. */
   doneElsewhere(words: string, reply: string, pointed?: Pointed) {
+    // newer than what they typed here, and a button there says words too
+    if (words) this.info.said = '';
     const { live } = this.t;
     this.t = { ...add(this.t, { id: `w${this.nextId()}`, kind: 'elsewhere', text: words, reply, ...(pointed ? { pointed: [pointed] } : {}) }), live };
     // these have a number of their own, so they never push out what was said here
@@ -895,7 +916,8 @@ export class Session {
   askInWords() { return this.offers.askInWords(); }
   settleIdea(id: string, how: Partial<NonNullable<ChatCard['idea']>>) { return this.offers.settleIdea(id, how); }
   addWanted(w: Wanted) { return this.offers.addWanted(w); }
-  settleCard(id: string, how: Pick<ChatCard, 'choice' | 'number' | 'into'>) { return this.offers.settleCard(id, how); }
+  askCard(card: ChatCard) { this.offers.askCard(card); }
+  settleCard(id: string, how: Parameters<Offers['settleCard']>[1]) { return this.offers.settleCard(id, how); }
   keepScripts(ids: string[], choice: 'keep' | 'no' | 'clear') { return this.offers.keepScripts(ids, choice); }
   test(n: number): { key: string; test: TryTest } | null { return this.runs.test(n); }
   tryingAt(now: { test: number; step: number; hidden?: true } | null) { return this.runs.tryingAt(now); }
@@ -924,6 +946,8 @@ export class Session {
     // it would be a yes to a plan the person didn't see drawn
     if (waits && this.info.concepts.plan !== this.work.plan) throw Error('The plan changed after this was drawn. Have it drawn again first.');
     this.info.concepts = { ...this.info.concepts, picked: version };
+    // what they asked for on the drawing goes along
+    this.info.said = '';
     const words = plays ? USE_THIS : waits ? LIKE_THIS : `${LIKE_THIS.slice(5, 6).toUpperCase()}${LIKE_THIS.slice(6)}`;
     this.t = youSaid(this.t, words);
     const musts = waits ? this.vows.musts() : null;
@@ -1028,7 +1052,10 @@ export class Session {
     this.opening = person || again ? text : '';
     if (person || again) this.info.unheard = { text, why: { kind: 'stopped' } };
     // what it is in the middle of would end with it: then the new plugins, or the helpers on another model, count from the first words after that
-    if (this.run && (this.run === this.dated || (this.run.query && this.builders.stale && !this.serving.length)) && rests && !this.underway.size && !this.run.turn && !this.run.planning && !behind(this.run) && this.info.agentId) this.part(this.run, 2000);
+    const home = person && !midway && !holdsYes(text) && this.builders.home(); // a push is still the same work
+    if (this.run && (this.run === this.dated || (this.run.query && (home || this.builders.stale) && !this.serving.length)) && rests && !this.underway.size && !this.run.turn && !this.run.planning && !behind(this.run) && this.info.agentId) this.part(this.run, 2000);
+    if (home && this.run) void this.goOn(this.info.wants).catch(() => undefined);
+    if (person && !midway) void this.builders.begin();
     this.run ??= this.start();
     this.moved = this.now(); this.away = false;
     // until it has read them: what it was told first can have been lost with its start
@@ -1081,16 +1108,32 @@ export class Session {
     this.touch();
   }
 
-  /** Another model for a part of this card, from the next helper on. */
+  /** Another model for a part of this card, from the next step that changes something. */
   usePart(job: BuildJob, value?: string) { this.builders.give(job, value); this.renewed(); }
   /** The person's list changed. */
   async relist() { await this.builders.read(); this.renewed(); }
   /** A program with nothing to do opens again at the next words, with the helpers as they are now. For one that is busy, send() sees to it. One that keeps an app running is left alone, because the app would end with it. */
   private renewed() { if (this.run && this.builders.stale && !this.serving.length) this.sleep(); }
 
-  /** Goes on with another model or thinking level from the next step; without one, with what the agent takes itself. */
-  async useModel(value?: string) { if (value && !this.tools.models?.list().some((m) => m.value === value)) return; if (value) this.info.wants = value; else delete this.info.wants; delete this.model; await this.run?.query?.setModel?.(value); this.touch(); }
-  async useEffort(value?: Effort) { if (value) this.info.effort = value; else delete this.info.effort; await (this.run?.query?.setEffort ? this.run.query.setEffort(value) : this.run?.query?.applyFlagSettings?.({ effortLevel: value ?? null })); this.touch(); }
+  /** Goes on with another model from the next step; without one, with what the agent takes itself. */
+  async useModel(value?: string) {
+    if (value && !this.tools.models?.list().some((m) => m.value === value)) return;
+    this.builders.pick(Boolean(value));
+    await this.goOn(value);
+  }
+  private async goOn(value?: string) {
+    if (value) this.info.wants = value; else delete this.info.wants;
+    delete this.model; // the agent says which one it is as soon as it goes on
+    await this.run?.query?.setModel?.(value);
+    this.touch();
+  }
+  /** Goes on with another thinking level from the next step; without one, with what the agent takes itself. */
+  async useEffort(value?: Effort) {
+    if (value) this.info.effort = value; else delete this.info.effort;
+    const query = this.run?.query;
+    await (query?.setEffort ? query.setEffort(value) : query?.applyFlagSettings?.({ effortLevel: value ?? null }));
+    this.touch();
+  }
 
   private start(): Run {
     const run: Run = { inbox: new Inbox(), abort: new AbortController(), query: null, heard: this.now(), turn: false, aside: [], commands: new Map(), servers: new Map(), mine: {}, planning: false };
@@ -1134,7 +1177,7 @@ export class Session {
           ...(this.info.agentId ? { resume: this.info.agentId } : {}),
           additionalDirectories: [...(notes ? [notes] : []), ...this.agreed.dirs],
           ...this.agreed.settings,
-          hooks: { PreToolUse: [{ matcher: 'Write|Edit|MultiEdit', hooks: [async (h) => { const why = h.hook_event_name === 'PreToolUse' ? this.tools.held?.(String((h.tool_input as { file_path?: unknown } | null)?.file_path ?? '')) : null; return why ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } } : {}; }] }, { hooks: [async (h) => (this.run === run && h.hook_event_name === 'PreToolUse' ? this.builders.before(h) : {})] }, { hooks: [async (h) => {
+          hooks: { PreToolUse: [{ matcher: 'Write|Edit|MultiEdit', hooks: [async (h) => { const why = h.hook_event_name === 'PreToolUse' ? this.tools.held?.(String((h.tool_input as { file_path?: unknown } | null)?.file_path ?? '')) : null; return why ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } } : {}; }] }, { hooks: [async (h) => { if (this.run !== run || h.hook_event_name !== 'PreToolUse') return {}; const held = this.builders.before(h); if (!('hookSpecificOutput' in held)) await this.builders.move(h); return held; }] }, { hooks: [async (h) => {
             // a helper would keep it for itself
             const news = this.run === run && h.hook_event_name === 'PreToolUse' && !h.agent_id ? this.tools.tookBack?.(this.info.id) : null;
             return news ? { hookSpecificOutput: { hookEventName: 'PreToolUse' as const, additionalContext: news } } : {};
@@ -1196,6 +1239,7 @@ export class Session {
     }
     if (this.away !== unreached(m)) { this.away = !this.away; this.touch(); }
     if (m.type !== 'tool_progress' && !this.away) this.moved = this.now();
+    this.tools.heard?.(this.info.id, m);
     const tokens = heldBy(m);
     if (tokens) this.info.holds = { tokens, at: this.now() };
     if ((m.type === 'assistant' || m.type === 'user') && m.uuid && !m.parent_tool_use_id && !('isReplay' in m && m.isReplay)) this.lastLine = m.uuid;
@@ -1278,6 +1322,7 @@ export class Session {
         if (Array.isArray(m.message.content)) {
           const results = m.message.content.filter((b) => b.type === 'tool_result');
           const before = this.t;
+          if (heldForYes(results)) this.info.due = this.t.stages.includes('commit') ? 'push' : 'commit';
           const began = results.flatMap((b) => { const call = b.type === 'tool_result' && this.running.get(b.tool_use_id); return call && (call.edits || call.ran) ? [call.at] : []; });
           const paths = new Map([...this.running].flatMap(([id, c]) => (/\.(?:png|jpe?g|webp)$/i.test(c.path) && !isPointed(c.path) ? [[id, resolve(this.cwd, c.path)] as const] : [])));
           this.t = applyLine(before, { ...m, message: { content: results } }, this.running);
@@ -1333,7 +1378,9 @@ export class Session {
     }
     if ((m.is_error || this.failure?.kind === 'stuck') && this.failure) { const { failure } = this; this.failure = null; this.halt(failure); return; }
     this.failure = null;
-    this.t = cut(this.t);
+    const before = this.t;
+    this.t = cut(hearAfar(before, [this.cwd, ...(before.went ?? []).map((w) => resolve(this.cwd, w))], this.checking));
+    if (before.afar && this.t.asOf) void this.handover.prove(before);
     // it goes on by itself with what the person said meanwhile
     if (this.underway.tells && this.underway.size) return;
     if (!this.glance()) this.rest();
@@ -1403,7 +1450,7 @@ export class Session {
     // without a folder of its own nobody can tell what a command did
     const back = standing && !askFrom(this.lastSaid, '') && standing.edits === this.t.edits && standing.key === this.work.changeKey() && (standing.key || !this.ranSince) && standing.stages === this.t.stages.length;
     if (back) this.lastSaid = standing.said;
-    if (back) this.info.stands = { said: standing.said, key: standing.key }; else delete this.info.stands;
+    if (back) this.info.stands = { said: standing.said, key: standing.key, ...(this.answered.length ? { answered: this.answered } : {}) }; else delete this.info.stands;
     if (!back) this.answered = [];
     this.standing = null;
     this.more = false;
@@ -1411,8 +1458,8 @@ export class Session {
     if (left) this.t = { ...this.t, items: this.t.items.map((it) => (it.kind === 'seen' ? { ...it, looks: it.looks.map((l) => (l.id === left.id ? { ...l, state: 'shown' as const } : l)) } : it)) };
     this.keepLooks();
     const asked = askFrom(this.lastSaid, this.nextId()), offers = asked?.kind === 'reply' ? asked.choices.map((c) => c.key) : [];
-    if (offers.includes('done')) delete this.info.halfway;
-    if (this.work.planned && offers.includes('done')) this.info.due = 'commit'; else if (offers.includes('push')) this.info.due = 'push';
+    if (offers.some(givesOver)) delete this.info.halfway;
+    if (this.work.planned && offers.some(givesOver)) this.info.due = 'commit'; else if (offers.includes('push')) this.info.due = 'push';
     this.closing = this.withCommit(asked);
     this.restored = back && this.closing ? { id: this.closing.id, key: standing.key } : null;
     this.offers.takeCards();
@@ -1475,7 +1522,9 @@ export class Session {
     this.tools = next.tools;
     delete this.info.onward;
     // the model of the first one means nothing to the other
-    if (next.wants) this.info.wants = next.wants; else delete this.info.wants; if (next.effort) this.info.effort = next.effort; else delete this.info.effort;
+    if (next.wants) this.info.wants = next.wants; else delete this.info.wants;
+    if (next.effort) this.info.effort = next.effort; else delete this.info.effort;
+    this.builders.pick(false);
     if (next.agent === 'claude') delete this.info.agent; else this.info.agent = next.agent;
     delete this.model;
     delete this.account;
@@ -1718,7 +1767,7 @@ export class Session {
     const choices: Choice[] = [{ key: 'no', label: 'No' }];
     if (canAlways) choices.push({ key: 'always', label: 'Yes, and don’t ask again' });
     choices.push({ key: 'yes', label: 'Yes', main: true });
-    return { kind: 'allow', id, title, detail: s.detail ?? (typeof input.asks === 'string' && isAsking(tool) ? input.asks.slice(0, 600) : typeof input.file_path === 'string' ? input.file_path : tool === 'Skill' ? [input.skill, input.args].filter((x) => typeof x === 'string' && x).join(' ').slice(0, 400) : s.kind === 'other' ? JSON.stringify(input).slice(0, 400) : s.label), ...(why ? { why: why.slice(0, 300) } : {}), choices };
+    return { kind: 'allow', id, title, detail: goesAlong(tool, input, s), ...(why ? { why: why.slice(0, 300) } : {}), choices };
   }
 
   private settle(p: Pending, keys: string[]) {
@@ -1726,6 +1775,7 @@ export class Session {
     if (q.kind === 'pick') {
       if (!keys.length) return;
       p.answers[q.title] = keys.join(', ');
+      if (keys.some((k) => !q.choices.some((c) => c.key === k))) this.info.said = '';
       if (q.nth < q.of) { p.question = this.questionFor(p.tool, p.input, false, q.nth); this.touch(); return; }
       this.t = youSaid(this.t, Object.values(p.answers).join('\n'));
       this.info.picked = [...(this.info.picked ?? []), ...Object.entries(p.answers).map(([asked, said]) => ({ asked, said }))].slice(-MOST_PICKED);
@@ -1816,6 +1866,7 @@ export class Session {
 
   /** `known`: from before the talk was read back. It leaves out what helpers did, so what was known stays; the code of an ended try-out is gone, and the work from before it isn't. */
   private keepLoose(known?: Pick<SessionInfo, 'loose' | 'ran'>) {
+    if (this.t.since) this.info.since = true; else if (this.info.since) this.t = { ...this.t, since: true };
     if (this.t.places !== this.placedAt) { this.placedAt = this.t.places; this.info.places = [...new Set([...(this.info.places ?? []), ...(this.t.places ?? []).flatMap((p) => { if (this.found.has(p)) return []; this.found.add(p); return p === UNSURE ? [p] : repoAt(this.info.project, p); })])]; }
     const ended = Boolean(this.info.spike?.end);
     if (ended && !this.triedOut) { this.t = { ...this.t, loose: false, ran: false, ...this.t.before }; }
@@ -1838,6 +1889,7 @@ export class Session {
     if (this.t.stages.length || this.t.items.some((it) => it.kind === 'checks')) this.info.stages = this.t.stages;
     if (this.trouble) { this.info.broken = true; this.info.halfway = true; } else delete this.info.broken;
     if (this.t.landed) this.info.landed = this.t.landed;
+    this.pulls.opened();
     this.keepLoose();
     if (this.kept !== this.t.items) { this.kept = this.t.items; this.collect(); }
     this.info.updated = this.now();

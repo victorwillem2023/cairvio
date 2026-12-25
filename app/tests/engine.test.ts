@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
@@ -9,6 +9,7 @@ import { askFrom } from '../src/engine/ask';
 import { clashing } from '../src/engine/beside';
 import { firstLine, toCards, whyNot } from '../src/engine/cards';
 import { readChanges, readPatch } from '../src/engine/changes';
+import { stuckOn } from '../src/engine/fails';
 import { withDuring } from '../src/engine/pointed';
 import { practice, practiceProject, practiceSignIn } from '../src/engine/practice';
 import { readChecks, readReview } from '../src/engine/report';
@@ -16,7 +17,7 @@ import { GO_ON, Session, type AgentQuery, type Tools } from '../src/engine/sessi
 import { readCommand, stepFor, summary } from '../src/engine/steps';
 import { shippedLately, takeBack } from '../src/engine/shipped';
 import { projectAt, Store } from '../src/engine/store';
-import { applyLine, empty, stuckOn, typed, youSaid, type Running, type Timeline } from '../src/engine/timeline';
+import { applyLine, empty, typed, youSaid, type Running, type Timeline } from '../src/engine/timeline';
 import type { Changes, Model, SessionInfo } from '../src/shared/types';
 
 const info = (more: Partial<SessionInfo> = {}): SessionInfo => ({ id: 's', project: '/p', title: 'T', state: 'quiet', stages: [], updated: 0, ...more });
@@ -130,6 +131,26 @@ describe('one card, from plan to done', () => {
     later.s.say('/work 1');
     await vi.waitFor(() => { expect(got.at(-1)).toEqual(['starts with', 'quick']); });
     later.s.close();
+  });
+
+  it('is on the model for the work before the agent reads the yes to its plan', async () => {
+    const got: string[] = [];
+    const query: AgentQuery = ({ prompt }) => Object.assign((async function* () {
+      for await (const m of prompt as AsyncIterable<{ message: { content: unknown } }>) {
+        got.push(String(m.message.content));
+        yield { type: 'system', subtype: 'init', session_id: 'a', model: 'claude-opus-5-6' } as never;
+        yield { type: 'assistant', session_id: 'a', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'Films with the newest on top, and a small test for that order.\n\nNeeded from you: say "yes" to build it.' }] } } as never;
+        yield { type: 'result', subtype: 'success', session_id: 'a', is_error: false, result: '' } as never;
+      }
+    })(), { interrupt: async () => undefined, setModel: async (m?: string) => { got.push(`model ${m}`); } });
+    const { s } = begin({ card: 1 }, { query, who: async () => [{ step: 'build', model: 'Sonnet', id: 'claude-sonnet-5-6', agent: 'claude' }] });
+    s.say('/work 1');
+    await until(s, (v) => v.question?.kind === 'reply');
+    await press(s, 'yes');
+    await vi.waitFor(() => { expect(got.length).toBeGreaterThan(2); });
+    expect(got[1]).toBe('model claude-sonnet-5-6');
+    expect(got[2]).toMatch(/^yes/i);
+    s.close();
   });
 
   it('shows what a tool really gets, with the reason it asks beside it', async () => {
@@ -700,7 +721,9 @@ describe('cards and memory', () => {
     expect(new Store(file).projects[0]).toMatchObject({ path: dir, cairvio: false });
     expect(new Store(file).sessions).toHaveLength(1);
     writeFileSync(file, '{oops');
-    expect(new Store(file).sessions).toEqual([]);
+    // the copy beside it takes its place
+    expect(new Store(file).sessions).toHaveLength(1);
+    expect(readdirSync(dir).filter((f) => f.startsWith('c.json.unreadable-'))).toHaveLength(1);
   });
 });
 

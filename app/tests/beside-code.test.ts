@@ -81,7 +81,9 @@ describe('changing a point of the plan', () => {
     await s.answer(s.view().question!.id, ['yes']);
     await until('allow'); await s.answer(s.view().question!.id, ['yes']);
     await vi.waitFor(() => { expect(asks.length).toBeGreaterThan(0); expect(s.view().question?.choices[0]?.key).toBe('done'); }, { timeout: 30_000 });
+    s.info.said = 'older words';
     s.instead(point, 'Show four routes');
+    expect(s.info.said).toBe('');
     await vi.waitFor(() => { expect(sent).toHaveLength(3); });
     const text = String(sent[2]!.message.content);
     expect(typed(text)).toBe(CHANGED);

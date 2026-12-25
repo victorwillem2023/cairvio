@@ -1,14 +1,15 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "music",
-  "version": "1.1.0",
-  "description": "Your agent writes music and sounds for your game with code, from a tune to wind, rain and creaking wood, as WAV files that can repeat without a gap.",
+  "version": "1.2.0",
+  "description": "Your agent writes music and sounds for your game with code, from a tune to wind, rain and creaking wood. You pick and hear them on a page of their own.",
   "license": "MIT",
   "extensions": {
     "com.cairvio": {
       "title": "Music and sounds",
       "use": "Music and sounds for games",
       "by": "Cairvio",
+      "page": "sounds",
       "needs": [
         {
           "name": "Node.js",

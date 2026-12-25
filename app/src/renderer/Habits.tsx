@@ -25,15 +25,22 @@ function useHabits() {
 /** The moments it was said, in the person's own words. */
 const Moments = ({ all }: { all: Said[] }) => <ol className="moments">{all.map((s) => <li key={`${s.session} ${s.text}`}><span className="dim">{date(s.at)}</span><span>“{s.text}”<small className="dim">{s.title}</small></span></li>)}</ol>;
 
-/** One line, folded: what they said three times, as a rule. `project`: only what came from there; `session`: only what came from that work. */
-export function HabitCard({ project, session }: { project: string; session?: string }) {
-  const now = useHabits(), idea = now?.on ? now.open : undefined;
+/** What they said three times, as a rule. `project`: only what came from there; `session`: only what came from that work. After the yes it stays to say so. */
+export function useHabit(project: string, session?: string) {
+  const now = useHabits(), open = now?.on ? now.open : undefined;
   const [kept, setKept] = useState<HabitIdea | null>(null);
   useEffect(() => setKept(null), [project, session]);
-  const Box = session ? 'li' : 'section';
+  return { idea: open?.project === project && (!session || open.session === session) ? open : undefined, kept, setKept };
+}
+
+/** One line, folded. */
+export function HabitCard({ project, session }: { project: string; session?: string }) {
+  return <HabitLine of={useHabit(project, session)} as={session ? 'li' : 'section'} />;
+}
+export function HabitLine({ of: { idea, kept, setKept }, as: Box, first }: { of: ReturnType<typeof useHabit>; as: 'li' | 'section'; first?: boolean }) {
   if (kept && !idea) return <Box className="report wanted habit"><div className="stored"><span className="green"><Icon name="ok" size={14} />Remembered<span className="soft">“{kept.rule}” You find it under “How it goes”, “What it learned”.</span></span></div></Box>;
-  if (!idea || idea.project !== project || (session && idea.session !== session)) return null;
-  return <Box className="report wanted habit"><Idea key={idea.id} idea={idea} onKept={() => setKept(idea)} /></Box>;
+  if (!idea) return null;
+  return <Box className="report wanted habit"><Idea key={idea.id} idea={idea} {...(first ? { open: true } : {})} onKept={() => setKept(idea)} /></Box>;
 }
 
 function Idea({ idea, open: first = false, onKept }: { idea: HabitIdea; open?: boolean; onKept?: () => void }) {

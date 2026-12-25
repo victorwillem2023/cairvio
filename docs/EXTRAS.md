@@ -87,6 +87,8 @@ A part is a piece such as a menu or date picker. A **system** is larger, such as
 3. Look at the copy, and save it.
 4. In another project, open the part and say where you want it.
 
+For a game in Godot you can keep an effect or a material too, or have a new one made from your words. Godot films it itself, so what you see is what your game shows.
+
 ```sh
 cairvio parts                    # shows what you saved
 cairvio parts take date-picker   # copies it into this project

@@ -25,6 +25,13 @@ export function treeOf(dir) {
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 
+/** A pass is about the files it began with (`tree`), so an edit while it ran means there is none to keep: said, and thrown. */
+export function unchanged(dir, tree) {
+  if (treeOf(dir) === tree) return tree;
+  console.log('note: files changed while this ran, so the next run checks again');
+  throw Error('changed');
+}
+
 /** Records that gate:ship passed on these files (the tree it checked; by default, the files as they are now), with the lines it said. */
 export const recordShipPass = (dir, tree = treeOf(dir), said = []) => writeFileSync(passFile(dir), `${[tree, ...said].join('\n')}\n`);
 const shipPass = (dir) => { const f = passFile(dir); return existsSync(f) ? readFileSync(f, 'utf8').split('\n').map((l) => l.trimEnd()) : []; };
@@ -57,6 +64,17 @@ export const gatePassOf = (dir) => gatePass(dir)[0] || null;
 /** The advice that pass said, said again when the gate is not run again. */
 export const gatePassAdvice = (dir) => gatePass(dir).slice(1).filter(Boolean);
 
+/**
+ * Takes away what passed on these files before the checks run on them again: a run that fails, or is stopped halfway, leaves no pass behind.
+ * What passed on other files stays. Gives back a function that puts it there again, for when this run passed.
+ */
+export function takePasses(dir, tree) {
+  const held = [[passFile(dir), shipPassOf(dir)], [gatePassFile(dir), gatePassOf(dir)?.split(' ')[0]]]
+    .filter(([, of]) => of && of === tree).map(([file]) => [file, readFileSync(file, 'utf8')]);
+  for (const [file] of held) rmSync(file, { force: true });
+  return () => { for (const [file, text] of held) writeFileSync(file, text); };
+}
+
 /** Whether `ref` names a commit or a tree in `dir`'s git (the gate's --base: --finish passes the tree gate:ship passed on). */
 export function isTreeish(dir, ref) {
   try { git(dir, ['cat-file', '-e', `${ref}^{tree}`]); return true; } catch { return false; }
@@ -74,5 +92,45 @@ export function untrackedInputs(dir) {
   return h.digest('hex');
 }
 
+/** The pages about the project that a finish writes again on top of main (`map` in the settings). Not the request rows, which are code. */
+export const writtenPages = (map = {}) => [...(map.out === false ? [] : [map.out ?? 'docs/MAP.md']), 'docs/README.md', map.infraOut ?? 'docs/run/INFRA-MAP.md'];
+
+/** Whether the pages are written by Cairvio's own script here. Any other script called "map" can make something else, and then they are somebody's own. */
+export const ownMap = (dir) => mapScript(dir) && /^(?:node (?:\.\/)?workflow[\\/]tools[\\/]map\.mjs|(?:npx )?cairvio map)$/.test(String(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).scripts.map).trim());
+/** Whether this project has a script that makes its map. */
+export const mapScript = (dir) => existsSync(join(dir, 'package.json')) && Boolean(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).scripts?.map);
+
 /** The files that differ between that tree and the folder's last commit (after --finish's squash, rebase and map). */
 export const changedSince = (dir, tree) => git(dir, ['diff', '--name-only', tree, 'HEAD']).split('\n').filter(Boolean);
+
+/** Whether the gate passed on these files. `extraBases`: other places the change was measured from. */
+export function gatePassed(dir, tree, base, { extraBases = [] } = {}) {
+  if (shipPassOf(dir) === tree) return true;
+  if (base === undefined) return gatePassOf(dir)?.split(' ')[0] === tree;
+  const recorded = gatePassOf(dir);
+  const inputs = untrackedInputs(dir);
+  if (recorded === [tree, base, '', inputs].join(' ')) return true;
+  if (standalone && recorded) {
+    const passKey = standalone.passKeyFor ? standalone.passKeyFor(dir) : (standalone.passKey ?? '');
+    const bases = [...new Set([base, ...extraBases].filter(Boolean))];
+    const suffix = ` ${inputs} ${passKey}`;
+    if (recorded.endsWith(suffix)) {
+      for (const b of bases) {
+        const prefix = `${tree} ${b} `;
+        if (!recorded.startsWith(prefix)) continue;
+        const flagStr = recorded.slice(prefix.length, recorded.length - suffix.length);
+        const tokens = flagStr.split(' ').filter(Boolean);
+        // Never accept a partial gate where the phase requires a full suite before shipping.
+        const needFull = standalone.levels?.ship === 'all' && standalone.config?.testPicking !== false;
+        let ok = !needFull || tokens.includes('--all') || tokens.includes('--ship');
+        for (let i = 0; ok && i < tokens.length; i++) {
+          if (tokens[i] === '--all' || tokens[i] === '--ship') continue;
+          if (tokens[i] === '--base' && tokens[i + 1] === b) { i++; continue; }
+          ok = false;
+        }
+        if (ok) return true;
+      }
+    }
+  }
+  return false;
+}

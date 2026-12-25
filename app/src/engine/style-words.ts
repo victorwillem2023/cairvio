@@ -1,13 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync, renameSync } from 'node:fs';
 import { CORNERS, DEPTHS, EDGES, GROUNDS, LETTERS, nameOf, stylesWith, toMix, toStyle, type Hard, type Mix, type Style } from '../shared/style';
+import type { Shown } from '../shared/finds';
+import { besidePicture, LOOK } from './picture';
 import { DATA, fence, list, readOnce, rows, type OneShot } from './reader';
 import { saveFile } from './save';
 import { contrast, readable } from './style-colours';
 import { FAMILY, type Changed } from './style-dress';
 
-/** Makes a style of the person's own words. `from`: the one they want changed. */
-export type StyleMaker = (folder: string, words: string, from?: Style) => Promise<Style>;
+/** Makes a style of the person's own words, of a picture they show, or of both. `from`: the one they want changed. */
+export type StyleMaker = (folder: string, words: string, from?: Style, shown?: Shown) => Promise<Style>;
 
 const text = { type: 'string' } as const, of = (all: readonly string[]) => ({ type: 'string', enum: all });
 const colours = { type: 'object', additionalProperties: false, required: ['paper', 'ink', 'accents'], properties: { paper: text, ink: text, accents: { type: 'array', items: text } } };
@@ -16,7 +18,9 @@ const STYLE = list({
   shape: { type: 'object', additionalProperties: false, required: ['corners', 'edge', 'depth', 'ground', 'glass'], properties: { corners: of(CORNERS), edge: of(EDGES), depth: of(DEPTHS), ground: of(GROUNDS), glass: { type: 'boolean' } } },
 }, ['name', 'what', 'dark', 'light', 'letters', 'shape']);
 
-export const stylePrompt = (words: string, from?: Style) => `Someone describes how they want their app to look. Turn it into one style. You need no files for this: answer at once.
+export const stylePrompt = (words: string, from?: Style, colours?: string[]) => `${colours ? `Someone shows a picture, and wants their app to look like that. Turn it into one style. ${LOOK}
+Take over how it is made and how it feels: its light, its colours, how its shapes and edges are drawn, and what kind of letters go with that. Leave what is on it: people, characters, logos, words and products don't come along, also not in the name.
+${colours.length ? `Measured in it, most of it first: ${colours.join(', ')}. The paper, or the ink, and at least one accent come from what one sees most in it. A small spot of a bright colour can be the best accent, also when it isn't measured here.\n` : ''}${words ? 'What they say about it goes first.' : 'They say nothing about it.'}` : 'Someone describes how they want their app to look. Turn it into one style. You need no files for this: answer at once.'}
 ${DATA}
 ${fence('words', words)}
 ${from ? `They want this style changed. Keep what they don't mention.\n${fence('style', JSON.stringify({ name: from.name, what: from.what, dark: from.dark, light: from.light, letters: from.letters, shape: from.shape }))}\n` : ''}
@@ -35,13 +39,17 @@ export function madeStyle(out: unknown, words: string): Style {
   for (const side of ['dark', 'light'] as const) { const c = s[side]; if (c && contrast(c.ink, c.paper) < 7) s[side] = { ...c, ink: readable(c.ink, [c.paper], 7) }; }
   return s;
 }
-export const styleMaker = (query: OneShot, env?: Record<string, string | undefined>): StyleMaker => async (folder, words, from) =>
-  madeStyle(await readOnce(query, folder, stylePrompt(words, from), STYLE, { model: 'sonnet', maxTurns: 6, ...(env ? { env } : {}) }, 2), words);
+export const styleMaker = (query: OneShot, env?: Record<string, string | undefined>): StyleMaker => async (folder, words, from, shown) => {
+  const ask = async (at: string) => madeStyle(await readOnce(query, at, stylePrompt(words, from, shown?.colours), STYLE, { model: 'sonnet', maxTurns: 6, ...(shown ? { tools: ['Read'] } : {}), ...(env ? { env } : {}) }, 2), words);
+  return shown ? besidePicture(shown.jpg, ask) : ask(folder);
+};
 
 /** What Claude would make in the practice window. It is always the same one there. */
-export const practiceStyles = (): StyleMaker => async (_folder, words, from) => {
+export const practiceStyles = (): StyleMaker => async (_folder, words, from, shown) => {
   await new Promise((r) => setTimeout(r, 900));
   const c = { paper: '#0a0820', ink: '#f2ecff', accents: ['#ff5fb0', '#5cf0d0', '#ffb347'] };
+  // a picture gives its own colours, so one sees that it was looked at
+  if (shown?.colours.length) { const [paper, ...rest] = shown.colours, its = { paper: paper!, ink: readable('#808080', [paper!], 7), accents: rest.length ? rest.slice(0, 3) : c.accents }; return madeStyle({ points: [{ name: from ? from.name : 'Your picture', what: 'A practice style, with the colours of your picture.', dark: its, light: its, letters: 'book', shape: { corners: 'round', edge: 'thin', depth: 'soft', ground: 'mist', glass: false } }] }, words); }
   return madeStyle({ points: [{ name: from ? from.name : 'Melting console', what: 'A practice style: deep blue haze with edges that slowly change colour.', dark: c, light: c, letters: 'tech', shape: { corners: 'wavy', edge: 'shifting', depth: 'soft', ground: 'waves', glass: true } }] }, words);
 };
 

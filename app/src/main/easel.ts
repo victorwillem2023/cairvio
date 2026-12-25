@@ -18,6 +18,8 @@ export const DRAWING = 'cairvio-drawing';
 export const SHELF = 'shelf';
 /** And of the windows on the parts of a project. */
 export const PANES = 'window';
+/** And of the small things to try that came out of an ideas board. */
+export const CONCEPT = 'concept';
 const MODEL_KINDS: Record<string, string> = { glb: 'model/gltf-binary', gltf: 'model/gltf+json', jpg: 'image/jpeg', png: 'image/png' };
 /** Has to be said before the program is ready. */
 export const declareDrawings = () => protocol.registerSchemesAsPrivileged([{ scheme: DRAWING, privileges: { standard: true, secure: true, corsEnabled: true, supportFetchAPI: true } }]);
@@ -27,10 +29,11 @@ export const declareDrawings = () => protocol.registerSchemesAsPrivileged([{ sch
  * runs and nothing in it can reach the web. The only script is ours, and `?still` leaves that out too. What stands beside a drawing is
  * under a/, and the letters of the app are under f/.
  */
-export function serveDrawings(from: { piece: (path: string) => Response; pane: (path: string) => Response; model: (from: string, name: string, path: string) => Promise<Buffer>; shape: (id: string) => Shape; still: (id: string, version: string, dark: boolean) => Promise<Buffer>; html: (id: string, version: string) => Promise<string>; kept: (id: string, name: string) => Promise<{ bytes: Buffer; kind: string }>; fonts: (id: string) => Promise<Fonts> }) {
+export function serveDrawings(from: { piece: (path: string) => Response; pane: (path: string) => Response; concept: (path: string) => Response; model: (from: string, name: string, path: string) => Promise<Buffer>; shape: (id: string) => Shape; still: (id: string, version: string, dark: boolean) => Promise<Buffer>; html: (id: string, version: string) => Promise<string>; kept: (id: string, name: string) => Promise<{ bytes: Buffer; kind: string }>; fonts: (id: string) => Promise<Fonts> }) {
   protocol.handle(DRAWING, async (request) => {
     const url = new URL(request.url);
     if (url.hostname === PANES) return from.pane(url.pathname);
+    if (url.hostname === CONCEPT) return from.concept(url.pathname);
     if (url.hostname === PIECES) return from.piece(url.pathname);
     // a ready-made model or surface of a 3D scene
     const [, maker, model, path] = /^\/m\/(\w+)\/([\w-]+)\/([\w./-]+)$/.exec(url.pathname) ?? [];

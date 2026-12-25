@@ -2,6 +2,24 @@
 
 What changed in each version of the kit, newest first. Build on the latest tag (the README says which).
 
+- **6.9.0**: **Pull requests, a card of its own for each new ask, a wall for ideas, and pages for the characters, sounds and balance of your game.**
+  1. *Pull requests*: choose under Settings, Code and cards, that finished work goes through a pull request on GitHub. Straight to main stays the default. An agent merges one only after your "merge it".
+  2. *A new ask becomes a card (`app/`)*: something new you bring up in a talk gets a card with a talk of its own, and starts when what it needs is ready. In the bar on Godot, Cairvio asks first, and starts once your open game is on main.
+  3. *The end of the work*: it is one box. The final check often already runs while you try the work, when your computer has room for it. The steps above the chat follow each new round, and a review or check that passed isn't done again while the change stays the same.
+  4. *Models*: in a Claude chat, one agent builds each card. From your yes to the plan until the commit, the chat uses the model you set for that kind of work, unless you picked one for that chat yourself. Another installed agent can take over a chat, and each agent has its thinking levels.
+  5. *Your project*: it says in three lines what it is, and agents hold new ideas against them. A closed session shows its pictures, its plan and what you said last.
+  6. *Ideas*: throw them around on a wall and start a project from it, learn what players of games like yours say, and feel one idea in three playable ways.
+  7. *Games*: the plugins Characters (with moves), Balance, and Music and sounds each bring a page. Do you have Music and sounds already? Update it under Settings, Plugins to get its page. Effects and materials of a Godot game can be kept on a shelf and used again; Balance is for Godot games too. You see what the agent does in Blender, Unity, Unreal and Godot.
+  8. *Looks and films*: "Try a look" takes a photo or a screenshot, and the Shorts and ads plugin films your own web app.
+  9. *Fewer steps*: looser rules and a new map can be accepted in Cairvio, without a terminal: it first shows what changes, and then you say yes. There are buttons for the next step under an answer. A button an agent made never counts as your yes.
+  10. *Repairs*: a window that stopped opens again by itself, and a damaged list of projects comes back from a copy. Agents are told to test on a copy, not on what you typed in the app. What you typed while it was built is kept when the session closes.
+  **What may stop you after updating to 6.9.0 (and why):**
+  - **A yes in the same sentence as new work**, such as "fix the title, then commit", no longer counts. Say "commit it" once you have seen the result.
+  - **Pull requests made by an agent**: opening one waits for your "push", and merging one for your "merge it". An agent can never approve one, or change how finished work gets on main. Do that in Settings or your own terminal.
+  - **Projects that already work with pull requests**: finishing waits for "done" and "push", and putting it on main waits for "merge it". One of them alone was enough before.
+  - **After five reviews of the same plan** Cairvio asks you whether it gets another one.
+  - **Going back to 6.8.0**: don't change an ideas wall there. The older version throws away its pictures, what you kept and the concept.
+  After updating: first update the `cairvio` command itself, with the Windows installer or `npm install --global <tarball>`. Then run `cairvio update --to 6.9.0` in each project you want to upgrade.
 - **6.8.0**: **A first version from one sentence, your open app as something the agent can look at, Godot with Cairvio's bar on top, and one yes per plan.**
   1. *Making something new (`app/`)*: "Just build it" makes a first version from one sentence, to play with and build on. With "Plan it first", Cairvio can look up whether your idea is worth building. A new project can start from parts you already have in your others.
   2. *Story and Brand*: Story is a plugin with cards, choices and reading it as a player. Every project has a Brand page for names, logos, slogans and what is still free.

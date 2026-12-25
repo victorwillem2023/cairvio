@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { OWN_WORK, SAME_WORK } from '../shared/followup';
 import { closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { zstdDecompressSync } from 'node:zlib';
@@ -8,10 +9,10 @@ import type { Options, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-a
 // Cairvio's bar on top of a real program, so far the editor of Godot. Everything here works without a window.
 
 /** What the program tells about itself. The numbers are real pixels of the screen. */
-export interface Now { pid: number; x: number; y: number; width: number; height: number; min: boolean; /** The window is being moved or made another size. */ moving?: boolean; front: boolean; level: string; selected: string[]; unsaved: boolean | null; /** What Godot itself saved lately, and when in seconds. */ saved?: Record<string, number>; /** Which of the changes from here were taken back there, by their ids. */ undone?: string[] }
+export interface Now { pid: number; x: number; y: number; width: number; height: number; min: boolean; /** It fills its screen. */ full?: boolean; /** The window is being moved or made another size. */ moving?: boolean; front: boolean; level: string; selected: string[]; unsaved: boolean | null; /** What Godot itself saved lately, and when in seconds. */ saved?: Record<string, number>; /** Which of the changes from here were taken back there, by their ids. */ undone?: string[] }
 export interface Level { level: string; parts: Record<string, unknown>[]; selected: string[]; cut: boolean; mark?: Record<string, unknown> }
 export interface Change { do: 'copy' | 'add' | 'set' | 'remove'; node: string; type?: string; name?: string; set?: Record<string, unknown> }
-export interface Said { say: string; changes: Change[]; chat?: boolean }
+export interface Said { say: string; changes: Change[]; chat?: boolean; /** Too big for this level: a card of its own. */ card?: { title?: unknown; make?: unknown } }
 
 const PLACE = join('addons', 'cairvio_bar'), CFG = 'res://addons/cairvio_bar/plugin.cfg';
 const PLUGINS = /^\[editor_plugins\][^\S\n]*\n(?:(?!\[)[^\n]*\n?)*/m;
@@ -230,7 +231,7 @@ export class Line {
   }
 }
 
-const ANSWER = { type: 'object', required: ['say', 'changes', 'chat'], properties: { say: { type: 'string' }, chat: { type: 'boolean' }, changes: { type: 'array', items: { type: 'object', required: ['do', 'node'], properties: { do: { enum: ['copy', 'add', 'set', 'remove'] }, node: { type: 'string' }, type: { type: 'string' }, name: { type: 'string' }, set: { type: 'object' } } } } } };
+const ANSWER = { type: 'object', required: ['say', 'changes', 'chat'], properties: { say: { type: 'string' }, chat: { type: 'boolean' }, card: { type: 'object', required: ['title', 'make'], properties: { title: { type: 'string' }, make: { type: 'string' } } }, changes: { type: 'array', items: { type: 'object', required: ['do', 'node'], properties: { do: { enum: ['copy', 'add', 'set', 'remove'] }, node: { type: 'string' }, type: { type: 'string' }, name: { type: 'string' }, set: { type: 'object' } } } } } };
 const CHANGES = `- copy: "node" is the part to copy with all in it, "name" a new name beside it, "set" what is different. The best way to make more of something.
 - add: "node" is the parent ("." is the level), "type" a Godot class like Node2D, Label or OmniLight3D, "name", "set". A later change can use the new name as "node".
 - set: "node" and the properties in "set".
@@ -240,6 +241,7 @@ const RULES = `You change a level that is open in the Godot editor, for a person
 Answer with "changes", done in this order as one step:
 ${CHANGES}
 "chat" is true when it needs more than this, like code, sounds, animation, materials or something that has to be drawn, also when a few shapes would only come near it. Then leave "changes" empty: the agent in the chat takes it over by itself and puts it in the level, and "say" tells what gets made now. A yes, a commit or a push counts only in the chat: then "say" that.
+"card" goes with "chat" for ${OWN_WORK}. Then the person is asked whether it becomes a card. "title" is a few plain words, "make" one or two sentences on what they get, both in the person's language and only what they asked. Leave it out for ${SAME_WORK}, for one new thing in the level, and when in doubt.
 "say" is one short sentence in plain words, in the person's language, without names of parts or numbers.`;
 
 export interface Before { words: string; say: string; changes: Change[] }

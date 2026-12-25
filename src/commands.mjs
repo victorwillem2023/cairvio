@@ -6,7 +6,7 @@ export const COMMANDS = new Map([
   ['setup', { summary: 'Prepare the local runtime and version cache', usage: 'setup [--version X.Y.Z] [--from PATH]', outsideGit: true, status: 'ready' }],
   ['computer', { summary: 'Keep the stop points and skill shortcuts on this computer, for every project', usage: 'computer [--agents claude,codex,opencode,antigravity,pi] [--check | --remove] [--dry-run]', outsideGit: true, status: 'ready' }],
   ['new', { summary: 'Scaffold a new project from a starter template and init Cairvio', usage: 'new DIR [--lang typescript|python|godot] [--agents ...] [--ci]', outsideGit: true, status: 'ready' }],
-  ['code', { summary: 'Where the code goes and where the cards live: this computer, GitHub, GitLab or another address', usage: 'code [--json] | code --to ADDRESS [--cards cairvio|github] [--commit] | code --here [--commit] | code --services', outsideGit: true, status: 'ready' }],
+  ['code', { summary: 'Where the code goes and where the cards live: this computer, GitHub, GitLab or another address', usage: 'code [--json] | code --to ADDRESS [--cards cairvio|github] [--commit] | code --here [--commit] | code --work main|pull-request [--approval yes|no] [--commit] | code --services', outsideGit: true, status: 'ready' }],
   ['parts', { summary: 'Parts kept on this computer, to use again in any app', usage: 'parts [--json] | parts take NAME [--to FOLDER] | parts news', outsideGit: true, status: 'ready' }],
 
   ['turn', { summary: 'Take a turn on this computer, so heavy work and test windows of all projects wait for each other', usage: 'turn [--json] | turn --for "WHAT" [--screen | --all] [--quiet] [--wait MINUTES] -- COMMAND', outsideGit: true, status: 'ready' }],
@@ -78,6 +78,7 @@ export const COMMANDS = new Map([
   ['perfbudget', { summary: 'Check page weight and performance budgets', status: 'ready', tool: 'perfbudget' }],
   ['unused', { summary: 'Check unused code and exports', status: 'ready', tool: 'unused' }],
   ['surfaces', { summary: 'Inspect exposed surfaces', status: 'ready', tool: 'surfaces' }],
+  ['ahead', { summary: 'Run the final check in the background while the person tries the work', usage: 'ahead [--with PID]', status: 'ready', tool: 'ahead' }],
   ['release', { summary: 'Run release checks', status: 'ready', tool: 'release' }],
   ['schedule', { summary: 'Manage scheduled runs', status: 'ready', script: 'schedule' }],
   ['logs', { summary: 'Inspect local server logs', status: 'ready', script: 'logs' }],

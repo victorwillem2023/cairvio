@@ -1,7 +1,8 @@
 import { cpSync, existsSync, rmSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { shelfOf } from '../../../src/parts.mjs';
+import { isSeen, shelfOf } from '../../../src/parts.mjs';
 import type { Matcher, Thing } from '../engine/again';
+import { takeEffectHow } from '../engine/effects';
 import { takeHow, takeLooseHow, takeSystemHow } from '../engine/parts';
 import { nowHave } from '../engine/toolbox';
 import { alikeName } from '../engine/wanted';
@@ -14,7 +15,7 @@ interface Needs { home: string; notes: string; worth: () => Worth; match: Matche
 /** What a new project can build on: what is on the shelf, and what was found in the other projects. */
 export function againTools({ home, notes, worth, match }: Needs) {
   const kept = (): Thing[] => shelfOf(home).map((p) => ({
-    key: `shelf:${p.name}`, name: p.title, app: p.from || 'your collection', does: p.description, kind: p.system ? 'system' : p.kind ?? 'part',
+    key: `shelf:${p.name}`, name: p.title, app: p.from || 'your collection', does: p.description, kind: p.system ? 'system' : isSeen(p.kind) ? 'media' : p.kind ?? 'part',
     ...(p.mine || !p.license ? {} : { licence: p.license }),
   }));
   return {
@@ -38,7 +39,7 @@ export function againTools({ home, notes, worth, match }: Needs) {
       const all = buildsOn(s), shelf = shelfOf(home), waiting = `start-${s.id}`;
       const how = await Promise.all(all.map(async (a): Promise<(session: string) => string> => {
         const id = a.key.slice(a.key.indexOf(':') + 1);
-        const take = (p: (typeof shelf)[number]) => () => `“${p.name}”:\n${p.system ? takeSystemHow(p.name, Boolean(p.mine)) : p.kind ? takeLooseHow(p.name, p.kind, Boolean(p.mine)) : takeHow(p.name)}`;
+        const take = (p: (typeof shelf)[number]) => () => `“${p.name}”:\n${p.system ? takeSystemHow(p.name, Boolean(p.mine)) : isSeen(p.kind) ? takeEffectHow(p.name, p.kind) : p.kind ? takeLooseHow(p.name, p.kind, Boolean(p.mine)) : takeHow(p.name)}`;
         const gone = () => `“${a.name}”: it isn't there anymore. Say so in one sentence, and build here what this work needs of it.`;
         if (a.key.startsWith('shelf:')) { const p = shelf.find((x) => x.name === id); return p ? take(p) : gone; }
         const lent = await worth().lend(id, waiting).catch(() => null);

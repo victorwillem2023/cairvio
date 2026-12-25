@@ -68,9 +68,58 @@ Add **Story** under Settings, Plugins. Your project then has a Story page.
 
 The story stands in your project, in `story/` and `characters/`. When you leave the page, Cairvio commits those files and nothing else, if your project folder is on main. A scene written by hand with more in it than a card can show stays exactly as it is.
 
+## Design your characters
+
+Add **Characters** under Settings, Plugins. Your project then has a Characters page.
+
+![Three directions for one character, each drawn from the front, the side and the back.](assets/app-characters.webp)
+
+<sub>From practice mode, with made-up answers.</sub>
+
+1. Give someone a name and say who it is. Press "Give me three directions", or put someone together yourself.
+2. Choose one. It becomes a sheet: the front, side and back, the faces, the colours and the height.
+3. Say what should change, or press a button. You see now and after next to each other, and nothing changes until you keep it.
+4. Look at everyone side by side, also as shapes only. Can you still tell who is who?
+5. Press "Make the 3D model" or "Make sprites" to put the work in What's next.
+6. Open "In the game" to see them in a scene of your own game. Godot makes that picture, with your light. It needs Godot on your computer, and a game made with it.
+
+A drawing always says "Concept". When you change the sheet later, Cairvio says that the game still has the older look. The sheets stand in `characters/` in your project, in the same files that Story uses.
+
+### Make them walk
+
+![A character on a stage in the Moves window, with three takes, eight poses and sliders.](assets/app-moves.webp)
+
+<sub>From practice mode.</sub>
+
+As soon as there is a 3D model, open "Moves" on the page of a character.
+
+1. Choose one of three walks: cheerful, heavy or brave.
+2. Press "Heavier" or "Sneaky", move a slider, or say in words how it should feel.
+3. Click one of the eight poses and drag a hand, a foot, the hips or the head.
+4. Press "Put it in the game". Blender puts the walk in the model, and Godot films it in your scene.
+
+The preview is quick and shows every change at once, but it is not the game. Only "Filmed in the game" is. Blender has to be on your computer, and closed while Cairvio uses it. "As sprites" turns the walk into small pixel pictures that you can go on with in the Studio.
+
+Everything else in the model stays. Did your agent make a walk before? Then that one stays too, as "Walk before".
+
+For now this works for walking, on two legs. For running, jumping or an animal you say what you want, and your agent makes the movement in Blender.
+
+## Find out how hard your game is
+
+Add **Balance** under Settings, Plugins. A project with a Godot game then has a Balance page.
+
+1. Press "Let your agent set it up". It puts the numbers that decide how hard your game is in one file, `balance.json`, and teaches four AI players to play it.
+2. Press "Play rounds". The players play hundreds of whole rounds on your own computer, usually in a minute or two. That uses nothing of your Claude or Codex plan.
+3. See who wins, how rounds end, what stands out, and on a map where they were lost.
+4. Change a number and play again. The page says what changed, and when a difference can be luck.
+5. Not sure which number to change? "What does one number do?" plays one lower and higher.
+6. Press "Keep in my game" to put your numbers in the game. Until then your game stays as it is. If your project folder is on main, Cairvio commits those files and nothing else.
+
+How well the players play is a guess, so trust what changes between two sets of numbers more than the count itself. The rounds don't say whether your game is fun.
+
 ## Work with the real programs
 
-![Settings, Plugins: the seven free tools, each with an Add button.](assets/app-tools.webp)
+![Settings, Plugins: free tools, each with an Add button.](assets/app-tools.webp)
 
 For levels, models and animation you use the real program, and your agent works in it with you. Find these free tools under Settings, Plugins, or with `cairvio plugin free`. They are off until you say yes. Cairvio says which programs you still need.
 
@@ -83,7 +132,11 @@ For levels, models and animation you use the real program, and your agent works 
 | `scans` | Free 3D models, surfaces and skies from [Poly Haven](https://polyhaven.com) | Yes |
 | `levels` | 2D maps for [Tiled](https://www.mapeditor.org) | Yes |
 | `music` | Music and sounds as WAV files | Yes, but nobody has judged the sound |
+| `characters` | How everyone in the game looks, from every side | On Linux, with a 3D model in a small Godot game |
 | `story` | The story of a game on a storyboard, for [Ink](https://www.inklestudios.com/ink/) | On Linux, with the dialogue in a small Godot game |
+| `balance` | How hard a Godot game is, with AI players that play rounds | On Linux, with one small Godot game |
+
+For a video of a web app or a game in the browser, there is also [`shorts`](CONTENT.md#film-your-own-app).
 
 > [!WARNING]
 > **Blender runs code from the agent.** Safe mode stops most risky code, but not all. While Blender is open, other programs on your computer can reach its add-on.

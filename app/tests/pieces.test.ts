@@ -43,6 +43,8 @@ describe('a small working version on a card', () => {
     for (const no of ["default-src 'none'", "connect-src 'none'", "frame-src 'none'", 'sandbox allow-scripts']) expect(rules).toContain(no);
     expect(rules).not.toMatch(/https?:|allow-same-origin|'self'|script-src[^;]*unsafe-inline|nonce/);
     expect(all.answer('/nothing').status).toBe(404);
+    // asked again it is the same page, so nothing that is shown already has to go for it
+    for (let i = 0; i < 30; i++) expect((await all.open(look, 'hold.tsx', dir, dir)).page).toBe(page);
   });
   it('says when nothing of the app is in it, and why one can’t be shown', async () => {
     const dir = app(), look = fresh(), all = pieces('cairvio-drawing', fresh()), go = (text: string) => { put(join(look, 'a.ts'), text); return all.open(look, 'a.ts', dir, dir); };

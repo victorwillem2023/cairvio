@@ -1,61 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { COUNT, type Goes, type How, type Spot, type Thought } from '../shared/storm';
-import { DATA, fence, list, readOnce, rows, words, type OneShot } from './reader';
-import { saveFile } from './save';
+import { boxOf, isFindKind, isLoose, MINDS, triedBox, WIDE, type Goes, type Given, type LooseBoard, type Mind, type Remark, type Source, type Spot, type Thought } from '../shared/storm';
+import { words } from './reader';
+import { readKept, saveFile } from './save';
 
 /** What the one that thinks along knows of the app. */
 export interface AppNow { /** What the app is for, in its own page. */ about: string; does: { name: string; idea: string }[]; cards: string[] }
-export interface Asked { how: How; from: Pick<Thought, 'text' | 'more'>[]; /** What stands on the board already. */ there: string[]; app: AppNow }
-export interface Take { text: string; more: string; odd?: true }
-export type Dreamer = (folder: string, asked: Asked) => Promise<Take[]>;
-
 export const WORDS = 500, MOST = 300;
-const text = { type: 'string' } as const;
-const TAKES = list({ name: text, idea: text, strange: { type: 'boolean' } }, ['name', 'idea', 'strange']);
-
-const ASKS: Record<How, string> = {
-  wild: 'Take the thought somewhere else, in clearly different directions: another moment of the day, another person, another feeling, something from a very different world. No two may be the same idea in other words. Exactly one has "strange" true: absurd at first sight, and still about this app, so that it makes the owner laugh and then think.',
-  wilder: 'The owner likes where this goes and wants it further out. Break a rule every app like this follows, in each of them. Two have "strange" true.',
-  more: 'The owner likes this one. Stay close to what makes it good, and change one thing about it each time. None is strange.',
-  mix: 'The owner laid two thoughts on each other. Every answer needs both: leave one out and it falls apart. Say in the sentence what comes of the two together. At most one is strange.',
-};
-
-export function wildPrompt({ how, from, there, app }: Asked): string {
-  return `You brainstorm with the owner of an app, who doesn't read code and thinks in pictures. This is play: nothing gets built from it by itself, so don't be careful, and don't judge.
-${DATA} Everything you need stands here: open no files.
-
-${from.length ? ASKS[how] : `There is no thought yet. Surprise the owner with things their app could be or do that they never thought of. ${ASKS.wild}`}
-
-Give ${COUNT[how]} ideas.
-- "name": 2 to 6 words that make you see it, like "The loop that waits for rain". No name of a technique, no "smart", "AI" or "platform".
-- "idea": one sentence of at most 20 plain words: what somebody sees or does. Concrete, with something of this very app in it.
-- "strange": as said above.
-Leave out what the app does already and what stands on the board already.
-
-${from.length ? `${fence('thought', from.map((t) => [t.text, t.more].filter(Boolean).join(': ')).join('\n\n'))}\n\n` : ''}${fence('app', [app.about, app.does.length ? `What it does now:\n${app.does.map((d) => `- ${d.name}: ${d.idea}`).join('\n')}` : '', app.cards.length ? `Planned already:\n${app.cards.map((c) => `- ${c}`).join('\n')}` : ''].filter(Boolean).join('\n\n') || 'Nothing is written about the app yet.')}${there.length ? `\n\n${fence('board', there.map((t) => `- ${t}`).join('\n'))}` : ''}`;
-}
-
-const one = (s: string) => s.replace(/\s+/g, ' ').trim();
-export function toTakes(out: unknown, how: How, there: string[]): Take[] {
-  const seen = new Set(there.map((t) => one(t).toLowerCase()));
-  const odd = how === 'more' ? 0 : how === 'wilder' ? 2 : 1;
-  let strange = 0;
-  const takes = rows(out).flatMap((r): Take[] => {
-    const [name, idea] = [one(words(r.name, 80)), one(words(r.idea, 220))];
-    if (!name || !idea || seen.has(name.toLowerCase())) return [];
-    seen.add(name.toLowerCase());
-    return [{ text: name, more: idea, ...(r.strange === true && strange++ < odd ? { odd: true as const } : {}) }];
-  }).slice(0, COUNT[how]);
-  if (!takes.length) throw Error('Nothing new came out of it. Try it again.');
-  return takes;
-}
-
-export const dreamer = (query: OneShot, env?: Record<string, string | undefined>): Dreamer => async (folder, asked) =>
-  toTakes(await readOnce(query, folder, wildPrompt(asked), TAKES, { model: 'haiku', maxTurns: 8, ...(env ? { env } : {}) }, 3).catch(() => { throw Error('Claude gave no ideas this time. Try it again.'); }), asked.how, asked.there);
-
 const PAGE = 6000;
 /** The page that says what the app is for. */
 export async function aboutApp(project: string): Promise<string> {
@@ -66,14 +19,39 @@ export async function aboutApp(project: string): Promise<string> {
   return '';
 }
 
-export interface Kept { thoughts: Thought[]; spots: Record<string, Spot> }
+/** A concept as it is kept, with the page itself. */
+export interface KeptConcept { of: string[]; at: number; name: string; say: string; html: string }
+/** `gone`: what the person dropped, so it isn't thought up again. */
+export interface Kept { thoughts: Thought[]; spots: Record<string, Spot>; off?: Mind[]; gone?: string[]; concept?: KeptConcept }
 const GOES: Goes[] = ['try', 'real', 'keep'];
 const near = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e6;
 export const spotOf = (v: unknown): Spot | null => { const s = v as Partial<Spot> | null; return s && near(s.x) && near(s.y) ? { x: Math.round(s.x), y: Math.round(s.y) } : null; };
+const mindOf = (v: unknown) => MINDS.find((m) => m === v);
+const HEX = /^#[\da-f]{6}$/i;
+/** The largest picture that stands on the board itself. */
+export const ART = 600_000;
+export const isPhoto = (v: unknown): v is string => typeof v === 'string' && v.length < ART && /^data:image\/jpeg;base64,[\w+/=]+$/.test(v);
+const isArt = (v: unknown): v is string => isPhoto(v) || (typeof v === 'string' && v.length < ART && v.startsWith('<svg'));
+const texts = (v: unknown, most: number, n = 60) => (Array.isArray(v) ? v : []).flatMap((x) => { const t = words(x, most); return t ? [t] : []; }).slice(-n);
+const remarks = (v: unknown): Remark[] => (Array.isArray(v) ? v : []).flatMap((n: unknown) => { const x = (n ?? {}) as Partial<Record<keyof Remark, unknown>>, by = mindOf(x.by), text = words(x.text, 140); return by && text ? [{ by, text }] : []; }).slice(-3);
+const conceptOf = (v: unknown): KeptConcept | undefined => {
+  const c = (v ?? {}) as Partial<Record<keyof KeptConcept, unknown>>, name = words(c.name, 80);
+  return name && typeof c.html === 'string' && c.html && typeof c.at === 'number' ? { of: texts(c.of, 60, MOST), at: c.at, name, say: words(c.say), html: c.html } : undefined;
+};
 /** Only what is a thought; the rest of a file from another version is left out. */
+const many = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+function sourceOf(v: unknown): Pick<Thought, 'source'> {
+  const s = (v ?? {}) as Partial<Record<keyof Source, unknown>>, name = words(s.name, 60), link = words(s.link, 300);
+  // it becomes something to press, so nothing but a page of Steam gets through
+  return name && /^https:\/\/(?:store\.steampowered|steamcommunity)\.com\/app\/\d+\//.test(link) ? { source: { name, link, side: s.side === 'complaint' ? 'complaint' : 'praise', said: many(s.said), of: many(s.of) } } : {};
+}
 export function toKept(raw: unknown): Kept {
-  const all = (raw ?? {}) as { thoughts?: unknown; spots?: unknown };
+  const all = (raw ?? {}) as { thoughts?: unknown; spots?: unknown; off?: unknown; gone?: unknown; concept?: unknown };
   const ids = new Set<string>();
+  const looks = (t: Partial<Record<keyof Thought, unknown>>): Partial<Thought> => {
+    const mind = mindOf(t.mind), notes = remarks(t.notes), colours = texts(t.colours, 7, 6).filter((c) => HEX.test(c));
+    return { ...(mind ? { mind } : {}), ...(t.kept === true ? { kept: true as const } : {}), ...(notes.length ? { notes } : {}), ...(isArt(t.art) ? { art: t.art } : {}), ...(isFindKind(t.find) ? { find: t.find } : {}), ...(colours.length ? { colours } : {}), ...sourceOf(t.source) };
+  };
   const thoughts = (Array.isArray(all.thoughts) ? all.thoughts : []).flatMap((v: unknown): Thought[] => {
     const t = (v ?? {}) as Partial<Record<keyof Thought, unknown>>, at = spotOf(v), said = words(t.text, WORDS), id = words(t.id, 60);
     if (!at || !said || !id || ids.has(id)) return [];
@@ -81,11 +59,12 @@ export function toKept(raw: unknown): Kept {
     const went = (t.went ?? {}) as { as?: unknown; session?: unknown }, as = GOES.find((g) => g === went.as);
     return [{
       id, text: said, by: t.by === 'claude' ? 'claude' : 'you', from: Array.isArray(t.from) ? t.from.filter((f): f is string => typeof f === 'string').slice(0, 4) : [], ...at, at: typeof t.at === 'number' ? t.at : 0,
-      ...(words(t.more) ? { more: words(t.more) } : {}), ...(t.odd === true ? { odd: true as const } : {}), ...(typeof t.drawing === 'string' ? { drawing: t.drawing } : {}), ...(as && typeof went.session === 'string' ? { went: { as, session: went.session } } : {}),
+      ...(words(t.more) ? { more: words(t.more) } : {}), ...looks(t), ...(typeof t.drawing === 'string' ? { drawing: t.drawing } : {}), ...(as && typeof went.session === 'string' ? { went: { as, session: went.session } } : {}),
     }];
   });
   const spots = Object.entries(typeof all.spots === 'object' && all.spots ? all.spots : {}).flatMap(([k, v]) => { const at = spotOf(v); return at ? [[k, at] as const] : []; });
-  return { thoughts, spots: Object.fromEntries(spots) };
+  const off = (Array.isArray(all.off) ? all.off : []).flatMap((m) => mindOf(m) ?? []), gone = texts(all.gone, WORDS), concept = conceptOf(all.concept);
+  return { thoughts, spots: Object.fromEntries(spots), ...(off.length ? { off } : {}), ...(gone.length ? { gone } : {}), ...(concept ? { concept } : {}) };
 }
 
 /** The ideas board of each project, in a file of its own beside the app's other notes. */
@@ -101,9 +80,69 @@ export class StormShelf {
       return { thoughts: [], spots: {} };
     }
   }
+  drop(project: string) { rmSync(this.file(project), { force: true }); }
   keep(project: string, now: Kept) {
     saveFile(this.file(project), JSON.stringify(now));
   }
 }
 
 export const thoughtOf = (said: string, at: Spot, more: Partial<Thought> = {}): Thought => ({ id: randomUUID(), text: said, by: 'you', from: [], ...at, at: Date.now(), ...more });
+
+/** What the new project takes along: everything the person threw in, kept and dropped, and the concept. A picture they brought counts as kept: they put it there because they like it. */
+export function givenBy(key: string, k: Kept): Given {
+  const own = k.thoughts.filter((t) => t.by === 'you' && !t.kept && !isPhoto(t.art)).sort((a, b) => a.at - b.at), concept = k.concept;
+  return {
+    key, said: own.map((t) => t.text), gone: k.gone ?? [],
+    kept: k.thoughts.filter((t) => t.kept || isPhoto(t.art)).map((t) => ({ text: t.text, more: t.more ?? (isPhoto(t.art) ? 'A picture I like.' : ''), ...(t.art ? { art: t.art } : {}), ...(t.source ? { source: { name: t.source.name, link: t.source.link, side: t.source.side } } : {}) })),
+    ...(concept ? { concept: { name: concept.name, say: concept.say, html: concept.html } } : {}),
+  };
+}
+
+/** Two boards in one: what comes in hangs beside what is there, in the order it had. */
+function together(there: Kept, comes: Kept): { both: Kept; over: number } {
+  const has = new Set(there.thoughts.map((t) => t.id)), fresh = comes.thoughts.filter((t) => !has.has(t.id));
+  const taken = [...there.thoughts.map(boxOf), ...Object.values(there.spots).map(triedBox)];
+  const over = taken.length && fresh.length ? Math.max(...taken.map((b) => b.x)) + WIDE + 120 - Math.min(...fresh.map((t) => t.x)) : 0;
+  const gone = [...new Set([...(there.gone ?? []), ...(comes.gone ?? [])])], concept = there.concept ?? comes.concept, off = there.off ?? comes.off;
+  return { over, both: { thoughts: [...there.thoughts, ...fresh.map((t) => ({ ...t, x: t.x + over }))], spots: there.spots, ...(off ? { off } : {}), ...(gone.length ? { gone } : {}), ...(concept ? { concept } : {}) } };
+}
+
+interface Loose { key: string; at: number; /** The new project it went into. */ start?: string }
+/** The boards without a project. Once there is one, its board is that of the project. */
+export class LooseBoards {
+  constructor(private readonly folder: string, private readonly shelf: StormShelf) {}
+  private get file() { return join(this.folder, 'loose.json'); }
+  private all(): Loose[] {
+    const text = readKept(this.file);
+    if (text === null) return [];
+    try { const all = JSON.parse(text) as unknown; return Array.isArray(all) ? all.filter((l: Partial<Loose> | null): l is Loose => typeof l?.key === 'string' && isLoose(l.key) && typeof l.at === 'number') : []; } catch { copyFileSync(this.file, `${this.file}.broken`); return []; }
+  }
+  private save(all: Loose[]) { saveFile(this.file, JSON.stringify(all)); }
+  has(key: string) { return this.all().some((l) => l.key === key); }
+  startOf(key: string) { return this.all().find((l) => l.key === key)?.start; }
+  begin(): string { const key = `idea:${randomUUID()}`; this.save([{ key, at: Date.now() }, ...this.all()]); return key; }
+  /** One that holds nothing says nothing, so it isn't shown. */
+  list(): LooseBoard[] {
+    return this.all().flatMap(({ key, at }) => {
+      const { thoughts } = this.shelf.get(key), first = thoughts.find((t) => t.by === 'you') ?? thoughts[0];
+      return first ? [{ key, at, title: first.text, ideas: thoughts.filter((t) => t.by === 'claude').length, kept: thoughts.filter((t) => t.kept).length }] : [];
+    });
+  }
+  link(key: string, start: string) { this.save(this.all().map((l) => (l.key === key ? { ...l, start } : l))); }
+  away(key: string) { this.save(this.all().filter((l) => l.key !== key)); this.shelf.drop(key); }
+  /** The board goes into the project that was made of it, beside what hangs there already. Gives what moved: `over` is how far to the side, `after` how many thoughts were there already. */
+  settle(starts: { id: string; path?: string }[], busy: (key: string) => boolean): { key: string; path: string; over: number; after: number }[] {
+    const got: { key: string; path: string; over: number; after: number }[] = [];
+    if (!starts.some((s) => s.path) || !existsSync(this.file)) return got;
+    for (const { key, start } of this.all()) {
+      const path = start && starts.find((s) => s.id === start)?.path;
+      // what is still on its way has to land first
+      if (!path || busy(key)) continue;
+      const there = this.shelf.get(path), { both, over } = together(there, this.shelf.get(key));
+      this.shelf.keep(path, both);
+      this.away(key);
+      got.push({ key, path, over, after: there.thoughts.length });
+    }
+    return got;
+  }
+}

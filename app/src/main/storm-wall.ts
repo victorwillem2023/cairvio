@@ -1,0 +1,127 @@
+import type { Finder } from '../engine/finds';
+import type { GameFinder } from '../engine/games';
+import type { Learner } from '../engine/lessons';
+import { whoFor, type Minds } from '../engine/minds';
+import { isPhoto, thoughtOf, type AppNow } from '../engine/storm';
+import { isGameIdea } from '../shared/starting';
+import { boxOf, comingBox, COUNT, freeSpot, isLoose, mindName, MINDS, spread, type Coming, type How, type Live, type Mind, type Spot, type Thought } from '../shared/storm';
+import { toShown } from '../shared/style';
+import { placeOf } from './storm';
+import { type Handle, type StormBoard } from './storm-board';
+import { handlePlayers } from './storm-players';
+
+interface With { games: GameFinder; learn: Learner; think: Minds; finds: Finder; app: (project: string) => Promise<AppNow>; live: (now: Live) => void }
+const HOWS: How[] = ['wild', 'wilder', 'more', 'mix', 'change'];
+const FINDS = 8;
+const same = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const jpgOf = (t: Thought | undefined) => (isPhoto(t?.art) ? new Uint8Array(Buffer.from(t.art.slice(t.art.indexOf(',') + 1), 'base64')) : undefined);
+/** The first thing the person threw in says whether it is about a game. */
+export const isPlay = (all: Thought[]) => all.some((t) => t.by === 'you' && isGameIdea(t.text));
+
+/** What is asked and not here yet: its place on the board, and stopping it. */
+function underWay(board: StormBoard) {
+  const { kept, coming, taken } = board, stops = new Map<string, Set<AbortController>>(), halts = new Map<string, number>();
+  /** Counted, so a round that has more to ask knows it was stopped halfway. */
+  const halt = (project: string) => { halts.set(project, (halts.get(project) ?? 0) + 1); for (const s of stops.get(project) ?? []) s.abort(); };
+  board.ends.push(halt);
+
+  /** Keeps a place for what is asked, and takes that away again whatever comes of it. */
+  async function waitFor<T>(project: string, c: Coming, run: (signal: AbortSignal) => Promise<T>, put: (out: T) => void) {
+    const stop = new AbortController(), all = stops.get(project) ?? new Set();
+    stops.set(project, all.add(stop));
+    coming.set(project, [...(coming.get(project) ?? []), c]);
+    board.tell(project);
+    const over = () => { all.delete(stop); coming.set(project, (coming.get(project) ?? []).filter((x) => x !== c)); };
+    try {
+      const out = await run(stop.signal);
+      over();
+      // dropped meanwhile: then it has nothing to hang on
+      if (!stop.signal.aborted && (!c.from.length || c.from.some((id) => kept(project).thoughts.some((t) => t.id === id)))) put(out); else board.tell(project);
+    } catch (e) {
+      over();
+      board.tell(project);
+      if (!stop.signal.aborted) throw e;
+    }
+  }
+  /** Each on the place that was kept for it, or right beside that when its words need more room. */
+  const place = (project: string, c: Coming, all: Partial<Thought>[]) => {
+    const others = taken(project);
+    return all.map((t, i) => {
+      const spot = c.spots[i] ?? c.spots.at(-1)!, at = freeSpot(spot, [...others, ...c.spots.slice(i + 1).map(comingBox)], boxOf({ ...spot, ...t }).tall);
+      others.push(boxOf({ ...at, ...t }));
+      return thoughtOf(t.text!, at, { by: 'claude', from: c.from, ...t });
+    });
+  };
+  const busyWith = (project: string, ids: string[]) => (coming.get(project) ?? []).some((c) => [...c.from].sort().join() === [...ids].sort().join());
+  /** How often it was stopped. */
+  const halted = (project: string) => halts.get(project) ?? 0;
+  return { waitFor, place, busyWith, halt, halted };
+}
+
+/** The three that think along on the board, and what is found in a picture. Only a press of the person asks them something. */
+export function handleWall(handle: Handle, board: StormBoard, { think, finds, app, live, games, learn }: With) {
+  const { known, kept, change, coming, taken, room, find } = board, way = underWay(board), { waitFor, place, busyWith, halt, halted } = way;
+  handlePlayers(handle, board, way, { games, learn });
+
+  async function ask(project: string, mind: Mind, how: How, from: Thought[], count: number, words: string) {
+    const k = kept(project), parent = from.length === 1 ? k.thoughts.find((t) => t.id === from[0]!.from[0]) : undefined;
+    const c: Coming = { key: `${mind} ${Date.now()} ${from.map((t) => t.id).join(' ')}`, how, mind, from: from.map((t) => t.id), spots: spread(from.map(boxOf), count, taken(project), parent) };
+    const jpg = jpgOf([...from, ...from.flatMap((t) => k.thoughts.filter((x) => t.from.includes(x.id)))].find((t) => isPhoto(t.art)));
+    await waitFor(project, c, async (signal) => think({
+      mind, how, count, from, there: k.thoughts.slice(-60), gone: (k.gone ?? []).slice(-20), play: isPlay(k.thoughts), ...(words ? { words } : {}), ...(jpg ? { jpg } : {}), ...(isLoose(project) ? {} : { app: await app(project) }),
+    }, (parts) => live({ project, key: c.key, parts }), signal), ({ parts, on, says }) => change(project, (was) => {
+      const to = was.thoughts.find((t) => t.by === 'claude' && t.mind !== mind && same(t.text) === same(on)) ?? was.thoughts.find((t) => t.id === from[0]?.id);
+      const fresh = place(project, c, parts.map((p) => ({ ...p, mind })));
+      return { ...was, thoughts: [...was.thoughts.map((t) => (t === to && says ? { ...t, notes: [...(t.notes ?? []), { by: mind, text: says }].slice(-3) } : t)), ...fresh] };
+    }));
+  }
+
+  handle('storm-wild', async (project: string, asked: How, ids: string[], more?: string) => {
+    const from = [...new Set(ids)].map((id) => find(known(project), id)), k = kept(project), how = HOWS.find((h) => h === asked);
+    if (!how || (how === 'mix' ? from.length !== 2 : from.length > 1) || (how !== 'wild' && !from.length)) throw Error('Pick a thought first.');
+    const words = how === 'change' ? board.said(more ?? '') : '', who = whoFor(how, from, k.off ?? []);
+    if (!who.length) throw Error('All three are quiet now. Press one of them above to let them think along.');
+    if (busyWith(project, from.map((t) => t.id))) throw Error('They are thinking about this one already.');
+    const each = how === 'wild' ? (k.thoughts.some((t) => t.mind) ? 1 : 2) : COUNT[how];
+    room(k, each * who.length + (coming.get(project) ?? []).reduce((n, c) => n + c.spots.length, 0));
+    const failed: Mind[] = [], before = new Set(k.thoughts.map((t) => t.id)), halts = halted(project), stopped = () => halted(project) !== halts;
+    const one = (m: Mind) => ask(project, m, how, from, each, words).catch((e: unknown) => { console.warn('Cairvio got no idea:', e); failed.push(m); });
+    // the doubter waits until there is something to doubt
+    const late = who.length > 1 && who.includes('doubter');
+    await Promise.all(who.filter((m) => !late || m !== 'doubter').map(one));
+    // stopped, or nobody answered: then there is nothing to doubt either
+    const doubted = late && !stopped() && kept(project).thoughts.some((t) => !before.has(t.id) && t.by === 'claude') && (!from.length || kept(project).thoughts.some((t) => t.id === from[0]!.id));
+    if (doubted) await one('doubter');
+    if (!failed.length || stopped()) return;
+    const play = isPlay(k.thoughts), round = who.filter((m) => m !== 'doubter' || !late || doubted), names = failed.map((m) => mindName(m, play));
+    throw Error(failed.length === round.length ? 'Claude gave no ideas this time. Try it again.' : `${names.join(' and ').replace(' and T', ' and t')} gave no answer this time. ${round.length - failed.length > 1 ? 'The others did' : `${mindName(round.find((m) => !failed.includes(m))!, play)} did`}.`);
+  });
+  handle('storm-stop', (project: string) => halt(known(project)));
+  handle('storm-mind', (project: string, mind: Mind, on: boolean) => {
+    const m = MINDS.find((x) => x === mind);
+    if (m) change(known(project), (k) => ({ ...k, off: MINDS.filter((x) => (x === m ? on !== true : k.off?.includes(x))) }));
+  });
+
+  /** What makes the picture work, as small loose thoughts beside it. */
+  async function look(project: string, t: Thought, jpg: Uint8Array) {
+    if (busyWith(project, [t.id])) throw Error('It is looking at this picture already.');
+    const k = kept(project), seen = [...k.thoughts.filter((x) => x.find && x.from.includes(t.id)).map((x) => x.text), ...(k.gone ?? []).map((g) => g.split(':')[0]!)];
+    room(k, FINDS);
+    const c: Coming = { key: `picture ${Date.now()} ${t.id}`, how: 'wild', from: [t.id], spots: spread([boxOf(t)], 1, taken(project)) };
+    await waitFor(project, c, (signal) => finds({ jpg, colours: t.colours ?? [] }, t.text, seen, signal), (all) => change(project, (was) => ({ ...was, thoughts: [...was.thoughts, ...place(project, c, all.map((f) => ({ text: f.what, more: f.use, find: f.kind, ...(f.colours ? { colours: f.colours } : {}) })))] })));
+  }
+  handle('storm-picture', (project: string, said: unknown, small: string, name: string, to: Spot) => {
+    const shown = toShown(said);
+    if (!shown || !isPhoto(small)) throw Error('This picture can’t be read here. Try a PNG or JPG, or a screenshot of it.');
+    room(kept(known(project)), 1 + FINDS);
+    const text = String(name).replace(/\s+/g, ' ').trim().slice(0, 80) || 'A picture', at = freeSpot(placeOf(to), taken(project), boxOf({ x: 0, y: 0, text, art: small }).tall);
+    const t = thoughtOf(text, at, { art: small, ...(shown.colours.length ? { colours: shown.colours } : {}) });
+    change(project, (k) => ({ ...k, thoughts: [...k.thoughts, t] }));
+    return t.id;
+  });
+  handle('storm-look', async (project: string, id: string) => {
+    const t = find(known(project), id), jpg = jpgOf(t);
+    if (!jpg) throw Error('There is no picture on this one.');
+    await look(project, t, jpg);
+  });
+}

@@ -1,29 +1,20 @@
+import { saidInPrompt } from '../../../payload/workflow/scripts/owner-words.mjs';
 import type { Choice, Question } from '../shared/types';
 
 export interface ActionTools {
-  approveArch?: (project: string, proposal: number) => unknown;
-  acceptLoosened?: (project: string, topic?: string) => Promise<unknown>;
-  usesPr?: (project: string) => boolean;
+  /** These two show first what the person says yes to. False when they didn't after all, `none` when there was nothing to accept anymore. */
+  approveArch?: (project: string, proposal: number, topic?: string) => Promise<boolean>;
+  acceptLoosened?: (project: string, topic?: string) => Promise<boolean | 'none'>;
   startCard?: (project: string, card: number) => Promise<void>;
 }
 
-/**
- * Tells every agent (Claude, Codex, Antigravity) how to declare dynamic UI buttons at the end of a turn
- * instead of asking the person to open a terminal or type keywords.
- */
+/** Tells every agent how it puts buttons under its words, instead of asking the person to open a terminal. */
 export const ACTIONS_HINT = [
-  'This window renders clickable buttons above the chat box from a fenced `cairvio-actions` JSON block at the very end of your message. Never ask the person to open a terminal, run a `cairvio` command, or type a reply word when buttons can do it.',
-  'Whenever you end a turn waiting for the person’s choice, confirmation, or next step, append a fenced block like:',
+  'This window shows buttons above the chat box. When you end a turn waiting for the person’s choice, close with a fenced block like this one, under your normal words. A yes to a plan or a commit you ask in those words, as your skill says. Never ask them to open a terminal for what a button does:',
   '```cairvio-actions',
-  '{"title":"Short question","actions":[{"kind":"reply","label":"Option A","text":"Option A","main":true}]}',
+  '{"title":"Short question","actions":[{"kind":"reply","label":"Option A","main":true}]}',
   '```',
-  'Allowed action kinds (max 5 actions, short 2–5 word labels, optional `hint` and `main: true`):',
-  '- `{"kind":"reply","label":"...","text":"..."}` — sends `text` as the person’s reply here.',
-  '- `{"kind":"ship"}` — commits and pushes (or opens a PR when the project uses PRs).',
-  '- `{"kind":"start-card","card":1,"label":"Start card #1"}` — starts card #N in a separate session in the sidebar.',
-  '- `{"kind":"owner","action":"arch-approve","proposal":1}` — runs owner approval for Proposal N inside Cairvio.',
-  '- `{"kind":"owner","action":"ok-loosened"}` — accepts loosened code rules inside Cairvio.',
-  'Write normal plain prose above the block; the block itself is hidden and shown as buttons.',
+  'At most 5 actions: `{"kind":"reply","label":"2 to 5 words"}` answers with its label, `{"kind":"ship"}` commits and pushes, `{"kind":"start-card","card":1}` starts that card beside this session, `{"kind":"owner","action":"arch-approve","proposal":1}` approves a proposal for the map, `{"kind":"owner","action":"ok-loosened"}` accepts looser rules.',
 ].join('\n');
 
 const CLOSED = /\n*```cairvio-actions\s*\n([\s\S]*?)```\s*/gi;
@@ -41,36 +32,55 @@ const cleanStr = (v: unknown, max: number): string | undefined => {
 };
 const posInt = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : null);
 
+/** Whether the stop points take these words for a yes to a commit, a push or a merge. */
+const isYesTo = (text: string) => { const said = saidInPrompt(text); return Boolean(said.commit || said.push || said.merge); };
+/** The button that commits and pushes counts as the "done" under finished work. */
+export const givesOver = (key: string) => key === 'done' || key === 'commit-push';
+/** What stays away while the person hasn't seen the work yet. */
+export const isYes = (key: string) => givesOver(key) || ['push', 'yes', 'ok-loosened'].includes(key) || (key.startsWith('reply:') && isYesTo(key.slice(6)));
+
+/** An answer that sounds like a yes ("Merge them", about two lists) goes between quotes with its question, so it is no yes to a commit. Null when it still would be one. */
+function saidWith(title: string, c: Choice): Choice | null {
+  if (!c.key.startsWith('reply:') || !isYes(c.key)) return c;
+  const plain = (t: string) => t.replace(/["“”„«»]/g, '');
+  const key = `reply:My answer to “${plain(title)}”: “${plain(c.key.slice(6))}”`;
+  return isYes(key) ? null : { ...c, key };
+}
+/** The agent's own button for the yes that Cairvio's "Yes, go ahead" gives already. */
+const SAME_YES = /^(?:yes|go|go ahead|ok(?:ay)?|do it|build it|start(?: building)?|yes,? (?:please|go ahead|do it|go on|(?:build|start) (?:it|this|the plan)))[.!]?$/i;
+/**
+ * The agent's buttons under a question. A yes to a plan, a commit or a push only ever comes from Cairvio's own buttons, which it reads out
+ * of the question itself: `own`. Then the agent's buttons for the same go, and the others stand beside them.
+ */
+export function besides(own: Choice[], q: Extract<Question, { kind: 'reply' }>): Choice[] {
+  const yes = own.some((c) => c.key === 'yes');
+  const rest = q.choices.flatMap((c) => ((own.length && isYes(c.key) && c.key !== 'ok-loosened') || (yes && SAME_YES.test(c.label)) ? [] : saidWith(q.title, c) ?? []));
+  return [...own, ...(own.length ? rest.map(({ main: _main, ...c }) => c) : rest)];
+}
+
+/** What a button of Cairvio's own does stands on it in Cairvio's words, never in the agent's. A press on an answer says what stands on it, and nothing else. */
 function toChoice(raw: unknown): Choice | null {
   if (!raw || typeof raw !== 'object') return null;
   const a = raw as Record<string, unknown>;
-  const hint = cleanStr(a.hint, 80), main = a.main === true ? true : undefined;
-  const tail = { ...(hint ? { hint } : {}), ...(main ? { main } : {}) };
+  const main = a.main === true ? { main: true } : {};
   if (a.kind === 'reply') {
-    const label = cleanStr(a.label, 80);
-    if (!label) return null;
-    const text = cleanStr(a.text, 500) ?? label;
-    return { key: `reply:${text}`, label, ...tail };
+    const label = cleanStr(a.label, 80), hint = cleanStr(a.hint, 80);
+    return label ? { key: `reply:${label}`, label, ...(hint ? { hint } : {}), ...main } : null;
   }
-  if (a.kind === 'ship') return { key: 'commit-push', label: 'Commit and push', ...tail };
+  if (a.kind === 'ship') return { key: 'commit-push', label: 'Commit and push', ...main };
   if (a.kind === 'start-card') {
     const card = posInt(a.card);
-    if (!card) return null;
-    return { key: `start-card:${card}`, label: cleanStr(a.label, 80) ?? `Start card #${card}`, hint: hint ?? 'Separate session', ...(main ? { main } : {}) };
+    return card ? { key: `start-card:${card}`, label: `Start card #${card}`, hint: 'Separate session', ...main } : null;
   }
   if (a.kind === 'owner' && a.action === 'arch-approve') {
     const n = posInt(a.proposal);
-    if (!n) return null;
-    return { key: `arch-approve:${n}`, label: cleanStr(a.label, 80) ?? `Approve Proposal ${n}`, ...tail };
+    return n ? { key: `arch-approve:${n}`, label: `Approve Proposal ${n}`, ...main } : null;
   }
-  if (a.kind === 'owner' && a.action === 'ok-loosened') {
-    return { key: 'ok-loosened', label: cleanStr(a.label, 80) ?? 'Accept looser rules', ...tail };
-  }
-  return null;
+  return a.kind === 'owner' && a.action === 'ok-loosened' ? { key: 'ok-loosened', label: 'Accept looser rules', ...main } : null;
 }
 
 /** Parses the last fenced `cairvio-actions` block in an agent message into a Question, or null when none is present/valid. */
-export function actionsFrom(text: string, id: string): Question | null {
+export function actionsFrom(text: string, id: string): Extract<Question, { kind: 'reply' }> | null {
   const matches = [...text.matchAll(CLOSED)];
   const body = matches.at(-1)?.[1];
   if (!body) return null;
@@ -85,7 +95,7 @@ export function actionsFrom(text: string, id: string): Question | null {
     if (!c || seen.has(c.key)) continue;
     seen.add(c.key);
     choices.push(c);
-    if (choices.length >= 6) break;
+    if (choices.length >= 5) break;
   }
   if (!choices.length) return null;
   return { kind: 'reply', id, title: cleanStr(obj.title, 180) ?? 'What would you like to do?', choices };
@@ -99,21 +109,18 @@ export async function runReplyAction(
   if (k.startsWith('reply:')) { ctx.say(k.slice(6)); return; }
   if (k.startsWith('arch-approve:')) {
     const n = Number(k.slice(13));
-    ctx.tools.approveArch?.(ctx.project, n);
-    ctx.say(`I approved Proposal ${n}. Please continue.`);
+    if (await ctx.tools.approveArch?.(ctx.project, n, ctx.topic)) ctx.say(`I approved Proposal ${n}. Please continue.`);
     return;
   }
   if (k === 'ok-loosened') {
-    await ctx.tools.acceptLoosened?.(ctx.project, ctx.topic);
-    ctx.say('I accepted the looser rules. Please continue.');
+    const yes = await ctx.tools.acceptLoosened?.(ctx.project, ctx.topic);
+    if (yes) ctx.say(yes === 'none' ? 'No rule waits for my answer anymore. Please continue.' : 'I accepted the looser rules. Please continue.');
     return;
   }
-  if (k === 'commit-push') {
-    ctx.say(ctx.tools.usesPr?.(ctx.project) ? 'Commit the work and open a pull request.' : 'Commit the work and push it to GitHub.');
-    return;
-  }
+  // two sentences, because the stop points hear a push only where it is said by itself
+  if (k === 'commit-push') { ctx.say('Commit the work. Push it now.'); return; }
   if (k.startsWith('start-card:')) {
-    void ctx.tools.startCard?.(ctx.project, Number(k.slice(11)));
+    await ctx.tools.startCard?.(ctx.project, Number(k.slice(11)));
     return;
   }
   ctx.say(k);

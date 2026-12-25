@@ -115,6 +115,7 @@ test('a reviewer that gives no answer names who else can, and that one can do it
   const ctx = {base:'HEAD',tree:treeOf(main),plans:[],security:false}, bin = join(main,'../bin-' + process.pid), was = process.env.PATH;
   mkdirSync(bin); t.after(() => { process.env.PATH = was; rmSync(bin,{recursive:true,force:true}); });
   writeFileSync(join(bin,'agy'),'#!/bin/sh\nexit 0\n',{mode:0o755});
+  writeFileSync(join(bin,'codex'),'#!/bin/sh\nexit 0\n',{mode:0o755});
   writeFileSync(join(bin,'claude'),`#!/bin/sh\ncat > /dev/null\ncat <<'E'\n${JSON.stringify({result:JSON.stringify(clean)})}\nE\n`,{mode:0o755});
   process.env.PATH = bin + delimiter + was;
   assert.throws(() => launchReview(main,ctx,undefined,'opus'),e => /gemini-4-neon in antigravity gave no usable answer \(an empty answer\)/.test(e.message)
@@ -215,6 +216,24 @@ function project(t) {
   git('config','user.email','test@example.invalid');
   return {root,main,git};
 }
+
+test('a question for the owner says where their answer goes, and that starts a fresh review', t => {
+  const {main,git} = project(t);
+  writeFileSync(join(main,'.gitignore'),'workflow/specs/\n');
+  git('add','.'); git('commit','-qm','start'); git('checkout','-qb','score');
+  writeFileSync(join(main,'score.ts'),'export const a = 1;\n');
+  git('add','.'); git('commit','-qm','score');
+  recordShipPass(main);
+  const asked = recordVerdict(reviewContext(main),{history:[],repairs:0},{...clean,findings:[{...finding,action:'owner'}]},1);
+  saveReview(main,asked);
+  assert.throws(() => requireReview(main),/needs the owner.*workflow\/specs\/score\.md/);
+  // a changed file is no answer
+  writeFileSync(join(main,'score.ts'),'export const a = 2;\n');
+  assert.equal(nextStep(reviewContext(main),asked),'owner');
+  mkdirSync(join(main,'workflow/specs'),{recursive:true});
+  writeFileSync(join(main,'workflow/specs/score.md'),'The owner said: yes, that is meant.\n');
+  assert.equal(nextStep(reviewContext(main),asked),'review');
+});
 
 test('landing snapshots main even when the main folder is on another branch', t => {
   const {main,git} = project(t);
@@ -674,7 +693,7 @@ test('reviewInput excludes lockfiles and inlines only incremental diff on re-rev
   const base = git('rev-parse', 'HEAD').toString().trim();
 
   // Pass 1: change a.ts + noisy package-lock.json
-  writeFileSync(join(main, 'a.ts'), 'export const a = 2; // FIRST_PASS_CHANGE\n');
+  writeFileSync(join(main, 'a.ts'), `export const a = 2; // FIRST_PASS_CHANGE\n${'// a longer change\n'.repeat(800)}`);
   writeFileSync(join(main, 'package-lock.json'), '{"name":"app","lockfileVersion":3,"noise":"LOCKFILE_NOISE_MARKER"}\n');
   const tree1 = treeOf(main);
   const pass1 = reviewInput(main, { base, tree: tree1, plans: [], security: false }, null);
@@ -688,6 +707,14 @@ test('reviewInput excludes lockfiles and inlines only incremental diff on re-rev
   assert.ok(pass2.includes('SECOND_PASS_CHANGE'), 're-review must inline incremental diff');
   assert.equal(pass2.includes('FIRST_PASS_CHANGE'), false, 're-review should not re-inline unchanged first-pass diff');
   assert.ok(pass2.includes(`Full change diff available via: git diff ${base} ${tree2}`));
+
+  // a small one goes along whole, because not every reviewer may run git
+  writeFileSync(join(main, 'a.ts'), 'export const a = 2; // FIRST_PASS_CHANGE\n');
+  const small1 = treeOf(main);
+  writeFileSync(join(main, 'b.ts'), 'export const b = 4;\n');
+  const small2 = reviewInput(main, { base, tree: treeOf(main), scope: 's1', plans: [], security: false }, { tree: small1, scope: 's1', findings: [] });
+  assert.ok(small2.includes('FIRST_PASS_CHANGE') && small2.includes('export const b = 4'));
+  assert.equal(small2.includes('LOCKFILE_NOISE_MARKER'), false);
 
   // Secret added in pass 1 must STILL be caught on pass 2 even though only incremental diff is inlined
   writeFileSync(join(main, 'a.ts'), 'export const k = "ghp_' + 'a'.repeat(36) + '";\n');

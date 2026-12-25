@@ -1,9 +1,13 @@
 // The stop points held by hooks (workflow/scripts/stop-points.mjs): the owner's own words allow a commit or a push for a few hours; an
 // agent's command that commits or pushes without them is refused with a reason.
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { pushesMain, whereOf } from '../../payload/workflow/scripts/push-target.mjs';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { deniedShell, editVerdict, HOLDS_MS, needsWord, nextNote, notedFromTranscript, saidInPrompt, siblingShell, typedPrint, verdict } from '../../payload/workflow/scripts/stop-points.mjs';
 
 describe('code is written only in a session folder', () => {
@@ -53,6 +57,14 @@ describe('the stop points', () => {
     assert.deepEqual(allows('go ahead and push'), { commit: false, push: true });
     assert.deepEqual(allows('do not push yet'), { commit: false, push: false });
     assert.deepEqual(allows('change the colour of the header'), { commit: false, push: false });
+  });
+
+  it('takes a yes with approval in it, and never one with something else in it', () => {
+    for (const yes of ['yes, save it', 'Yes save it please', 'yes, looks good', 'yep, all good, go for it', 'Yes! Perfect, thanks', 'yes it works', 'yes you can', 'yes, this looks good to me', 'ok, finish', 'save it', 'looks good, save it', 'yes, that’s good', 'yes to both', 'Yes. It looks great now.']) assert.deepEqual(allows(yes), { commit: true, push: false }, yes);
+    for (const no of ['yes, but smaller', 'yes and make it blue', 'yes, save it as a png', 'save it and show a message', 'when I press the button, save it', 'yes?', 'looks good?', 'looks good', 'nice, thanks', 'perfect', 'yes, the second one', 'yes, not yet', "yes looks good but don't save it", 'can you save it?', 'yes, it should save it when I close it', 'no, looks good', 'yes, good idea, add a list', 'save', 'make the header blue, save it', 'On close, save it.', 'Take the name, trim it, save it', 'Add an export button: save it', 'Make the header blue. Save it.', 'yes “make it blue”']) assert.deepEqual(allows(no), { commit: false, push: false }, no);
+    assert.deepEqual(allows('yes, save it and push it'), { commit: true, push: true });
+    assert.deepEqual(allows('yes, push it'), { commit: false, push: true });
+    assert.deepEqual(allows('on close, save it and push it'), { commit: false, push: false });
   });
 
   it('takes a short yes as the commit the skill asked for (/setup: "on yes, one commit"), and never as a push', () => {
@@ -168,6 +180,184 @@ describe("the owner's own sign-off record", () => {
 });
 
 describe('commands that get around the plain spelling', () => {
+  it('opening a pull request waits for "push", landing one for a word of its own, and an agent never approves', () => {
+    for (const c of ['gh pr create --fill', 'gh -R me/app pr create', 'gh pr ready 7', 'gh api repos/me/app/pulls -f title=x', 'gh api -X POST repos/me/app/pulls --input a.json', 'gh pr new --fill', 'gh pr revert 5', 'cd app && gh.exe pr reopen 7']) assert.equal(needsWord(c), 'push', c);
+    for (const c of ['gh pr merge 7 --auto', 'gh pr -R me/app merge 7', 'gh api -X PUT repos/me/app/pulls/7/merge', 'gh api --method=PUT repos/me/app/pulls/7/merge', 'gh api repos/me/app/merges -f base=main -f head=x', "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'", 'cairvio session --merge tiles', 'node workflow/scripts/session.mjs --merge tiles']) assert.equal(needsWord(c), 'merge', c);
+    for (const c of ['gh pr view 7 --json state', 'gh pr checks 7', 'gh pr list', 'gh api repos/me/app/pulls', 'gh api -X GET repos/me/app/pulls -f state=open', 'gh api repos/me/app/pulls/7/merge', 'gh pr checkout 7', 'grep "gh pr create" a.md']) assert.equal(needsWord(c), null, c);
+    for (const c of ['gh pr review 7 --approve', 'gh pr review -a 7', 'gh pr review 7 -ab ok', 'gh pr -R me/app review 7 --approve', 'gh api -X POST repos/me/app/pulls/7/reviews -f event=APPROVE']) assert.match(deniedShell(c) ?? '', /for a person/, c);
+    assert.equal(deniedShell('gh pr review 7 --comment -b "x"'), null);
+    for (const c of ['cairvio code --work main --commit', 'node bin/cairvio.mjs --project ../b code --work pull-request --approval no']) assert.match(deniedShell(c) ?? '', /the owner's to choose/, c);
+    assert.equal(deniedShell('cairvio code --json'), null);
+  });
+
+  it('"done" and "push" open a pull request and never land it; without pull requests "done" is enough to finish', () => {
+    const now = Date.now(), finish = 'cairvio session --finish tiles', land = 'cairvio session --merge tiles';
+    assert.equal(verdict(finish, { commit: now }, now).ok, true);
+    assert.match(verdict(finish, { commit: now }, now, { pulls: true }).why ?? '', /push/);
+    assert.equal(verdict(finish, { commit: now, push: now }, now, { pulls: true }).ok, true);
+    assert.match(verdict(land, { commit: now, push: now }, now, { pulls: true }).why ?? '', /merge it/);
+    assert.equal(verdict(land, { merge: now }, now, { pulls: true }).ok, true);
+    // a merge says nothing about a commit or a push in the same line
+    assert.match(verdict('git commit -am x && git push && gh pr merge 5', { merge: now }, now).why ?? '', /this push/);
+    assert.match(verdict('git commit -am x && gh pr merge 5', { merge: now }, now).why ?? '', /this commit/);
+    assert.equal(verdict('git push && gh pr merge 5', { merge: now, push: now }, now).ok, true);
+    for (const t of ['merge it', 'ok, merge it please', 'Merge it onto main now.', 'put it on main', 'yes, merge the pull request']) assert.equal(saidInPrompt(t).merge, true, t);
+    for (const t of ['done', 'push', 'commit and push it', 'should I merge it?', "don't merge it", 'merge it with the other list first', 'when Anna is done, merge it', '"merge it"']) assert.equal(saidInPrompt(t).merge, undefined, t);
+    for (const t of ['merge this pull request', 'ok, merge that pr']) assert.equal(saidInPrompt(t).merge, true, t);
+    // taken back, whatever else is said yes to
+    for (const t of ["please don't merge it yet", "Anna found something, so don't merge it yet", "Wait, don't merge. Commit it and push it.", 'wait with the merge', 'do not put it on main']) {
+      assert.equal(saidInPrompt(t).noMerge, true, t);
+      assert.equal(nextNote({ a: { merge: now } }, 'a', saidInPrompt(t), now).a?.merge, undefined, t);
+      assert.equal(notedFromTranscript(['merge it', t].map((content) => JSON.stringify({ type: 'user', origin: { kind: 'human' }, timestamp: new Date(now).toISOString(), message: { role: 'user', content } })).join('\n')).merge, undefined, t);
+    }
+    assert.equal(saidInPrompt("Wait, don't merge. Commit it and push it.").commit, true);
+    assert.match(verdict('git commit -am x && gh pr create --fill', { push: now }, now).why ?? '', /this commit/);
+    assert.equal(needsWord('gh api -X PUT "repos/a/b/pulls/$(gh pr view --json number -q .number)/merge"'), 'merge');
+  });
+
+  it('a push onto main itself waits for the merge where work goes through a pull request', () => {
+    const now = Date.now(), said = { commit: now, push: now }, why = (c: string, on = false) => verdict(c, said, now, { pulls: true, where: { onMain: () => on } }).why ?? '';
+    for (const c of ['git push origin HEAD:main', 'git push origin tiles:refs/heads/main', 'git push origin main', 'git -C ../app push -u origin main', 'git checkout main && git merge tiles && git push origin HEAD', 'git switch main && git merge tiles && git push', 'git push --all origin', 'gh api -X PATCH repos/a/b/git/refs/heads/main -f sha=abc', 'git push origin "tiles:main"']) assert.match(why(c), /merge it/, c);
+    for (const c of ['git push', 'git push -u origin tiles', 'git push origin HEAD', 'git push origin tiles:tiles', 'git push origin main:tiles', 'git push origin maintenance', 'git push -u origin tiles 2>&1', 'git checkout main && git pull && git checkout tiles && git push', 'gh pr create --fill']) assert.equal(why(c), '', c);
+    assert.match(why('git push', true), /merge it/);
+    assert.equal(why('git push origin tiles', true), '');
+    assert.equal(verdict('git push origin main', { push: now, merge: now }, now, { pulls: true }).ok, true);
+    // straight to main, a push is what they said yes to
+    assert.equal(verdict('git push origin main', said, now).ok, true);
+    assert.equal(needsWord('gh api -X PATCH repos/a/b/git/refs/heads/main -f sha=abc'), 'push');
+    assert.equal(needsWord('gh api repos/a/b/git/refs/heads/main'), null);
+  });
+
+  it('a push is judged where it runs, and what can\'t be read counts as main', () => {
+    const now = Date.now(), said = { commit: now, push: now };
+    // the main folder is "app", the session stands in "app-tiles"
+    const where = { at: 'app-tiles', to: (at: string, folder: string) => (folder.startsWith('../') ? folder.slice(3) : at), onMain: (dir: string) => dir === 'app', isBranch: (_dir: string, name: string) => name === 'tiles' };
+    const asks = (c: string) => /merge it/.test(verdict(c, said, now, { pulls: true, where }).why ?? '');
+    for (const c of ['cd ../app && git merge tiles && git push && cd ../app-tiles', 'cd ../app && git push; cd -', 'git -C ../app push && git -C ../app-tiles status', '(cd ../app && git push)', 'bash -c "git push origin main"', 'cd ../app && bash -c "git push"',
+      'cd ../app && git checkout README.md && git push', 'cd ../app && git checkout -- tiles && git push', 'git push origin HEAD:heads/main', 'cd ../app && git push origin "$(git branch --show-current)"', 'git push origin "$b"', 'git push origin :', 'git push origin "refs/heads/*:refs/heads/*"', 'git switch - && git push', 'git checkout -B main && git push', 'if ($?) { git push origin main }']) assert.equal(asks(c), true, c);
+    for (const c of ['git push', 'cd ../app && git status && cd ../app-tiles && git push', '(cd ../app && git pull); git push', 'git push origin "$(git branch --show-current)"', 'git push -u origin HEAD 2>&1 | tail -3', 'cd ../app && git checkout tiles && git push', 'cd ../app && git checkout -b other && git push', 'git push origin :old', 'git push --tags', 'git push origin v1.2']) assert.equal(asks(c), false, c);
+  });
+
+  it('reads a push the way each shell runs it', () => {
+    const now = Date.now(), said = { commit: now, push: now };
+    const where = { at: 'app-tiles', to: (at: string, folder: string) => (folder.startsWith('../') ? folder.slice(3) : folder === '.' ? at : folder.includes('$') ? '$' : at), onMain: (dir: string) => dir === 'app' || dir === '$', isBranch: (_dir: string, name: string) => name === 'tiles', sends: (dir: string) => dir === 'odd' };
+    const asks = (c: string) => /merge it/.test(verdict(c, said, now, { pulls: true, where }).why ?? '');
+    for (const c of [
+      'GIT_SSH_COMMAND="ssh -i k" git push origin main', "A='x y' B= git push origin main",
+      'if cd ../app; then git push; fi', 'while true; do cd ../app; git push; done', 'time cd ../app && git push', 'x=$(cd ../app && git push)', 'echo "$(cd ../app && git push)"', 'f() { cd ../app; git push; }; f', 'if ($true) { cd ../app; git push }',
+      'cd ../app; git checkout tiles; git push', 'cd ../app\ngit switch tiles\ngit push', 'cd ../app && git checkout -p tiles && git push', 'git checkout main; git push',
+      'if ($?) { git push origin main } else { echo no }', 'git push origin main # publish', 'git push origin main>out.txt', 'git push origin main 2>$null', 'cd ../app && git push # to tiles', 'cd ../app && if ($?) { git push } else { echo no }',
+      'Start-Process git -ArgumentList "push origin main"', 'Start-Process git -WorkingDirectory ../app -ArgumentList push', 'Start-Process -WorkingDirectory ../app -FilePath git -ArgumentList push', 'git push `\n  origin main', 'git push `\r\n  origin main', 'powershell "git push origin main"', 'powershell -NoProfile -ExecutionPolicy Bypass "git push origin main"',
+      'git -C ../odd push', 'git --git-dir=../app/.git push', 'git --git-dir ../app/.git --work-tree ../app push', 'GIT_DIR=../app/.git git push', 'env -C ../app git push', 'env --chdir=../app git push', 'git push origin {main,tiles}', 'git push --al origin', 'git push --mirr', 'git send-pack origin main', 'echo main | xargs git push origin', 'echo "$(git push origin main)"',
+      'cd ../app; B=$(git branch --show-current); cd ../app-tiles; git push origin $B', 'B=main; git push origin $B', 'B=tiles; if x; then B=main; fi; git push origin $B', 'cd "$SOMEWHERE" && git push', 'git push origin "HEAD:$c"',
+    ]) assert.equal(asks(c), true, c);
+    for (const c of [
+      'GIT_SSH_COMMAND="ssh -i k" git push origin tiles', 'if ($?) { git push } else { echo main }', 'git push # publish on main', 'git push>main', 'git push origin tiles > main', 'git push 2>$null', 'if true; then git push; fi',
+      'BRANCH=$(git branch --show-current) && git push -u origin "$BRANCH"', '$b = git branch --show-current; git push', '$b = $(git branch --show-current); git push -u origin $b', 'B="$(git branch --show-current 2>/dev/null)"\ngit push origin "HEAD:refs/heads/${B}"', 'B=tiles; git push origin $B', 'B=$(git branch --show-current); cd ../app; git push origin $B',
+      'cd "$(git rev-parse --show-toplevel)" && git push', 'cd "$PWD" && git push', 'cd ../app && git checkout tiles 2>&1 && git push', 'cd ../app && git checkout tiles && git push 2>&1 | tail -3', 'cd ../app; git checkout tiles; if ($?) { git push }', 'powershell "git push origin tiles"', 'powershell -File push.ps1', 'gh pr create --body "$(cat <<\'EOF\'\nafter this: git push origin main\nEOF\n)"',
+    ]) assert.equal(asks(c), false, c);
+    assert.match(verdict('git push origin "$c"', said, now, { pulls: true, where }).why ?? '', /name it: git push origin <branch>/);
+  });
+
+  it('a push without a name follows git\'s own settings, and a folder that is still to be made the one around it', () => {
+    const root = mkdtempSync(join(tmpdir(), 'push-where-')), git = (...a: string[]) => execFileSync('git', ['-C', root, ...a], { stdio: 'pipe' });
+    try {
+      git('init', '-q', '-b', 'tiles');
+      const where = whereOf(root, root, (from: string, to: string) => resolve(from, to)), onto = (c: string) => pushesMain(c, where);
+      assert.equal(onto('git push'), false);
+      assert.equal(onto('mkdir -p docs && cd docs && git push'), false);
+      git('config', 'push.default', 'upstream'); git('config', 'branch.tiles.merge', 'refs/heads/main');
+      assert.equal(onto('git push'), true);
+      git('config', 'branch.tiles.merge', 'refs/heads/tiles');
+      assert.equal(onto('git push'), false);
+      git('config', 'remote.origin.push', 'refs/heads/tiles:refs/heads/main');
+      assert.equal(onto('git push'), true);
+      assert.equal(onto('git push origin tiles'), false);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it('reads a space or a bracket after a backslash as Bash does, and the backslash at the end of a folder as PowerShell does', () => {
+    const now = Date.now(), said = { commit: now, push: now };
+    const root = mkdtempSync(join(tmpdir(), 'push-escaped-')), git = (at: string, ...a: string[]) => execFileSync('git', ['-C', at, ...a], { stdio: 'pipe' });
+    try {
+      for (const [folder, branch] of [['my app', 'main'], ["it's (one)", 'main'], ['my tiles', 'tiles']]) { mkdirSync(join(root, folder!)); git(join(root, folder!), 'init', '-q', '-b', branch!); }
+      const ctx = { pulls: true, where: whereOf(root, root, (from: string, to: string) => resolve(from, to)) }, ok = (c: string, noted = said) => verdict(c, noted, now, ctx).ok;
+      for (const c of ['cd my\\ app && git push', `cd ${root}/my\\ app && git push`, 'cd my\\ app; git push origin HEAD', 'git -C my\\ app push', "cd it\\'s\\ \\(one\\) && git push", "cd 'it'\\''s (one)' && git push", 'cd "my app" && git push']) assert.equal(ok(c), false, c);
+      for (const c of ['cd my\\ tiles && git push', 'git -C my\\ tiles push', 'cd "my tiles" && git push']) assert.equal(ok(c), true, c);
+      for (const c of ['git -C my\\ tiles push', 'git -C my\\ tiles commit -m x', 'git -C tiles\\ push', 'git -C my\\ tiles push --force origin tiles']) assert.equal(verdict(c, {}, now, ctx).ok, false, c);
+      assert.equal(ok('git -C my\\ tiles push --force origin tiles'), false);
+      assert.equal(ok('grep -rn foo\\(bar src && ls my\\ tiles'), true);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it('a yes is taken back in the words it was given in, and a merge is only about the pull request', () => {
+    for (const t of ["don't save it yet, the button is still wrong", 'the button is still wrong, don\'t save it yet', 'nee wacht, nog niet', 'wacht even', 'nee', 'niet opslaan', "don't keep it", 'please wait', 'cancel that']) assert.equal(saidInPrompt(t).clear, true, t);
+    for (const t of ["don't save the password", 'the cancel button is red', 'cancel button in blue', 'a list of what is not done']) assert.equal(saidInPrompt(t).clear, false, t);
+    assert.equal(saidInPrompt('cancel the merge').noMerge, true);
+    for (const t of ['merge them and sort by name', 'merge that, and make the title bigger', 'nog niet: merge it', 'merge this, then sort by date', 'yes, merge it: one list instead of two', 'put it on main - top left', 'put this on the main', 'merge it and make the title bigger']) assert.equal(saidInPrompt(t).merge, undefined, t);
+    for (const t of ['yes, save it and merge it', 'save it and merge it', 'push and merge it', 'commit, push and merge', 'merge it, thanks', 'merge it and start the next card', 'no, merge it']) assert.equal(saidInPrompt(t).merge, true, t);
+    for (const t of ['you can', 'do that', 'both', 'all of them', 'yes, keep everything as it is']) assert.deepEqual(allows(t), { commit: false, push: false }, t);
+  });
+
+  it('takes a word back that a later sentence takes back, in the ways people say that', () => {
+    for (const t of ["merge it. no wait, don't", 'merge it! nee wacht', 'yes, merge it. But first fix the title.', 'done. nee wacht', 'done, no wait', 'merge it. I changed my mind', 'merge it. no the title is wrong']) assert.deepEqual([saidInPrompt(t).merge, saidInPrompt(t).commit], [undefined, false], t);
+    for (const t of ['doe maar niet', 'toch niet', 'nog even wachten', 'ik wil eerst kijken', 'niet samenvoegen', "don't", "don't do it", 'never mind', 'nope', 'hang on', 'hold it', 'I changed my mind', 'let me look first', 'push nog niet', 'commit nog niet', 'sla nog niet op', 'merge nog niet', 'done. nee wacht']) assert.equal(saidInPrompt(t).clear, true, t);
+    for (const t of ['zet het niet op main', 'zet het nog niet op main', 'merge nog niet', 'niet samenvoegen']) assert.equal(saidInPrompt(t).noMerge, true, t);
+    for (const t of ['wachtwoord veld is kapot', 'ok, no problem', 'nee hoor, prima', 'Is it worth it? No is a good answer.', 'No sound plays when I jump',  'ok, stop the music when paused', 'undo that change to the header']) assert.equal(saidInPrompt(t).clear, false, t);
+  });
+
+  it('hears a not yet anywhere in the words, and no wait in what is about something else', () => {
+    for (const t of ['Looks good, but not yet', 'ok but hold on', 'ja, maar nu nog niet', 'merge it, wait', 'even wachten', 'nu nog niet', 'liever niet', 'ja maar niet nu', 'ok, maar wacht nog', 'Wait for Anna']) assert.deepEqual([saidInPrompt(t).clear, allows(t)], [true, { commit: false, push: false }], t);
+    for (const t of ["Merge it. First thing tomorrow I'll test the rest.", 'Merge it. Wait for the next card.', 'merge now', 'merge please', 'merge them', 'merge this branch', 'ja, merge maar', 'zet maar op main', 'ja zet het op main', 'merge het naar main']) assert.equal(saidInPrompt(t).merge, true, t);
+    for (const t of ['Done! First version looks great.', 'Commit it. Stop asking!', 'Done. Never mind the header.', 'Done. Stop button works too.', 'ja graag', 'doe maar', 'commit maar', 'oké', 'the fix looks good, commit it']) assert.equal(saidInPrompt(t).commit, true, t);
+    for (const t of ['I want to see the scores first in the list', 'Hold it for a second to open', 'hold it down to jump']) assert.equal(saidInPrompt(t).clear, false, t);
+    for (const t of ['Three columns: To do, Doing, Done', 'the button text: Done', 'sort by date, merge it', 'players tap two gems, then merge it', 'The number tiles slide, then merge']) assert.deepEqual([allows(t), saidInPrompt(t).merge], [{ commit: false, push: false }, undefined], t);
+  });
+
+  it('is not led astray by a comment or a folder that ends in a backslash', () => {
+    const now = Date.now(), said = { commit: now, push: now }, pulls = { pulls: true, where: { onMain: () => true } };
+    for (const c of ["# it's tested, so push\ngit push origin main", "git status # what's there\ngit push origin main", "npm test # shouldn't fail\ngit push", 'cd "C:\\Users\\me\\app\\"; git push origin main', '$env:B = "main"; git push origin $env:B']) assert.match(verdict(c, said, now, pulls).why ?? '', /merge it/, c);
+    for (const c of ['git push --force origin feat', 'gh pr review 3 --approve', 'cairvio signoff']) assert.equal(verdict(`# it's ok\n${c}`, { ...said, merge: now }, now).ok, false, c);
+    assert.equal(verdict('git log # git push later', {}, now).ok, true);
+    const where = { at: 'app', to: (at: string, folder: string) => (folder.startsWith('$') ? at : folder), onMain: (dir: string) => dir === 'app', isBranch: () => false };
+    for (const c of ['d=app-tiles; cd $d && git push', 'D=app-tiles; git -C "$D" push', 'git checkout --track origin/feat && git push', 'git branch n3 && git checkout n3 && git push -u origin HEAD', 'git push --tags', 'cd app-tiles; $b = git branch --show-current; git push origin $b']) assert.equal(verdict(c, said, now, { pulls: true, where }).ok, true, c);
+  });
+
+  it('hears a clear yes to a merge, and no merge in what is about the app', () => {
+    for (const t of ['merge it, all checks are green', "merge it, I've tested it", 'merge it, I am happy with it', 'merge it and delete the branch', 'merge it and close the card', 'merge #12 and #13', 'merge it - thanks', 'merge it :)', 'merge it 👍', 'just merge it', "let's merge it", 'stop asking and merge it', 'merge het maar', 'zet het op main', 'Merge it: put this pull request on main.']) assert.equal(saidInPrompt(t).merge, true, t);
+    for (const t of ['sort by date, merge it', 'merge this, keep that', 'merge this: the pull request list', 'add a button: merge it', '👍']) assert.equal(saidInPrompt(t).merge, undefined, t);
+    assert.equal(saidInPrompt('👍').commit, true);
+  });
+
+  it('knows more ways to say yes to a merge', () => {
+    for (const t of ['merge', 'yes, merge', 'Merge.', 'merge pull request 7', 'merge PR #7', 'merge #7', 'squash and merge', 'merge the PR now']) assert.equal(saidInPrompt(t).merge, true, t);
+    for (const t of ['merge?', 'the merge', 'fix the merge', 'merge conflicts', 'merge the lists', "don't merge", 'when is the merge', 'I like the merge']) assert.equal(saidInPrompt(t).merge, undefined, t);
+  });
+
+  it('never lets an agent approve, or choose how work gets on main', () => {
+    for (const c of ['gh pr review 5 --approve', '(gh pr review 5 --approve)', 'out=$(gh pr review 5 --approve)', 'echo 5 | xargs gh pr review --approve', 'echo 5 | xargs -n 1 gh pr review -a', `echo '{"event":"APPROVE"}' | gh api repos/a/b/pulls/5/reviews --input -`]) assert.match(deniedShell(c) ?? '', /for a person/, c);
+    for (const c of ['cairvio code --work main', 'npx cairvio@latest code --work main', 'cairvio --project ../x code --work pull-request', 'cairvio config set session.flow direct', 'cairvio config set session.approval false']) assert.match(deniedShell(c) ?? '', /owner's to choose/, c);
+    assert.match(verdict('cairvio code --here --commit', {}, Date.now(), { pulls: true }).why ?? '', /owner's to choose/);
+    for (const c of ['cairvio code --here --commit', 'cairvio code --json', 'rg "cairvio code --work" docs', 'echo "cairvio code --work main"', 'gh pr review 5 --comment -b "fine"', 'gh api repos/a/b/pulls/5/reviews', 'ls | xargs grep approve', 'cairvio config set project.commands.test "npm test"']) assert.equal(deniedShell(c), null, c);
+  });
+
+  it('asks for both words for a finish in another project that works with pull requests', () => {
+    const root = mkdtempSync(join(tmpdir(), 'stop elsewhere '));
+    try {
+      for (const [name, flow] of [['a', 'direct'], ['b', 'pr']] as const) {
+        const dir = join(root, name);
+        mkdirSync(dir); execFileSync('git', ['init', '-q', dir]);
+        writeFileSync(join(dir, 'cairvio.json'), JSON.stringify({ session: { flow } }));
+      }
+      const at = join(root, 'a'), script = fileURLToPath(new URL('../../payload/workflow/scripts/stop-points.mjs', import.meta.url));
+      const hook = (mode: string, input: object) => spawnSync(process.execPath, [script, mode], { cwd: at, encoding: 'utf8', input: JSON.stringify({ session_id: 's', cwd: at, ...input }) });
+      assert.equal(hook('--prompt', { prompt: 'done' }).status, 0);
+      const tool = (command: string) => hook('--tool', { tool_name: 'Bash', tool_input: { command } });
+      assert.equal(tool('cairvio session --finish x').status, 0);
+      for (const c of [`cd "${join(root, 'b')}" && cairvio session --finish x`, 'cd ../b && cairvio session --finish x', 'cairvio --project ../b session --finish x']) { const r = tool(c); assert.equal(r.status, 2, c); assert.match(r.stderr, /this push waits/, c); }
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
   it('holds git by its full path, the session script through npm, and a merge on GitHub', () => {
     assert.equal(needsWord('/usr/bin/git commit -m x'), 'commit');
     assert.equal(needsWord('"C:/Program Files/Git/bin/git.exe" commit -m x'), 'commit');
@@ -176,7 +366,7 @@ describe('commands that get around the plain spelling', () => {
     assert.equal(needsWord('git merge --abort'), null);
     for (const c of ['git cherry-pick abc', 'git revert HEAD', 'git am x.patch', 'git rebase main']) assert.equal(needsWord(c), 'commit', c);
     assert.equal(needsWord('git rebase --abort'), null);
-    assert.equal(needsWord('gh pr merge 12 --squash'), 'push');
+    assert.equal(needsWord('gh pr merge 12 --squash'), 'merge');
     // bringing main into a session mid-build puts nothing on main (at most a checkpoint on the session's own branch): no word needed (session.mjs --catch-up)
     assert.equal(needsWord('cd ../app-a && node workflow/scripts/session.mjs --catch-up a'), null);
   });

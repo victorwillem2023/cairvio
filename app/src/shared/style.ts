@@ -1,3 +1,4 @@
+import type { Shown } from './finds';
 /** A whole style, laid over an app that knows nothing of it. Everything in it is a colour or one of a few words, so a style an agent made can never carry code of its own into a page. */
 export interface Colours { paper: string; ink: string; /** What stands out, and two more beside it. */ accents: [string, string, string] }
 export const CORNERS = ['own', 'square', 'small', 'round', 'wavy'] as const;
@@ -28,7 +29,7 @@ export interface StyleApi {
   /** Lays a mix over the app that is open. Null takes it off, and then nothing of it stays. */
   wear(session: string, mix: Mix | null): Promise<Tried | null>;
   /** Makes a style of the person's words, with Claude. `from`: the style to change. */
-  make(session: string, words: string, from?: string): Promise<Style>;
+  make(session: string, words: string, from?: string, shown?: Shown): Promise<Style>;
   forget(id: string): Promise<Style[]>;
   /** The mix for the agent, with a picture of the app as it is and one with the mix on it. */
   hand(session: string, mix: Mix): Promise<import('./types').Pointed>;
@@ -72,6 +73,12 @@ const coloursIn = (v: unknown): Colours | null => {
   const x = (v ?? {}) as Partial<Record<keyof Colours, unknown>>, accents = Array.isArray(x.accents) ? x.accents.filter((a): a is string => HEX.test(String(a))) : [];
   return HEX.test(String(x.paper)) && HEX.test(String(x.ink)) && accents.length ? { paper: String(x.paper), ink: String(x.ink), accents: [accents[0]!, accents[1] ?? accents[0]!, accents[2] ?? accents[0]!] } : null;
 };
+/** A picture as it can be trusted: a jpg that isn't too large, and nothing but colours beside it. */
+export function toShown(said: unknown): Shown | null {
+  const { jpg, colours } = (said ?? {}) as Partial<Record<keyof Shown, unknown>>;
+  if (!(jpg instanceof Uint8Array) || jpg.length < 100 || jpg.length > 8 << 20 || jpg[0] !== 0xff || jpg[1] !== 0xd8) return null;
+  return { jpg, colours: (Array.isArray(colours) ? colours : []).filter((c): c is string => HEX.test(String(c))).slice(0, 6) };
+}
 const words = (v: unknown, most: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, most) : '');
 /** A style that comes from an agent or from a file, with nothing in it but colours and the words above. Null when it is none. */
 export function toStyle(said: unknown, id: string): Style | null {

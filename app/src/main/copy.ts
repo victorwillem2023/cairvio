@@ -170,7 +170,9 @@ export class Copy {
     if (!mayOpen(from.page)) throw Error('This page can’t be opened a second time: its address looks like one that does something when it is opened. Use `look` to see it.');
     const name = empty.pop() ?? `use-${randomUUID()}`, own = session.fromPartition(name), theirs = session.fromPartition(from.place);
     const page = from.theirs?.page, bounds = page ? ((await ask<[number, number]>(page, '[innerWidth, innerHeight]')) ?? null) : null, zoom = page?.getZoomFactor() ?? 1;
-    const size = bounds ? { width: Math.max(200, Math.round(bounds[0] * zoom)), height: Math.max(200, Math.round(bounds[1] * zoom)) } : from.size;
+    // what the page says about its size is rounded, and one pixel less is another picture: the picture of their screen knows better
+    const shown = from.theirs?.shot?.getSize(), side = (css: number, seen = 0) => { const n = Math.round(css * zoom); return Math.max(200, Math.abs(seen - n) <= 2 ? seen : n); };
+    const size = bounds ? { width: side(bounds[0], shown?.width), height: side(bounds[1], shown?.height) } : from.size;
     const win = new BrowserWindow({ ...size, useContentSize: true, show: false, webPreferences: { offscreen: true, partition: name, sandbox: true, contextIsolation: true, nodeIntegration: false, disableDialogs: true, backgroundThrottling: false } });
     const copy = new Copy(win, name, from, size);
     hidden(win);

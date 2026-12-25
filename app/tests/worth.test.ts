@@ -369,6 +369,7 @@ describe('a look nobody pressed for', () => {
     room.heard({ status: 'allowed_warning', rateLimitType: 'seven_day', resetsAt: at / 1000 + 60 });
     room.heard({ status: 'allowed', rateLimitType: 'five_hour', utilization: 0.5 });
     expect(room.tight).toBe(true);
+    expect(room.until).toBeGreaterThan(0);
     at += 61_000;
     expect(room.tight).toBe(false);
   });

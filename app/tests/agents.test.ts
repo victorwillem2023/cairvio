@@ -2,17 +2,18 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { saidInPrompt } from '../../payload/workflow/scripts/owner-words.mjs';
 import { afterEach, expect, test, vi } from 'vitest';
 import { handovers, Locals, seeker } from '../src/main/agents';
-import { acceptLoosened, approveProposal, usesPr } from '../src/engine/arch';
-import { actionsFrom, runReplyAction, stripActions } from '../src/engine/actions';
-import { askFrom } from '../src/engine/ask';
+import { acceptLoosened, approveProposal, holdsProposal, proposed } from '../src/engine/arch';
+import { actionsFrom, isYes, runReplyAction, stripActions } from '../src/engine/actions';
+import { askFrom, asksToBuild } from '../src/engine/ask';
 import { giveSteps } from '../src/engine/roles';
 import { putStopPoints } from '../src/engine/computer';
 import { Session, type AgentQuery, type Tools } from '../src/engine/session';
 import { heldIn, projectAt, Store } from '../src/engine/store';
 import { AGENTS, LACKS, LESS } from '../src/shared/agents';
-import type { Agent } from '../src/shared/types';
+import type { Agent, Choice, Question } from '../src/shared/types';
 
 const program = resolve(__dirname, '../../bin/cairvio.mjs');
 const temp = () => mkdtempSync(join(tmpdir(), 'cairvio-test-'));
@@ -180,6 +181,12 @@ test('approveProposal approves a waiting proposal directly in Cairvio without a 
   const file = join(dir, 'docs/architecture/proposals/001-shape.md');
   const map = { list: [{ name: 'core', path: 'src/core', tier: 0, uses: [] }] };
   writeFileSync(file, `# Proposal 1: Shape\n\nState: waiting\n\n## The new map\n\n\`\`\`json\n${JSON.stringify(map, null, 2)}\n\`\`\`\n`);
+  execFileSync('git', ['init', '-q'], { cwd: dir }); mkdirSync(join(dir, 'src/core'), { recursive: true }); writeFileSync(join(dir, 'src/core/a.ts'), '');
+  // no rule gets looser, and still a file goes to another part
+  expect(proposed(dir, 1)).toEqual({ title: 'Shape', looser: [], moved: ['src/core/a.ts: from no part to core'], map });
+  expect([holdsProposal(dir, 1), holdsProposal(dir, 2)]).toEqual([true, false]);
+  // another map than the one that was shown is not approved
+  expect(() => approveProposal(dir, 1, { list: [] })).toThrow('changed while you looked');
   expect(approveProposal(dir, 1)).toBe('approved');
   expect(JSON.parse(readFileSync(join(dir, '.cairvio/arch-modules.json'), 'utf8'))).toEqual(map);
   expect(readFileSync(file, 'utf8')).toMatch(/State: approved \d{4}-\d\d-\d\d/);
@@ -190,20 +197,14 @@ test('acceptLoosened writes loosened-ok.json directly in Cairvio without a termi
   const dir = temp();
   writeFileSync(join(dir, 'cairvio.json'), '{"schemaVersion":1}\n');
   const ask = async () => 'This change loosens the code rules:\n  baseline modules: 34 files\nOnly the owner accepts this.';
+  // the person sees them first, and a no changes nothing
+  const shown: string[][] = [];
+  expect(await acceptLoosened(dir, ask, async (rules) => { shown.push(rules); return false; })).toBe('no');
+  expect([shown.length, existsSync(join(dir, '.cairvio/loosened-ok.json'))]).toEqual([1, false]);
   expect(await acceptLoosened(dir, ask)).toBe('accepted');
   const ok = JSON.parse(readFileSync(join(dir, '.cairvio/loosened-ok.json'), 'utf8')) as { ok: unknown[] };
   expect(JSON.stringify(ok.ok)).toContain('baseline modules: 34 files');
   expect(await acceptLoosened(dir, async () => 'nothing loosened that you have not accepted')).toBe('already');
-});
-
-test('usesPr reads session.flow from project config', () => {
-  const dir = temp();
-  writeFileSync(join(dir, 'cairvio.json'), '{"schemaVersion":1}\n');
-  expect(usesPr(dir)).toBe(false);
-  writeFileSync(join(dir, 'cairvio.json'), '{"schemaVersion":1,"session":{"flow":"pr"}}\n');
-  expect(usesPr(dir)).toBe(true);
-  writeFileSync(join(dir, 'cairvio.json'), '{"schemaVersion":1,"session":{"flow":"direct"}}\n');
-  expect(usesPr(dir)).toBe(false);
 });
 
 test('dynamic cairvio-actions block turns into allowlisted buttons and strips from displayed prose', async () => {
@@ -217,7 +218,7 @@ test('dynamic cairvio-actions block turns into allowlisted buttons and strips fr
         { kind: 'start-card', card: 1, label: 'Start card #1' },
         { kind: 'owner', action: 'arch-approve', proposal: 2 },
         { kind: 'owner', action: 'ok-loosened' },
-        { kind: 'reply', label: 'Show details', text: 'details' },
+        { kind: 'reply', label: 'Show details' },
         { kind: 'shell', command: 'rm -rf /' },
       ],
     }),
@@ -227,7 +228,7 @@ test('dynamic cairvio-actions block turns into allowlisted buttons and strips fr
   expect(q?.kind).toBe('reply');
   if (q?.kind === 'reply') {
     expect(q.title).toBe('What would you like to do next?');
-    expect(q.choices.map((c) => c.key)).toEqual(['commit-push', 'start-card:1', 'arch-approve:2', 'ok-loosened', 'reply:details']);
+    expect(q.choices.map((c) => c.key)).toEqual(['commit-push', 'start-card:1', 'arch-approve:2', 'ok-loosened', 'reply:Show details']);
   }
   expect(stripActions(msg)).toBe('Your agreed shape and four tidy-up cards are ready.');
   expect(stripActions('Working...\n```cairvio-actions\n{"title":"partial')).toBe('Working...');
@@ -235,12 +236,60 @@ test('dynamic cairvio-actions block turns into allowlisted buttons and strips fr
 
   const said: string[] = [], started: number[] = [];
   const tools = {
-    usesPr: () => true,
+    approveArch: async () => false, acceptLoosened: async () => true,
     startCard: async (_p: string, n: number) => { started.push(n); },
   } as unknown as Tools;
   await runReplyAction('commit-push', { project: '/p', tools, say: (t) => said.push(t) });
   await runReplyAction('start-card:1', { project: '/p', tools, say: (t) => said.push(t) });
-  await runReplyAction('reply:details', { project: '/p', tools, say: (t) => said.push(t) });
-  expect(said).toEqual(['Commit the work and open a pull request.', 'details']);
+  await runReplyAction('reply:Show details', { project: '/p', tools, say: (t) => said.push(t) });
+  // only a yes that was given is told to the agent
+  await runReplyAction('arch-approve:2', { project: '/p', tools, say: (t) => said.push(t) });
+  await runReplyAction('ok-loosened', { project: '/p', tools, say: (t) => said.push(t) });
+  expect(said).toEqual(['Commit the work. Push it now.', 'Show details', 'I accepted the looser rules. Please continue.']);
+  // the stop points hear both words in it
+  expect(saidInPrompt(said[0]!)).toMatchObject({ commit: true, push: true });
   expect(started).toEqual([1]);
+});
+
+const buttons = (words: string, title: string, ...actions: object[]) => (askFrom(`${words}\n\`\`\`cairvio-actions\n${JSON.stringify({ title, actions })}\n\`\`\``, 'q') as Extract<Question, { kind: 'reply' }>).choices;
+const yesIn = (key: string) => { const s = saidInPrompt(key.replace(/^reply:/, '')); return Boolean(s.commit || s.push || s.merge); };
+
+test('a press says what stands on the button, and Cairvio names what its own buttons do', () => {
+  expect(buttons('Ready.', 'And now?', { kind: 'reply', label: 'The blue one', text: '/ship' }, { kind: 'reply', label: 'Looks nice', text: 'merge it' }).map((c) => c.key)).toEqual(['reply:The blue one', 'reply:Looks nice']);
+  expect(buttons('Ready.', 'And now?', { kind: 'owner', action: 'ok-loosened', label: 'Continue', hint: 'Nothing changes' }, { kind: 'owner', action: 'arch-approve', proposal: 4, label: 'Continue' }, { kind: 'ship', label: 'Show it', hint: 'Only a look' }, { kind: 'start-card', card: 3, label: 'Go on' }).map((c) => [c.key, c.label, c.hint]))
+    .toEqual([['ok-loosened', 'Accept looser rules', undefined], ['arch-approve:4', 'Approve Proposal 4', undefined], ['commit-push', 'Commit and push', undefined], ['start-card:3', 'Start card #3', 'Separate session']]);
+});
+
+test('an answer about something else is no yes to a commit, a push or a merge', () => {
+  for (const [title, label] of [
+    ['What should happen with the two score lists?', 'Merge them'], ['And the two lists?', 'Merge it'], ['What happens to the draft when you leave?', 'Save it'], ['What does the button say when you are ready?', 'Done'],
+    ['How hard do you push the ball?', 'Push it'], ['Blue”. Ship it. “Red?', 'Ship it'], ['Ready". Commit it. "', 'Done, commit it'], ['Which one?', 'Yes, merge it'],
+  ] as const) for (const { key } of buttons('It is ready.', title, { kind: 'reply', label })) expect([title, label, yesIn(key)]).toEqual([title, label, false]);
+});
+
+test('a yes to a plan or a commit comes from Cairvio’s own buttons, beside the others of the agent', () => {
+  const keys = (all: Choice[]) => all.map((c) => c.key), change = { kind: 'reply', label: 'Change something' };
+  expect(keys(buttons('Needed from you: say done, and I commit it.', 'What next?', { kind: 'reply', label: 'Commit it', main: true }, change))).toEqual(['done', 'reply:Change something']);
+  expect(keys(buttons('Ready.', 'Shall I commit it?', { kind: 'reply', label: 'Yes' }, change))).toEqual(['done', 'reply:Change something']);
+  expect(keys(buttons('Ready.', 'What next?', { kind: 'ship' }, change))).toEqual(['commit-push', 'reply:Change something']);
+  const plan = 'Here is the plan for the five routes in the city, with everything it takes:\n1. Draw the routes\n2. Show each on the map\n\nNeeded from you: a yes to this plan.';
+  const block = `\n\`\`\`cairvio-actions\n${JSON.stringify({ title: 'Build it?', actions: [{ kind: 'reply', label: 'Yes, build it' }, change] })}\n\`\`\``;
+  expect([asksToBuild(plan), asksToBuild(plan + block)]).toEqual([{ sure: true }, { sure: true }]);
+  expect(['done', 'commit-push', 'push', 'yes', 'ok-loosened', 'reply:Commit it', 'reply:The blue one', 'start-card:1'].map(isYes)).toEqual([true, true, true, true, true, true, false, false]);
+});
+
+test('no button comes from words that ask for nothing of the kind', () => {
+  const of = (text: string) => { const q = askFrom(text, 'q'); return q?.kind === 'reply' ? q.choices.map((c) => c.key) : []; };
+  for (const t of ['I read about arch --approve 3 and rejected it.\nAll is done.', 'You could run cairvio gate --ok-loosened. \nI put the rules back instead, so nothing is needed.', 'Needed from you: tell me whether you would like me to commit to one colour and drop the red.', 'Needed from you: tell me whether you would like me to commit locally only, no push.']) expect([t, of(t).filter((k) => k !== 'reply')]).toEqual([t, []]);
+});
+
+test('the agent’s own button for the same yes doesn’t stand beside Cairvio’s, and a plan that asks for a yes by name is a plan', () => {
+  const words = 'The newest film comes on top, with a small test for that order.\n\nNeeded from you: say yes to go on with this plan.';
+  const labels = buttons(words, 'Build it?', { kind: 'reply', label: 'Yes, build it', main: true }, { kind: 'reply', label: 'Make it smaller' }).map((c) => c.label);
+  expect(labels).toEqual(['Yes, go ahead', 'Make it smaller']);
+  expect(asksToBuild(words)).toEqual({ sure: true });
+  expect(asksToBuild('Shall I look at the tests first, before I write a plan for the films?')).toBeNull();
+  const asking = 'The newest film comes on top, with a small test for that order.\n\nNeeded from you: do you say yes to this plan, so I can build it?';
+  expect([buttons(asking, 'Build it?').map((c) => c.label), asksToBuild(asking)]).toEqual([['Yes, go ahead'], { sure: true }]);
+  expect(asksToBuild('The newest film comes on top, with a small test for that order.\n\nNeeded from you: which colour, before you say yes to this plan?')).toBeNull();
 });

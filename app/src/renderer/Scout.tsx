@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Goal, Rival, Start, Worth } from '../shared/types';
 import { daysOld, GOALS, isOlder, twistOf } from '../shared/scout';
 import { Icon } from './Icon';
@@ -54,7 +54,7 @@ function Close({ r }: { r: Rival }) {
 }
 
 /** Everything that was found, with what couldn't be checked. */
-export function ScoutPage({ s, why, onBack, onGoal, onTwist, onStop }: { s: Start; why: string; onBack: () => void; onGoal: (g: Goal, anew?: boolean) => void; onTwist: (n: number | null) => void; onStop: () => void }) {
+export function ScoutPage({ s, why, players, onBack, onGoal, onTwist, onStop }: { s: Start; why: string; players: ReactNode; onBack: () => void; onGoal: (g: Goal, anew?: boolean) => void; onTwist: (n: number | null) => void; onStop: () => void }) {
   const c = s.scout!, f = c.found!, v = f.verdicts[c.goal], over = Boolean(s.path || s.doing);
   const minutes = Math.round(f.took.ms / 60_000);
   return (
@@ -73,6 +73,7 @@ export function ScoutPage({ s, why, onBack, onGoal, onTwist, onStop }: { s: Star
           <div className="crowd"><ol aria-label={`How crowded: ${CROWD[f.crowd]}`}>{(['quiet', 'busy', 'full'] as const).map((k) => <li key={k} className={k === f.crowd ? 'on' : ''}>{CROWD[k]}</li>)}</ol><p className="soft">{f.crowdWhy}</p></div>
           {f.rivals.length > 0 && <ul className="close">{f.rivals.map((r) => <Close key={r.link} r={r} />)}</ul>}
         </section>
+        {players}
         {(f.twists.length > 0 || f.dropped) && <section>
           <h2>Make it yours</h2>
           <ul className="twists">{f.twists.map((t, i) => {

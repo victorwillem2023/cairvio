@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Agent, ChangedFile, Changes, Check, Item, Picture, Reviewer, ReviewRound, SessionView } from '../shared/types';
 import { NAMES } from '../shared/agents';
 import { agentSaid, kitSaid } from '../shared/plain';
@@ -43,9 +43,20 @@ export function Plan({ item, view }: { item: Extract<Item, { kind: 'plan' }>; vi
   );
 }
 
+/** Pictures further back in the talk: one line, until it is pressed. */
+export function Earlier({ name, count, children }: { name: string; count: number; children: ReactNode }) {
+  const [all, setAll] = useState(false);
+  return (
+    <li className="report">
+      <button className="head" aria-expanded={all} onClick={() => setAll(!all)}><span className="name">{name}</span><span className="soft">{many(count, 'picture')}</span><span className={all ? 'flip' : ''}><Icon name="down" size={14} /></span></button>
+      {all && <ol className="inner">{children}</ol>}
+    </li>
+  );
+}
+
 const KIND = { new: 'New', changed: 'Changed', gone: 'Removed' } as const;
 
-export function ChangesCard({ session, changes, other }: { session: string; changes: Changes; other?: Reviewer }) {
+export function ChangesCard({ session, changes }: { session: string; changes: Changes }) {
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const files = changes.areas.flatMap((a) => a.files);
@@ -54,7 +65,7 @@ export function ChangesCard({ session, changes, other }: { session: string; chan
   return (
     <li className="report changedcard">
       <button className="head" aria-expanded={all} onClick={() => setAll(!all)}><span className="name">What changed</span>{extra > 0 && <span className="amber mark"><Icon name="alert" size={14} />{extra} not in the plan</span>}<span className="soft">{many(files.length, 'file')}</span><span className={all ? 'flip' : ''}><Icon name="down" size={14} /></span></button>
-      {changes.map.length > 1 && (
+      {all && changes.map.length > 1 && (
         <ul className="map" aria-label="Parts of your app">
           {changes.map.map((p) => <li key={p.name} className={p.touched ? 'lit' : ''}>{p.name}{p.touched && <span className="unseen"> (changed)</span>}</li>)}
         </ul>
@@ -68,8 +79,7 @@ export function ChangesCard({ session, changes, other }: { session: string; chan
         ))}
       </div>
       <Moving key={changes.tree} session={session} tree={changes.tree} />
-      <Also session={session} tree={changes.tree} />
-      {other && <AskOther session={session} other={other} />}</>}
+      <Also session={session} tree={changes.tree} /></>}
     </li>
   );
 }

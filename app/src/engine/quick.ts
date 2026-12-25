@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { FirstCard, QuickLook, QuickWay, Start } from '../shared/types';
 import { promisesIn, wayOfLook } from '../shared/quick';
 import { git } from './changes';
+import { boardPart } from './given';
 import { DATA, fence, readOnce, rows, words, type OneShot } from './reader';
 
 /**
@@ -130,7 +131,7 @@ ${s.words.trim().split('\n').map((l) => `> ${l}`).join('\n')}
 ${list('What it must keep doing', 'Promises: a change that breaks one of these needs the owner’s yes first.', keeps.map((k) => `${cell(k.say)} (${from[k.from]})`))}${list('What has to go', 'The first version did this and the owner doesn’t want it.', out.map((e) => cell(e.say)))}${list('Not decided', 'The first version does this and nobody asked for it. It is no promise.', open.map((e) => cell(e.say)))}## How it began
 ${wayOfLook(look) === 'repair' ? 'A first version was made in one go, without a plan or tests. The project goes on from that code, and its weak spots come first.' : `A first version was made in one go, without a plan or tests. It is only the example of how the app looks and works: branch \`${example}\`. It is built again here, and no code is copied from it.`}
 
-${list('What was weak in the first version', wayOfLook(look) === 'repair' ? 'Each of these is a card.' : 'The new one has to do this better.', look.weak.map((w) => `**${cell(w.say)}** ${cell(w.why)}`))}`.trimEnd() + '\n';
+${list('What was weak in the first version', wayOfLook(look) === 'repair' ? 'Each of these is a card.' : 'The new one has to do this better.', look.weak.map((w) => `**${cell(w.say)}** ${cell(w.why)}`))}`.trimEnd() + `\n${boardPart(s)}`;
 }
 
 /** The first pieces of work when the version itself is the start: what the person doesn't want goes, what is weak is repaired, and then something new. */

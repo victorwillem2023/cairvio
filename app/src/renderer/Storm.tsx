@@ -1,53 +1,35 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
-import { boxOf, comingBox, makeIt, settle, TALL, WIDE, type Box, type Goes, type How, type Spot, type Storm as Board, type Thought } from '../shared/storm';
+import { isGameIdea } from '../shared/starting';
+import { boxOf, comingBox, isLoose, makeIt, MIND_DOES, mindName, MINDS, settle, TALL, WIDE, type Box, type Coming, type Goes, type How, type Mind, type Spot, type Storm as Board, type Thought } from '../shared/storm';
 import type { Drawing, Project, SessionInfo, SpikeRow } from '../shared/types';
 import { ask } from '../shared/skills';
 import { Composer } from './Composer';
 import { Icon, type IconName } from './Icon';
 import { Menu, type Item } from './Menu';
 import { TRIED, useTried } from './Spike';
-import { Sketching } from './Sketching';
-import { said, Sheet } from './Studio';
+import { OneConcept } from './OneConcept';
+import { ONWARD, Onward, wordsOf } from './Onward';
+import { bring } from './wall-picture';
+import { WallTop, Zoom } from './WallTop';
+import { said } from './Studio';
+import { Art, ComingCard, HUES, hueOf, Thread, useLive, WallCard, type Went } from './WallCard';
 import './storm.css';
 
 const { cairvio } = window;
 interface View { x: number; y: number; k: number }
 const LEAST = 0.3, MOST = 1.6;
-/** Each branch has its own colour, and what is mixed has two. */
-const HUES = ['#e5ae52', '#7ab0ff', '#58c3c0', '#b9a0f2', '#e79ac0', '#ea9270'];
 const mid = (b: Spot) => ({ x: b.x + WIDE / 2, y: b.y + 56 });
-const wordsOf = (t: Thought) => [t.text, t.more].filter(Boolean).join(': ');
 const keyOf = (r: SpikeRow) => r.session ?? r.topic;
 const triedAt = (r: SpikeRow, at: Spot): Box => boxOf({ ...at, text: r.question, more: r.answer ?? '' });
-const WAIT: Record<How, string> = { wild: 'Going wild', wilder: 'Going wilder', more: 'Looking for more like it', mix: 'Mixing them' };
-
-/** Where the thought goes from here: the words stand in the box first, and nothing starts before they are sent. */
-const ONWARD: Record<Goes | 'say', [title: string, icon: IconName, hint: string, after: string]> = {
-  try: ['Try it out first', 'light', 'What do you want to find out?', 'It is built quickly in a folder of its own. You see what it taught you, and the code goes away again.'],
-  real: ['Make it real', 'run', 'Say what you want to have', 'Your agent makes a plan first, and waits for your yes before it builds.'],
-  keep: ['Keep it for later', 'board', 'What should the card say?', 'Your agent puts it with your cards, unless it is there already.'],
-  say: ['Change the words', 'change', 'Say it in your own words', ''],
-};
-function Onward({ thought, to, onSend, onClose }: { thought: Thought; to: Goes | 'say'; onSend: (words: string) => Promise<void>; onClose: () => void }) {
-  const box = useRef<HTMLDialogElement>(null);
-  const [why, setWhy] = useState('');
-  const [title, icon, hint, after] = ONWARD[to];
-  useEffect(() => { box.current?.showModal(); }, []);
-  return (
-    <dialog className="trycard" ref={box} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === box.current) onClose(); }}>
-      <h2><Icon name={icon} />{title}</h2>
-      <p className="soft">{after}</p>
-      <Composer placeholder={hint} first={wordsOf(thought)} onSend={(words) => { setWhy(''); const going = onSend(words); going.catch((e) => setWhy(said(e))); return going; }} />
-      {why && <p className="red why">{why}</p>}
-    </dialog>
-  );
-}
-
+const WAIT: Record<How, string> = { wild: 'They are thinking along', wilder: 'Going wilder', more: 'Looking for more like it', mix: 'Mixing them', change: 'Changing it' };
+const kindOf = (t: Thought) => (t.by === 'you' ? (t.art?.startsWith('data:') ? 'photo' : 'own') : t.find ? 'find' : 'idea');
 /** A free board to brainstorm on: drop a thought, let it go wild, mix two of them, and take one further when it is worth it. */
-export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing }: { project: Project; sessions: SessionInfo[]; onBack: () => void; onSession: (id: string) => void; onPage: (path: string) => void; onDrawing: (id: string) => void }) {
+export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing, onStart }: { /** Only for a board without a project: makes one of it. */ onStart?: () => Promise<void>; project: Project; sessions: SessionInfo[]; onBack: () => void; onSession: (id: string) => void; onPage: (path: string) => void; onDrawing: (id: string) => void }) {
   const [board, setBoard] = useState<Board | null>(null);
   const [drawings, setDrawings] = useState<Drawing[]>([]);
   const tried = useTried(project.path);
+  /** Asking for what players say, about a game that is named. */
+  const [asking, setAsking] = useState(false);
   const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 });
   /** The view moves by itself, so it glides. */
   const [glide, setGlide] = useState(false);
@@ -57,6 +39,11 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing 
   const [mixing, setMixing] = useState<string | null>(null);
   const [mix, setMix] = useState<[string, string] | null>(null);
   const [going, setGoing] = useState<{ thought: Thought; to: Goes | 'say' } | null>(null);
+  /** The idea that the words in the box will change. */
+  const [changing, setChanging] = useState<string | null>(null);
+  /** The page with the one concept is open. */
+  const [one, setOne] = useState(false);
+  const live = useLive(project.path), own = isLoose(project.path), file = useRef<HTMLInputElement>(null);
   const [why, setWhy] = useState('');
   const stage = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -75,31 +62,14 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing 
   const of = useMemo(() => new Map(thoughts.map((t) => [t.id, t])), [board]);
   /** Ideas that were tried without a thought here still belong on the board. */
   const loose = useMemo(() => (tried ?? []).filter((r) => !thoughts.some((t) => t.went?.session === r.session && r.session)), [tried, board]);
-  const boxes = useMemo((): Box[] => [...thoughts.map(boxOf), ...loose.flatMap((r) => { const s = board?.spots[keyOf(r)]; return s ? [triedAt(r, s)] : []; }), ...(board?.coming ?? []).flatMap((c) => c.spots.map(boxOf))], [board, loose]);
+  const boxes = useMemo((): Box[] => [...thoughts.map(boxOf), ...loose.flatMap((r) => { const s = board?.spots[keyOf(r)]; return s ? [triedAt(r, s)] : []; }), ...(board?.coming ?? []).flatMap((c) => c.spots.map(comingBox))], [board, loose]);
   // a tried idea without a place gets one, and no card lies on another
   useEffect(() => {
     if (!board || !tried) return;
     const here = loose.filter((r, i) => i < 24 || board.spots[keyOf(r)]).map((r) => ({ key: keyOf(r), at: board.spots[keyOf(r)], tall: triedAt(r, { x: 0, y: 0 }).tall }));
-    const mine = thoughts.map((t) => ({ key: t.id, at: { x: t.x, y: t.y }, tall: boxOf(t).tall + (t.went ? 32 : 0) + (t.odd ? 24 : 0) + 21 * Math.ceil((tried.find((r) => r.session === t.went?.session)?.answer?.length ?? 0) / 25) }));
+    const mine = thoughts.map((t) => ({ key: t.id, at: { x: t.x, y: t.y }, tall: boxOf({ ...t, by: 'claude' }).tall + (t.went ? 32 : 0) + 21 * Math.ceil((tried.find((r) => r.session === t.went?.session)?.answer?.length ?? 0) / 25) }));
     for (const [key, at] of settle([...mine, ...here], board.coming.flatMap((c) => c.spots.map(comingBox)))) void cairvio.storm.move(project.path, key, at);
   }, [board === null, tried === null]);
-
-  const hues = useMemo(() => {
-    const roots = thoughts.filter((t) => !t.from.some((f) => of.has(f))).sort((a, b) => a.at - b.at).map((t) => t.id);
-    const branches = new Map(roots.map((r) => [r, thoughts.filter((t) => t.from.length === 1 && t.from[0] === r).map((t) => t.id)]));
-    const found = new Map<string, string[]>();
-    const look = (t: Thought, deep = 0): string[] => {
-      const known = found.get(t.id);
-      if (known) return known;
-      const from = t.from.flatMap((f) => of.get(f) ?? []);
-      const root = from.length === 1 ? roots.indexOf(from[0]!.id) : -1;
-      const mine = root >= 0 ? [HUES[(root + 1 + (branches.get(from[0]!.id)!.indexOf(t.id) % (HUES.length - 1))) % HUES.length]!] : from.length && deep < 60 ? [...new Set(from.flatMap((f) => look(f, deep + 1)))].slice(0, 2) : [HUES[Math.max(roots.indexOf(t.id), 0) % HUES.length]!];
-      found.set(t.id, mine);
-      return mine;
-    };
-    thoughts.forEach((t) => look(t));
-    return found;
-  }, [board]);
 
   /** Brings these in sight, never closer than their own size. */
   const show = useCallback((all: Box[], moves = true, least = 0.01) => {
@@ -126,7 +96,7 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing 
     const keys = new Set(coming.map((c) => `${c.key} ${c.spots[0]!.x} ${c.spots[0]!.y}`));
     const fresh = coming.filter((c) => !seen.current.has(`${c.key} ${c.spots[0]!.x} ${c.spots[0]!.y}`));
     seen.current = keys;
-    if (fitted.current && fresh.length) show([...fresh.flatMap((c) => [...c.spots.map(boxOf), ...c.from.flatMap((f) => { const t = of.get(f); return t ? [boxOf(t)] : []; })])]);
+    if (fitted.current && fresh.length) show([...fresh.flatMap((c) => [...c.spots.map(comingBox), ...c.from.flatMap((f) => { const t = of.get(f); return t ? [boxOf(t)] : []; })])]);
   }, [board]);
 
   const world = (e: { clientX: number; clientY: number }): Spot => { const r = stage.current!.getBoundingClientRect(); return { x: (e.clientX - r.left - view.x) / view.k, y: (e.clientY - r.top - view.y) / view.k }; };
@@ -136,7 +106,8 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing 
     setView((v) => { const k = Math.max(Math.min(LEAST, v.k), Math.min(MOST, v.k * by)); return { k, x: px - ((px - v.x) / v.k) * k, y: py - ((py - v.y) / v.k) * k }; });
   }, []);
   useEffect(() => {
-    const el = stage.current!;
+    const el = stage.current;
+    if (!el) return;
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       if (e.ctrlKey || e.metaKey) zoom(Math.exp(-e.deltaY / 300), e);
@@ -144,7 +115,7 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing 
     };
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);
-  }, [zoom]);
+  }, [zoom, one]);
 
   const spotFor = (id: string): Spot | undefined => of.get(id) ?? board?.spots[id];
   const pick = (id: string) => {
@@ -157,7 +128,7 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing 
   };
   const held = useRef<{ id: string | null; from: Spot; was: Spot; moved: boolean } | null>(null);
   const down = (e: PointerEvent) => {
-    if (e.button !== 0 || (e.target as Element).closest('button, .tools')) return;
+    if (e.button !== 0 || (e.target as Element).closest('button, a, .tools')) return;
     const id = (e.target as Element).closest<HTMLElement>('[data-id]')?.dataset.id ?? null;
     held.current = { id, from: { x: e.clientX, y: e.clientY }, was: id ? spotFor(id)! : { x: view.x, y: view.y }, moved: false };
     stage.current!.setPointerCapture(e.pointerId);
@@ -183,7 +154,7 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing 
   };
 
   const drop = (id: string) => { setPicked(null); run(cairvio.storm.drop(project.path, id)); };
-  const wild = (how: How, from: string[]) => { setPicked(null); setMix(null); run(cairvio.storm.wild(project.path, how, from)); };
+  const wild = (how: How, from: string[], words?: string) => { setPicked(null); setMix(null); const asked = run(cairvio.storm.wild(project.path, how, from, words)); asked.catch(() => undefined); return asked; };
   const keys = (e: KeyboardEvent, id: string) => {
     if (e.target !== e.currentTarget) return;
     const step = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key];
@@ -236,8 +207,18 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing 
   const add = (text: string) => {
     const el = stage.current!;
     const at = { x: (el.clientWidth / 2 - view.x) / view.k - WIDE / 2, y: (el.clientHeight / 2 - view.y) / view.k - TALL / 2 };
-    return run(cairvio.storm.add(project.path, text, at).then((id) => { setMix(null); setPicked(id); }));
+    // when it doesn't work out, the words wait in the box of this same idea
+    if (asking) { setAsking(false); return run(cairvio.storm.players(project.path, text)); }
+    if (changing) { setChanging(null); return wild('change', [changing], text); }
+    // the words are on the board at once; what the three make of it comes after
+    return run(cairvio.storm.add(project.path, text, at).then((id) => { setMix(null); setPicked(null); if (board!.off.length < MINDS.length) void wild('wild', [id]); }));
   };
+  const addPicture = (f: File | undefined) => {
+    const el = stage.current!;
+    if (f) run(bring(project.path, f, { x: (el.clientWidth / 2 - view.x) / view.k - WIDE / 2, y: (el.clientHeight / 2 - view.y) / view.k - 140 }));
+  };
+  const openConcept = () => { setPicked(null); setOne(true); setWhy(''); };
+  const make = () => { openConcept(); run(cairvio.storm.concept(project.path)); };
   const onward = async (words: string) => {
     const { thought, to } = going!;
     if (to === 'say') await cairvio.storm.say(project.path, thought.id, words);
@@ -250,7 +231,7 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing 
   };
 
   /** How far something is that came out of a thought. */
-  const wentOf = (t: Thought): { tone: string; icon: IconName; says: string; answer?: string | undefined } | null => {
+  const wentOf = (t: Thought): Went | null => {
     if (!t.went) return null;
     const row = tried?.find((r) => r.session === t.went!.session);
     if (t.went.as === 'try') { const [says, tone, icon] = TRIED[row?.state ?? 'trying']; return { says, tone, icon, answer: row?.answer }; }
@@ -259,50 +240,52 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing 
   };
   const atOf = (id: string, at: Spot) => (drag?.id === id ? drag.at : at);
   const style = (id: string, at: Spot, more: CSSProperties = {}): CSSProperties => { const s = atOf(id, at); return { transform: `translate(${s.x}px, ${s.y}px)`, width: WIDE, ...more }; };
-  const line = (key: string, a: Spot, b: Spot, hue: string, how = '') => { const [p, q] = [mid(a), mid(b)], bend = (q.x - p.x) * 0.35; return <path key={key} className={how} stroke={hue} pathLength={1} d={`M${p.x} ${p.y}C${p.x + bend} ${p.y} ${q.x - bend} ${q.y} ${q.x} ${q.y}`} />; };
 
   const chosen = picked ? of.get(picked) : undefined;
   const chosenRow = picked ? loose.find((r) => keyOf(r) === picked) : undefined;
   const sketch = chosen?.drawing ? drawings.find((d) => d.id === chosen.drawing) : undefined;
   const further: Item[] = [...(project.cairvio ? [{ value: 'try', label: ONWARD.try[0], mark: <Icon name="light" />, act: true }] : []), { value: 'real', label: ONWARD.real[0], mark: <Icon name="run" />, act: true }, ...(project.cairvio ? [{ value: 'keep', label: ONWARD.keep[0], mark: <Icon name="board" />, act: true }] : [])];
-  const others: Item[] = [{ value: 'mix', label: 'Mix it with another', mark: <Icon name="fork" />, act: true, off: thoughts.length < 2 }, { value: 'say', label: ONWARD.say[0], mark: <Icon name="change" />, act: true }, { value: 'drop', label: 'Drop it', mark: <Icon name="close" />, act: true, apart: true }];
+  const kind = chosen && kindOf(chosen), drawn = sketch?.rounds.some((x) => x.versions.length), first = thoughts.find((t) => t.by === 'you')?.id, play = thoughts.some((t) => t.by === 'you' && isGameIdea(t.text));
+  const others: Item[] = [...(own || kind === 'photo' ? [] : [{ value: 'draw', label: drawn ? 'Open the drawing' : 'Draw it in the Studio', mark: <Icon name="studio" />, act: true, off: sketch?.state === 'drawing' }]), { value: 'say', label: kind === 'photo' ? 'Give it another name' : ONWARD.say[0], mark: <Icon name="change" />, act: true }, { value: 'drop', label: kind === 'find' ? 'Not this' : 'Drop it', mark: <Icon name="close" />, act: true, apart: true }];
+  const other = (t: Thought, what: string) => {
+    if (what === 'drop') drop(t.id);
+    else if (what === 'say') setGoing({ thought: t, to: 'say' });
+    else if (drawn) onDrawing(sketch!.id);
+    else run(cairvio.storm.sketch(project.path, t.id));
+  };
+  const busy = chosen !== undefined && coming.some((c) => c.from.length === 1 && c.from[0] === chosen.id);
+  const kept = thoughts.filter((t) => t.kept), concept = board?.concept, same = !!concept && concept.of.length === kept.length && kept.every((t) => concept.of.includes(t.id));
+  const start = () => { run(onStart!()); }, change = changing ? of.get(changing) : undefined;
   const empty = ready && !boxes.length;
 
+  if (one) {
+    const asThought = concept && { id: '', text: concept.name, more: concept.say, by: 'claude' as const, from: [], x: 0, y: 0, at: 0 };
+    return (
+      <>
+        <OneConcept c={concept} thoughts={thoughts} why={why} changed={!same} onBack={() => { setOne(false); setWhy(''); }} onAgain={make} onStop={() => run(cairvio.storm.conceptStop(project.path))}
+          end={onStart ? <button className="button main" onClick={start}>Start from this</button> : concept?.page && <button className="button main" onClick={() => setGoing({ thought: asThought!, to: 'real' })}>{ONWARD.real[0]}</button>} />
+        {going && <Onward {...going} onSend={onward} onClose={() => setGoing(null)} />}
+      </>
+    );
+  }
   return (
     <main className="main storm" onKeyDown={escape}>
-      <header className="top">
-        <button className="tool" aria-label="Back to what’s next" onClick={onBack}><Icon name="back" /></button><h1>Ideas</h1>
-        {board?.back && <button className="button quiet" onClick={() => run(cairvio.storm.undrop(project.path))}><Icon name="undo" size={14} />Put it back</button>}
-        <button className="button" disabled={!board || coming.some((c) => !c.from.length)} onClick={() => wild('wild', [])}><Icon name="start" size={14} />Surprise me</button>
-      </header>
+      <WallTop {...{ own, board, coming, play, kept: kept.length, same }} onBack={onBack} onMind={(m, on) => run(cairvio.storm.mind(project.path, m, on))} onUndrop={() => run(cairvio.storm.undrop(project.path))} onSurprise={() => void wild('wild', [])} onConcept={concept && (same || !concept.page || !kept.length) ? openConcept : make} onStart={onStart && start} ready={!!first} />
       <div className={`surface ${mixing ? 'choosing' : ''}`} ref={stage} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { held.current = null; setDrag(null); }}
         style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${28 * view.k}px ${28 * view.k}px` }}>
         <div className={`world ${glide ? 'glide' : ''}`} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`, '--up': Math.max(1, 0.85 / view.k) } as CSSProperties}>
           <svg aria-hidden="true" width="1" height="1">
-            {thoughts.flatMap((t) => t.from.flatMap((f, i) => { const from = of.get(f); return from ? [line(`${f} ${t.id}`, atOf(f, from), atOf(t.id, t), hues.get(t.id)?.[Math.min(i, (hues.get(t.id)?.length ?? 1) - 1)] ?? HUES[0]!, `${t.at > opened.current ? 'fresh' : ''} n${i}`)] : []; }))}
-            {coming.flatMap((c) => c.spots.flatMap((s, i) => c.from.flatMap((f) => { const from = of.get(f); return from ? [line(`${c.key} ${f} ${i}`, atOf(f, from), s, hues.get(f)?.[0] ?? HUES[0]!, 'thinking')] : []; })))}
+            {thoughts.flatMap((t) => t.from.flatMap((f) => { const from = of.get(f); return from && f !== first ? [<Thread key={`${f} ${t.id}`} a={atOf(f, from)} b={atOf(t.id, t)} wide={WIDE} />] : []; }))}
+            {coming.flatMap((c) => c.spots.flatMap((s, i) => c.from.flatMap((f) => { const from = of.get(f); return from && f !== first ? [<Thread key={`${c.key} ${f} ${i}`} a={atOf(f, from)} b={s} wide={WIDE} busy />] : []; })))}
           </svg>
-          {coming.flatMap((c) => c.spots.map((s, i) => <span key={`${c.key} ${i}`} className="ghost" aria-hidden="true" style={{ ...style('', s), height: 104, '--i': i, '--hue': c.from[0] ? hues.get(c.from[0])?.[0] : HUES[i % HUES.length] } as CSSProperties}><i /><i /><i /></span>))}
-          {thoughts.map((t) => {
-            const [hue, hue2] = hues.get(t.id) ?? HUES, went = wentOf(t), d = t.drawing ? drawings.find((x) => x.id === t.drawing) : undefined, v = d?.rounds.findLast((r) => r.versions.length)?.versions[0];
-            const born = t.from.flatMap((f) => of.get(f) ?? [])[0];
-            return (
-              <div
-                key={t.id} data-id={t.id} role="button" tabIndex={0} aria-pressed={picked === t.id} aria-label={[wordsOf(t), t.odd && 'A strange one', went?.says].filter(Boolean).join('. ')}
-                className={`thought ${t.by === 'you' ? 'own' : ''} ${t.odd ? 'odd' : ''} ${picked === t.id ? 'picked' : ''} ${drag?.id === t.id ? 'lifted' : ''} ${drag?.over === t.id || mix?.includes(t.id) ? 'both' : ''}`}
-                style={style(t.id, t, { '--hue': hue, '--hue2': hue2 ?? hue } as CSSProperties)} onKeyDown={(e) => keys(e, t.id)} onFocus={(e) => follow(e.currentTarget)}
-              >
-                <div className="in" style={t.at > opened.current ? ({ '--dx': `${(born?.x ?? t.x) - t.x}px`, '--dy': `${(born?.y ?? t.y) - t.y}px`, animationName: 'born' } as CSSProperties) : undefined}>
-                  {t.odd && <span className="tag">A strange one</span>}
-                  {d && <span className="sketch">{v ? <Sheet d={d} v={v} /> : d.state === 'drawing' ? <><Sketching /><small>{d.doing ?? 'Drawing it'}</small></> : <small className="amber">The sketch stopped. Try it again.</small>}</span>}
-                  <strong>{t.text}</strong>
-                  {t.more && <p>{t.more}</p>}
-                  {went && <button className={`went ${went.tone}`} onClick={() => onSession(t.went!.session)}><Icon name={went.icon} size={14} />{went.says}</button>}
-                  {went?.answer && <p className="gave">{went.answer}</p>}
-                </div>
-              </div>
-            );
-          })}
+          {coming.flatMap((c) => c.spots.map((s, i) => <ComingCard key={`${c.key} ${i}`} mind={c.mind} about={c.about} part={live[c.key]?.[i]} play={play} style={style('', s)} />))}
+          {thoughts.map((t) => (
+            <WallCard
+              key={t.id} t={t} play={play} drawing={t.drawing ? drawings.find((x) => x.id === t.drawing) : undefined} went={wentOf(t)} pressed={picked === t.id} fresh={t.at > opened.current}
+              state={`${picked === t.id ? 'picked' : ''} ${drag?.id === t.id ? 'lifted' : ''} ${drag?.over === t.id || mix?.includes(t.id) ? 'both' : ''}`}
+              style={style(t.id, t, { '--hue': hueOf(t) } as CSSProperties)} onKeys={(e) => keys(e, t.id)} onFocus={(e) => follow(e.currentTarget)} onKeep={(on) => { run(cairvio.storm.keep(project.path, t.id, on)); }} onSession={onSession}
+            />
+          ))}
           {loose.map((r) => {
             const key = keyOf(r), at = board?.spots[key], [says, tone, icon] = TRIED[r.state];
             return at && (
@@ -312,31 +295,34 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing 
             );
           })}
         </div>
-        {empty && <div className="invite"><h2>What if your app could…</h2><p className="soft">Drop any thought below. A wish, a problem, something silly. Then let it go wild.</p></div>}
+        {empty && <div className="invite"><h2>What if {own ? 'there was' : 'your app could'}…</h2><p className="soft">Throw something in below: a wish, a problem, a picture you like. The three think along and sketch it.</p></div>}
         {(chosen || chosenRow || mix) && !drag && (
           <div className="tools" ref={bar} role="toolbar" aria-label={mix ? 'Mix these two' : 'What to do with it'}>
             {mix ? <>
               <button className="button main" autoFocus onClick={() => wild('mix', mix)}><Icon name="fork" size={14} />Mix these two</button>
               <button className="tool" aria-label="Don’t mix them" onClick={() => setMix(null)}><Icon name="close" size={15} /></button>
             </> : chosen ? <>
-              <button className="button" disabled={coming.some((c) => c.key === chosen.id)} onClick={() => wild(chosen.by === 'claude' ? 'wilder' : 'wild', [chosen.id])}><Icon name="start" size={14} />{chosen.by === 'claude' ? 'Wilder' : 'Go wild'}</button>
-              {chosen.by === 'claude' && <button className="button" disabled={coming.some((c) => c.key === chosen.id)} onClick={() => wild('more', [chosen.id])}>More like this</button>}
-              {sketch?.rounds.some((r) => r.versions.length) ? <button className="button" onClick={() => onDrawing(sketch.id)}><Icon name="studio" size={14} />Open the sketch</button> : <button className="button" disabled={sketch?.state === 'drawing'} onClick={() => run(cairvio.storm.sketch(project.path, chosen.id))}><Icon name="studio" size={14} />Sketch it</button>}
-              <Menu label="Go on with it" items={further} onPick={(to) => setGoing({ thought: chosen, to: to as Goes })} className="boxed">Go on with it<Icon name="down" size={14} /></Menu>
-              <Menu label="More to do with it" items={others} onPick={(what) => { if (what === 'drop') drop(chosen.id); else if (what === 'say') setGoing({ thought: chosen, to: 'say' }); else { setMixing(chosen.id); setPicked(null); } }} className="tool"><Icon name="more" /></Menu>
+              {kind === 'idea' ? <>
+                <button className="button" disabled={busy} onClick={() => wild('more', [chosen.id])}>More like this</button>
+                <button className="button" disabled={busy} onClick={() => wild('wilder', [chosen.id])}>Wilder</button>
+                <button className="button" disabled={busy} onClick={() => { setChanging(chosen.id); setPicked(null); }}>Change it</button>
+              </> : <button className="button" disabled={busy} onClick={() => wild('wild', [chosen.id])}><Icon name="start" size={14} />Think along</button>}
+              {kind === 'photo' && <button className="button" disabled={busy} onClick={() => { setPicked(null); run(cairvio.storm.look(project.path, chosen.id)); }}><Icon name="see" size={14} />Find more in it</button>}
+              <button className="button" disabled={thoughts.length < 2} onClick={() => { setMixing(chosen.id); setPicked(null); }}>Mix</button>
+              {!own && kind !== 'photo' && <Menu label="Go on with it" items={further} onPick={(to) => setGoing({ thought: chosen, to: to as Goes })} className="boxed">Go on with it<Icon name="down" size={14} /></Menu>}
+              <Menu label="More to do with it" items={others} onPick={(what) => other(chosen, what)} className="tool"><Icon name="more" /></Menu>
             </> : <button className="button" onClick={() => (chosenRow!.session ? onSession(chosenRow!.session) : onPage(chosenRow!.page!))}>See what it taught</button>}
           </div>
         )}
         {mixing && <p className="tip">Now press the thought to mix it with</p>}
-        <div className="tools corner" role="group" aria-label="Zoom">
-          <button className="tool" aria-label="Zoom out" onClick={() => zoom(1 / 1.25, undefined, true)}><Icon name="less" size={15} /></button>
-          <button className="tool" aria-label="Zoom in" onClick={() => zoom(1.25, undefined, true)}><Icon name="plus" size={15} /></button>
-          <button className="button quiet" disabled={!boxes.length} onClick={() => show(boxes)}>Show all</button>
-        </div>
+        <Zoom none={!boxes.length} onZoom={(by) => zoom(by, undefined, true)} onAll={() => show(boxes)} />
       </div>
       <footer className="dock"><div className="column">
-        <Composer placeholder="Drop a thought" onSend={add} />
-        <p className={why ? 'red' : 'soft'} role="status">{why || (coming.length ? `${WAIT[coming.at(-1)!.how]}…` : 'A thought is free. Going wild and sketching use a little of your plan.')}</p>
+        {change && <p className="changes">{change.art && <Art art={change.art} />}<span>Change “{change.text}”</span><button className="tool" aria-label="Don’t change it" onClick={() => setChanging(null)}><Icon name="close" size={14} /></button></p>}
+        {asking && !change && <p className="changes"><span>What players praise and complain about, from reviews on Steam</span>{first && <button className="button" onClick={() => { setAsking(false); run(cairvio.storm.players(project.path, '')); }}>Find games like mine</button>}<button className="tool" aria-label="Don’t read reviews" onClick={() => setAsking(false)}><Icon name="close" size={14} /></button></p>}
+        <Composer key={changing ?? (asking ? 'players' : 'new')} keep={`ideas ${project.path} ${changing ?? (asking ? 'players' : '')}`} focus={!!changing || asking} placeholder={change ? 'What should be different?' : asking ? 'Name a game, or paste its page on Steam' : 'Throw something in'} onSend={add} onFiles={(all) => addPicture(all.find((f) => f.type.startsWith('image/')))} before={<Menu label="Add something else" className="tool" onPick={(what) => { if (what === 'players') { setChanging(null); setAsking(true); } else file.current?.click(); }} items={[{ value: 'picture', label: 'A picture', hint: 'What makes it work comes beside it', mark: <Icon name="see" />, act: true }, { value: 'players', label: 'What players say', hint: 'About games like yours, on Steam', mark: <Icon name="ear" />, act: true }]}><Icon name="plus" size={16} /></Menu>} />
+        <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { addPicture(e.target.files?.[0]); e.target.value = ''; }} />
+        <p className={why ? 'red' : 'soft'} role="status">{why || (coming.length ? <>{coming.at(-1)!.mind ? WAIT[coming.at(-1)!.how] : coming.at(-1)!.about ? 'Reading what players say about these games' : 'Looking at your picture'}. <button className="link" onClick={() => run(cairvio.storm.stop(project.path))}>Stop</button></> : 'Every picture is a sketch. Each round uses a little of your Claude plan.')}</p>
       </div></footer>
       {going && <Onward {...going} onSend={onward} onClose={() => setGoing(null)} />}
     </main>

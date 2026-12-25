@@ -3,32 +3,12 @@ import type { Project, QuickLook, QuickWay, SessionInfo, SessionView, Start as S
 import { BY, isPlaying, MOST_VERSIONS, wayOfLook } from '../shared/quick';
 import { Icon } from './Icon';
 import { Composer } from './Composer';
+import { FromBoard } from './NewProject';
 import { Say } from './Say';
 import { said } from './Studio';
 import './first.css';
 
 const { cairvio } = window;
-
-/** The first sentence about a new project, and the two ways to start it. */
-export function Begin({ onBegun }: { onBegun: (id: string) => void }) {
-  const [why, setWhy] = useState(''), [words, setWords] = useState(''), [busy, setBusy] = useState(false);
-  const go = (way: 'quick' | 'begin') => { setBusy(true); setWhy(''); cairvio.starting[way](words).then(onBegun, (e) => { setWhy(said(e)); setBusy(false); }); };
-  const none = busy || !words.trim();
-  return (
-    <main className="main">
-      <header className="top"><h1>New project</h1></header>
-      <div className="scroll"><div className="column"><section className="begin">
-        <h2>What do you want to make?</h2>
-        <Composer focus placeholder="I want an app that plans our dinners for the week" onWords={setWords} onSend={() => undefined} />
-        <div className="ways">
-          <button disabled={none} onClick={() => go('quick')}><strong><Icon name="start" />Just build it</strong><span className="soft">You get a first version to try, without questions. It can use what you made in other projects.</span></button>
-          <button disabled={none} onClick={() => go('begin')}><strong><Icon name="shape" />Plan it first</strong><span className="soft">Four short questions, three looks, and then the first piece of work.</span></button>
-        </div>
-        <p className="soft" role={why ? 'alert' : undefined}>{why || 'Both make a project in a folder of its own. Nothing goes to GitHub until you say so.'}</p>
-      </section></div></div>
-    </main>
-  );
-}
 
 /** The start of a project that began with a first version: until there is one, then what has to be known before it is built on, and then its first cards. */
 export function QuickStart({ s, project, sessions, onSession, onThrow, onAgents }: { s: Started; project: Project; sessions: SessionInfo[]; onSession: (id: string) => void; onThrow: () => void; onAgents: () => void }) {
@@ -53,7 +33,7 @@ export function QuickStart({ s, project, sessions, onSession, onThrow, onAgents 
           : look?.open ? (look.busy ? <><h2>Looking at your version</h2><p className="thinking soft"><span className="spin" />Cairvio reads what you said and how it was made. That takes a few minutes, and nothing changes in it.</p></>
             : look.why ? <><h2>That didn’t work</h2><p className="soft">{look.why}</p><div className="choices"><button className="button" onClick={() => run(cairvio.starting.buildOn(s.id, look.session))}>Look again</button><button className="button quiet" onClick={() => run(cairvio.starting.unlooked(s.id))}>Go on without it</button></div></>
             : <Found s={s} look={look} off={saving} run={run} />)
-          : <><div className="you"><p>{s.words}</p></div>
+          : <><div className="you"><p>{s.words}</p></div>{s.board && <FromBoard g={s.board} />}
               {s.doing ? <p className="thinking soft"><span className="spin" />{s.doing}</p>
                 : !versions.length && <><p className="soft">It stopped before there was a version. What was done already is kept.</p><button className="button" onClick={() => run(cairvio.starting.quickOn(s.id))}>Go on</button></>}</>}
       </div></div>

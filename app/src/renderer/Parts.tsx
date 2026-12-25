@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FindsNow, LaidPart, PartsNow, Project, ShelfPart } from '../shared/types';
 import { Large } from './Collection';
 import { Composer } from './Composer';
+import { Film } from './Film';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
 import { PaneView } from './Panes';
@@ -11,6 +12,7 @@ import './parts.css';
 const { cairvio } = window;
 const said = (e: unknown) => (e as Error).message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '');
 
+const isSeen = (kind: ShelfPart['kind']) => kind === 'effect' || kind === 'material';
 function Shows({ part }: { part: Pick<ShelfPart, 'title' | 'shows' | 'kind'> }) {
   if (!part.shows) return <Icon name={part.kind === 'script' ? 'run' : 'shape'} size={26} />;
   // the page of a part is somebody's text: it stands apart, and nothing in it can run
@@ -30,7 +32,6 @@ export function Parts({ project, onSession, found, onFound }: { found: FindsNow 
   /** The part whose own window is open. */
   const [inside, setInside] = useState<string>();
   const [sure, setSure] = useState(false);
-  const [whole, setWhole] = useState(false);
   const [why, setWhy] = useState('');
   const [busy, setBusy] = useState(false);
   /** How often a press changed something: an answer from before it is old. */
@@ -61,23 +62,19 @@ export function Parts({ project, onSession, found, onFound }: { found: FindsNow 
   return (
     <div className="parts">
       {why && !part && <p className="notice" role="alert">{why}</p>}
-      {now.laid.length > 0 && <section className="shelf laid"><h2>Ready to keep</h2><ul>{now.laid.map((l) => <Laid key={l.id} l={l} busy={busy} onSession={onSession} onKeep={() => void act(() => cairvio.parts.keep(project.path, l.id, l.print))} onNo={() => void act(() => cairvio.parts.no(project.path, l.id))} />)}</ul></section>}
-      {([['Your systems', now.shelf.filter((p) => p.system)], ['Your parts', now.shelf.filter((p) => !p.system && !p.kind)], ['Your scripts', now.shelf.filter((p) => p.kind === 'script')], ['Your pictures, models and sound', now.shelf.filter((p) => p.kind === 'media')]] as const).map(([name, list]) => list.length > 0 && (
+      {now.laid.length > 0 && <section className="shelf laid"><h2>Ready to keep</h2><ul>{now.laid.map((l) => <Laid key={l.id} l={l} project={project.path} busy={busy} onSession={onSession} onKeep={() => void act(() => cairvio.parts.keep(project.path, l.id, l.print))} onNo={() => void act(() => cairvio.parts.no(project.path, l.id))} />)}</ul></section>}
+      {([['Your effects', now.shelf.filter((p) => p.kind === 'effect')], ['Your materials', now.shelf.filter((p) => p.kind === 'material')], ['Your systems', now.shelf.filter((p) => p.system)], ['Your parts', now.shelf.filter((p) => !p.system && !p.kind)], ['Your scripts', now.shelf.filter((p) => p.kind === 'script')], ['Your pictures, models and sound', now.shelf.filter((p) => p.kind === 'media')]] as const).map(([name, list]) => list.length > 0 && (
         <section className="shelf made" key={name}>
           <h2>{name}</h2>
           <ul>{list.map((p) => {
             const has = p.apps.find((a) => a.project === project.path);
-            return <li key={p.name}><button className="tile" onClick={() => { setWhy(''); setOpen(p.name); }}><span className="face"><Shows part={p} /></span><span className="name">{p.title}<small>{has ? (has.old ? 'Newer than in this app' : 'In this app') : p.apps.length ? `In ${p.apps.map((a) => a.name).join(', ')}` : 'Not in an app yet'}</small></span></button></li>;
+            return <li key={p.name}><button className="tile" onClick={() => { setWhy(''); setOpen(p.name); }}><span className="face">{isSeen(p.kind) ? <Film project={project.path} of={{ name: p.name }} title={p.title} print={p.version} /> : <Shows part={p} />}</span><span className="name">{p.title}<small>{has ? (has.old ? 'Newer than in this app' : 'In this app') : p.apps.length ? `In ${p.apps.map((a) => a.name).join(', ')}` : 'Not in an app yet'}</small></span></button></li>;
           })}</ul>
         </section>
       ))}
+      {now.godot && <MakeEffect onSend={(t) => go(cairvio.parts.effect(project.path, t, true))} />}
       <Found now={found} onNow={onFound} onSession={onSession} />
-      <section className="shelf">
-        <h2>Keep something of {project.name}</h2>
-        <div className="switch which" role="group" aria-label="What to keep"><button aria-pressed={!whole} onClick={() => setWhole(false)}>One part</button><button aria-pressed={whole} onClick={() => setWhole(true)}>A whole system</button></div>
-        <p className="soft">{whole ? 'Say which system or way of working you want in other projects too: how a world is made, or how your 3D models are set up. An agent makes a loose copy with a guide, and you look at it before it goes on your shelf.' : 'Say which part you want in your other apps too. An agent makes a loose copy, and you look at it before it goes on your shelf.'}</p>
-        <Composer placeholder={whole ? 'Like “how the islands are made”' : 'Like “the menu above the list”'} onSend={(t) => go(cairvio.parts.make(project.path, t, whole))} />
-      </section>
+      <KeepSome project={project} godot={now.godot} go={go} />
       {inside && <PaneView title={now.shelf.find((p) => p.name === inside)?.title ?? 'Part'} open={() => cairvio.panes.part(inside)} onClose={() => setInside(undefined)} />}
       <section className="shelf">
         <h2>Look into a part of {project.name}</h2>
@@ -87,12 +84,13 @@ export function Parts({ project, onSession, found, onFound }: { found: FindsNow 
       {part && (
         <Large name={part.title} onClose={close}>
           <div className="paper part">
-            <span className="face"><Shows part={part} /></span>
+            {isSeen(part.kind) ? <Film key={part.name} project={project.path} of={{ name: part.name }} title={part.title} print={part.version} large /> : <span className="face"><Shows part={part} /></span>}
             <h2>{part.title}</h2>
             <p>{part.description}</p>
             {part.files.includes('look/window.json') && <button className="button" onClick={() => { close(); setInside(part.name); }}><Icon name="see" size={14} />Look inside</button>}
             {part.system && <><Slots system={part.system} /><Guide key={part.name} system={part.system} /></>}
             <dl>
+              {isSeen(part.kind) && <><dt>Made for</dt><dd>Godot</dd></>}
               {part.system?.madeFor && <><dt>Made for</dt><dd>{part.system.madeFor}</dd></>}
               {part.apps.length > 0 && <><dt>Used in</dt><dd>{part.apps.map((a) => `${a.name}${a.old ? ' (an older version)' : ''}`).join(', ')}</dd></>}
               {part.from && <><dt>Comes from</dt><dd>{part.from}</dd></>}
@@ -103,7 +101,7 @@ export function Parts({ project, onSession, found, onFound }: { found: FindsNow 
             {why && <p className="notice" role="alert">{why}</p>}
             {here && !here.old ? <p className="green has"><Icon name="ok" size={14} />{project.name} has it</p>
               : here ? <button className="button main" disabled={busy} onClick={() => void go(cairvio.parts.use(project.path, part.name, '')).catch(() => undefined)}>Bring the newer one into {project.name}</button>
-                : <><h3>Use it in {project.name}</h3><Composer placeholder={part.system ? 'Say what you want to make with it' : 'Say where, like “to sort the list of routes”'} onSend={(t) => go(cairvio.parts.use(project.path, part.name, t))} /></>}
+                : <><h3>Use it in {project.name}</h3><Composer placeholder={part.system ? 'Say what you want to make with it' : part.kind === 'effect' ? 'Say where, like “in the lantern on the boat”' : part.kind === 'material' ? 'Say on what, like “on the rocks”' : 'Say where, like “to sort the list of routes”'} onSend={(t) => go(cairvio.parts.use(project.path, part.name, t))} /></>}
             {!part.plugin && (sure
               ? <p className="choices"><span className="grow soft">Take it off your shelf? Projects that have it keep it.</span><button className="button" autoFocus onClick={() => setSure(false)}>Leave it</button><button className="button" disabled={busy} onClick={() => { close(); void act(() => cairvio.parts.drop(project.path, part.name)); }}>Take it off</button></p>
               : <button className="link off" onClick={() => setSure(true)}>Take it off your shelf</button>)}
@@ -114,11 +112,11 @@ export function Parts({ project, onSession, found, onFound }: { found: FindsNow 
   );
 }
 
-function Laid({ l, busy, onSession, onKeep, onNo }: { l: LaidPart; busy: boolean; onSession: (id: string) => void; onKeep: () => void; onNo: () => void }) {
+function Laid({ l, project, busy, onSession, onKeep, onNo }: { l: LaidPart; project: string; busy: boolean; onSession: (id: string) => void; onKeep: () => void; onNo: () => void }) {
   const { part } = l;
   return (
     <li>
-      {part && <span className="face"><Shows part={part} /></span>}
+      {part && (isSeen(part.kind) ? <div className="seen"><Film project={project} of={{ id: l.id }} title={part.title} print={l.print} large /></div> : <span className="face"><Shows part={part} /></span>)}
       <div className="grow">
         <strong>{part?.title ?? l.id.split('/')[1]}</strong>
         {part && <p className="soft">{part.description}</p>}
@@ -132,5 +130,28 @@ function Laid({ l, busy, onSession, onKeep, onNo }: { l: LaidPart; busy: boolean
         </div>
       </div>
     </li>
+  );
+}
+
+function MakeEffect({ onSend }: { onSend: (words: string) => Promise<void> }) {
+  return (
+    <section className="shelf">
+      <h2>Make a new effect</h2>
+      <p className="soft">Say how it should look. An agent makes it in Godot’s own form, looks at it in Godot and repairs what isn’t right. Then you see it here as Godot shows it.</p>
+      <Composer placeholder="Like “green flames with stars and a little smoke”" onSend={onSend} />
+    </section>
+  );
+}
+
+/** What else the person wants in their other projects. */
+function KeepSome({ project, godot, go }: { project: Project; godot?: true | undefined; go: (run: Promise<string>) => Promise<void> }) {
+  const [what, setWhat] = useState<'part' | 'system' | 'effect'>('part');
+  return (
+    <section className="shelf">
+      <h2>Keep something of {project.name}</h2>
+      <div className="switch which" role="group" aria-label="What to keep">{([['part', 'One part'], ['system', 'A whole system'], ...(godot ? [['effect', 'An effect or material']] as const : [])] as const).map(([k, name]) => <button key={k} aria-pressed={what === k} onClick={() => setWhat(k)}>{name}</button>)}</div>
+      <p className="soft">{what === 'effect' ? 'Say which effect or material you want in your other games too. An agent takes it out of this game with the files it needs, and checks the licence. You see it as Godot shows it before it goes on your shelf.' : what === 'system' ? 'Say which system or way of working you want in other projects too: how a world is made, or how your 3D models are set up. An agent makes a loose copy with a guide, and you look at it before it goes on your shelf.' : 'Say which part you want in your other apps too. An agent makes a loose copy, and you look at it before it goes on your shelf.'}</p>
+      <Composer placeholder={what === 'effect' ? 'Like “the fire in the lantern”' : what === 'system' ? 'Like “how the islands are made”' : 'Like “the menu above the list”'} onSend={(t) => go(what === 'effect' ? cairvio.parts.effect(project.path, t, false) : cairvio.parts.make(project.path, t, what === 'system'))} />
+    </section>
   );
 }

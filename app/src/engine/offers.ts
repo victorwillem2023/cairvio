@@ -9,6 +9,7 @@ import { CARDS_FILE, LOST, takeCards } from './chatcards';
 import { MOST_WANTED, WANTED_FILE } from './wanted';
 import { Part, type Desk } from './desk';
 import type { Work } from './work';
+import { PASSED } from './timeline';
 
 export const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 
@@ -77,6 +78,7 @@ export class Offers extends Part {
     if (!b || !this.tools.notes) return;
     if (this.t.stages.includes('commit')) throw Error('This work is committed already. Say in your own words what should be different.');
     this.info.brief = b;
+    this.info.said = ''; // typed in a form, so nothing to quote
     this.tell(CORRECTED, `brief-${this.now()}.json`, { whatItIsFor: b.for, whatGoodLooksLike: b.good, whatItMustNotBecome: b.not }, withCorrected);
   }
 
@@ -91,6 +93,7 @@ export class Offers extends Part {
     if (this.t.stages.includes('commit')) throw Error('This work is committed already. Say in your own words what should be different.');
     if (this.s.pending.length) throw Error('Answer the question at the bottom first.');
     this.info.decided = this.info.decided!.map((x) => (x === d ? { ...d, to: want } : x));
+    this.info.said = '';
     this.tell(OTHERWISE, `choices-${this.now()}.json`, { about: d.about, youChose: d.to ?? d.chose, iWantInstead: want }, withChoices);
   }
 
@@ -116,15 +119,20 @@ export class Offers extends Part {
   takeCards() {
     const all = this.info.cards ?? [], no: string[] = [], more = this.cardsFile && this.tools.cards ? takeCards(this.cardsFile, all, this.tools.cards(this.info.project), (why) => no.push(why), this.tools.ideas && this.game && this.calm ? this.tools.ideas.refused(this.info.project) : null) : [];
     if (no.length) this.info.cardLost = no[0]!; else if (more.length) delete this.info.cardLost;
+    // only words the person typed can ask for work that starts without a press
+    // and not when the work since then came from the bar on a program
+    const last = this.t.items.findLast((it) => it.kind === 'you' || (it.kind === 'elsewhere' && it.reply === PASSED)), typed = last?.kind === 'you' && this.info.typed?.includes(markOf(last.text));
+    if (!typed) for (const c of more) delete c.asked;
     // the same card again takes the place of the one that still waits
     if (more.length) this.info.cards = [...all.filter((c) => c.choice || c.button !== 'answer' || !more.some((m) => m.title === c.title)), ...more].slice(-MOST_KEPT_CARDS);
   }
-  get showing() { return this.chatCards.some((c) => !c.choice); }
+  /** An idea waits behind a quiet line, so nothing has to wait for it. */
+  get showing() { return this.chatCards.some((c) => !c.choice && !c.idea); }
   get asksOnCard() { return this.chatCards.some((c) => c.button === 'answer' && !c.choice); }
   /** The ones without an answer. One that went to the board says so until the person goes on, and comes back when this work is committed. */
   get chatCards(): ChatCard[] {
     const free = this.t.stages.includes('commit') && this.info.state !== 'working';
-    return (this.info.cards ?? []).filter((c) => !c.choice || (c.choice === 'yes' && c.button === 'board' && !c.into && (free || c.fresh)));
+    return (this.info.cards ?? []).filter((c) => !c.choice || (c.choice === 'yes' && c.button === 'board' && (c.asked ? c.waits || c.fresh : !c.into && (free || c.fresh))));
   }
   /** The person went on: what went to the board is known. A question on a card stays until they answer it or put it away. */
   passCards() {
@@ -145,7 +153,9 @@ export class Offers extends Part {
   }
   /** A plugin the person said yes to on a card shows how far it is, like one that was suggested as a plugin. */
   addWanted(w: Wanted) { this.info.missing = [...(this.info.missing ?? []), w]; this.touch(); }
-  settleCard(id: string, how: Pick<ChatCard, 'choice' | 'number' | 'into'>) {
+  /** One the person said yes to somewhere else. */
+  askCard(card: ChatCard) { this.info.cards = [...(this.info.cards ?? []), card].slice(-MOST_KEPT_CARDS); this.touch(); }
+  settleCard(id: string, how: Partial<Pick<ChatCard, 'choice' | 'number' | 'into' | 'made' | 'kept' | 'asked' | 'waits'>>) {
     this.info.cards = (this.info.cards ?? []).map((c) => (c.id === id ? { ...c, ...how, ...(how.choice === 'yes' && c.button === 'board' ? { fresh: true as const } : {}) } : c));
     // it waited for this card alone
     if (how.choice === 'no' && this.info.state === 'needs-you' && !this.asksOnCard && !this.s.closing && !this.s.trouble && !this.s.pending.length) this.s.becomes('quiet');

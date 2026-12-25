@@ -1,0 +1,9 @@
+/* what is good to know about a project, in one box above the board */
+.goodtoknow { margin-bottom: 20px; }
+.goodtoknow .advised { margin: 0; padding: 0 16px 16px; border: 0; border-radius: 0; background: none; } .goodtoknow .advised.folded { padding: 0 16px; }
+.goodtoknow .advised > .fold { min-height: 44px; } .goodtoknow .wanted { margin: 0; }
+.hole { flex: 1 0 100%; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 52px; } .hole .fold { align-self: stretch; } .hole h2 { font-size: 13px; }
+/* elsewhere one offer hides the next; here each is only a line */
+.goodtoknow .report.wanted { display: block; }
+.goodtoknow .advised h2 { font-size: 13px; } .goodtoknow .fold > :last-child { margin-left: auto; }
+@media (max-width: 900px) { .goodtoknow .advised.folded h2 { white-space: normal; } .hole .fold .cut { display: none; } }

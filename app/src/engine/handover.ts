@@ -7,6 +7,7 @@ import { withRan } from './behave';
 import { withEffect, withIntent, withoutReading, sentBack, type Timeline } from './timeline';
 import { reachLine } from './reach';
 import { intentOf, tidyFirst, verdict, worseIn } from './verdict';
+import { WENT_ON } from './since';
 import { Part, type Desk } from './desk';
 import type { Heeds } from './heeds';
 import type { Looks } from './looks';
@@ -24,6 +25,8 @@ export class Handover extends Part {
   private facts: { key: string; all: Promise<Map<string, Fact[]>> } | null = null;
   /** The code whose pages are being timed. */
   private timing = '';
+  /** The code whose final check was started. */
+  private checkedAhead = '';
   /** The code that couldn't be timed. */
   private untimed = '';
 
@@ -64,13 +67,21 @@ export class Handover extends Part {
     if (turn !== this.judging || await this.looks.comb() || turn !== this.judging) return;
     this.readFacts();
     void this.compare();
-    void this.runs.guard();
+    // what tests or times the app comes first: a check beside it would make a page look slow
+    const tested = [this.runs.guard(), this.runs.replay(), this.time()];
     void this.runs.propose();
-    void this.runs.replay();
     void this.offers.reuse();
     void this.heeds.meet();
-    void this.time();
+    void Promise.allSettled(tested).then(() => { if (turn === this.judging) void this.ahead(); });
     this.touch();
+  }
+
+  /** The final check, while the person tries it: once per version of the code, and only for work that stands still. */
+  private async ahead() {
+    const { ahead } = this.tools, key = this.work.changeKey();
+    if (!ahead || !key || this.checkedAhead === key || this.s.left || this.info.halted || this.s.spiking || !this.s.delivered || !this.work.planned || !this.s.closing || this.info.state === 'working' || this.s.pending.length || this.s.trouble || this.t.stages.includes('commit')) return;
+    this.checkedAhead = key;
+    for (const c of this.info.changes ?? []) await ahead(this.info.project, c).catch(() => undefined);
   }
 
   /** How fast the pages are, beside the rest: the person can say yes before it is known. */
@@ -119,7 +130,7 @@ export class Handover extends Part {
     return withRan(verdict({
       ...intentOf(this.work.reading || (!compared && this.unread) ? 'reading' : read?.state === 'failed' ? 'failed' : compared || !this.tools.compare || this.s.spiking ? undefined : 'none', compared),
       ...(this.s.blind.size ? { intent: 'blind' as const } : {}),
-      ...(checks ? { checks: checks.checks } : {}), passed: this.t.stages.includes('check'), fresh: this.work.checkedNow,
+      ...(checks ? { checks: checks.checks } : {}), ...(this.s.checking ? { running: true as const } : {}), passed: this.t.stages.includes('check'), fresh: this.work.checkedNow,
       guards: this.work.guarded, tries: this.runs.tests, reach: reachLine(this.heeds.nowReach(), this.info.heeded ?? []), effects: this.work.nowEffects(), unseen: unseen(this.vows.promised), measuring: this.work.weighing, timing: this.timing !== '' && this.timing === this.work.changeKey(), tidied: this.info.tidied === true,
       ...(review ? { rounds: review.rounds, outdated: this.work.outdated, ...(this.looks.reviewedAgain ? { again: this.looks.reviewedAgain } : {}) } : {}),
       ...(second && (second.state === 'reading' || this.info.second?.key === this.work.lookedKey()) ? { second: { ...second, remarks: second.remarks.filter((r) => r.weight === 'fix' || !this.info.looked || this.info.later?.some((l) => l.what === r.what)) } }
@@ -146,16 +157,20 @@ export class Handover extends Part {
   async prove(before: Timeline) {
     const last = (t: Timeline, kind: 'checks' | 'review') => t.items.findLast((it) => it.kind === kind);
     const ended = (['checks', 'review'] as const).flatMap((kind) => { const card = last(this.t, kind); return card && card !== last(before, kind) ? [{ kind, card }] : []; });
-    const { look } = this.tools;
+    const { look, since } = this.tools;
     if (!ended.length || !look) return;
-    const { edits } = this.t;
+    const { edits, asOf } = this.t, at = asOf && ended.some((e) => e.kind === 'checks') ? asOf : Date.now();
     this.info.proven = Object.fromEntries(Object.entries(this.info.proven ?? {}).filter(([k]) => !ended.some((e) => e.kind === k)));
-    const seen = await Promise.all(this.t.topics.map((topic) => look(this.info.project, topic, this.t.touches))).catch(() => []);
+    // the committed change stays as it was, so a run after it is about that one, also when its folder is gone or main moved
+    const seen = this.t.stages.includes('commit') ? this.info.changes ?? [] : await Promise.all(this.t.topics.map((topic) => look(this.info.project, topic, this.t.touches))).catch(() => []);
     if (!seen.length || seen.some((c) => !c)) return;
     const now = seen.filter((c) => c !== null && c.areas.length > 0) as Changes[];
+    // the timeline sees no edit from outside, such as in the person's own editor
+    const late = since ? await Promise.all(now.map((c) => since(this.info.project, c, at).catch(() => ({ code: true, any: true })))) : [];
     // an edit that came in while the folder was looked at isn't what they were about
     if (this.t.edits !== edits) return;
-    for (const { kind, card } of ended) if (last(this.t, kind) === card) this.info.proven = { ...this.info.proven, [kind]: kind === 'checks' ? this.work.lookedKey(now) : this.work.changeKey(now) };
+    const about = { checks: late.some((l) => l.any) ? WENT_ON : this.work.lookedKey(now), review: late.some((l) => l.code) ? WENT_ON : this.work.changeKey(now) };
+    for (const { kind, card } of ended) if (last(this.t, kind) === card) this.info.proven = { ...this.info.proven, [kind]: about[kind] };
     this.touch();
     void this.runs.guard();
   }

@@ -40,6 +40,9 @@ func by(game: Node, how: String) -> Array: return ["Right"] if how == "bold" or 
 ```
 `game` is the root of the main scene. Move the game on only by the `delta` it gets, never by the clock of the computer, or it plays differently here. Take chance from `randf()` and its kind without `randomize()`, so a run can be played again with `--seed`.
 
+## One effect or material
+`film.mjs` beside this file has Godot film one by itself, in an empty game: `node <folder>/film.mjs show <game>/fx/fire.tscn [--web]` puts `dark.webp` and `day.webp` in a folder `film` beside it, 3 seconds in 36 pictures. Leave `film` out of the commit. It takes only what is seen: an effect with a script in it is refused. The person can keep one for their other games, in Cairvio's Collection.
+
 ## Beside the talk
 Cairvio shows a Godot game while you work on it, and its playtester, rewind and feel sliders work there. It needs the game as a web page:
 1. Put `preview.mjs`, a file of this skill, in the project as `tools/preview.mjs`, and in package.json `"dev": "node tools/preview.mjs"`, or `node tools/preview.mjs game` when `project.godot` is in the folder `game`. It exports again by itself after a change, shows the person what Godot does meanwhile, and adds a "Web" export to `export_presets.cfg` when there is none. When the one in the project differs, replace it. Godot puts every .json of the project in the game, so keep one with a password or key outside its folder.

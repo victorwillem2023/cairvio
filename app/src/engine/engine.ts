@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,8 +10,12 @@ import { runNode } from './computer';
 export interface Pictured { png: Buffer; /** What in the scene couldn't be used, in words for who made it. */ trouble: string[] }
 export type Engine = (scene: string) => Promise<Pictured>;
 
-/** Where the Godot game of a project is, or null when it has none. */
-export const godotIn = (project: string): string | null => ['game', '.'].map((d) => join(project, d)).find((d) => existsSync(join(d, 'project.godot'))) ?? null;
+/** Where the Godot game of a project is, or null when it has none: in `game`, in the project itself, or in another folder of it. */
+export function godotIn(project: string): string | null {
+  const has = (d: string) => existsSync(join(d, 'project.godot')), near = ['game', '.'].map((d) => join(project, d)).find(has);
+  if (near) return near;
+  try { return readdirSync(project, { withFileTypes: true }).filter((f) => f.isDirectory() && !/^(?:\.|node_modules$)/.test(f.name)).map((f) => join(project, f.name)).sort().find(has) ?? null; } catch { return null; }
+}
 
 /** Every ready-made thing a scene names. */
 export function namesIn(scene: string): { name: string; what: Found['what'] }[] {

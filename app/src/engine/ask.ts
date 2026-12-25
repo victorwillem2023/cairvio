@@ -1,17 +1,24 @@
 import type { Asks, Choice, Question } from '../shared/types';
-import { actionsFrom, stripActions } from './actions';
+import { actionsFrom, besides, stripActions } from './actions';
 export { ACTIONS_HINT, runReplyAction, stripActions } from './actions';
 
-const plain = (s: string) => s.replace(/[*_`]/g, '').replace(/^>\s?/gm, '').trim();
+const plain = (s: string) => stripActions(s).replace(/[*_`]/g, '').replace(/^>\s?/gm, '').trim();
 
 /**
  * The question at the end of a turn. Cairvio's skills close with "Needed from you:", so that line leads;
  * without it, a closing question counts. The buttons only ever send words the person could have typed.
  */
 export function askFrom(text: string, id: string): Question | null {
-  const dynamic = actionsFrom(text, id);
-  if (dynamic) return dynamic;
-  const clean = plain(text);
+  const buttons = actionsFrom(text, id), own = inWords(plain(text), id);
+  if (!buttons) return own;
+  // the words lead where they ask for a yes, or for more than one answer
+  if (own?.kind === 'reply' && (own.each || own.choices.some(isOwn))) return { ...own, choices: besides(own.choices, { ...buttons, title: own.title }) };
+  const asked = inWords(plain(`Needed from you: ${buttons.title}`), id);
+  return { ...buttons, choices: besides(asked?.kind === 'reply' ? asked.choices.filter(isOwn) : [], buttons) };
+}
+const isOwn = (c: Choice) => c.key === 'done' || c.key === 'push' || c.key === 'yes';
+
+function inWords(clean: string, id: string): Question | null {
   const at = clean.toLowerCase().lastIndexOf('needed from you:');
   if (at < 0) {
     const last = clean.split('\n').filter(Boolean).at(-1) ?? '';
@@ -19,7 +26,7 @@ export function askFrom(text: string, id: string): Question | null {
     // another question before it needs words as well, so no button answers them both
     const more = /^\s*\d[.)].*\?\s*$/m.test(clean) || clean.split('\n').filter(Boolean).slice(-3).join(' ').slice(0, -1).includes('? ');
     const choices = approvals(title.toLowerCase()).filter((c) => !more || c.key !== 'yes');
-    const arch = choices.length ? [] : archProposal(clean);
+    const arch = choices.length ? [] : archProposal(last);
     // "Reply "commit" to go ahead." asks as well, without a question mark
     return last.endsWith('?') || arch.length || (/^(?:just |please |then )*(?:say|reply|type|answer)\b/i.test(title) && choices.length) ? { kind: 'reply', id, title, choices: choices.length ? choices : arch } : null;
   }
@@ -140,6 +147,10 @@ const NAMED = String.raw`(?<=^commit )(?:the|this|your) (?:(?!(?:other|rest|firs
 const SEND = new RegExp(String.raw`^(commit|push)(?: (?:${PART}|${NAMED}|${IT}))?(?: now)?(,? and (?:then )?push(?: ${IT})?)?(?: (?:to|on) (?:local |the )?(?:main|github|origin|branch|main branch))?(?: now)?$`);
 const ASKED_FOR = /\b(?:a|your) (?:yes|go|ok|okay|approval)\b|\b(?:you|please|to) approve (?:this|that|it|the plan)\b|^approve (?:this|that|it|the plan)\b/;
 
+/** "Do you say yes to this plan, so I can build it?" With a choice or a thing to do first in it, a bare yes says too little. */
+const YES_TO_PLAN = /\byes to (?:this|the) plan\b/, NOT_BARE = /\b(?:or|which|what|how|where|when|before|after|first)\b/;
+const yesToPlan = (ask: string) => YES_TO_PLAN.test(ask) && !NOT_BARE.test(ask);
+
 /** The words the agent asks for: say "done", or "push" to send it too. What stands on a button of the app, or goes in a terminal, is not for here. */
 function words(ask: string): Set<string> {
   const out = new Set<string>();
@@ -166,7 +177,7 @@ function archProposal(clean: string): Choice[] {
 /** Offers to commit/push (or open a PR) and/or start a named card in its own separate session. */
 function nextSteps(rest: string): Choice[] {
   const out: Choice[] = [];
-  if (/\b(?:whether you (?:would like|want) (?:me )?to|would you like (?:me )?to)\s+commit\b/i.test(rest) && !/\b(?:before|until|not|don['’]?t)\s+(?:you\s+|i\s+)?commit/i.test(rest)) {
+  if (/\b(?:whether you (?:would like|want) (?:me )?to|would you like (?:me )?to)\s+commit\b(?!\s+to\b)/i.test(rest) && !/\b(?:before|until|not|don['’]?t)\s+(?:you\s+|i\s+)?(?:commit|push)|\blocally\b|\b(?:no|without)\s+(?:a\s+)?push/i.test(rest)) {
     out.push({ key: 'commit-push', label: 'Commit and push', main: true });
   }
   const card = /\b(?:start(?:ing)?(?:\s+working)?\s+on|work(?:ing)?\s+on|begin)\s+card\s*#?(\d+)\b/i.exec(rest)?.[1];
@@ -184,7 +195,7 @@ function approvals(ask: string): Choice[] {
   if (done) both.push({ key: 'done', label: 'Done, commit it', main: true });
   if (push) both.push({ key: 'push', label: 'Push it', main: !done });
   if (both.length) return both;
-  const yes = said.has('yes') || said.has('go') || said.has('ok') || said.has('go ahead') || ASKED_FOR.test(ask) || yesNo(ask, act);
+  const yes = said.has('yes') || said.has('go') || said.has('ok') || said.has('go ahead') || ASKED_FOR.test(ask) || yesToPlan(ask) || yesNo(ask, act);
   return yes && !/\b\d\b.*\b(?:or|both)\b/.test(ask) ? [{ key: 'yes', label: 'Yes, go ahead', main: true }] : [];
 }
 function yesNo(ask: string, act: string): boolean {
@@ -203,6 +214,10 @@ export function agreed(text: string, told: boolean): boolean {
 }
 
 const BUILD = new RegExp(String.raw`^(?:(?:go ahead|proceed|start|begin|continue)(?: with (?:it|this|that|the plan|the changes?))?$|(?:build|make|implement|apply|do|add|change|fix|start on)\s+(?:it|this|that|these|them|the (?:plan|changes?|fix|feature))\b)`);
+/** "Say “yes” to build it", "a yes to go on with this plan": what the yes is for. */
+const SAY_YES = /^(?:(?:say|reply|answer|type) (?:with )?)?(?:a |your )?["“'‘]?(?:yes|go|go ahead|ok|okay)["”'’]?,? (?:to|and i(?:['’]ll| will)) (.+?)[.?]?$/;
+/** The plan itself, by name. */
+const THE_PLAN = /^(?:(?:go on|go ahead|start|build|begin|continue)(?: with| on)? )?(?:this|the) plan(?: (?:that|this) way)?(?: now)?$/;
 /**
  * Whether a closing question asks for a yes to build what stands above it, instead of to something small on the way.
  * `sure`: it says so in words Cairvio's own skills use, or there are points above it.
@@ -213,10 +228,11 @@ export function asksToBuild(text: string): { sure: boolean } | null {
   const clean = plain(text);
   const at = clean.toLowerCase().lastIndexOf('needed from you:');
   const asked = (at < 0 ? ask.title : clean.slice(at + 'needed from you:'.length)).trim().toLowerCase();
-  if (ASKED_FOR.test(asked)) return { sure: true };
+  if (ASKED_FOR.test(asked) || yesToPlan(asked)) return { sure: true };
   const above = (at < 0 ? clean.slice(0, clean.lastIndexOf(ask.title)) : clean.slice(0, at)).trim();
   const points = (above.match(/^\s*(?:[-+]|\d+[.)])\s+\S/gm) ?? []).length > 1;
-  const act = SHALL.exec(asked)?.[1] ?? '';
+  const act = SHALL.exec(asked)?.[1] ?? SAY_YES.exec(asked)?.[1] ?? '';
+  if (above.length > 60 && THE_PLAN.test(act || asked.replace(/[.?]$/, ''))) return { sure: true };
   // POLITE takes "go ahead and" along, so "go ahead" that is left stands for the work itself
   return above.length > 60 && (BUILD.test(act) || (points && RIGHT.test(asked))) ? { sure: points } : null;
 }

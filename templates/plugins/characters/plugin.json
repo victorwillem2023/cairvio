@@ -1,0 +1,24 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "characters",
+  "version": "1.0.0",
+  "description": "A sheet for everyone in your game: how they look from the front, side and back, with their colours and height. Your agent makes the 3D model or the sprites from it, you decide how they walk, and Godot shows them in your own scene.",
+  "license": "MIT",
+  "extensions": {
+    "com.cairvio": {
+      "title": "Characters",
+      "use": "Characters that always look the same",
+      "by": "Cairvio",
+      "page": "characters",
+      "needs": [],
+      "untried": "On Windows, and in a game that isn't made with Godot.",
+      "also": "For the 3D models your agent works in Blender, with the free tool Blender beside this one. Sprites need nothing more.",
+      "when": {
+        "says": "A game has characters that you design, such as a hero, villagers or monsters.",
+        "words": ["character*", "hero", "heroine", "villager*", "npc*", "monster*", "creature*", "enemies", "knight*", "wizard*", "robot*", "personage*", "held", "vijanden", "dorpelingen", "wezens"],
+        "not": ["no characters", "without characters", "zonder personages", "geen personages"],
+        "game": true
+      }
+    }
+  }
+}

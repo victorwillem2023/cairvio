@@ -42,7 +42,7 @@ const real = (v: unknown): v is number => typeof v === 'number' && Number.isFini
 const spoken = (key: string) => { const s = key.replace(/([\p{Ll}\d])(\p{Lu})/gu, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase().trim(); return s.slice(0, 1).toUpperCase() + s.slice(1); };
 
 /** One number as a slider. Without limits of its own it goes from nothing to three times as much. */
-function knobOf(key: string, v: unknown): Knob | null {
+export function knobOf(key: string, v: unknown): Knob | null {
   const k = (typeof v === 'object' && v ? v : {}) as Record<string, unknown>;
   if (!real(k.value) || !key || key.length > 80) return null;
   const wide = Math.abs(k.value) || 1;

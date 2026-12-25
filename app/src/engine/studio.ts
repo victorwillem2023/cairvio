@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { readSprite, writeSprite } from '../shared/sprite';
 import type { Asked, Drawing, Note, OwnKind, Round, Shape, Version } from '../shared/types';
 import type { Style } from '../shared/scene';
 import { filesIn, readReel } from '../shared/reel';
@@ -65,6 +66,13 @@ export class Studio {
       this.write(id, `${v.id}.html`, clean(html, MOST_OF_APP));
       this.set({ id, project, name, shape: 'screen', at: Date.now(), state: 'ready', rounds: [{ id: randomUUID(), asked: 'As it is now', three: false, versions: [v] }], notes: [] });
     } catch (e) { rmSync(join(this.folder, id), { recursive: true, force: true }); throw e; }
+    return id;
+  }
+  /** A sprite that was made somewhere else, to go on with it here. */
+  take(project: string, name: string, sprite: string): string {
+    const id = randomUUID(), v: Version = { id: randomUUID(), letter: 'A', name, idea: 'Made from the movement of the 3D model.', stamp: 1 };
+    this.write(id, `${v.id}.json`, writeSprite(readSprite(sprite)));
+    this.set({ id, project, name, shape: 'sprite', at: Date.now(), state: 'ready', rounds: [{ id: randomUUID(), asked: name, three: false, versions: [v] }], notes: [] });
     return id;
   }
   /** Puts a picture or a font beside a drawing, and gives back the address a page uses for it. */

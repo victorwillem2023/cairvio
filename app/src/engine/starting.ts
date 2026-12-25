@@ -7,6 +7,9 @@ import { choseOf, nextBig } from '../shared/choices';
 import { toChoose } from '../shared/again';
 import { againPart, ownFits } from './again';
 import { ideaOf } from '../shared/scout';
+import { boardFiles, boardPart } from './given';
+import type { Learner } from './lessons';
+import { ended, PlayersAsked } from './starting-players';
 import { Plain, scoutPart, type Scout } from './scout';
 import { saidBefore } from '../shared/story';
 import { choicesPart, MOST, toFound, weighPrompt, WEIGHED } from './choices';
@@ -127,7 +130,7 @@ ${QUESTIONS.map((q) => `- **${q.ask}** ${q.id === 'first' ? `${cell(firstOf(s) ?
 
 ## The smallest useful version
 ${cell(firstOf(s) ?? '')}. The rest can wait.
-${againPart(s)}${scoutPart(s)}${s.cards?.length ? `
+${boardPart(s)}${againPart(s)}${scoutPart(s)}${s.cards?.length ? `
 ## First cards
 ${s.cards.map((c, i) => `${i + 1}. **${cell(c.title)}** (${c.size.toLowerCase()}): ${cell(c.what)}`).join('\n')}
 ` : ''}`;
@@ -149,9 +152,9 @@ ${choicesPart(s, new Date().toISOString().slice(0, 10))}`;
 }
 
 /** What a new project says about itself. A first version in one go decided nothing yet, so then there is only the wish. */
-export const pagesOf = (s: Start): Record<string, string> => (s.quick
-  ? { 'docs/PRODUCT.md': `# ${cell(s.name)}: the product\n\n## What it is\n${s.words.trim().split('\n').map((l) => `> ${l}`).join('\n')}\n\nNothing is decided yet. The first version is being made, and what it has to keep doing comes here once the owner builds on it.\n` }
-  : { 'docs/PRODUCT.md': productPage(s), 'docs/ARCHITECTURE.md': architecturePage(s) });
+export const pagesOf = (s: Start): Record<string, string | Buffer> => ({ ...boardFiles(s), ...(s.quick
+  ? { 'docs/PRODUCT.md': `# ${cell(s.name)}: the product\n\n## What it is\n${s.words.trim().split('\n').map((l) => `> ${l}`).join('\n')}\n\nNothing is decided yet. The first version is being made, and what it has to keep doing comes here once the owner builds on it.\n${boardPart(s)}` }
+  : { 'docs/PRODUCT.md': productPage(s), 'docs/ARCHITECTURE.md': architecturePage(s) }) });
 
 /** What the big choices are looked for in: what the app is, and the parts its answers already gave it. */
 export const weighedOn = (s: Start) => `${productPage(s)}
@@ -217,13 +220,27 @@ export function refused(e: unknown): Error {
   if ((e as NodeJS.ErrnoException).code === 'ENAMETOOLONG') return Error(TOO_LONG);
   return Error(/user\.(?:name|email)|identity|tell me who you are/i.test(`${(e as { stderr?: string }).stderr} ${(e as Error).message}`) ? 'Git doesn’t know your name yet. Set it once with “git config --global user.name” and “user.email”, then try again.' : `Git didn’t take it: ${why}`);
 }
-export async function commit(project: string, files: string[], says: string) {
+const saving = new Map<string, Promise<void>>();
+/** Two pages can be left at the same moment, and git takes one at a time. */
+export function commit(project: string, files: string[], says: string): Promise<void> {
+  const mine = (saving.get(project) ?? Promise.resolve()).catch(() => undefined).then(() => commitNow(project, files, says));
+  saving.set(project, mine);
+  void mine.catch(() => undefined).finally(() => { if (saving.get(project) === mine) saving.delete(project); });
+  return mine;
+}
+const LOCKED = /index\.lock/, TRIES = 8, AGAIN = 400;
+async function commitNow(project: string, files: string[], says: string, tries = TRIES): Promise<void> {
   if (!files.length) return; // without a name git takes everything that stands ready
   try {
     await git(project, ['add', '--', ...files]);
     // the files of someone else's work stay out of it
     if ((await git(project, ['status', '--porcelain', '--', ...files])).trim()) await git(project, ['commit', '-m', says, '--', ...files]);
   } catch (e) {
+    // an agent, or the person's own editor, is busy with git at this moment. Its lock is not ours to take away
+    if (LOCKED.test(`${(e as { stderr?: string }).stderr} ${(e as Error).message}`)) {
+      if (tries > 1) { await new Promise((r) => setTimeout(r, AGAIN)); return commitNow(project, files, says, tries - 1); }
+      throw Error('Something else is using git in this project right now, so this isn’t committed yet. Your changes are saved. Try again in a moment, or ask your agent when it keeps saying this.');
+    }
     throw refused(e);
   }
 }
@@ -273,6 +290,8 @@ interface Tools {
   again?: { fits(idea: string): Promise<Again[]>; unseen(): number; look(): Promise<void> };
   /** Looks on the web whether the idea is worth building. */
   scout?: Scout;
+  /** Learns from what players say about the games that come close. */
+  learn?: Learner;
   likes?: { picked(d: Drawing, version: string): void; turnedDown(d: Drawing, why: string): void };
   /** Says where its code goes and its cards live, once it is there. */
   place(path: string, place: CodePlace): Promise<void>;
@@ -301,7 +320,6 @@ const BUSY = 'The agent is still working on this version. Wait until it stops.';
 const drawWords = (s: Start) => `Draw the first screen of this new app: ${firstOf(s)}. It is used ${{ phone: 'most on a phone', computer: 'most at a computer', both: 'on a phone and at a computer' }[answerOf(s, 'where') as 'phone' | 'computer' | 'both']}.\n\nIn my own words: ${ideaOf(s)}${s.look ? `\n\nWhat I said about the look: ${s.look}` : ''}${s.brief ? `\n\nThe brief, which I could correct:\n- What it is for: ${s.brief.for}\n- What good looks like: ${s.brief.good}\n- What it must not become: ${s.brief.not}` : ''}`;
 
 /** A search that was going on when the program closed. */
-const ended = ({ busy, ...s }: NonNullable<Start['scout']>): NonNullable<Start['scout']> => (busy ? { ...s, failed: 'It stopped when Cairvio closed.' } : s);
 
 const unbusy = ({ busy: _busy, ...l }: QuickLook): QuickLook => l;
 
@@ -328,15 +346,23 @@ export class Starts {
     return s;
   }
 
-  begin(wanted: string): string {
+  begin(wanted: string, board?: Start['board']): string {
     const words = String(wanted).trim().slice(0, 4000);
     if (!words) throw Error('Say what you want to make first.');
-    const s: Start = { id: randomUUID(), at: Date.now(), words, name: '', wishes: null, answers: {} };
+    const s: Start = { id: randomUUID(), at: Date.now(), words, ...(board ? { board } : {}), name: '', wishes: null, answers: {} };
     this.all = [s, ...this.all];
     this.save();
     void this.wish(s.id);
     void this.before(s.id);
     return s.id;
+  }
+  /** They went back to the board: what it gives now takes the place of what came along before. */
+  board(id: string, wanted: string, board: NonNullable<Start['board']>) {
+    const s = this.get(id), words = String(wanted).trim().slice(0, 4000);
+    if (s.path || s.doing || s.quick) throw Error('The project is made already. Your board stands in it, under Ideas.');
+    this.set(id, { board, ...(words ? { words } : {}) });
+    this.reweigh(id);
+    if (s.answers.first === undefined) void (this.thinking.get(`wishes ${id}`) ?? Promise.resolve()).then(() => { if (this.all.some((x) => x.id === id)) void this.wish(id); });
   }
   /** Comes in while the person answers the first questions. Without it they say the last one in their own words. */
   private wish(id: string): Promise<void> {
@@ -450,6 +476,8 @@ export class Starts {
     this.put(id, rest.found ? { ...without, scout: rest } : without);
   }
   private halt(id: string) { const c = this.scouting.get(id); this.scouting.delete(id); c?.abort(); }
+  /** What players say about the games that come close. */
+  readonly players = new PlayersAsked({ all: () => this.all, get: (id) => this.get(id), set: (id, scout) => this.set(id, { scout }), learn: () => this.tools.learn });
   /** Takes a twist along in the idea, or takes it out. */
   twist(id: string, n: number | null) {
     const s = this.get(id);
@@ -469,10 +497,10 @@ export class Starts {
   }
 
   /** Makes a project and a first version in it, without asking anything. */
-  quick(wanted: string, parent: string): string {
+  quick(wanted: string, parent: string, board?: Start['board']): string {
     const words = String(wanted).trim().slice(0, 4000);
     if (!words) throw Error('Say what you want to make first.');
-    const s: Start = { id: randomUUID(), at: Date.now(), words, name: '', wishes: null, answers: {}, quick: { parent, versions: [] } };
+    const s: Start = { id: randomUUID(), at: Date.now(), words, ...(board ? { board } : {}), name: '', wishes: null, answers: {}, quick: { parent, versions: [] } };
     this.all = [s, ...this.all];
     this.save();
     void this.quickOn(s.id);
@@ -501,7 +529,7 @@ export class Starts {
     await this.busy(id, 'Making a place for it', async () => {
       if (!this.get(id).path) {
         const { words, name } = this.get(id);
-        const [known, found] = await Promise.all([name || this.tools.think.wishes(words).then((w) => w.name.replace(/\s+/g, ' ').trim().slice(0, 40), () => ''), ownFits(this.tools.again?.fits, words)]);
+        const [known, found] = await Promise.all([name || this.tools.think.wishes(ideaOf(this.get(id))).then((w) => w.name.replace(/\s+/g, ' ').trim().slice(0, 40), () => ''), ownFits(this.tools.again?.fits, words)]);
         this.set(id, { wishes: [], name: freeName(known || nameFrom(words), quick.parent, id), ...(found.length ? { again: { settled: true, found } } : {}) });
         const path = await this.tools.maker.make(this.get(id), quick.parent);
         await this.tools.made(path);
@@ -858,13 +886,13 @@ export class Starts {
 
   drop(id: string) {
     if (this.get(id).path) throw Error('The project is made already.');
-    this.halt(id);
+    this.halt(id); this.players.halt(id);
     this.all = this.all.filter((s) => s.id !== id);
     this.save();
   }
 
   /** The project is gone for good. */
-  forget(path: string) { for (const s of this.all) if (s.path === path) this.halt(s.id); if (this.all.some((s) => s.path === path)) { this.all = this.all.filter((s) => s.path !== path); this.save(); } }
+  forget(path: string) { for (const s of this.all) if (s.path === path) { this.halt(s.id); this.players.halt(s.id); } if (this.all.some((s) => s.path === path)) { this.all = this.all.filter((s) => s.path !== path); this.save(); } }
 
   private async busy(id: string, doing: string, run: () => Promise<void>) {
     if (this.get(id).doing) throw Error('It is still busy.');

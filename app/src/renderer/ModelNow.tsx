@@ -37,7 +37,7 @@ export function ModelNow({ view, uses, onSettings, onWhy }: { view: SessionView;
   const list = listOf(view.models), wants = view.models?.find((m) => m.value === view.wants);
   const active = wants ?? (view.model ? view.models?.find((m) => m.value !== 'default' && (m.full ?? m.value) === view.model) : undefined);
   const levels = active?.efforts?.length ? active.efforts : AGENT_EFFORTS[agent] ?? [];
-  const now = wants?.name ?? (view.model ? active?.name ?? modelName(view.model) : full);
+  const now = wants?.name ?? (view.model ? active?.name ?? modelName(view.model) : view.wants && view.wants !== 'default' ? modelName(view.wants) : full);
   const shown = view.effort && effortName(view.effort) ? `${now} · ${effortName(view.effort)}` : now;
   const items: Item[] = at === LEVEL ? effortMenu(levels, 'Thinking, for this chat') : part ? [
     { value: PART, label: 'Back', mark: <Icon name="back" size={14} />, act: true, into: true },
@@ -46,7 +46,7 @@ export function ModelNow({ view, uses, onSettings, onWhy }: { view: SessionView;
   ] : [
     { value: PICK, label: `What ${full} takes itself`, heading: 'This chat' }, ...list,
     ...(levels.length ? [{ value: LEVEL, label: 'Thinking', hint: effortName(view.effort) ?? 'What it takes itself', fresh: Boolean(view.effort), act: true, into: true, apart: true }] : []),
-    ...builds.map((b, i): Item => ({ value: `${PART} ${b.job}`, label: nameOf(b.job), hint: `${b.model}${b.own ? ', for this card' : b.by ? `, when ${full} hands it over` : ''}`, fresh: Boolean(b.own), act: true, into: true, ...(i ? {} : { heading: 'Who builds this card', apart: true }) })),
+    ...builds.map((b, i): Item => ({ value: `${PART} ${b.job}`, label: nameOf(b.job), hint: `${b.model}${b.own ? ', for this card' : b.by ? `, when ${full} hands it over` : ''}`, fresh: Boolean(b.own), act: true, into: true, ...(i ? {} : { heading: view.byHand && !builds.some((x) => x.own && x.job !== 'hard') ? `Builds on ${now} now, instead of` : 'Who builds this card', apart: true }) })),
     ...(view.hands?.length ? view.hands.map((a, i): Item => ({ value: `${HAND} ${a}`, label: `Let ${NAMES[a].short} go on with this`, ...(a === 'claude' || a === 'codex' ? {} : { hint: 'Less protected' }), act: true, ...(i ? {} : { apart: true }) })) : []), ...steps,
   ];
   const mine = part?.own && view.models?.find((m) => m.value !== 'default' && (m.full ?? m.value) === part.id)?.value;
@@ -58,7 +58,7 @@ export function ModelNow({ view, uses, onSettings, onWhy }: { view: SessionView;
       if (at === LEVEL) { go(cairvio.useEffort(view.id, (v.slice(SET_LEVEL.length) || null) as Effort | null)); return; }
       if (part) { go(cairvio.usePart(view.id, part.job, v.slice(SET.length) || null)); return; }
       if (v.startsWith(SETTINGS)) onSettings(); else if (v.startsWith(`${HAND} `)) go(cairvio.handOver(view.id, v.slice(HAND.length + 1) as Agent)); else go(cairvio.useModel(view.id, v.slice(PICK.length) || null));
-    }}><span className="name">{shown}</span><Icon name="down" size={14} /></Menu>
+    }}><span className="name">{shown}{view.moved && ' for this card'}</span><Icon name="down" size={14} /></Menu>
   );
 }
 

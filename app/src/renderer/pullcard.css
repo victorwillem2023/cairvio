@@ -1,0 +1,6 @@
+.pullcard > header { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 8px 16px; } .pullcard > header strong { flex: 1; min-width: 0; font-weight: 600; } .pullcard > header a { flex: none; }
+.pullcard > ul > li { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 8px 16px; border-top: 1px solid var(--line); }
+.pullcard > ul .green { color: var(--green); } .pullcard > ul .amber { color: var(--amber); }
+.pullcard > details { padding: 0 16px 10px; border-top: 1px solid var(--line); } .pullcard summary { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; list-style: none; } .pullcard details[open] summary svg { rotate: 180deg; }
+.pullcard blockquote { margin: 0 0 10px; padding: 2px 0 2px 12px; border-left: 2px solid var(--edge); } .pullcard blockquote p { white-space: pre-wrap; overflow-wrap: anywhere; } .pullcard blockquote small { font-size: 12px; }
+.pullcard > footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 38px; padding: 6px 16px; border-top: 1px solid var(--line); font-size: 12px; }

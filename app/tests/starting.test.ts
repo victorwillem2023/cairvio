@@ -1,13 +1,16 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, expect, test, vi } from 'vitest';
 import { drawPrompt } from '../src/engine/draw';
 import { practiceDrawer } from '../src/engine/practice';
 import { LOOKS, practiceMaker, practiceThinker } from '../src/engine/practice-start';
-import { maker, plainCards, productPage, Starts, stylePage, tasteOf, type Maker, type Thinker } from '../src/engine/starting';
+import { commit, maker, plainCards, productPage, Starts, stylePage, tasteOf, type Maker, type Thinker } from '../src/engine/starting';
+import { LooseBoards, StormShelf } from '../src/engine/storm';
 import { Studio } from '../src/engine/studio';
+import { stormBoard } from '../src/main/storm-board';
+import { handleLoose } from '../src/main/storm-loose';
 import { around, comesUp, openedOn, originOf, roundWith } from '../src/renderer/easel';
 import { answersChanged, storyOf, wordsOf } from '../src/shared/story';
 import { answerOf, changesOf, chosen, folderFor, isGodotIdea, nextQuestion, piecesOf } from '../src/shared/starting';
@@ -399,4 +402,33 @@ test('a damaged list of new projects is set aside, so the next one doesn’t wri
   expect(again.list()).toEqual([]);
   again.begin('An app for walks');
   expect(readFileSync(`${file}.unreadable`, 'utf8')).toBe('[{ half');
+});
+
+test('two pages that are left at once are both committed, and a lock of somebody else is waited for and left alone', async () => {
+  const dir = temp();
+  git(dir, 'init', '-q');
+  writeFileSync(join(dir, 'a.md'), 'a'); writeFileSync(join(dir, 'b.md'), 'b'); writeFileSync(join(dir, 'c.md'), 'c');
+  await Promise.all([commit(dir, ['a.md'], 'A'), commit(dir, ['b.md'], 'B')]);
+  expect(git(dir, 'log', '--format=%s').split('\n').sort()).toEqual(['A', 'B']);
+  const lock = join(dir, '.git', 'index.lock');
+  writeFileSync(lock, '');
+  setTimeout(() => rmSync(lock), 600);
+  await commit(dir, ['c.md'], 'C');
+  expect(git(dir, 'log', '-1', '--format=%s')).toBe('C');
+  writeFileSync(join(dir, 'c.md'), 'c2'); writeFileSync(lock, '');
+  await expect(commit(dir, ['c.md'], 'C2')).rejects.toThrow('Something else is using git');
+  expect(existsSync(lock)).toBe(true);
+});
+
+test('after a restart the big choices are looked for again, also when an ideas board waits to move along', async () => {
+  const kit = starts(), think = practiceThinker(0), asked: string[] = [], at = temp(), shelf = new StormShelf(at), loose = new LooseBoards(at, shelf);
+  writeFileSync(kit.file, JSON.stringify([about(ALL)]));
+  let all: Starts | undefined;
+  const { settle } = handleLoose(() => undefined, stormBoard({ shelf, known: (p) => p, changed: () => undefined, page: () => '' }), loose, () => all!.list());
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  // as in the window: something changes while the list is still being made
+  all = new Starts(kit.file, { ...kit.tools, think: { ...think, weigh: (...a) => { asked.push('weigh'); return think.weigh(...a); } }, changed: () => settle() });
+  await vi.waitFor(() => expect(all!.get('a').weighed?.busy).toBeFalsy());
+  expect([asked.length, all.get('a').weighed]).toEqual([1, expect.not.objectContaining({ failed: expect.anything() })]);
+  warn.mockRestore();
 });

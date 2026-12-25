@@ -6,7 +6,7 @@ tier: build
 
 # /ship <topic>
 
-Run ONLY after the owner has tried this version (handed over via `.claude/skills/build/try-it.md`) and explicitly said done (`"finish it"`, `"commit and push"`). Never treat `"ok"` or `"continue"` as done.
+Run ONLY after the owner has tried this version (handed over via `.claude/skills/build/try-it.md`) and explicitly said done (`"finish it"`, `"commit and push"`, or a yes to your question to save it: `"yes, save it"`, `"yes, looks good"`). Never treat a loose `"ok"` or `"continue"` as done. One yes covers the whole finish: a check or review that stood in between needs no second one.
 
 Work in the session folder `../{{PREFIX}}-<topic>` (or the orchestrator folder from `session.mjs --list`).
 
@@ -36,10 +36,10 @@ Confirm expected docs (`README.md`, guide parts unless deferred by `npm run leve
 ## 4. Subject & finish
 
 1. Propose `Changelog: <Area: what changed>` (and a short body) for approval. Keep the approved subject and Co-Authored-By line.
-2. Check `session.flow` (`direct` vs `pr` — in `pr` mode confirm publication authorization first), then run:
+2. Check `session.flow` (`direct` or `pr`; `pr` opens a pull request, so the owner says both "done" and "push"), then run:
    `node workflow/scripts/session.mjs --finish <topic> --subject "<approved subject>" --body "<body>"`
    - Ship a stacked base before its child; pass `--partial "<what is left>"` if the card stays open.
    - Relay the automatic quality pilot report when printed at landing. Say whether follow-up fixes improved and what remains uncertain.
    - **Direct**: commits once on local main; report unpushed count. Run `node workflow/scripts/session.mjs --push` ONLY when the owner says push.
-   - **PR**: report link and checks; run `node workflow/scripts/session.mjs --merge <topic>` only on the owner's word once checks and required approvals are green.
+   - **PR**: report link and checks; run `node workflow/scripts/session.mjs --merge <topic>` only on the owner's own "merge it", once checks and required approvals are green. Never approve one yourself.
    - **Package** (`npm run surfaces` includes `package`): after landing on main, offer `node workflow/tools/release.mjs patch|minor|major`.

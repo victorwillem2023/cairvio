@@ -1,3 +1,4 @@
+import { aboutPull, pullTurn } from './practice-pulls';
 import { isDuring } from './pointed';
 import { act, READY, readScene, roomPart, writeScene, type Blueprint, type Form, type Material, type Part, type Scene, type Three } from '../shared/scene';
 import { notedReel, SONGS, VIDEOS } from './practice-reel';
@@ -20,8 +21,9 @@ import { ACCEPTED, LISTED, NEW_SERVICE, OUTSIDE } from './practice-allow';
 import { LOOPS_FILE, LOOPS_NOW, LOOPS_PUT_BACK, LOOPS_WAS } from './practice-behave';
 import { CLEAR_TILES, CLOSED, CLOSED_KEPT, CLOSED_STEPS, PLACES } from './practice-scripts';
 import { takePart } from '../../../src/parts.mjs';
+import { layPracticeEffect } from './practice-effects';
 import { layPracticePart, layPracticeSystem } from './practice-parts';
-import { becomesInPractice, briefInPractice, choiceInPractice, decidedInPractice, gameIdeaInPractice, offerInPractice, piecesInPractice, POSTERS, suggestInPractice } from './practice-wanted';
+import { becomesInPractice, briefInPractice, choiceInPractice, decidedInPractice, followInPractice, gameIdeaInPractice, offerInPractice, piecesInPractice, POSTERS, suggestInPractice, waysInPractice } from './practice-wanted';
 import { MISSES, missesTool } from './practice-tool';
 import { DRAWS_ONE, drawsOne, HAS_ONE, hasOne } from './practice-worth';
 import { EARLIER_SPIKE, spikeTurn } from './practice-spike';
@@ -66,6 +68,7 @@ export function practiceCard({ title, body }: { title: string; body: string }): 
   return number;
 }
 
+export const practiceUncard = (number: number) => { const at = PRACTICE_CARDS.findIndex((c) => c.number === number); if (at >= 0) PRACTICE_CARDS.splice(at, 1); };
 export function practiceBoard(sessions: SessionInfo[]): { cards: Card[]; advice: Advice } {
   const own = (c: Card) => sessions.find((s) => s.card === c.number);
   const cards = PRACTICE_CARDS.filter((c) => !own(c)?.stages.includes('push')).map((c) => (own(c) ? { ...c, column: 'In progress' } : c));
@@ -371,6 +374,8 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
   }
   yield { type: 'system', subtype: 'init', uuid: uuid(), session_id: id, model: 'practice', apiKeySource: 'none' } as unknown as SDKMessage;
 
+  /** The plan has its yes. */
+  let going = false;
   for await (const m of inTurn(prompt, line)) {
     if (m.uuid) yield { ...m, session_id: id, isReplay: true } as unknown as SDKMessage;
     const text = String(m.message.content);
@@ -437,10 +442,17 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
     } else if (MISSES.test(text)) {
       yield* missesTool(options, { talk, use, mine: (p) => made.has(p) }, lay);
       yield done();
+    } else if (/\b(?:save|share) (?:a|my) (?:route|list)\b/i.test(text) && followInPractice(options, text)) {
+      yield* talk(`That is something new, so it gets a card of its own. This card stays as it is.${going ? '' : '\n\nNeeded from you: a yes to this plan.'}`);
+      yield done();
     } else if (/more than one (?:day|route)|whole trip/i.test(text)) {
       yield* use('Bash', { command: 'npm run board -- --search "days"', description: 'Look for it on the board' }, 'no cards');
       offerInPractice(options);
       yield* talk(`Not yet. Each route stands on its own, so a trip of a few days is something new, and bigger than this card.\n\nThe start and the end of each route are known already, so the next day can begin where the last one stopped. Places to sleep would be harder, and I’d leave those out of the first version.\n\nNeeded from you:\n1. Does this card work for you? Say **done**, or tell me what is wrong.\n2. Shall I keep the short names of the routes?\n3. Which city do you want to see first?`);
+      yield done();
+    } else if (text.startsWith('Let me feel this in three ways')) {
+      waysInPractice(options);
+      yield* talk('Here are three ways. Play each one for a minute, and keep the one that you want to go on with.');
       yield done();
     } else if (/start button/i.test(text)) {
       piecesInPractice(options);
@@ -455,7 +467,7 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
       yield* talk('The jump is a bit higher now, and you land softer.\n\nNeeded from you: say "done" when it feels right, or tell me what is wrong.');
       yield done();
     } else if (/^On your card/.test(text)) {
-      yield* talk('Clear. I’ll make the list that way.');
+      yield* talk('Clear. I’ll make it that way.');
       yield done();
     } else if (/^\/debug/.test(text)) {
       yield* use('Read', { file_path: 'src/map/load.ts' });
@@ -484,6 +496,7 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
       yield* talk('**Five routes in a city.** Today you always get three. In Bruges there are five good loops, but two of them stay hidden. I’d show five in a city, and keep three everywhere else.\n\n- The best one stays on top.\n- On a phone you scroll to the last two.\n\nNeeded from you: a yes to this plan.');
       yield done();
     } else if (/^yes/i.test(text)) {
+      going = true;
       decidedInPractice(options);
       yield* use('Bash', { command: 'npm run board -- --plan-save 1 --touches "src/routes,src/web" --approved --text "Five routes in a city"', description: 'Save the plan on the card' });
       yield* use('Bash', { command: 'node workflow/scripts/session.mjs city-options --card 1 --approved', description: 'Open its own folder' });
@@ -535,6 +548,9 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
       yield* use('Edit', { file_path: 'src/routes/options.ts', old_string: 'const MAX_IN_CITY = 5;', new_string: 'const MAX_IN_CITY = 4;' });
       yield* talk('I changed that point in the plan and in the code. The rest stays as it was.\n\nNeeded from you: say "done" when it works, or tell me what is wrong.');
       yield done();
+    } else if (aboutPull(text)) {
+      yield* pullTurn(text, use, talk, gateSays('ok   tests (8.1s)'));
+      yield done();
     } else if (/remarks-\d+\.json/.test(text)) {
       const file = /^- (.+)$/m.exec(text)?.[1] ?? '';
       yield* use('Read', { file_path: file }, readFileSync(file, 'utf8'));
@@ -584,6 +600,10 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
     } else if (/^Make a window on a part/.test(text)) {
       // the window itself is laid down before this starts
       yield* talk('The window is ready. It stands on the page of your project, under Windows. Your app stays as it is.');
+      yield done();
+    } else if (/^Make (?:a new effect|a loose copy of an effect) or/.test(text)) {
+      layPracticeEffect(/It stands in (.+)\.$/m.exec(text)![1]!);
+      yield* talk('The green flame is ready, with stars and a little smoke. It waits under Collection, All my apps, where you look at it and decide.');
       yield done();
     } else if (/^Make a loose copy of a part/.test(text)) {
       yield* use('Read', { file_path: 'src/web/list.ts' });
@@ -727,7 +747,7 @@ const FILES: Record<string, [before: string | null, after?: string]> = {
     `import { score } from './score';\n\nconst MAX = 3;\n\nexport const pick = (routes: Route[]) =>\n  best(routes, score).slice(0, MAX);\n\n${COUNTED}`,
     `import { score } from './score';\n\nconst MAX = 3;\nconst MAX_IN_CITY = 5;\n\nexport const pick = (routes: Route[], place: Place) =>\n  best(routes, score).slice(0, place.city ? MAX_IN_CITY : MAX);\n\n${COUNTED}`,
   ],
-  'cairvio.json': [laid(`{ "schemaVersion": 1, "version": "6.8.0", "profile": "solo", "language": "typescript", "modules": ["ui"],\n  ${LISTED},\n  "boundaries": [{ "name": "The screens have no server code", "from": "src/web/**", "forbid": ["src/server/**"] }, { "name": "The rules need nobody else", "from": "src/core/**", "forbid": ["src/web/**", "src/routes/**", "src/server/**"], "forbidNode": true }] }\n`)],
+  'cairvio.json': [laid(`{ "schemaVersion": 1, "version": "6.9.0", "profile": "solo", "language": "typescript", "modules": ["ui"],\n  ${LISTED},\n  "boundaries": [{ "name": "The screens have no server code", "from": "src/web/**", "forbid": ["src/server/**"] }, { "name": "The rules need nobody else", "from": "src/core/**", "forbid": ["src/web/**", "src/routes/**", "src/server/**"], "forbidNode": true }] }\n`)],
   '.cairvio/levels.json': ['{\n  "phase": "prototype",\n  "checks": {\n    "size": "fail"\n  }\n}\n'],
   '.cairvio/baseline.json': [`{ ${ACCEPTED}, "sizes": { "src/routes/options.ts": 251 }, "functions": { "src/routes/options.ts:pick": 71, "src/web/list.ts:rows": 64 }, "untested": ["src/core/geo.ts"] }\n`],
   ...OUTSIDE,

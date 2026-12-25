@@ -27,6 +27,8 @@ export interface Desk {
   readonly delivered: boolean;
   readonly handed: boolean;
   readonly stillOn: boolean;
+  /** The checks still run, out of sight of the talk. */
+  readonly checking: boolean;
   readonly asksOwn: boolean;
   /** The changes are being read, and the ones that couldn't be. */
   readonly looking: boolean;
@@ -40,6 +42,8 @@ export interface Desk {
   becomes(state: SessionInfo['state']): void;
   say(text: string, pointed?: [], button?: boolean): void;
   send(text: string, person: boolean): void;
+  /** Its agent goes on with another model from its next step; without one, with what it takes itself. */
+  goOn(model?: string): Promise<void>;
 }
 
 /** One part of a session. */

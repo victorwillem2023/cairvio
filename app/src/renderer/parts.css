@@ -25,7 +25,7 @@
 .part .off { align-self: start; margin: 0; padding: 0; color: var(--soft); }
 .part .choices { align-items: center; }
 /* A whole system: what can be added to it, and its guide. */
-.which { width: max-content; margin: 8px 0; }
+.which { width: max-content; max-width: 100%; flex-wrap: wrap; margin: 8px 0; }
 .slots { display: grid; gap: 6px; }
 .slots li { display: flex; gap: 8px; }
 .slots svg { margin-top: 3px; color: var(--green); }

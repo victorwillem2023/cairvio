@@ -42,6 +42,15 @@ Choose Post, Story or Banner. Click a part to change its words, colour or size y
 
 **Have an example you like?** Press "Show an example" and pick the file.
 
-## What is coming
+## Film your own app
 
-A plugin for Shorts, trailers and ads is planned. It isn't in 6.8.0. Cairvio doesn't post anything online for you.
+The free tool **Shorts and ads** films your real web app and makes a tall video of 15 to 30 seconds of it.
+
+1. Add it under Settings, Plugins, and switch it on. It needs Node.js 22, Chrome or Edge, and [FFmpeg](https://ffmpeg.org/download.html).
+2. Say: "Make a short of my app for TikTok."
+3. Pick one of three openings.
+4. Your agent films the rest. A fresh agent then looks for dull moments, and checks every claim against your app.
+
+It films a copy with made-up examples, out of sight. The video has no sound yet: add it to a video in the Studio for music. It works for web apps, not for games in Godot, Unity or Unreal.
+
+Cairvio doesn't post anything online for you.

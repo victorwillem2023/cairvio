@@ -1,3 +1,4 @@
+import type { WorkWay } from '../shared/pull-types';
 import type { CodePlace, PlaceNow, Service } from '../shared/types';
 import { blocked } from './settings';
 import { lastLine } from './starting';
@@ -16,4 +17,10 @@ export async function setPlace(ask: Ask, project: string, { address, cards }: Co
   const to = String(address ?? '').trim();
   // Cairvio commits it too: whatever fails on the way, it puts everything back itself
   try { await ask(project, ['code', ...(to ? ['--to', to] : ['--here']), '--cards', cards === 'github' ? 'github' : 'cairvio', '--commit']); } catch (e) { throw Error(lastLine(e)); }
+}
+
+/** Says how finished work gets on main, and commits that. */
+export async function setWork(ask: Ask, project: string, { by, approval }: WorkWay): Promise<void> {
+  if (await blocked(project)) throw Error('The project folder isn’t on its main branch now, so this can’t be saved.');
+  try { await ask(project, ['code', '--work', ...(by === 'pr' ? ['pull-request', '--approval', approval ? 'yes' : 'no'] : ['main']), '--commit']); } catch (e) { throw Error(lastLine(e)); }
 }

@@ -102,7 +102,7 @@ function talk(cards: unknown[], stages: SessionInfo['stages'] = [], game = false
     notes, sessionOf: () => s, mayChange: (p) => p,
     list: async (): Promise<CardList> => (on.down ? { ok: false, why: 'Your cards can’t be read right now.' } : { ok: true, cards: board }),
     put: async (_p, c) => { board.push({ number: board.length + 1, title: c.title, labels: [c.kind], summary: c.body }); return board.length; },
-    start: (_p, c) => { started.push(c.number); return 'two'; }, piece: async (_s, _f, file) => ({ page: file, own: true }),
+    shut: async () => {}, drop: async () => {}, start: async (_p, c) => { started.push(c.number); return 'two'; }, piece: async (_s, _f, file) => ({ page: file, own: true }),
     refuse: (_p, n) => { refused.push(n); }, spike: (_p, q) => { begun.push(q); return 'try'; }, plugin: (_p, w) => { begun.push(`plugin ${w.name}`); return 'make'; }, sessions: () => [s.info], meant: async (_p, w) => { begun.push(`keep ${w.name} ${w.files.join()}`); return on.down ? null : 'find'; }, onMain: async (_p, at) => at === 'main',
   });
   const press = async (name: string, ...a: unknown[]) => calls.get(`chat-card-${name}`)!(...(['one', ...a] as never[]));
@@ -150,8 +150,12 @@ describe('its buttons', () => {
     s.say('which ways are there?');
     await vi.waitFor(() => expect(s.info.state).toBe('needs-you'));
     const { id } = shown(s)[0]!;
+    s.info.said = 'which ways are there?';
     await expect(press('answer', id, {})).rejects.toThrow('first');
+    expect(s.info.said).toBe('which ways are there?');
     await press('answer', id, { 0: ['Only words'], 2: 'A search' });
+    // they typed on the card, so the older words aren't their last ones
+    expect(s.info.said).toBe('');
     await vi.waitFor(() => expect(sent[1]).toBe('On your card “Which list?” I answered:\n- “The list”: “Only words”\n- “What is missing?”: “A search”'));
     // the same question again is a new card, and it stays beside other words until they put it away
     await vi.waitFor(() => expect(shown(s)).toHaveLength(1));

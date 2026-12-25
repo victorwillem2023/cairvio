@@ -10,7 +10,7 @@ import { getSessionMessages, query as askClaude } from '@anthropic-ai/claude-age
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, shell, type IpcMainInvokeEvent } from 'electron';
 import { askNeeded, inItsPlace } from './mac';
 import { terminalPath, widerPath } from '../engine/mac';
-import { acceptLoosened, approveProposal, usesPr } from '../engine/arch';
+import { acceptLoosened, holdsProposal } from '../engine/arch';
 import { askAdvice } from '../engine/advice';
 import { ask, askings, before, drawn, extras, who } from '../engine/asking';
 import { lookAtExtra, switchExtra } from '../engine/extras';
@@ -23,10 +23,15 @@ import { addressOf, answers, listens, localAddress, serve } from '../engine/live
 import { codex, codexFull, codexHistory, codexModels, codexOnce, codexSignIn, findCodex } from '../engine/codex';
 import { clashing } from '../engine/beside';
 import { addToPath, fetchNeeded, keepOnPath, keepVersion, leave, missing, npmKit, onPath, ownNode, putCommand, putModels, putStopPoints, runNode, takenOff } from '../engine/computer';
-import { addCard, boardRepo, cardsHere, listCards, offerCard } from '../engine/cards';
+import { wayTools } from '../engine/pulls';
+import { handlePulls } from './pulls';
+import { handlePlaces } from './places';
+import { practicePulls } from '../engine/practice-pulls';
+import { addCard, boardRepo, cardsHere, dropCard, listCards, offerCard } from '../engine/cards';
 import { drawer, sizesOf } from '../engine/draw';
 import { Films } from '../engine/film';
 import { fontFile, fontsOf, type Fonts } from '../engine/fonts';
+import { writtenSince } from '../engine/since';
 import { folderOf, git, mainOf, nameOf, namesIn, readChanges, readPatch, readWhole, topicAt, workFolders, readSince } from '../engine/changes';
 import { listDocs, movedSince, readDoc } from '../engine/docs';
 import { askHealth, rebuildCard, rebuildOf, STARTS, worse } from '../engine/health';
@@ -41,17 +46,28 @@ import { looksOf } from '../engine/taste';
 import { noticeFor } from '../engine/notice';
 import { moveTo, practiceWay } from '../engine/scandesk';
 import { POINTED_FOLDER, withChoices, withDrawing, withMeasured, withSwap, withRemarks, withShelf } from '../engine/pointed';
-import { practice, practiceAnswers, practiceApp, practiceBoard, practiceCard, practiceDrawer, practiceEngineCards, practiceGuard, practiceHealth, practiceKit, practiceLocal, practiceNearby, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays, practiceSturdy } from '../engine/practice';
+import { practice, practiceAnswers, practiceApp, practiceBoard, practiceCard, practiceUncard, practiceDrawer, practiceEngineCards, practiceGuard, practiceHealth, practiceKit, practiceLocal, practiceNearby, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays, practiceSturdy } from '../engine/practice';
 import { codeAt, ideaReader, IdeaShelf } from '../engine/ideas';
 import { BrandShelf, designer } from '../engine/brand';
 import { checker } from '../engine/names';
 import { practiceBrand, practiceCheck } from '../engine/practice-brand';
+import { dresser, wrote as wroteCast } from '../engine/cast';
+import { heldNode } from '../engine/held';
+import { Shots } from '../engine/ingame';
+import { mover } from '../engine/moves';
+import { practiceDresser, practiceMover } from '../engine/practice-cast';
 import { practiceWriter } from '../engine/practice-tale';
 import { writer } from '../engine/tale';
+import { practiceSounds, soundMaker } from '../engine/sounds';
 import { promiser, sturdy, specIn } from '../engine/promises';
 import { practiceMinds } from '../engine/practice-ideas';
-import { practiceDreamer } from '../engine/practice-storm';
-import { aboutApp, dreamer, StormShelf } from '../engine/storm';
+import { practiceConcepts, practiceMinds as practiceVoices } from '../engine/practice-storm';
+import { concepts } from '../engine/concept';
+import { finder as pictureFinder, practiceFinds } from '../engine/finds';
+import { wantedOf } from '../engine/given';
+import { minds as voices } from '../engine/minds';
+import { aboutApp, LooseBoards, StormShelf } from '../engine/storm';
+import { isLoose } from '../shared/storm';
 import { practiceMaker, practiceThinker } from '../engine/practice-start';
 import { PRACTICE_NAME, practiceVersion } from '../engine/practice-first';
 import { firstCardWords, judgeVersion } from '../engine/quick';
@@ -62,6 +78,8 @@ import { reader, type ReadWork } from '../engine/reader';
 import { Reviewers } from '../engine/reviewer';
 import { toRest, Unwatched } from '../engine/rest';
 import { handleTurns } from './turns';
+import { handleGlance } from './glance';
+import { inShort, thingsOf, YOU } from '../shared/glance';
 import { practiceTurns } from '../engine/practice-turns';
 import { handleWaiting } from './waiting';
 import { allCommitted, asksFirst, finished, LEAVES, mustBeClean } from '../engine/shut';
@@ -78,6 +96,8 @@ import { guard, stopGuards } from '../engine/guards';
 import { replay, sweep } from '../engine/replay';
 import { practiceCaser } from '../engine/practice-behave';
 import { keeper } from '../engine/reuse';
+import { Clips } from '../engine/clips';
+import { filmer } from '../engine/effects';
 import { partsHint, systemsHint } from '../engine/parts';
 import { practiceKeeper } from '../engine/practice-scripts';
 import { screensOf } from '../engine/alike';
@@ -98,18 +118,21 @@ import { paceOf } from '../engine/pace';
 import { around, momentsOf, tryRule, wholeOf } from '../engine/shape';
 import { alwaysAllowed, takeBack as askAgain } from '../engine/always';
 import { readSettings, saveRules } from '../engine/settings';
-import { placeOf, servicesOf, setPlace, type Ask } from '../engine/places';
+import { setPlace, type Ask } from '../engine/places';
 import { maker, ownCairvio, ownPackages, Starts, thinker } from '../engine/starting';
 import { closedBy, Closer, comesBack, mainWay, startHint } from '../engine/closing';
 import { clearAway, isOver, letGoOf } from '../engine/finished';
+import { ownersHint } from '../engine/owners';
 import { choicesHint, chosenIn, LOOK_AGAIN, WRITE_DOWN } from '../engine/choices';
 import { NO_OTHERS } from '../shared/starting';
 import { shippedLately, takeBack } from '../engine/shipped';
 import { onComputer, projectAt, Store } from '../engine/store';
 import { Stills } from '../engine/stills';
+import { barCard } from '../engine/barcards';
 import { planner } from '../engine/atop';
 import { stepAside } from './aside';
 import { handleAtop } from './atop';
+import { handlePrograms } from './programs';
 import { godotEngine, godotIn, hasGodot } from '../engine/engine';
 import { getNeed, nameGodot } from '../engine/getting';
 import { Studio } from '../engine/studio';
@@ -128,18 +151,32 @@ import { teller } from '../engine/story';
 import { lookAtFirst, makeFirst } from '../engine/first';
 import { lookAtSwitch, switchOn } from '../engine/switchon';
 import { repair, unlink } from '../engine/unlink';
-import { declareDrawings, DRAWING, film, photograph, serveDrawings, SHELF, shotsOf, stillOf, photographReel, isFilming, reelFrames } from './easel';
+import { CONCEPT, declareDrawings, DRAWING, film, photograph, serveDrawings, SHELF, shotsOf, stillOf, photographReel, isFilming, reelFrames } from './easel';
 import { handleAllow } from './allow';
+import { accept, approve } from './looser';
 import { alone, cantStart, mayNotice } from './alone';
+import { handleOpened } from './opened';
 import { handleBackup } from './backup';
 import { handleBin } from './bin';
 import { handleBrand, photoOf } from './brand';
+import { handleCompass } from './compass';
+import { CARDS_FILE } from '../engine/chatcards';
+import { compassHint, compassOf, guesser, keepingLines, practiceGuesser } from '../engine/compass';
+import { handleCast } from './cast';
+import { handleMoves } from './moves';
 import { handleTale } from './tale';
+import { handleSounds } from './sounds';
+import { handleBalance } from './balance';
+import { gameRounds } from '../engine/balance';
+import { practiceRounds } from '../engine/practice-balance';
 import { handleGame } from './game';
 import { handleStyle } from './style';
 import { practiceStyles, styleMaker, StyleShelf } from '../engine/style-words';
 import { handleIdeas } from './ideas';
 import { handleStorm } from './storm';
+import { stormBoard } from './storm-board';
+import { conceptPage, handleConcept, handleLoose } from './storm-loose';
+import { handleWall } from './storm-wall';
 import type { BuildJob, FreeTool, PluginWhere, Plans, Job, ReadyLists } from '../shared/types';
 import { addFree, addPlugin, askPlugins, listFree, listPlugins, pluginsFor, removePlugin, stopPlugin, switchPlugin } from '../engine/plugins';
 import { keepCopy } from '../engine/toolbox';
@@ -153,6 +190,10 @@ import { againTools } from './again';
 import { matcher } from '../engine/again';
 import { practiceScout } from '../engine/practice-scout';
 import { scout } from '../engine/scout';
+import { gameFinder, practiceGames } from '../engine/games';
+import { learner } from '../engine/lessons';
+import { practiceLearner } from '../engine/practice-lessons';
+import { steamReviews } from '../engine/steam-reviews';
 import { isGoal } from '../shared/scout';
 import { saidFirst, handleBecomes } from './becomes';
 import { becomesOf, orderOf } from '../shared/becomes';
@@ -165,9 +206,11 @@ import { Room } from '../engine/room';
 import { finder } from '../engine/worth';
 import { practiceFinder, practiceHave, practiceMatcher } from '../engine/practice-worth';
 import { handleScripts, scriptTools, ScriptShelf } from './scripts';
+import { broughtAlong, followUps } from './followup';
 import { handleChatCards } from './chatcards';
-import { pieces } from './pieces';
+import { pieces, stageKeys } from './pieces';
 import { piecesWith } from '../engine/chatcards';
+import { threeWays } from '../engine/three-ways';
 import { handleWanted, WantedShelf, wantedTools } from './wanted';
 import { kindOf as likeKind, LikesShelf } from '../engine/likes';
 import { handleLikes, likesTools } from './likes';
@@ -180,7 +223,7 @@ import { LiveApp, type PointedAt } from './live';
 import { handleScans } from './scan';
 import { ScanWay } from '../engine/scanway';
 import { peekAt } from './peek';
-import type { Advice, Advised, Agent, Agents, Begin, Card, CardList, PartCards, Changes, CodePlace, Drawing, Learned, Made, MadeBy, Nearby, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, QuickVersion, QuickWay, Start, Rule, Rules, SessionInfo, SessionState, Shape, Story, Note, TryRun, TryTest, Version } from '../shared/types';
+import type { Advice, Advised, Agent, Agents, Begin, Card, CardList, PartCards, Changes, CodePlace, Drawing, Learned, MadeBy, Nearby, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, QuickVersion, QuickWay, Start, Rule, Rules, SessionInfo, SessionState, Shape, Story, Note, TryRun, TryTest, Version } from '../shared/types';
 import { Proofs } from './proof';
 
 import { Phone, routesOf } from './phone';
@@ -329,23 +372,28 @@ let fitting: Fitting | undefined;
 let becomes: ReturnType<typeof handleBecomes> | undefined;
 /** What the person corrects again and again, and the rules they made of it. */
 let habits: Habits | undefined;
+/** The session whose folder a file is in. */
+const sessionIn = (file: string) => store.sessions.find((s) => s.id === basename(dirname(file)));
 const room = new Room();
 let chatCards: ReturnType<typeof handleChatCards> | undefined;
+let follows: ReturnType<typeof followUps> | undefined;
 const wantedShelf = new WantedShelf(join(app.getPath('userData'), 'kinds.json'));
 const tools: Tools = {
   query: demo ? practice(undefined, (project, folder) => addPlugin(askPlugins(program), project, folder)) : query,
   history: demo ? async () => [] : async (id, dir) => (await getSessionMessages(id, { dir })).flatMap((m) => (m.type === 'system' ? [] : [{ ...m, type: m.type }])),
   signIn: demo ? practiceSignIn : signIn,
+  pulls: demo ? practicePulls : wayTools(),
   env: cleanEnv(),
   asks: () => store.asks,
   held: (file) => atop.held(file),
   tookBack: (id) => atop.tookBack(id),
+  heard: (id, m) => programs.heard(id, m),
   listed: () => demo || hasOwnList(rolesFile),
   who: (project) => (demo ? Promise.resolve(practiceAnswers.who) : who(project, program)),
   historyOf: (agent) => toolsFor(agent).history,
   models: { list: () => store.models('claude'), keep: (all) => store.keepModels('claude', all) },
   notes, talks: join(app.getPath('userData'), 'talks'),
-  look: readChanges,
+  look: readChanges, since: writtenSince,
   spike: lookAtSpike,
   facts: async (project, c) => eyes.facts(await workOf(project, c, '')),
   compare,
@@ -365,14 +413,14 @@ const tools: Tools = {
     run: async (project, c, list) => { const folder = await folderOf(project, c.topic); if (!folder) throw Error('The session has no folder anymore.'); return replay(project, c, folder, list); },
   },
   guard: demo ? practiceGuard() : async (project, c, list) => { const folder = await folderOf(project, c.topic); if (!folder) throw Error('The session has no folder anymore.'); return guard(project, c, folder, list); },
-  scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv()), (project) => [choicesHint(project), systemsHint(project), partsHint(home), startHint(project)].filter(Boolean).join('\n\n'), (project, h, file) => worth?.script(project, h, file)),
+  scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv()), (project) => [ownersHint(project), choicesHint(project), systemsHint(project), partsHint(home), startHint(project)].filter(Boolean).join('\n\n'), (project, h, file) => worth?.script(project, h, file)),
   // where nobody said yet which board it uses, there is nothing to add to
   ideas: { game: (folder) => (demo ? Promise.resolve(true) : isForGame(folder)), refused: (project) => wantedShelf.unwantedIdeas(project) },
   cards: (project) => demo || ownBoard(project) || Boolean(boardRepo(project)),
-  wanted: ((w) => ({ ...w, hint: (project, file) => [habits?.hint(project), becomes?.hint(file), w.hint(project, file)].filter(Boolean).join('\n\n') }) satisfies typeof w)(wantedTools(wantedShelf, home, (project, w) => worth?.suggested(project, w))),
+  wanted: ((w) => ({ ...w, hint: (project, file) => [habits?.hint(project), sessionIn(file)?.spike ? '' : compassHint(compassOf(project), join(dirname(file), CARDS_FILE)), becomes?.hint(file), w.hint(project, file)].filter(Boolean).join('\n\n') }) satisfies typeof w)(wantedTools(wantedShelf, home, (project, w) => worth?.suggested(project, w))),
   likes: ((l) => ({ ...l, heard: (info, typed, folder) => { l.heard(info, typed, folder); void habits?.heard(info, typed); } }) satisfies typeof l)(likesTools(likes)),
-  second: { by: (project, built) => reviewers.of(project, built), look: async (project, c, asked, by, { promises, still, since, signal }) => {
-    const work = { ...await workOf(project, c, asked, promises), still, signal };
+  second: { by: (project, built) => reviewers.of(project, built), look: async (project, c, asked, by, { promises, still, known, since, signal }) => {
+    const work = { ...await workOf(project, c, asked, promises), still, known, signal };
     // an earlier change can be gone from git: then it is a first look again
     const after = since && await readSince(project, since.tree, c, since.base).catch(() => null);
     return lookers[by.agent]!(after ? { ...work, ...after, before: since.remarks } : work, by.id);
@@ -387,6 +435,8 @@ const tools: Tools = {
   },
   weigh: async (project, c) => weighed(project, c, await folderOf(project, c.topic).catch(() => null), askCairvio),
   pace: async (project, c, due, on) => { const folder = await folderOf(project, c.topic); return folder ? paceOf(folder, due, askCairvio, on) : null; },
+  // it stops by itself when the code changes, and with this window (ahead.mjs)
+  ahead: async (project, c) => { const folder = demo ? null : await folderOf(project, c.topic); if (folder) await askCairvio(folder, ['ahead', '--with', String(process.pid)], 50 * 60); },
   reach: {
     of: async (project, c) => {
       const folder = await folderOf(project, c.topic).catch(() => null);
@@ -400,7 +450,18 @@ const tools: Tools = {
     yes: (project, host) => allowShelf.keep(project, { yes: [...new Set([...(allowShelf.get(project).yes ?? []), host])] }),
   },
   shelve: (session, id, src) => shelf.keep(session, id, src),
-  around, usesPr, approveArch: (project, n) => { if (!demo) approveProposal(mayChange(project), n); measured.delete(project); }, acceptLoosened: async (project, topic) => { const folder = (topic && await folderOf(project, topic)) || mayChange(project); if (!demo) await acceptLoosened(folder, askCairvio); }, startCard: async (project, n) => { const list = await cardsOf(project); const card = list.ok ? list.cards.find((c) => c.number === n) : undefined; begin(card ? { project, card } : { project, text: `/work ${n}`, title: `Card #${n}` }); sendNews(); },
+  around,
+  approveArch: async (project, n, topic) => {
+    const own = topic && await folderOf(project, topic), yes = demo || await approve(win, own && holdsProposal(own, n) ? own : mayChange(project), n);
+    measured.delete(project);
+    return yes;
+  },
+  acceptLoosened: async (project, topic) => demo || accept(win, (topic && await folderOf(project, topic)) || mayChange(project), askCairvio),
+  startCard: async (project, n) => {
+    const list = await cardsOf(project), card = list.ok ? list.cards.find((c) => c.number === n) : undefined;
+    begin(card ? { project, card } : { project, text: `/work ${n}`, title: `Card #${n}` });
+    sendNews();
+  },
   quiet: {
     has: (project, spot) => !worse(spot, store.aside(project, `card in ${spot.part}`)),
     keep: (project, spot) => store.setAside(project, `card in ${spot.part}`, spot),
@@ -408,7 +469,7 @@ const tools: Tools = {
   worked: (info, from) => { beside.worked(info, from); atop.worked(); },
   see: { before: (info, about) => { wakeApp(info); seen.see.before(info, about); }, after: (info, about, stop) => seen.see.after(info, about, stop) },
   wrote: (id, live) => { writes.set(id, live); writeSoon ??= setTimeout(sendWrites, 50); },
-  changed: (s) => { tell(s); finishing(s); worth?.after(s.info); if (worth) starts?.standing(worth.copying, s.info.id); panes?.after(s.info); fitting?.after(s.info); becomes?.after(s.info); void chatCards?.after(s.info); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
+  changed: (s) => { programs.works(s.info.id, s.info.state === 'working', s.atWork.asks); tell(s); finishing(s); worth?.after(s.info); if (worth) starts?.standing(worth.copying, s.info.id); panes?.after(s.info); fitting?.after(s.info); becomes?.after(s.info); void chatCards?.after(s.info); follows?.after(); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
 };
 
 /** Looks whether an engine that some work waits for is ready: when its session stands still, and every minute, because a version can come from elsewhere. */
@@ -535,6 +596,7 @@ function begin(what: Begin, scans: string[] = []): string {
   const has = card && store.sessions.find((s) => s.card === card.number && !s.closed && !s.spike && s.project === known(what.project));
   if (has) return has.id;
   const text = card ? `/work ${card.number}` : (what as { text: string }).text.trim();
+  if ('ways' in what && what.ways && text) return start(what.project, threeWays(text), null, text.split('\n')[0]!.slice(0, 80), undefined, true, scans);
   const picked = 'becomes' in what ? becomesOf(what.becomes) : undefined;
   const first = card || !text || !projectAt(known(what.project)).cairvio ? null : picked ? { kind: picked.kind, words: text } : saidFirst(what.project, text);
   if (first) {
@@ -562,7 +624,7 @@ function start(project: string, text: string, card: Card | null, title = card?.t
 async function makeVersion(s: Start, nth: number, asked?: string): Promise<QuickVersion> {
   const project = mayChange(s.path!), id = randomUUID(), at = await makeFolder(project, id, undefined, true);
   // without what they have already it is a first version just the same
-  const words = asked ? `${s.words}\n\n${asked}` : s.words, have = await again.bring(s).then((bring) => bring?.(id) ?? null).catch(() => null);
+  const words = asked ? `${wantedOf(s)}\n\n${asked}` : wantedOf(s), have = await again.bring(s).then((bring) => bring?.(id) ?? null).catch(() => null);
   const info = add(project, `Version ${nth}`, null, id, at);
   info.first = { start: s.id, nth };
   sendNews();
@@ -763,14 +825,15 @@ handle('add-card', async (project: string, card: NewCard) => {
 /** A choice of board that can't be read is no reason to stop: the list of cards says so. */
 const ownBoard = (project: string) => { try { return cardsHere(project); } catch { return false; } };
 const advising = new Map<string, Promise<Advice | null>>();
-handle('advice', async (project: string) => {
+const adviceOf = async (project: string): Promise<Advice | null> => {
   if (starts.list().some((s) => s.path === project) && !boardRepo(project) && (demo || !ownBoard(project))) return null;
   if (demo) return practiceBoard(store.sessions).advice;
   const asked = advising.get(project) ?? askAdvice(known(project), program);
   advising.set(project, asked);
   // a card that was added meanwhile starts a question of its own
   return asked.finally(() => { if (advising.get(project) === asked) advising.delete(project); });
-});
+};
+handle('advice', (project: string) => adviceOf(project).catch(() => null));
 /** Measuring a big project takes some seconds, and it only changes with the code, so one commit is measured once. An answer to a proposal is written in its file before it is committed. */
 const measured = new Map<string, { head: string; found: Promise<Advised[]> }>();
 async function reviews(project: string): Promise<Advised[]> {
@@ -833,7 +896,7 @@ handle('review-start', async (project: string, id: string, other?: boolean): Pro
   const a = (await reviews(project)).find((r) => r.id === id);
   if (!a) throw Error('This is not up to date anymore. Open “What’s next” again.');
   // Only the person can change the map, by clicking here; never an agent.
-  if (a.do === 'decide') { if (!demo && a.proposal !== undefined) approveProposal(mayChange(project), a.proposal); measured.delete(project); return null; }
+  if (a.do === 'decide') { if (!demo && a.proposal !== undefined) await approve(win, mayChange(project), a.proposal); measured.delete(project); return null; }
   const own = begunBy(a, other === true);
   const words = own?.words ?? STARTS[a.do as keyof typeof STARTS];
   const name = a.do === 'review-part' && a.id.includes('/') ? nameOf(a.id, await namesIn(project)) : a.id;
@@ -896,7 +959,18 @@ handleIdeas(handle, ideaShelf, minds, known, (project, words, title, about) => s
   writeFileSync(file, JSON.stringify(about, null, 2));
   return withSwap(words, file);
 }));
-handleTale(handle, { writer: demo ? practiceWriter() : writer(query, cleanEnv()), known, mayChange, put: async (project, card) => { const n = demo ? practiceCard(card) : await offerCard(project, program, { ...card, kind: 'feature' }); advising.clear(); return n; } });
+/** A page of a plugin puts its work on the board. */
+const onBoard = async (project: string, card: { title: string; body: string }) => { const n = demo ? practiceCard(card) : await offerCard(project, program, { ...card, kind: 'feature' }); advising.clear(); return n; };
+const shots = new Shots(join(app.getPath('userData'), 'in-game'), (args, stop) => heldNode([godotScript('ingame.mjs'), ...args], { cwd: app.getPath('temp'), env: process.env, limit: 15 * 60_000, stop }));
+wroteCast.in(join(app.getPath('userData'), 'characters-written.json'));
+handleCast(handle, { dresser: demo ? practiceDresser() : dresser(query, cleanEnv()), known, mayChange, put: onBoard, seen: (project, key, scene, make) => shots.of(project, key, scene, make), left: (project) => shots.stop(project) });
+handleMoves(handle, {
+  mover: demo ? practiceMover() : mover(query, cleanEnv()), known, mayChange, put: onBoard, film: (project, key, scene, make, move) => shots.of(project, key, scene, make, move), sprite: (project, name, text) => studio.take(project, name, text),
+  run: (args) => new Promise((done, fail) => { runNode([godotScript('../../../characters/skills/characters/put.mjs'), ...args], { cwd: app.getPath('temp'), maxBuffer: 8 << 20, timeout: 6 * 60_000 }, (e, out, err) => (e ? fail(Error(err.trim() || 'Blender couldn’t put this in the model.')) : done(out))); }),
+});
+const sounds = handleSounds(handle, { folder: join(dirname(dirname(program)), 'templates', 'plugins', 'music', 'skills', 'music'), maker: (rules) => (demo ? practiceSounds() : soundMaker(query, rules, cleanEnv())), known, mayChange });
+handleTale(handle, { sounds: sounds.leave, writer: demo ? practiceWriter() : writer(query, cleanEnv()), known, mayChange, put: onBoard });
+const stopRounds = handleBalance(handle, { rounds: demo ? practiceRounds() : gameRounds(godotScript('play.mjs'), cleanEnv), known, mayChange, start: (project, words, title) => start(project, words, null, title), tell: (now) => win?.webContents.send('balance-round', now) });
 const brandMaker = demo ? practiceBrand() : designer(query, cleanEnv(), photoOf);
 handleBrand(handle, {
   shelf: new BrandShelf(join(app.getPath('userData'), 'brand')), designer: brandMaker, known, letters: fontFile,
@@ -909,13 +983,21 @@ handleBrand(handle, {
     return withChoices(words, file);
   }),
 });
-handleStorm(handle, {
-  shelf: new StormShelf(join(app.getPath('userData'), 'storm')), dream: demo ? practiceDreamer() : dreamer(query, cleanEnv()), known, draw: (project, words) => studio.sketch(project, words), changed: (now) => win?.webContents.send('storm', now),
-  app: async (project) => {
-    const [about, cards] = await Promise.all([aboutApp(project), demo ? [] : listCards(project, program).then((l) => (l.ok ? l.cards.slice(0, 40).map((c) => c.title) : []), () => [])]);
-    return { about, does: (ideaShelf.get(project)?.ideas ?? []).map(({ name, idea }) => ({ name, idea })), cards };
-  },
+handleCompass(handle, { guess: demo ? practiceGuesser : guesser(query, cleanEnv()), known, mayChange });
+const stormFolder = join(app.getPath('userData'), 'storm'), stormShelf = new StormShelf(stormFolder), looseBoards = new LooseBoards(stormFolder, stormShelf);
+const board = stormBoard({
+  shelf: stormShelf, known: (project) => { if (!isLoose(project)) return known(project); if (!looseBoards.has(project)) throw Error('This board isn’t there anymore.'); return project; },
+  changed: (now) => { win?.webContents.send('storm', now); if (isLoose(now.project)) looseWall.settle(); }, page: (project, at) => `${DRAWING}://${CONCEPT}/${encodeURIComponent(Buffer.from(project).toString('base64url'))}?at=${at}`,
 });
+const conceptAt = (path: string) => { const project = Buffer.from(decodeURIComponent(path.slice(1)), 'base64url').toString(); return conceptPage(stormShelf.get(project).concept?.html); };
+const appNow = async (project: string) => {
+  const [about, cards] = await Promise.all([aboutApp(project), demo ? [] : listCards(project, program).then((l) => (l.ok ? l.cards.slice(0, 40).map((c) => c.title) : []), () => [])]);
+  return { about, does: (ideaShelf.get(project)?.ideas ?? []).map(({ name, idea }) => ({ name, idea })), cards };
+};
+handleStorm(handle, board, (project, words) => studio.sketch(known(project), words));
+handleWall(handle, board, { think: demo ? practiceVoices() : voices(query, cleanEnv()), finds: demo ? practiceFinds() : pictureFinder(query, cleanEnv()), app: appNow, games: demo ? practiceGames() : gameFinder(query, notes, cleanEnv()), learn: demo ? practiceLearner() : learner(query, notes, steamReviews(), cleanEnv()), live: (now) => win?.webContents.send('storm-live', now) });
+handleConcept(handle, board, demo ? practiceConcepts() : concepts(query, cleanEnv()), appNow);
+const looseWall = handleLoose(handle, board, looseBoards, () => starts?.list() ?? []), fromBoard = looseWall.from;
 /** Starts work from a button. What it is about goes along as a file. */
 const startAbout = (project: string, words: string, title: string, about: unknown) => start(project, words, null, title, (id) => {
   const folder = join(notes, id);
@@ -932,13 +1014,22 @@ handlePackages(handle, {
 const working = pieces(DRAWING, join(app.getPath('userData'), 'pieces'));
 // without it the cards still work, with pictures
 try { piecesWith(working.command()); } catch { /* the folder can't be written */ }
+const onMain = async (project: string, at: string) => at === 'main' || (demo && at === '?') || git(project, ['merge-base', '--is-ancestor', at, await mainOf(project)]).then(() => true, () => false);
+/** The bar's own files stand in an open game, and go again with it. */
+const settled = async (project: string, game: string) => (!existsSync(game) ? 'gone' as const : !(await git(game, ['status', '--porcelain', '--', '.', ':(exclude)addons/cairvio_bar', ':(exclude).godot'])).trim() && await onMain(project, (await git(game, ['rev-parse', 'HEAD'])).trim()));
+const putCard = async (project: string, card: NewCard & { body: string }) => { const n = demo ? practiceCard(card) : await offerCard(project, program, card); advising.clear(); void fitting?.look(project, 'card', card.title); return n; };
+/** The work on a card that came up in a talk, with what was said there. */
+const startFrom = async (project: string, card: Card, from: string) => {
+  const along = await broughtAlong(notes, sessionOf(from), card.title), has = store.sessions.find((s) => s.card === card.number && !s.closed && !s.spike && s.project === known(project)), words = `/work ${card.number}`;
+  return has?.id ?? start(project, words, card, undefined, (id) => along(words, id));
+};
+follows = followUps({ sessions: () => store.sessions, sessionOf, mayChange, list: cardsOf, put: putCard, start: startFrom, onMain, settled, advice: adviceOf, tight: () => room.tight, room: { get until() { return room.until; }, get limit() { return room.limit; }, knows: (limit) => room.knows(limit) }, shut: (id) => shutNow(id) });
 chatCards = handleChatCards(handle, {
   piece: async (s, folder, file) => { const topic = s.info.changes?.at(-1)?.topic; return working.open(folder, file, demo ? folder : (topic && await folderOf(s.info.project, topic).catch(() => undefined)) || s.cwd, s.info.project); },
-  notes, sessionOf, mayChange, list: cardsOf, start: (project, card) => begin({ project, card }),
+  notes, sessionOf, mayChange, list: cardsOf, start: startFrom, shut: (id) => shutNow(id), drop: async (project, n, why) => { if (demo) practiceUncard(n); else await dropCard(project, program, n, why); advising.clear(); },
   refuse: (project, name) => wantedShelf.withoutIdea(project, name), spike: (project, question, title) => beginSpike(project, question, undefined, title),
   plugin: (project, w) => wantedMaker.begin(project, w), sessions: () => store.sessions,
-  meant: (project, w) => worth!.meant(project, w), onMain: async (project, at) => at === 'main' || git(project, ['merge-base', '--is-ancestor', at, await mainOf(project)]).then(() => true, () => false),
-  put: async (project, card) => { const n = demo ? practiceCard(card) : await offerCard(project, program, card); advising.clear(); void fitting?.look(project, 'card', card.title); return n; },
+  meant: (project, w) => worth!.meant(project, w), onMain, put: putCard,
 });
 const wantedMaker = handleWanted(handle, { shelf: wantedShelf, notes, mayChange, sessionOf, start: (project, words, title, send) => start(project, words, null, title, send) });
 worth = handleWorth(handle, { alone: { get on() { return store.looksAlone; }, set on(on) { store.looksAlone = on; } }, tight: () => room.tight, shelf: worthShelf, home, notes, find: demo ? practiceFinder() : finder(query, cleanEnv()), known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send), tell: (now) => win?.webContents.send('finds', now), along: (project, name) => panes?.along(project, name) ?? '', ...(demo ? { soon: 1500 } : {}) });
@@ -947,7 +1038,7 @@ panes = handlePanes(handle, {
   sessions: () => store.sessions, finds: (project) => worthShelf.of(project).finds,
   start: (project, words, title, send) => start(project, words, null, title, send), tell: (project) => win?.webContents.send('panes', project),
 });
-handleParts(handle, { making: () => worth!.making(), settled: (session, kept, name) => { const of = worth!.copyOf(session), needed = of !== undefined && starts.copied(`find:${of}`, kept ? name : null); worth!.settled(session, kept, needed); }, home, notes, demo, known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send) });
+handleParts(handle, { making: () => worth!.making(), settled: (session, kept, name) => { const of = worth!.copyOf(session), needed = of !== undefined && starts.copied(`find:${of}`, kept ? name : null); worth!.settled(session, kept, needed); }, home, notes, demo, known, mayChange, films: { ...filmer(godotScript('film.mjs')), clips: new Clips(join(app.getPath('userData'), 'clips')), script: godotScript('film.mjs') }, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send) });
 handle('docs', (project: string) => listDocs(known(project)));
 const markOf = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 handle('doc', async (project: string, path: string) => {
@@ -985,10 +1076,9 @@ handle('doc-settle', async (project: string, path: string, points: Point[]) => {
     return withChoices(words, file);
   });
 });
-/** What the sessions of a project made, the latest session first. A page counts once it is committed, because then it is in the docs. */
+/** What the sessions of a project made, the latest session first. */
 handle('made', (project: string): MadeBy[] => store.sessions.filter((s) => s.project === known(project)).flatMap((s) => {
-  const pages = s.stages.includes('commit') ? (s.changes ?? []).flatMap((c) => c.areas.flatMap((a) => a.files)).filter((f) => /^docs\/.+\.md$/.test(f.path) && f.kind !== 'gone') : [];
-  const things = [...(s.made ?? []), ...pages.map((f): Made => ({ id: `page ${f.path}`, kind: 'page', name: f.name, path: f.path }))];
+  const things = thingsOf(s);
   return things.length ? [{ session: s.id, title: s.title, at: s.updated, things }] : [];
 }).sort((a, b) => b.at - a.at));
 /** The saved session is read once for all the things on the page that come from it. */
@@ -1240,15 +1330,19 @@ handle('choices-look', (project: string, about?: string) => {
   return startAbout(project, LOOK_AGAIN, `Look again: ${one.about}`, one);
 });
 handle('starting', () => starts.list());
-handle('starting-begin', (words: string) => starts.begin(words));
+handle('starting-begin', (words: string, board?: string) => fromBoard(board, (given) => starts.begin(words, given)));
+handle('starting-board', (id: string, words: string) => { const key = starts.get(id).board?.key; if (key) fromBoard(key, (given) => { starts.board(id, words, given!); return id; }); });
 handle('starting-choose', (id: string, choice: string, answer: string | null) => starts.choose(id, String(choice), answer));
 handle('starting-again', (id: string, keys: unknown) => starts.again(id, Array.isArray(keys) ? keys.map(String) : null));
 handle('starting-look-back', (id: string) => starts.lookBack(id));
 handle('starting-scout', (id: string, goal: unknown, anew?: boolean) => { if (!isGoal(goal)) throw Error('Say first why you make it.'); starts.scout(id, goal, anew === true); });
 handle('starting-scout-stop', (id: string) => starts.scoutStop(id));
+handle('starting-players', (id: string) => starts.players.read(id));
+handle('starting-players-stop', (id: string) => starts.players.stop(id));
+handle('starting-lesson', (id: string, lesson: string, on: unknown) => starts.players.take(id, String(lesson), on === true));
 handle('starting-twist', (id: string, n: unknown) => starts.twist(id, typeof n === 'number' ? n : null));
 handle('starting-unweighed', (id: string) => starts.unweighed(id));
-handle('starting-quick', (words: string) => starts.quick(words, newIn()));
+handle('starting-quick', (words: string, board?: string) => fromBoard(board, (given) => starts.quick(words, newIn(), given)));
 handle('starting-quick-on', (id: string) => starts.quickOn(id));
 handle('starting-another', (id: string, asked: string) => starts.another(id, asked));
 handle('starting-build-on', (id: string, session: string) => starts.buildOn(id, session));
@@ -1277,9 +1371,7 @@ handle('starting-make', async (id: string, name: string, place: CodePlace) => {
   if (s.path && !was) try { starts.copying(id, again.copies(s)); } catch { /* then its files come as they are */ }
   if (s.path && !was) void fitting?.look(s.path, 'start', [s.words, s.brief?.for, s.brief?.good].filter(Boolean).join('. '));
 });
-handle('places-services', async () => (await servicesOf(ownProgram, app.getPath('userData'))).map(({ cards, ...s }) => ({ ...s, ...(cards && !demo ? { cards } : {}) })));
-handle('places', (project: string) => placeOf(ownProgram, known(project)));
-handle('places-save', async (project: string, place: CodePlace) => { await setPlace(ownProgram, mayChange(project), demo ? { ...place, cards: 'cairvio' } : place); advising.clear(); return placeOf(ownProgram, project); });
+handlePlaces(handle, { ask: ownProgram, data: app.getPath('userData'), demo, known, mayChange, saved: () => advising.clear() });
 handle('starting-say', (id: string, text: string) => starts.say(id, text));
 handle('starting-looks', (id: string, why?: string) => starts.looks(id, String(why ?? '')));
 handle('starting-brief', (id: string, brief: unknown) => starts.brief(id, brief));
@@ -1387,6 +1479,7 @@ handle('extra-switch', async (project: string, id: string, on: boolean) => {
   return extras(project, program);
 });
 handle('sessions', () => store.sessions);
+handleGlance(handle, { sessions: () => store.sessions, open: (id) => open.get(id), toolsFor, talks: join(app.getPath('userData'), 'talks') });
 handle('open', async (id: string) => { shownNow = id; await shutting.get(id); const s = sessionOf(id); unshut(id); delete s.info.unread; await s.load(); return s.view(); });
 handle('left', (id: string) => { if (shownNow === id) shownNow = null; });
 handle('unshut', async (id: string) => { await shutting.get(id); unshut(id); });
@@ -1430,6 +1523,7 @@ async function shutIt(id: string, pressed: boolean) {
   if (testing?.hidden && testing.id === id) { testing.stop.abort('This session was closed.'); await testing.ended; }
   seen.letGo(id);
   using.letGo(id);
+  programs.letGo(id);
   notices.get(id)?.close();
   notices.delete(id);
   // One that left by itself can still be open in the person's own browser, so that app waits for its hours. After a press its page closes a moment later, but its line to the app can stay for some seconds, and on Windows in the list for two minutes, where it counts as someone using the app
@@ -1501,7 +1595,8 @@ const seen = handleSeen({
   shop, demo, keep: join(app.getPath('userData'), 'seen'), notes, live: (id) => (wanted === id ? live : null), handed: (id) => open.get(id)?.liveUrl, settled: beside.settled, waking: (id) => waking.get(id),
   isGame, mayChange,
 });
-handle('seen', (id: string, look: string) => seen.pictures(sessionOf(id).info.id, String(look)));
+// looking at its pictures doesn't open a session
+handle('seen', (id: string, look: string) => (store.sessions.some((s) => s.id === id) ? seen.pictures(id, String(look)) : []));
 const askPlugin = askPlugins(program);
 // a session never waits long for them
 tools.plugins = codexTools.plugins = (folder) => pluginsFor(askPlugins(program, 8000), folder);
@@ -1602,6 +1697,8 @@ async function say(id: string, text: string, found: PointedAt[], typed = false) 
   const s = sessionOf(id);
   const files = [...(s.info.beside ? await beside.filesFor(id).catch(() => []) : []), ...atop.filesFor(id)];
   if (s.info.title === UNNAMED && text.trim()) s.info.title = text.trim().split('\n')[0]!.slice(0, 80);
+  // a command is theirs too; a draft that Cairvio wrote is not, and neither is what they said before it still the last
+  s.info.said = typed ? inShort(text, YOU) : '';
   const first = projectAt(s.info.project).cairvio ? saidFirst(s.info.project, text) : null;
   if (first) {
     s.say(orderOf(first.kind, first.words), found, true, files);
@@ -1685,6 +1782,7 @@ let shownNow: string | null = null;
 const unwatched = new Unwatched();
 const waking = new Map<string, Promise<unknown>>();
 const leaves = new Unwatched(LEAVES);
+const pulls = handlePulls(handle, { demo, sessions: () => store.sessions, session: (id) => sessionOf(id), here: () => Boolean(win?.isFocused()), seen: (id) => id === shownNow && Boolean(win?.isFocused()) });
 /** Finished sessions leave the list by themselves. */
 async function letLeave() {
   const needed = (id: string) => { const s = open.get(id); return id === shownNow || id === wanted || onScreen(id) || beside.makes(id) || Boolean(s?.busy || s?.unsure || s?.serving.length); };
@@ -1772,6 +1870,7 @@ function finishing(s: Session) {
   dropCopy(id);
   seen.letGo(id);
   using.letGo(id);
+  programs.letGo(id);
 }
 const emptying = new Set<string>();
 /** The work of a talk beside the app is finished: its app stops at once, and the agent lets go of the folder once it is done. */
@@ -2021,11 +2120,16 @@ const game = handleGame(handle, {
   tester: demo ? practicePlaytester() : playtester(query, cleanEnv()),
   busy: () => testing !== null && !testing.hidden, tell: (now) => win?.webContents.send('game', now), forWindow: (p) => forWindow(p)!,
 });
+const programs = handlePrograms(handle, {
+  keeps: join(app.getPath('userData'), 'programs'), aside: (where) => stepAside(win, where), tell: (now) => win?.webContents.send('program', now),
+  folders: async (id) => { const s = sessionOf(id); return [...new Set([await folderOfApp(s).catch(() => s.cwd), s.cwd, s.info.project])]; },
+});
 const atop = handleAtop(handle, {
   from: join(dirname(dirname(program)), 'templates', 'bars', 'godot'), keeps: join(app.getPath('userData'), 'atop'),
   folder: (id) => folderOfApp(sessionOf(id)), mayChange: (id) => { if (demo) throw Error('Practice opens no real programs.'); mayChange(sessionOf(id).info.project); },
   godot: () => new Promise((done, fail) => { runNode([godotScript('play.mjs'), 'where'], { cwd: app.getPath('temp'), maxBuffer: 1 << 20, timeout: 20_000 }, (e, out) => (e ? fail(Error('Godot isn’t on this computer yet. Get it under Settings, Plugins.')) : done(out.trim()))); }),
   env: cleanEnv, plan: planner(query, app.getPath('temp'), cleanEnv()), notes: (id) => join(notes, id),
+  typed: (id) => { sessionOf(id).info.said = ''; store.save(); },
   heard: (id, words, reply, note) => { const { files: _files, ...shown } = note ?? { files: [], id: '', label: '' }; void (async () => { const s = sessionOf(id); await s.load(); s.doneElsewhere(words, reply, note ? shown : undefined); })().catch(() => undefined); },
   told: (id, text) => { void (async () => { const s = sessionOf(id); await s.load(); s.doneElsewhere('', text); })().catch(() => undefined); },
   pass: async (id, how, words, note) => {
@@ -2038,6 +2142,7 @@ const atop = handleAtop(handle, {
     return true;
   },
   work: (id) => sessionOf(id).atWork, halt: (id) => { void sessionOf(id).stop(); }, arrived: (id, say, pictures) => sessionOf(id).arrived(say, pictures),
+  cardIn: (id, away) => barCard(sessionOf(id).info, store.sessions, (s) => sessionOf(s).question?.kind === 'plan', away), ask: (id, card) => sessionOf(id).askCard(card), title: (id) => sessionOf(id).info.title,
   aside: (where) => stepAside(win, where),
   back: (id) => {
     if (win?.isMinimized()) win.restore();
@@ -2073,14 +2178,15 @@ handle('proof', async (id: string): Promise<string | null> => {
 handle('app-try-fix', (id: string, n: number) => sessionOf(id).fixTry(n));
 handle('app-stronger', (id: string, promise: unknown) => sessionOf(id).stronger(String(promise)));
 handle('app-example', (id: string, n: number, choice: unknown) => { if (choice === 'keep' || choice === 'undo' || choice === 'fix') sessionOf(id).decide(Number(n), choice); });
-handle('app-close', () => {
+const closeApp = () => {
   wanted = null;
   leaveCopies();
   game.closed();
   if (!testing?.hidden) testing?.stop.abort('Your app was closed halfway.');
   live?.close();
   return phone.close();
-});
+};
+handle('app-close', closeApp);
 handle('app-put', (place: Place | null) => live?.put(place));
 handle('app-cover', (on: boolean) => live?.cover(on));
 handle('app-back', () => live?.back());
@@ -2162,6 +2268,7 @@ const scans = handleScans(handle, {
   session: (id) => sessionOf(id).info.title, project: (path) => store.projects.find((p) => p.path === known(path))!.name,
 });
 
+const opensAgain = handleOpened(handle, { left: () => { const was = shownNow; shownNow = null; return was; }, damaged: () => store.damaged, lets: () => { void closeApp(); void scanWay.close(); } });
 function createWindow() {
   win = new BrowserWindow({
     width: 1360, height: 880, minWidth: 820, minHeight: 560, backgroundColor: '#0e0e10', title: 'Cairvio', show: false,
@@ -2173,7 +2280,7 @@ function createWindow() {
   live = new LiveApp(win, (s) => win?.webContents.send('app', s), join(here, '../preload/beside.cjs'), () => { const to = wanted; return (text, note) => { if (to && to === wanted) win?.webContents.send('app-said', { session: to, text, ...(note ? { pointed: forWindow(note)! } : {}) }); }; });
   win.once('ready-to-show', () => win?.show());
   win.on('focus', () => { win?.flashFrame(false); atop.home(); const at = shownNow && open.get(shownNow); if (at) delete at.info.unread; });
-  win.on('closed', () => { win = null; live = null; atop.close(); using.closeAll(); closeUnseen(); void phone.close(); void scanWay.close(); apk.stopNow(); });
+  win.on('closed', () => { win = null; live = null; atop.close(); programs.close(); using.closeAll(); closeUnseen(); void phone.close(); void scanWay.close(); apk.stopNow(); });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
@@ -2181,7 +2288,8 @@ function createWindow() {
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   // a window that starts again knows nothing of a phone, and nobody could press Stop
   win.webContents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { void phone.close(); void scanWay.close(); } });
-  win.webContents.on('render-process-gone', () => { void phone.close(); void scanWay.close(); });
+  opensAgain(win);
+  stageKeys(win, DRAWING);
   // a drawing stays where it is, also when a link in it would lead away
   win.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !e.url.startsWith(`${DRAWING}://`)) e.preventDefault(); });
   win.webContents.session.setPermissionRequestHandler((_w, _p, allow) => allow(false));
@@ -2228,7 +2336,7 @@ else void (demo ? Promise.resolve(true) : mac ? inItsPlace().then((stays) => sta
 function run(): Promise<void> {
   app.on('second-instance', () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); });
   // what runs for this window ends with it, whichever way the program closes
-  app.on('will-quit', () => { store?.saveNow(); gate?.shut(); stopScripts(); endApps(); stopRuns(); stopGuards(); apk.stopNow(); });
+  app.on('will-quit', () => { store?.saveNow(); gate?.shut(); stopScripts(); endApps(); stopRuns(); stopRounds(); shots.stop(); stopGuards(); apk.stopNow(); });
   app.on('window-all-closed', () => { stopScripts(); endApps(); if (sendSoon) { clearTimeout(sendSoon); sendNews(); } app.quit(); });
   void leftover.clear();
   return app.whenReady().then(() => {
@@ -2242,8 +2350,9 @@ function run(): Promise<void> {
     starts = new Starts(join(app.getPath('userData'), 'starts.json'), {
       again,
       scout: demo ? practiceScout() : scout(query, notes, cleanEnv()),
+      learn: demo ? practiceLearner() : learner(query, notes, steamReviews(), cleanEnv()),
       think: demo ? practiceThinker() : thinker(query, notes, cleanEnv()),
-      maker: demo ? practiceMaker() : maker(ownCairvio, always, ownPackages),
+      maker: keepingLines(demo ? practiceMaker() : maker(ownCairvio, always, ownPackages)),
       draw: { make: (project, words) => studio.make(project, 'screen', words, 'The first screen'), others: (id, words) => studio.others(id, words), change: (id, version, words) => studio.again(id, version, words, false), halt: (id) => studio.halt(id), get: (id) => studio.get(id), html: (id, version) => studio.html(id, version), beside: async (id, name) => ({ bytes: (await studio.kept(id, name)).bytes, scene: studio.sceneOf(id, name) }) },
       likes,
       place: (path, place) => setPlace(ownProgram, path, demo ? { ...place, cards: 'cairvio' } : place),
@@ -2256,7 +2365,7 @@ function run(): Promise<void> {
         over: (all) => { for (const s of store.sessions) if (all.includes(s.id)) { if (s.first) s.first.over = true; void shutNow(s.id).catch(() => undefined); } store.save(); },
         packages: async (path) => { if (!demo && existsSync(join(path, 'package.json'))) await ownPackages(path); }, ...(demo ? { by: PRACTICE_NAME } : {}),
       },
-      changed: (all) => win?.webContents.send('starting', all),
+      changed: (all) => { win?.webContents.send('starting', all); looseWall.settle(); },
     });
     if (demo) void practiceApp(store.addProject(practiceProject(join(app.getPath('userData'), 'Practice'), true)).path);
     if (demo) store.addProject(practiceGame(join(app.getPath('userData'), 'Moon hopper')), true);
@@ -2270,13 +2379,15 @@ function run(): Promise<void> {
     // Sessions that wait for the plan to open again keep their alarm, and a session cut off by closing the program says so.
     for (const s of store.sessions) if (s.wakeAt || s.state === 'working') sessionOf(s.id);
     const stills = new Stills((id, version) => studio.file(id, version), stillOf, (scene) => models.has(readScene(scene)));
-    serveDrawings({ piece: (path) => working.answer(path), pane: (path) => panes!.answer(path), still: (id, version, dark) => stills.of(id, version, dark), shape: (id) => (id === SHELF ? 'scene' : studio.get(id).shape), model: (from, name, path) => models.file(from, name, path), html: async (id, version) => (id === SHELF ? kept.text(version) : studio.html(id, version)), kept: (id, name) => studio.kept(id, name), fonts: (id) => lettersOf(studio.get(id).project) });
+    serveDrawings({ piece: (path) => working.answer(path), pane: (path) => panes!.answer(path), concept: conceptAt, still: (id, version, dark) => stills.of(id, version, dark), shape: (id) => (id === SHELF ? 'scene' : studio.get(id).shape), model: (from, name, path) => models.file(from, name, path), html: async (id, version) => (id === SHELF ? kept.text(version) : studio.html(id, version)), kept: (id, name) => studio.kept(id, name), fonts: (id) => lettersOf(studio.get(id).project) });
     createWindow();
     if (bin) win!.once('show', () => void settleIn().catch(() => undefined));
     if (demo) practiceTurns();
     turns.watch();
+    follows?.after();
     setInterval(legsSoon, 60_000).unref();
     setInterval(letRest, 60_000).unref();
+    pulls.start();
     setInterval(() => void letLeave().catch(() => undefined), 60_000).unref();
     setTimeout(backup.daily, 60_000).unref();
     setInterval(backup.daily, 3600_000).unref();

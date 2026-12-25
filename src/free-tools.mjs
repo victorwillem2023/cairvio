@@ -8,7 +8,7 @@ import { runtimeRoot } from './project.mjs';
 
 const FOLDER = join(runtimeRoot, 'templates', 'plugins');
 /** The order in which they are shown. */
-const NAMES = ['blender', 'godot', 'unity', 'unreal', 'scans', 'levels', 'music', 'story'];
+const NAMES = ['blender', 'godot', 'unity', 'unreal', 'scans', 'levels', 'music', 'story', 'characters', 'balance', 'shorts'];
 
 // a program from the Store or a package of Windows stands in WindowsApps as a link that Windows alone can follow
 const isFile = f => { try { return statSync(f).isFile(); } catch { if (basename(dirname(f)) !== 'WindowsApps') return false; } try { return Boolean(lstatSync(f)); } catch { return false; } };
@@ -16,7 +16,7 @@ const onPath = (program, env) => (env.PATH ?? env.Path ?? '').split(delimiter).f
 /** `%ProgramFiles%/Unity` with the folder of this computer in it. Null when it has none. */
 function placed(place, env) {
   let known = true;
-  const path = place.replace(/%(\w+)%/g, (_, k) => { const v = Object.entries(env).find(([n]) => n.toLowerCase() === k.toLowerCase())?.[1]; known &&= Boolean(v); return v ?? ''; });
+  const path = place.replace(/%([\w()]+)%/g, (_, k) => { const v = Object.entries(env).find(([n]) => n.toLowerCase() === k.toLowerCase())?.[1]; known &&= Boolean(v); return v ?? ''; });
   return known ? normalize(path) : null;
 }
 /** A folder counts when something is in it: Windows leaves empty ones behind. `UE_*` is any name that starts so. */

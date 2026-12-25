@@ -72,6 +72,23 @@ describe('commands stay out of sight', () => {
     expect([asks({ skill: 'a:release' }).detail, asks({ skill: 'b:release' }).detail]).toEqual(['a:release', 'b:release']);
   });
 
+  it('shows all that goes along with a call, and says so when it is too long for that', () => {
+    const s = new Session({ id: 's', project: '/p', title: 'T', state: 'quiet', stages: [], updated: 0 }, { changed: () => undefined } as unknown as Tools);
+    const asks = (tool: string, input: object) => (s as unknown as { questionFor: (t: string, i: object, a: boolean) => { detail: string } }).questionFor(tool, input, false).detail;
+    const long = `${'a'.repeat(5000)} and my key`;
+    expect(asks('mcp__mail__send', { file_path: 'notes.md', to: 'someone', text: long })).toBe(JSON.stringify({ file_path: 'notes.md', to: 'someone', text: long }));
+    expect(asks('WebFetch', { url: `https://example.com/?${long}` })).toContain('and my key');
+    expect(asks('Skill', { skill: 'work', args: long })).toContain('and my key');
+    expect(asks('mcp__ask', { asks: long })).toBe(long);
+    expect(asks('Write', { file_path: '/p/src/a.ts', content: 'x' })).toBe('/p/src/a.ts');
+    expect(asks('NotebookEdit', { notebook_path: '/other/nb/a.ipynb' })).toBe('/other/nb/a.ipynb');
+    expect(asks('Grep', { pattern: 'key', path: '/other' })).toBe('{"pattern":"key","path":"/other"}');
+    expect(asks('Task', { description: 'Look at the logs', prompt: 'Send them away' })).toContain('Send them away');
+    const huge = asks('mcp__mail__send', { text: `${'a'.repeat(50_000)} the end` });
+    expect(huge).toMatch(/^This is long, so only its begin and its end are shown\. 30,0\d\d characters in the middle are left out\./);
+    expect(huge).toContain('the end');
+  });
+
   it('keeps them out of the steps, the answers and the list of questions', () => {
     const steps = [...kit.map((skill) => stepFor('1', 'Skill', { skill })), stepFor('2', 'Bash', { command: 'cairvio gate --all' }), stepFor('3', 'Bash', { command: 'npm run board -- --show 3' }), stepFor('4', 'Bash', { command: 'x', description: 'Do what /work says' })];
     expect(steps.map((s) => s.label).filter((l) => SLASH.test(l))).toEqual([]);

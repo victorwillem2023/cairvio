@@ -1,0 +1,25 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "balance",
+  "version": "1.0.0",
+  "description": "A page with the numbers of your game in one table. AI players play hundreds of rounds with them in a minute or two, and you see who wins, how rounds end and where.",
+  "license": "MIT",
+  "extensions": {
+    "com.cairvio": {
+      "title": "Balance",
+      "use": "How hard a game is",
+      "by": "Cairvio",
+      "page": "balance",
+      "needs": [],
+      "untried": "On Windows.",
+      "also": "It works with games made in Godot. The rounds are played on your own computer and use nothing of your Claude or Codex plan.",
+      "when": {
+        "says": "A Godot game has rounds you can win or lose, and you want to know how hard it is.",
+        "words": ["balance", "balancing", "difficulty", "too hard", "too easy", "tower defense", "roguelike", "enemies", "moeilijkheid", "te moeilijk", "te makkelijk", "vijand*"],
+        "notFiles": ["ProjectSettings/ProjectVersion.txt", "*.uproject"],
+        "not": ["work-life balance", "bank balance", "balance sheet", "account balance"],
+        "game": true
+      }
+    }
+  }
+}

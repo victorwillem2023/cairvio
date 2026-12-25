@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "story",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A storyboard for the story of your game, with a page for its characters. Your agent reads both, and the dialogue goes into your game with Ink.",
   "license": "MIT",
   "extensions": {

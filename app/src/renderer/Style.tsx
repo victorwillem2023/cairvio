@@ -3,7 +3,7 @@ import { makeLook, NAME_COLOURS } from '../engine/style-ask';
 import { BLENDS, nameOf, stylesWith, type Mix, type Style, type Tried } from '../shared/style';
 import type { Pointed } from '../shared/types';
 import { Icon } from './Icon';
-import { said } from './Notes';
+import { readPicture, said, type Example } from './Notes';
 import './style.css';
 
 const { cairvio } = window;
@@ -23,6 +23,9 @@ export function StylePanel({ session, busy, page, onSay }: { session: string; bu
   const [bare, setBare] = useState(false);
   const [tried, setTried] = useState<Tried | null>(null);
   const [words, setWords] = useState('');
+  const [picture, setPicture] = useState<Example | null>(null);
+  const [over, setOver] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
   const [making, setMaking] = useState(false);
   const [handing, setHanding] = useState(false);
   const [why, setWhy] = useState('');
@@ -55,12 +58,20 @@ export function StylePanel({ session, busy, page, onSay }: { session: string; bu
   const make = async (from?: string) => {
     setMaking(true); setWhy('');
     try {
-      const s = await cairvio.style.make(session, words, from);
+      const s = await cairvio.style.make(session, words, from, picture?.jpg ? { jpg: picture.jpg, colours: picture.measured.match(/#[\da-f]{6}/g) ?? [] } : undefined);
       const now = await cairvio.style.own();
       if (!here.current) return;
-      setOwn(now); setWords(''); setBare(false);
+      setOwn(now); setWords(''); setPicture(null); setBare(false);
       if (!from) setMix({ styles: [s.id], blend: 0, shape: 0, letters: 0, far: 2 });
     } catch (e) { if (here.current) setWhy(said(e)); } finally { if (here.current) setMaking(false); }
+  };
+  /** A picture that is dropped, pasted or chosen. `all`: what came along with it. */
+  const show = (all: Iterable<File>) => {
+    const f = [...all].find((x) => x.type.startsWith('image/'));
+    if (making) return;
+    setWhy('');
+    if (!f) { setWhy('That isn’t a picture. Make a screenshot of it, and drop that here.'); return; }
+    readPicture(f).then((p) => { if (here.current) setPicture(p); }, (e) => { if (here.current) setWhy(said(e)); });
   };
   const forget = async (id: string) => { setOwn(await cairvio.style.forget(id)); setMix((m) => (m?.styles.includes(id) ? null : m)); };
   const hand = async () => {
@@ -70,6 +81,7 @@ export function StylePanel({ session, busy, page, onSay }: { session: string; bu
   };
 
   const [a, b] = [0, 1].map((i) => all.find((s) => s.id === mix?.styles[i])), mine = [a, b].find((s) => s?.words !== undefined);
+  const ready = Boolean(words.trim() || picture);
   const none = tried !== null && tried.reached < 3;
   const row = (s: Style) => (
     <li key={s.id}>
@@ -102,10 +114,15 @@ export function StylePanel({ session, busy, page, onSay }: { session: string; bu
         )}
         <section>
           <h2>Your own style</h2>
-          <form className="own-style" onSubmit={(e) => { e.preventDefault(); if (words.trim() && !making) void make(); }}>
-            <textarea rows={2} maxLength={300} value={words} disabled={making} onChange={(e) => setWords(e.target.value)} placeholder="Old school console, but psychedelic" aria-label="Say how it should look" />
-            <div className="jumps"><button className="button small" disabled={making || !words.trim()}>{making ? <><span className="spin" />Making it</> : 'Make this style'}</button>
-              {mine && !making && <button type="button" className="button small quiet" disabled={!words.trim()} title="Say what should be different" onClick={() => void make(mine.id)}>Change “{mine.name}”</button>}</div>
+          <form className={`own-style ${over ? 'over' : ''}`} onSubmit={(e) => { e.preventDefault(); if (ready && !making) void make(); }}
+            onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)} onDrop={(e) => { setOver(false); if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); show(e.dataTransfer.files); } }}
+            onPaste={(e) => { if (e.clipboardData.files.length && !e.clipboardData.types.includes('text/plain')) { e.preventDefault(); show(e.clipboardData.files); } }}>
+            <textarea rows={2} maxLength={300} value={words} disabled={making} onChange={(e) => setWords(e.target.value)} placeholder={picture ? 'What you like about it, if you want to say' : 'Old school console, but psychedelic'} aria-label={picture ? 'Say what you like about it' : 'Say how it should look'} />
+            {picture ? <div className="shown">{picture.url && <img src={picture.url} alt="" />}<span className="grow">Only its style is taken over, not what is on it.</span>{!making && <button type="button" className="tool" aria-label="Take the picture away" title="Take the picture away" onClick={() => setPicture(null)}><Icon name="close" size={14} /></button>}</div>
+              : <button type="button" className="show" disabled={making} onClick={() => file.current?.click()}><Icon name="studio" size={15} />Or drop, paste or pick a picture</button>}
+            <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { const all = [...(e.target.files ?? [])]; e.target.value = ''; if (all.length) show(all); }} />
+            <div className="jumps"><button className="button small" disabled={making || !ready}>{making ? <><span className="spin" />{picture ? 'Looking at it' : 'Making it'}</> : 'Make this style'}</button>
+              {mine && !making && <button type="button" className="button small quiet" disabled={!ready} title="Say what should be different" onClick={() => void make(mine.id)}>Change “{mine.name}”</button>}</div>
             <p className="dim">Making one uses a little of your Claude limits. Trying it is free.</p>
           </form>
         </section>

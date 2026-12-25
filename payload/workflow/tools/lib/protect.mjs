@@ -4,17 +4,52 @@ import { inMode } from './standalone.mjs';
 
 export const RULE_NAME = 'main is never deleted or rewritten';
 
+/** Whether another person has to approve a pull request before it lands. A team can say no to that. */
+export const needsApproval = (config) => config?.session?.approval === true || (config?.project?.audience === 'team' && config?.session?.approval !== false);
+
+/** Whether a workflow runs for a pull request: by its own trigger, or by a push to any branch. One that can't be read counts. */
+export function watchesPulls(text) {
+  const lines = String(text).replace(/\r/g, '').split('\n').map((l) => l.replace(/(^|\s)#.*$/, '')).filter((l) => l.trim());
+  const at = lines.findIndex((l) => /^["']?on["']?\s*:/.test(l));
+  if (at < 0) return true;
+  const end = lines.findIndex((l, i) => i > at && /^[^\s-]/.test(l)), on = lines.slice(at, end < 0 ? undefined : end).join('\n');
+  if (/\bpull_request(?:_target)?\b/.test(on)) return true;
+  const push = /(?:^|\n)(\s+)["']?push["']?\s*:([^\n]*(?:\n\1\s+[^\n]*)*)/.exec(on);
+  // "on: push" and "on: [push]" are every branch; with a list of branches or tags only a pattern can hold the session's
+  if (!push) return /\bpush\b/.test(on);
+  return !/\b(?:branches|tags)\s*:/.test(push[2]) || /\*|\bbranches-ignore\s*:/.test(push[2]);
+}
+
+/** What looks at a pull request on GitHub, from the files in its commit: anything at all, and Cairvio's own gate. A rule may only ask for a check that runs. */
+export function checksOf(git, commit) {
+  const files = (git('ls-tree', '--name-only', commit, '.github/workflows/') || '').split('\n').filter((f) => /\.ya?ml$/.test(f) && watchesPulls(git('show', `${commit}:${f}`)));
+  return { any: files.length > 0, gate: files.some((f) => /\/(?:cairvio-)?gate\.ya?ml$/.test(f)) };
+}
+
+const OURS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+/**
+ * Who of the project asks for a change, and who approved this very commit: the last word of each person counts. GitHub's own decision is only there
+ * when a rule asks for reviews, and in a public project anyone can write one.
+ */
+export function reviewsOf({ reviewDecision, reviews, headRefOid }) {
+  const last = new Map();
+  for (const r of reviews ?? []) if (OURS.has(r.authorAssociation) && ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(r.state)) last.set(r.author?.login ?? 'Someone', r);
+  const who = (state) => [...last].filter(([, r]) => r.state === state && (state !== 'APPROVED' || !r.commit?.oid || r.commit.oid === headRefOid)).map(([name]) => name);
+  const asks = who('CHANGES_REQUESTED'), approved = who('APPROVED');
+  return { asks, approved, asked: asks.length > 0 || reviewDecision === 'CHANGES_REQUESTED', ok: reviewDecision === 'APPROVED' || (!reviewDecision && approved.length > 0 && !asks.length) };
+}
+
 /** The body of the GitHub ruleset: the default branch may not be deleted and takes only pushes that add to it (no force push). */
-export function ruleset(flow = 'direct', team = false) {
+export function ruleset(flow = 'direct', team = false, gate = true) {
   const rules = [{ type: 'deletion' }, { type: 'non_fast_forward' }];
   // the pull-request flow: nothing reaches main before the gate passed on GitHub
-  if (flow === 'pr') rules.push({ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'gate' }], strict_required_status_checks_policy: false } });
-  if (flow === 'pr' && team) rules.push({ type: 'pull_request', parameters: {
-    required_approving_review_count: 1, dismiss_stale_reviews_on_push: true, require_code_owner_review: false,
+  if (flow === 'pr' && gate) rules.push({ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'gate' }], strict_required_status_checks_policy: false } });
+  if (flow === 'pr') rules.push({ type: 'pull_request', parameters: {
+    required_approving_review_count: team ? 1 : 0, dismiss_stale_reviews_on_push: team, require_code_owner_review: false,
     require_last_push_approval: false, required_review_thread_resolution: false,
   } });
   return {
-    name: flow === 'pr' ? `${RULE_NAME}, and takes only checked work` + (team ? ' with review' : '') : RULE_NAME, target: 'branch', enforcement: 'active',
+    name: flow === 'pr' ? `${RULE_NAME}, and takes only ${gate ? 'checked work' : 'pull requests'}` + (team ? ' with review' : '') : RULE_NAME, target: 'branch', enforcement: 'active',
     conditions: { ref_name: { include: ['~DEFAULT_BRANCH'], exclude: [] } },
     rules,
   };

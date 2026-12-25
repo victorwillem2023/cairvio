@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, test, vi } from 'vitest';
 import { askings, drawn, extrasIn, readWho, stillMissing } from '../src/engine/asking';
@@ -157,6 +157,9 @@ describe('switching Cairvio on', () => {
   const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...a], { cwd, encoding: 'utf8' });
   /** A stand-in for the command: it says what it would add, and adds that. */
   const cairvio = async (cwd: string, args: string[]) => {
+    // this one works in the person's own folder, and that is the real one here
+    if (args[0] === 'computer') return '';
+    if (cwd === homedir()) throw Error('a test never writes in the real home folder');
     if (args.includes('--found')) throw Error('Unsupported init option: --found'); // as one from before that question says
     if (args.includes('--dry-run')) return JSON.stringify({ corePaths: ['cairvio.json'], optInPaths: ['AGENTS.md'] });
     writeFileSync(join(cwd, 'cairvio.json'), '{}\n');

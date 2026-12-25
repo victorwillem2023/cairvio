@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { saidInPrompt } from '../../payload/workflow/scripts/owner-words.mjs';
 import { asideOf, begunWith, isNews, Packages, practicePackages, TAKE, updatesOf, type World } from '../src/engine/packages';
-import { oneLine } from '../src/main/packages';
+import { handlePackages, oneLine } from '../src/main/packages';
 import type { Update } from '../src/shared/types';
 
 const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...a], { cwd });
@@ -173,6 +173,18 @@ describe('what a press on them does', () => {
   it('comes back for another hole that the same version closes', () => {
     const u: Update = { name: 'a', from: '1.0.0', to: '1.0.1', kind: 'small', closes: 'low', mark: 3 };
     expect(isNews({ ...u, closes: 'critical', mark: 9 }, asideOf(u))).toBe(true);
+  });
+  it('leaves a security hole in sight when the other updates can wait, and the other way around', async () => {
+    const left = async (holes?: boolean) => {
+      const kept = new Map<string, unknown>(), calls: Record<string, (...a: never[]) => unknown> = {};
+      const store = { aside: (_p: string, id: string) => kept.get(id), setAside: (_p: string, id: string, a: unknown) => kept.set(id, a) };
+      handlePackages((name, run) => { calls[name] = run as never; }, { store: () => store as never, demo: true, bare: () => false, known: (p) => p, here: async () => ({}), start: () => '' });
+      await calls['packages-later']!('p' as never, holes as never);
+      return (await calls.packages!('p' as never) as Update[]).map((u) => u.name);
+    };
+    expect(await left(false)).toEqual(['tiny-server']);
+    expect(await left(true)).toEqual(['route-engine', 'map-view', 'react', 'vite', 'chart-kit']);
+    expect(await left()).toEqual([]);
   });
   it('is one line among what was set aside', () => {
     expect(oneLine([{ id: 'map', at: 1 }, { id: 'package a', at: 2 }, { id: 'package big b', at: 3 }])).toEqual([{ id: 'map', at: 1 }, { id: 'package ', at: 3 }]);

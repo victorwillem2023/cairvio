@@ -1,4 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
+import boat from './practice-boat.mjs?raw';
 import { dirname, join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
@@ -28,6 +29,19 @@ export function offerInPractice(options: Options) {
   if (!folder) return;
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, CARDS_FILE), JSON.stringify([TRIP]));
+}
+
+const LATER = [
+  [/save (?:a|my) route/i, { title: 'Save a route for later', show: [{ text: 'You keep a route you like, and find it back in a list.' }], button: 'board', kind: 'feature', asked: true, on: 'this' }],
+  [/share (?:a|my) list/i, { title: 'Share your list of routes', show: [{ text: 'A friend opens your saved routes with a link.' }], button: 'board', kind: 'feature', asked: true, on: 'Save a route for later' }],
+] as const;
+/** The practice agent is asked for something new in the middle of a card, and gives it a card of its own. */
+export function followInPractice(options: Options, text: string): boolean {
+  const folder = options.additionalDirectories?.[0], card = LATER.find(([asks]) => asks.test(text))?.[1];
+  if (!folder || !card) return false;
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, CARDS_FILE), JSON.stringify([card]));
+  return true;
 }
 
 const chunk = (kind: string, data: Buffer) => { const body = Buffer.concat([Buffer.from(kind), data]), out = Buffer.alloc(body.length + 8); out.writeUInt32BE(data.length); body.copy(out, 4); out.writeUInt32BE(crc32(body), body.length + 4); return out; };
@@ -124,3 +138,13 @@ export const POSTERS = [
   { name: 'One big number', idea: 'The distance is what people decide on.', html: poster(`<p class="big" data-part="Distance">12.4</p><p class="km">km through the woods of Bruges</p>${map}<p class="soft" data-part="Start point">Starts at the station</p>`, '.big { padding: 60px 80px 0; font-size: 460px; font-weight: 700; line-height: .9; letter-spacing: -.05em; color: var(--go); } .km { padding: 0 92px; font-size: 54px; } svg { width: 1000px; height: 1000px; margin: 20px auto 0; } .soft { padding: 0 92px; }') },
   { name: 'Like a signpost', idea: 'It hangs well next to a road sign.', html: poster(`<header data-part="Title"><h1>Forest loop</h1><p data-part="Distance">12.4 km, 1 h 08</p></header>${map}<p class="soft" data-part="Start point">Starts at the station of Bruges</p>`, 'header { padding: 90px; background: var(--go); color: var(--paper); } header p { margin-top: 24px; font-size: 62px; } svg { margin-top: -20px; } .soft { position: absolute; left: 92px; bottom: 70px; }') },
 ];
+
+/** One idea in three ways: a boat to steer, that can go on in another way while it sails. */
+export function waysInPractice(options: Options) {
+  const folder = options.additionalDirectories?.[0];
+  if (!folder) return;
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'boat.js'), boat);
+  const ways: [string, string, string[]][] = [['Turn the rudder', 'The boat listens, a little late.', ['The weight of the turn', 'It always listens']], ['Pull and let go', 'One pull, and you glide.', ['This long glide', 'The pull before I let go']], ['Catch the wind', 'You don’t steer. You wait for the right moment.', ['Waiting for the gust', 'Drifting with the water']]];
+  writeFileSync(join(folder, CARDS_FILE), JSON.stringify([{ title: 'Which boat feels right?', show: [{ choose: 'Steering', from: ways.map(([name, says, likes]) => ({ name, says, likes, try: 'boat.js' })) }], button: 'answer' }]));
+}

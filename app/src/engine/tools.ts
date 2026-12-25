@@ -1,8 +1,10 @@
+import type { Since } from './since';
 import type { Options, Query, SDKMessage, SDKRateLimitInfo, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Agent, Around, Changes, Effect, Effort, Example, LooseRule, Model, Pace, Point, Promised, Proof, Reach, Remark, Reuse, Reviewer, SessionInfo, SpikeNote, SpikePlace, Spot, TryTest, Wanted, Guarded, Who } from '../shared/types';
 import type { Fact } from './reader';
 import type { Watched } from './guards';
 import type { Pair } from './replay';
+import type { PullTools } from './pulls';
 import type { Found } from './reuse';
 import type { Shown } from './seen';
 import type { Line } from './timeline';
@@ -11,9 +13,11 @@ import type { Toolbox } from './toolbox';
 export type AgentQuery = (p: { prompt: AsyncIterable<SDKUserMessage>; options?: Options }) => Pick<Query, 'interrupt'> & Partial<Pick<Query, 'setPermissionMode' | 'setModel' | 'supportedModels' | 'setMcpServers' | 'applyFlagSettings'>> & { /** Changes the thinking level for later turns. */ setEffort?: (effort?: Effort) => Promise<void>; /** Not in its types yet: takes a message back that it didn't read. */ cancelAsyncMessage?: (id: string) => Promise<boolean> } & AsyncIterable<SDKMessage>;
 
 /** What the other agent looks with. `since`: the change it saw last, and what it said about it then. */
-export interface Beside { promises: Promised[]; still: string[]; since?: { tree: string; base?: string; remarks: Remark[] }; signal: AbortSignal }
+export interface Beside { promises: Promised[]; still: string[]; known: string[]; since?: { tree: string; base?: string; remarks: Remark[] }; signal: AbortSignal }
 
 export interface Tools<S> {
+  /** How work gets on main here, and what GitHub says about a pull request. */
+  pulls?: PullTools;
   /** Whether the person has a list of who does what. */
   listed?: () => boolean;
   /** Why no agent may write this file now: it is open in a real program. */
@@ -21,14 +25,15 @@ export interface Tools<S> {
   /** What the person took back in a real program since this agent last heard of that. Told once. */
   tookBack?: (session: string) => string | null;
   query: AgentQuery;
+  /** Everything the agent says and does, as it comes. */
+  heard?: (session: string, m: SDKMessage) => void;
   history: (agentId: string, project: string) => Promise<Line[]>;
   /** Opens the agent in a terminal of the person's own, in the project. */
   terminal?: (info: SessionInfo) => void;
-  /** Approves an architecture proposal or accepts loosened rules directly from the Cairvio window. */
-  approveArch?: (project: string, proposal: number) => void;
-  acceptLoosened?: (project: string, topic?: string) => Promise<void>;
-  /** Whether the project ships via PRs instead of direct commits to main, and starting a card in its own session. */
-  usesPr?: (project: string) => boolean;
+  /** Approves a proposal for the map, or accepts looser rules, after a press of the person. They see first what they say yes to: false when they said no, `none` when there was nothing to accept anymore. */
+  approveArch?: (project: string, proposal: number, topic?: string) => Promise<boolean>;
+  acceptLoosened?: (project: string, topic?: string) => Promise<boolean | 'none'>;
+  /** Starts a card in a session of its own. */
   startCard?: (project: string, card: number) => Promise<void>;
   /** Opens the agent's own sign-in page; true when the person is signed in afterwards. */
   signIn: () => Promise<boolean>;
@@ -39,6 +44,8 @@ export interface Tools<S> {
   shelve?: (session: string, id: string, src: string) => void;
   /** What a session's folder changed since it left main; null when there is nothing to see. */
   look?: (project: string, topic: string, touches: string[]) => Promise<Changes | null>;
+  /** Which files of a change were written after this moment, by whoever it was. */
+  since?: (project: string, c: Changes, at: number) => Promise<Since>;
   /** The note of a spike, and whether its try-out code is still there. */
   spike?: (project: string, topic: string, was?: SpikePlace) => Promise<{ note?: SpikeNote; folder: boolean; place?: SpikePlace }>;
   /** Reads the change back and lays it beside what was asked. */
@@ -91,6 +98,8 @@ export interface Tools<S> {
   weigh?: (project: string, changes: Changes) => Promise<Effect | null>;
   /** Builds the app and times its pages, when Cairvio says that is due. It can take minutes. */
   pace?: (project: string, changes: Changes, due: Proof['timed'], on: () => boolean) => Promise<Pace | null>;
+  /** Runs the final check beside the hand-over, so it is ready when the person is. It costs nothing of the plan, and gives way to other work. */
+  ahead?: (project: string, changes: Changes) => Promise<void>;
   /** What the person set aside about the project's code, over all its sessions. Without it no warning is brought up. */
   quiet?: { has: (project: string, spot: Spot) => boolean; keep: (project: string, spot: Spot) => void };
   around?: (project: string, path: string) => Promise<Around | null>;

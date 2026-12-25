@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { createSdkMcpServer, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { theirs } from '../engine/trying';
-import { BOUNDARY, report, USE_HINT } from '../engine/using';
+import { BOUNDARY, ownErrors, report, USE_HINT } from '../engine/using';
 import { wayOf } from '../engine/workshop';
 import type { SessionInfo } from '../shared/types';
 import { isSecret, markUsed, useFault, useSays, type Used, type UseStep } from '../shared/using';
@@ -151,7 +151,7 @@ export function handleUsing(handle: Handle, w: With) {
       const save = () => {
         // where the app would send something, or stood elsewhere, doing it again in the person's own app could do something else than they saw
         const from = began.get(c), did = c.done.slice(0, firstStop(c.done)), can = !c.sends && c.near === 'same' && from !== undefined && did.length > 0;
-        return kept.end({ kind: 'use', page: pathOf(c.page.getURL()), steps, ...(shot ? { shot } : {}), held, errors: c.errors.length - errors, near: c.near, can }, can ? did : [], from);
+        return kept.end({ kind: 'use', page: pathOf(c.page.getURL()), steps, ...(shot ? { shot } : {}), held, errors: ownErrors(c.errors.slice(errors), c.held.length + c.early.length > 0).length, near: c.near, can }, can ? did : [], from);
       };
       await save();
       // an app that saves by itself does that a second or more after the last key

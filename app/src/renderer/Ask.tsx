@@ -46,7 +46,8 @@ export function Ask({ q, session, onAnswer }: { q: Question; session: string; on
 function AskOne({ q, onAnswer }: { q: Question; onAnswer: (keys: string[]) => void }) {
   const [picked, setPicked] = useState<string[]>([]);
   const many = q.kind === 'pick' && q.many;
-  const tall = q.kind === 'pick' || (q.kind === 'reply' && q.choices.some((c) => c.label.length > 24));
+  // room for a text under an answer, or for a whole sentence; a few words are a button
+  const tall = q.kind === 'pick' || (q.kind === 'reply' && q.choices.some((c) => c.hint || c.label.length > 40));
   const press = (key: string) => {
     if (many) setPicked((p) => (p.includes(key) ? p.filter((k) => k !== key) : [...p, key]));
     else onAnswer([key]);

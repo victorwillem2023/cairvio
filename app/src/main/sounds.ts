@@ -1,0 +1,35 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { bytesOf, keepSounds, putSound, renderer, soundsIn, toOffers, type SoundMaker } from '../engine/sounds';
+import type { Offer, Song } from '../shared/sounds';
+
+type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
+
+/** The sounds of a game: files in the project that the person hears and picks here. `folder`: the Music plugin as Cairvio brings it. */
+export function handleSounds(handle: Handle, { folder, maker, known, mayChange }: {
+  folder: string; maker: (rules: () => string) => SoundMaker; known: (project: string) => string; mayChange: (project: string) => string;
+}) {
+  const script = join(folder, 'tune.mjs'), render = renderer(script);
+  const makes = maker(() => readFileSync(join(dirname(script), 'SKILL.md'), 'utf8'));
+  /** The same question twice at once is one question: it costs some of the person's plan. */
+  const asked = new Map<string, Promise<Offer[]>>();
+
+  /** One change at a time in a project: the next one looks at what this one made. */
+  const last = new Map<string, Promise<unknown>>();
+  const inTurn = <T>(project: string, run: () => Promise<T>): Promise<T> => { const now = (last.get(project) ?? Promise.resolve()).then(run, run); last.set(project, now); return now; };
+
+  handle('sounds', (project: string) => soundsIn(known(project)));
+  handle('sounds-hear', (project: string, name: string) => bytesOf(known(project), String(name)));
+  handle('sounds-three', (project: string, words: string, loop: boolean) => {
+    const what = String(words ?? '').trim().slice(0, 1000), key = JSON.stringify([known(project), what, loop]);
+    if (!what) throw Error('Say in a few words what you hear.');
+    const now = asked.get(key) ?? (async () => toOffers(await makes.three(project, what, loop === true), loop === true, render))().finally(() => asked.delete(key));
+    asked.set(key, now);
+    return now;
+  });
+  handle('sounds-keep', (project: string, name: string, song: Song) => inTurn(mayChange(project), async () => { await putSound(project, String(name), song, render); return soundsIn(project); }));
+  handle('sounds-loud', (project: string, name: string, loud: number) => inTurn(mayChange(project), async () => { await putSound(project, String(name), Number(loud), render); return soundsIn(project); }));
+  const leave = (project: string) => inTurn(mayChange(project), () => keepSounds(project, render));
+  handle('sounds-leave', leave);
+  return { leave };
+}

@@ -94,8 +94,10 @@ describe('something that is there already, or made in an editor', () => {
     now.gone = true;
     expect(drawThrough(box, 'sprite', 'A knight')).toContain('being drawn');
     now.gone = false;
+    s.info.said = 'A knight';
     s.drawn('v1', ['/notes/sheet.png']);
     expect(s.info.concepts).toMatchObject({ picked: 'v1' });
+    expect(s.info.said).toBe('');
     expect(drawThrough(box, 'scene', 'A cave')).toContain('being drawn');
     end();
     await expect.poll(() => sent.at(-1)).toContain('/notes/sheet.png');

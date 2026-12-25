@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Drifted, Effect, Neighbour } from '../shared/types';
+import { gotWorse, meaning } from '../shared/ending';
 import { Icon } from './Icon';
 
 const ROW = 34, TALL = 26, SHOWN = 5;
@@ -54,28 +55,43 @@ const SAYS = {
   simpler: ['green', 'ok', 'Simpler than before'], tangled: ['amber', 'alert', 'More tangled than before'], mixed: ['amber', 'alert', 'Some simpler, some more tangled'], same: ['dim', 'ok', 'As simple as it was'],
 } as const;
 
-/** What the change did to the shape of the code, measured before and after it. */
-export function EffectCard({ effect }: { effect: Effect }) {
+/**
+ * What the change did to the shape of the code, measured before and after it. When something got worse it says what that means; otherwise
+ * it is one quiet line. `tidied`: the agent was asked once to solve it. `past`: it is committed, so nothing is asked.
+ */
+export function EffectCard({ effect, tidied = false, past = false }: { effect: Effect; tidied?: boolean; past?: boolean }) {
   const [tone, icon, says] = SAYS[effect.result];
   const { usedBy, parts, links, moved } = effect;
-  const worse = effect.result === 'tangled' || effect.result === 'mixed';
-  const [all, setAll] = useState(worse);
+  const warns = gotWorse(effect) && !past;
+  const [all, setAll] = useState(false);
+  const up = moved.filter((m) => m.after > m.before), down = moved.filter((m) => m.after < m.before);
   const fresh = [...new Map(links.map((l) => [l.to, { name: l.to, files: [], fresh: true }])).values()].filter((l) => !parts.includes(l.name));
+  const numbers = (list: Effect['moved'], explained: boolean) => list.length > 0 && (
+    <ul className="moves">{list.map((m) => (
+      <li key={m.what} title={m.where.join('\n')}>
+        <span>{m.what}</span><span className="dim">{m.before}</span><Icon name="right" size={14} /><strong className={m.after > m.before ? 'amber' : 'green'}>{m.after}</strong>
+        {m.where.length > 0 && <small>{m.where.slice(0, 2).join(', ')}{m.where.length > 2 ? ` and ${m.where.length - 2} more` : ''}</small>}
+        {explained && meaning(m.what) && <p className="soft">{meaning(m.what)}</p>}
+      </li>
+    ))}</ul>
+  );
+  const picture = <>
+    {links.length > 0 && <ul className="moves">{links.slice(0, 6).map((l) => <li key={`${l.from} ${l.to}`}><span>New link</span>{l.from}<Icon name="right" size={14} />{l.to}</li>)}{links.length > 6 && <li className="dim">and {links.length - 6} more new links</li>}</ul>}
+    {(usedBy.length > 0 || fresh.length > 0) && <div className="weave"><Web left={usedBy} middle={parts} right={fresh} labels={['Uses what changed', 'What changed', 'New link']} /></div>}
+  </>;
+  if (!warns) return (
+    <li className="report">
+      <button className="head" aria-expanded={all} onClick={() => setAll(!all)}><span className="name">How your code hangs together</span><span className={`${past ? 'dim' : tone} mark`}><Icon name={icon} size={14} />{says}</span><span className={all ? 'flip' : ''}><Icon name="down" size={14} /></span></button>
+      {all && <>{numbers(moved, false)}{picture}</>}
+    </li>
+  );
   return (
-    <li className={`report ${worse ? 'open' : ''}`}>
-      <button className="head" aria-expanded={all} onClick={() => setAll(!all)}><span className="name">How your code hangs together</span><span className={`${tone} mark`}><Icon name={icon} size={14} />{says}</span><span className={all ? 'flip' : ''}><Icon name="down" size={14} /></span></button>
-      {all && <>
-      {moved.length > 0 && (
-        <ul className="moves">{moved.map((m) => (
-          <li key={m.what} title={m.where.join('\n')}>
-            <span>{m.what}</span><span className="dim">{m.before}</span><Icon name="right" size={14} /><strong className={m.after > m.before ? 'amber' : 'green'}>{m.after}</strong>
-            {m.where.length > 0 && <small>{m.where.slice(0, 2).join(', ')}{m.where.length > 2 ? ` and ${m.where.length - 2} more` : ''}</small>}
-          </li>
-        ))}</ul>
-      )}
-      {links.length > 0 && <ul className="moves">{links.slice(0, 6).map((l) => <li key={`${l.from} ${l.to}`}><span>New link</span>{l.from}<Icon name="right" size={14} />{l.to}</li>)}{links.length > 6 && <li className="dim">and {links.length - 6} more new links</li>}</ul>}
-      {(usedBy.length > 0 || fresh.length > 0) && <div className="weave"><Web left={usedBy} middle={parts} right={fresh} labels={['Uses what changed', 'What changed', 'New link']} /></div>}
-      </>}
+    <li className="report harder" data-row="shape">
+      <div className="head"><span className="amber"><Icon name="alert" /></span><span className="name">{down.length ? 'Part of your code got harder to follow' : 'Your code got harder to follow'}</span></div>
+      <p className="soft">This is about the code behind your app, not about whether the app works. The next change here can take longer and go wrong sooner.{tidied && ' The agent was already asked once to tidy this work up.'}</p>
+      {numbers(up, true)}
+      {down.length > 0 && <><p className="soft">This got simpler:</p>{numbers(down, false)}</>}
+      {picture}
     </li>
   );
 }

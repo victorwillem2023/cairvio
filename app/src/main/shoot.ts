@@ -1,6 +1,6 @@
 import { BrowserWindow, nativeImage } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { apart, sheet } from '../engine/seen';
+import { apart, evened, sheet } from '../engine/seen';
 import type { TryRun, TryStep, TryTest } from '../shared/types';
 import { drive } from './drive';
 import { asksFew, OVERLAY, placeOf } from './live';
@@ -12,7 +12,7 @@ export const soon = (shot: Promise<Electron.NativeImage>) => Promise.race([shot.
 
 /** Small enough to compare fast, and to leave out what saving a picture does to its colours. */
 const points = (shot: Electron.NativeImage) => { const { width, height } = shot.getSize(); return shot.resize({ width: 640, height: Math.round((640 * height) / width) }).toBitmap(); };
-export const differs = (a: Electron.NativeImage, b: Electron.NativeImage) => apart(points(a), points(b));
+export const differs = (a: Electron.NativeImage, b: Electron.NativeImage) => apart(...evened(points(a), points(b), 640 * 4));
 
 /** More points than this in under half a second: something on the page moves, and not only a small wheel that turns. */
 const MOVES = 500;

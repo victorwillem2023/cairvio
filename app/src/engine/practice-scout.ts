@@ -11,6 +11,7 @@ export const practiceScout = (pace = 900): Scout => async (asked, on, signal) =>
       { name: 'Example planner', link: 'https://example.com/planner', price: 'Free, then €3 a month', near: 'Plans a week of dinners', good: 'A week is filled in two minutes.', bad: 'Only one person can change the plan.' },
       { name: 'Example recipes', link: 'https://example.org/recipes', price: '€20 once', near: 'Makes a shopping list from meals', good: 'The list sorts itself by shop.', bad: 'You have to type every recipe yourself.' },
       { name: 'Example calendar', link: 'https://example.net/calendar', price: '', near: 'What many houses use now', good: 'Everyone has it already.', bad: '', unopened: true },
+      { name: 'Example kitchen', link: 'https://store.steampowered.com/app/1/', price: '€10 once', near: 'A game about cooking in turns', good: 'Cooking together makes people laugh.', bad: 'It gets the same after a week.' },
     ],
     gaps: ['Practice searches nothing, so all of this is made up.', 'Apps in other languages than English.'],
     verdicts: {

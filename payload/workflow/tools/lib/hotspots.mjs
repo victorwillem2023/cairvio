@@ -25,7 +25,7 @@ export function churn(log) {
 
 /**
  * The suggestions, best first: [{ kind, principle, what, files, score }]. `changes`: churn(); `baseline`: the gate's
- * (sizes { file: lines }, functions { "file|name": lines } or [..], untested [file], cycles [[file]]); `bugs`: open bug cards
+ * (sizes { file: lines }, functions { "file:name": lines } or [..], untested [file], cycles [[file]]); `bugs`: open bug cards
  * with their area; `flaky`: the flaky list's files; `hard`: lib/shipped.mjs hardFiles(); `fixes`: fixStreaks(). At most `n`.
  */
 export function hotspots({ changes = new Map(), baseline = {}, bugs = [], flaky = [], hard = [], fixes = [], back = null, days = 90, n = 6 } = {}) {
@@ -33,7 +33,7 @@ export function hotspots({ changes = new Map(), baseline = {}, bugs = [], flaky 
   const sizes = baseline.sizes ?? {};
   const fnFiles = new Map();
   for (const k of Array.isArray(baseline.functions) ? baseline.functions : Object.keys(baseline.functions ?? {})) {
-    const f = String(k).split('|')[0];
+    const f = String(k).slice(0, String(k).lastIndexOf(':'));
     fnFiles.set(f, (fnFiles.get(f) ?? 0) + 1);
   }
   const hot = [...changes].filter(([f, c]) => c >= 3 && (sizes[f] || fnFiles.get(f))).map(([f, c]) => ({ f, c, score: c * ((sizes[f] ? sizes[f] / 100 : 0) + (fnFiles.get(f) ?? 0)) }))

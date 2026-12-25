@@ -15,6 +15,7 @@ import { Icon } from './Icon';
 import { Brand } from './Brand';
 import { Ideas } from './Ideas';
 import { Nearby, Opening } from './Nearby';
+import { Opened } from './Opened';
 import { ProjectPage } from './ProjectPage';
 import { Scripts } from './Scripts';
 import { Session } from './Session';
@@ -24,11 +25,16 @@ import { placesIn, Sidebar, type Where } from './Sidebar';
 import { opensOn, wasOn } from './where';
 import { Along, Say } from './Say';
 import { Start } from './Start';
-import { Begin, QuickStart } from './First';
+import { QuickStart } from './First';
+import { NewProject } from './NewProject';
+import { isLoose } from '../shared/storm';
 import { isPlaying, isSettled } from '../shared/quick';
 import { Storm } from './Storm';
 import { Studio } from './Studio';
+import { Cast } from './Cast';
+import { Sounds } from './Sounds';
 import { Tale } from './Tale';
+import { Balance } from './Balance';
 import { silent } from './twice';
 
 const { cairvio } = window;
@@ -57,7 +63,7 @@ export function App() {
   const [view, setView] = useState<SessionView | null>(null);
 
   const [starts, setStarts] = useState<Started[]>([]);
-  /** A project that isn't made yet, or `new` for one that has no first sentence yet. */
+  /** A project that isn't made yet, `new` for one that has no first sentence yet, or the ideas board it can start from. */
   const [unmade, setUnmade] = useState<string | null>(null);
 
   useEffect(() => {
@@ -258,7 +264,7 @@ export function App() {
         <p>Pick a project you have, or start one with a few questions.</p>
         <Nearby onOpen={addProject} />
         <div className="choices"><button className="button" onClick={() => void addProject()}>Choose a folder</button><button className="button" onClick={() => setUnmade(waiting[0]?.id ?? 'new')}>Start a new one</button>{bin.length > 0 && <button className="button quiet" onClick={() => setAsking('bin')}><Icon name="bin" />Bin</button>}</div>
-        {bins}
+        {bins}<Opened ready={false} />
       </main>
     );
   }
@@ -270,6 +276,8 @@ export function App() {
   const family = !unmade && linked.some((l) => l.path === path) ? linked : [];
   const visitPlace = (p: Where) => { setOpenId(null); setPage(null); setDrawn(null); setDrawnIn(null); setKind(null); setSettingsAt('general'); setPlace(p); setVisit((n) => n + 1); };
   const says = !openId && !unmade && SAYS.includes(place) && !(open && isPlaying(open));
+  /** Opens a page of the docs of a project, also of a part that was never opened here. */
+  const openPage = (at: string, p: string) => { const to = (all = projects) => { arrive(at, all); visitPlace('docs'); setOf(at); setPage(p); }; if (projects.some((x) => x.path === at)) to(); else void cairvio.projects().then((l) => { setProjects(l); to(l); }); };
   const toProject = () => visitPlace('project');
   const toAgents = () => { visitPlace('settings'); setSettingsAt('agents'); };
   return (
@@ -278,8 +286,9 @@ export function App() {
         projects={projects.map(named)} project={named(project)} unmade={waiting} start={open} onStart={(id) => { setOpenId(null); setUnmade(id ?? 'new'); setPlace('start'); }} linked={family} under={under} whole={all} onWhole={() => { if (top) go(top, undefined, true); }} onLinked={openLinked} sessions={sessions} openId={openId}
         onProject={go} onAdd={() => setOpening(true)} onThrow={() => setAsking('throw')} binned={bin.length} onBin={() => setAsking('bin')} onOpen={(id) => { if (id) show(id); else { // back from a session in one part, to the board of all of them
           if (whole && top && path !== top) go(top); setOpenId(null); setPlace('board'); setVisit((n) => n + 1); } }}
-        onShut={(id) => void close(id)} place={place} onPlace={visitPlace} onFind={() => setFinding(true)} onOwn={() => void own()}
+        onPage={openPage} onShut={(id) => void close(id)} place={place} onPlace={visitPlace} onFind={() => setFinding(true)} onOwn={() => void own()}
       />
+      <Opened ready={sessions.length > 0} onTalk={show} />
       {!ownWhy && unsaved && <p className="notice over" role="alert"><span>Cairvio can’t save your list of projects and sessions. Another program, or the folder protection of Windows, keeps this file shut: {unsaved}. Keep Cairvio open until that is over, or what is new in the list is lost.</span><button className="tool" aria-label="Close" onClick={() => setUnsaved('')}><Icon name="close" size={14} /></button></p>}
       {ownWhy && <p className="notice over" role="alert">{ownWhy}<button className="tool" aria-label="Close" onClick={() => setOwnWhy('')}><Icon name="close" size={14} /></button></p>}
       {bins}
@@ -290,12 +299,15 @@ export function App() {
       {finding && <Find pages={pages} project={project} projects={projects.map(named)} linked={family} sessions={sessions} onClose={() => setFinding(false)} onSession={show} onPlace={visitPlace} onProject={go} onPage={(p) => { visitPlace('docs'); setPage(p); }} />}
       <div className={says ? 'place' : 'place bare'}>
       <Boundary at={`${openId} ${unmade} ${project.path} ${place} ${visit}`} onBack={() => visitPlace('board')}>
-        {openId ? (view && <Session key={view.id} view={view} start={starts.find((s) => s.id === view.first?.start)} onStart={() => visitPlace('start')} onThrow={() => setAsking('throw')} appOpen={withApp === view.id} sessions={sessions} linked={family} onSession={show} home={projects.find((p) => p.path === view.project)?.name ?? 'your project'} onHome={toProject} onShut={() => void close(view.id)} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); setDrawnIn(view.id); }} onStudio={(k) => { visitPlace('studio'); setKind(k); }} onChecks={() => { visitPlace('settings'); setSettingsAt('checks'); }} onAgents={toAgents} uses={projects.some((p) => p.path === view.project && p.cairvio)} />)
-          : unmade && !begun ? <Begin onBegun={setUnmade} />
-          : start && (open ? unmade || place === 'start' : place === 'start') ? start.quick ? <QuickStart key={start.id} s={start} project={project} sessions={sessions} onAgents={toAgents} onSession={(id) => { setPlace('board'); show(id); }} onThrow={() => { if (start.path) setAsking('throw'); else void cairvio.starting.drop(start.id).then(() => { setUnmade(null); setPlace('board'); }, () => undefined); }} /> : <Start onAgents={toAgents} key={start.id} s={start} project={project} onSession={(id) => { setPlace('board'); setOpenId(id); }} onGone={() => { setUnmade(null); setPlace('board'); }} />
+        {openId ? (view && <Session key={view.id} view={view} start={starts.find((s) => s.id === view.first?.start)} onStart={() => visitPlace('start')} onThrow={() => setAsking('throw')} appOpen={withApp === view.id} sessions={sessions} linked={family} onSession={show} home={projects.find((p) => p.path === view.project)?.name ?? 'your project'} onHome={toProject} onBoard={() => visitPlace('board')} onShut={() => void close(view.id)} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); setDrawnIn(view.id); }} onStudio={(k) => { visitPlace('studio'); setKind(k); }} onChecks={() => { visitPlace('settings'); setSettingsAt('checks'); }} onAgents={toAgents} uses={projects.some((p) => p.path === view.project && p.cairvio)} />)
+          : unmade && !begun ? <NewProject key={unmade} at={unmade} onBegun={setUnmade} />
+          : start && (open ? unmade || place === 'start' : place === 'start') ? start.quick ? <QuickStart key={start.id} s={start} project={project} sessions={sessions} onAgents={toAgents} onSession={(id) => { setPlace('board'); show(id); }} onThrow={() => { if (start.path) setAsking('throw'); else void cairvio.starting.drop(start.id).then(() => { setUnmade(null); setPlace('board'); }, () => undefined); }} /> : <Start onAgents={toAgents} onBoard={(key) => { if (isLoose(key)) setUnmade(key); else { setUnmade(null); visitPlace('storm'); } }} key={start.id} s={start} project={project} onSession={(id) => { setPlace('board'); setOpenId(id); }} onGone={() => { setUnmade(null); setPlace('board'); }} />
           : place === 'studio' ? <Studio key={`${project.path} ${visit}`} project={project} first={drawn} kind={kind} onSession={setOpenId} onBack={drawnIn && sessions.some((s) => s.id === drawnIn) ? () => { setWithApp(drawnIn); show(drawnIn); } : undefined} />
           : place === 'brand' ? <Brand key={`${project.path} ${visit}`} project={project} onBack={toProject} onSession={setOpenId} />
-          : place === 'story' ? <Tale key={project.path} project={project} onBack={toProject} onBoard={() => visitPlace('board')} />
+          : place === 'characters' ? <Cast key={project.path} project={project} onBack={toProject} onBoard={() => visitPlace('board')} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} />
+          : place === 'story' ? <Tale key={project.path} project={project} sounds={pages.includes('sounds')} onBack={toProject} onBoard={() => visitPlace('board')} />
+          : place === 'sounds' ? <Sounds key={project.path} project={project} onBack={toProject} onStory={pages.includes('story') ? () => visitPlace('story') : undefined} />
+          : place === 'balance' ? <Balance key={project.path} project={project} onBack={toProject} onSession={setOpenId} />
           : place === 'ideas' ? <Ideas key={`${project.path} ${visit}`} project={project} onBack={toProject} onSession={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} />
           : place === 'architecture' ? <Architecture key={`${project.path} ${visit}`} project={project} start={start} linked={family} onLinked={openLinked} onSession={setOpenId} onBack={toProject} />
           : place === 'project' ? <ProjectPage key={`${project.path} ${visit}`} project={named(project)} start={start} places={placesIn(project, open, pages)} linked={!project.path || looked === project.path || family.length ? family : null} whole={all} sessions={family.length ? inSight(sessions, project.path, family) : here} onPlace={visitPlace} onOpen={setOpenId} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} />

@@ -37,7 +37,7 @@ test('an address is kept without a name or password, and what git cannot send to
 
 test('a project on this computer gets an address and loses it again, and its cards stay on its own board', t => {
   const p = place(t);
-  assert.deepEqual(p.now(), { code: { value: 'here', name: 'this computer' }, cards: 'cairvio' });
+  assert.deepEqual(p.now(), { code: { value: 'here', name: 'this computer' }, cards: 'cairvio', work: { by: 'main', approval: false } });
   assert.equal(p.cli('code', '--to', 'https://github.com/me/app').status, 0);
   assert.equal(p.git('remote', 'get-url', 'origin'), 'https://github.com/me/app');
   assert.equal(p.repo(), 'me/app');
@@ -60,7 +60,7 @@ test('when the board on GitHub cannot be made, everything is as it was', t => {
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /board on GitHub could not be made/);
   assert.equal(p.text(), before);
-  assert.deepEqual(p.now(), { code: { value: 'gitlab', name: 'GitLab', address: 'https://gitlab.com/me/app' }, cards: 'cairvio' });
+  assert.deepEqual(p.now(), { code: { value: 'gitlab', name: 'GitLab', address: 'https://gitlab.com/me/app' }, cards: 'cairvio', work: { by: 'main', approval: false } });
 });
 
 test('cards on GitHub stay in their own repo, wherever the code goes', t => {
@@ -92,6 +92,37 @@ test('a failed one gives back an unmade choice, and what git fetched', t => {
   assert.equal(p.git('config', 'branch.main.remote'), 'origin');
   assert.equal(p.cli('code', '--to', 'git@github.com:me/a.git').status, 0);
   assert.equal(p.git('rev-parse', 'origin/main'), p.git('rev-parse', 'main'), 'another way into the same project keeps it too');
+});
+
+test('finished work goes through a pull request when the person says so, and only on GitHub', t => {
+  const p = place(t), doc = () => JSON.parse(readFileSync(join(p.dir, 'app/cairvio.json'), 'utf8'));
+  const none = p.cli('code', '--work', 'pull-request');
+  assert.notEqual(none.status, 0);
+  assert.match(none.stderr, /when the code goes to GitHub/);
+  assert.equal(p.cli('code', '--to', 'https://github.com/me/a', '--cards', 'cairvio', '--commit').status, 0);
+  const on = p.cli('code', '--work', 'pull-request', '--approval', 'yes', '--commit');
+  assert.equal(on.status, 0, on.stderr);
+  assert.deepEqual(p.now().work, { by: 'pr', approval: true });
+  assert.deepEqual([doc().session, p.git('status', '--porcelain'), p.git('log', '-1', '--format=%s')], [{ flow: 'pr', approval: true }, '', 'Work through pull requests']);
+  assert.match(p.cli('session', '--push').stderr, /works with pull requests/);
+  for (const bad of [['--work'], ['--work', 'x'], ['--work', 'main', '--approval', 'maybe'], ['--work', 'main', '--to', 'x']]) assert.match(p.cli('code', ...bad).stderr, /Usage/);
+  assert.equal(p.cli('code', '--work', 'main', '--commit').status, 0);
+  assert.equal(doc().session, undefined);
+  // the guard before a push follows the choice
+  const hook = join(p.dir, 'app/.git/hooks/pre-push');
+  p.cli('code', '--work', 'pull-request');
+  assert.equal(p.cli('protect', '--local').status, 0);
+  assert.match(readFileSync(hook, 'utf8'), /works with pull requests/);
+  assert.match(p.cli('code', '--work', 'main').stdout, /take it off there too/);
+  assert.doesNotMatch(readFileSync(hook, 'utf8'), /works with pull requests/);
+  // a team can choose to need nobody
+  writeFileSync(join(p.dir, 'app/cairvio.json'), JSON.stringify({ ...doc(), project: { audience: 'team' } }));
+  assert.deepEqual(p.now().work, { by: 'main', approval: false });
+  p.cli('code', '--work', 'pull-request', '--approval', 'no');
+  assert.deepEqual(p.now().work, { by: 'pr', approval: false });
+  p.cli('code', '--work', 'pull-request');
+  assert.equal(p.cli('code', '--to', 'https://gitlab.com/me/a').status, 0);
+  assert.equal(p.now().work.by, 'main', 'elsewhere there is no such thing');
 });
 
 test('an online project with files of its own stops the push, not the work', t => {

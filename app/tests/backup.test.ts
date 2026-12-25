@@ -408,3 +408,20 @@ test('the address of a page on claude.ai comes along to where the project stands
   await b.on(() => putBack(from, b.around(), (k) => b.store.takeBack(k)));
   expect(readFileSync(join(b.data, 'shared', stamp(b.project), 'link.txt'), 'utf8')).toBe(link);
 });
+
+test('a model that was picked by hand is still known as that when an older backup comes back', async () => {
+  const back = async (hands: boolean) => {
+    const a = computer(), folder = temp(), b = computer();
+    a.store.want('claude', 'opus');
+    a.store.addSession({ ...session(a.project), id: 'own', wants: 'haiku' }); a.store.addSession({ ...session(a.project), id: 'usual', wants: 'opus' });
+    await a.on(async () => { await cairvio(a.project, ['init']); await backUp(folder, 'PC a1b2', a.around()); });
+    const from = (await backupsIn(folder))[0]!.from, list = join(from, 'app/cairvio.json');
+    if (!hands) { const { hands: _none, ...old } = JSON.parse(readFileSync(list, 'utf8')); writeFileSync(list, JSON.stringify(old)); }
+    renameSync(a.home, `${a.home}-gone`);
+    await b.on(async () => { await cairvio(b.project, ['init']); await putBack(from, b.around(), (k) => b.store.takeBack(k)); });
+    expect(b.store.sessions).toHaveLength(2);
+    return b.store.sessions.filter((s) => s.byHand).map((s) => s.id);
+  };
+  expect(await back(false)).toEqual(['own']);
+  expect(await back(true)).toEqual([]);
+}, 60_000);

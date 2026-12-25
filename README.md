@@ -58,7 +58,7 @@ You describe what you want in the Studio. You get three versions, pick one, and 
 - **Videos:** drawn shots or your own films, with titles, music and sound.
 - **Music:** made from notes, so nothing has to be licensed.
 
-A plugin for Shorts, trailers and ads is planned. It isn't in 6.8.0.
+The free tool **Shorts and ads** films your web app and makes a short, tall video of it, with three openings to choose from. [How it works](docs/CONTENT.md#film-your-own-app).
 
 **[Make content](docs/CONTENT.md)**
 
@@ -86,7 +86,7 @@ You need [Claude Code](https://claude.com/claude-code) or [Codex](https://openai
 
    ```sh
    npm run pack:cairvio
-   npm install --global ./dist-cairvio/cairvio-6.8.0.tgz
+   npm install --global ./dist-cairvio/cairvio-6.9.0.tgz
    cairvio setup
    ```
 
@@ -110,7 +110,7 @@ Cairvio is mostly used and tested on Windows, so expect rough edges on Mac and L
   ▗██████▓▓▓▓▓▓▓▓▓▖   Scripts check. The AI judges. You decide.
    ▝▀▀▀▀▀▀▀▀▀▀▀▀▀▘
 
-  Cairvio v6.8.0
+  Cairvio v6.9.0
   ✓ Installation complete
 
   Where to next?

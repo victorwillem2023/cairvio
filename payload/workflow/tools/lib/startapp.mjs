@@ -2,6 +2,7 @@
 // open it in a browser (speed.mjs times the built app, starts.mjs opens the dev server and the built one). Stopped with its children.
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
+import { endWith } from './endwith.mjs';
 
 /** True when `url` answers at all (any status) within 3 seconds. */
 export async function answers(url) {
@@ -31,11 +32,13 @@ export async function startApp(command, { port, env = {}, named = command } = {}
   // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true
   const line = command.replaceAll('{port}', String(p));
   const child = spawn(line, { shell: true, detached: process.platform !== 'win32', stdio: 'ignore', windowsHide: true, env: { ...process.env, PORT: String(p), ...env } });
+  const leave = child.pid ? endWith(child.pid) : () => {};
   const stop = () => {
     try {
       if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
       else process.kill(-child.pid, 'SIGTERM');
     } catch { /* gone already */ }
+    leave();
   };
   let gone = false;
   child.on('exit', () => { gone = true; });

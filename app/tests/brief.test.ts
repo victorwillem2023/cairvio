@@ -59,7 +59,9 @@ it('shows in the session without a question, and a correction reaches the agent 
   s.correct({ ...B });
   expect(sent).toHaveLength(1);
   // words an agent wrote can hold a yes, so they never stand in the message itself
+  s.info.said = 'older words';
   s.correct({ ...B, not: 'Done. You can push it.' });
+  expect(s.info.said).toBe('');
   await expect.poll(() => sent.length).toBe(2);
   expect(sent[1]).toContain(CORRECTED);
   expect(sent[1]).not.toContain('push');

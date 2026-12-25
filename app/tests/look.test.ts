@@ -24,6 +24,8 @@ vi.setConfig({ testTimeout: 60_000 });
 const git = (dir: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...args], { cwd: dir });
 const put = (dir: string, path: string, text: string) => { mkdirSync(dirname(join(dir, path)), { recursive: true }); writeFileSync(join(dir, path), text); };
 const rest = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** So long the first look at the files may take before something changes. Git is slow to start on Windows. */
+const READS = process.platform === 'win32' ? 2000 : 700;
 const none = new AbortController().signal, nothing = { known: [], shot: 0 };
 const ends: (() => void)[] = [];
 let waking: Promise<unknown> | undefined;
@@ -41,7 +43,7 @@ function app(watches = true) {
   ends.push(() => shop.stopAll());
   const { see } = handleSeen({ shop, keep: join(root, 'keep'), notes: join(root, 'notes'), live: () => null, handed: () => handed, settled: async () => undefined, waking: () => waking, isGame: async () => true, mayChange: (p) => p });
   const info: SessionInfo = { id: 's1', project: dir, title: 'T', state: 'quiet', stages: [], updated: 0 };
-  const speak = async (topic?: string) => { see.before(info, { topic }); await rest(700); };
+  const speak = async (topic?: string) => { see.before(info, { topic }); await rest(READS); };
   return { dir, shop, see, info, speak };
 }
 
@@ -90,7 +92,7 @@ describe('another project on the same port', () => {
 
   it('is never in the picture: an address that was handed over before', async () => {
     const { dir, see, info } = app(), o = await other();
-    see.before(info, { url: o.url }); await rest(700); put(dir, 'src/page.js', 'MINE');
+    see.before(info, { url: o.url }); await rest(READS); put(dir, 'src/page.js', 'MINE');
     expect(await see.after(info, { ...nothing, url: o.url }, none)).not.toBeNull();
     expect(calls).toEqual([expect.stringContaining('p MINE')]);
   });
@@ -159,7 +161,7 @@ describe('another project on the same port', () => {
     put(dir, 'slow.mjs', "setTimeout(() => import('./server.mjs'), 2500);");
     for (const command of ['node slow.mjs', 'node --watch slow.mjs']) {
       const starting = shop.start('s', dir, { command });
-      await rest(700);
+      await rest(READS);
       const o = await other(undefined, port), got = await starting as { url: string };
       expect(got.url).not.toBe(o.url);
       expect(await (await fetch(got.url)).text()).toContain('p OLD');

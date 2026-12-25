@@ -8,8 +8,8 @@ import { createServer } from 'node:net';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkPackages, checkShortcuts, describeMissing } from './packages.mjs';
-import { dataCopyOf, stopMessage, stopSessionServer } from './session-stop.mjs'; import { SIGNOFFS } from '../tools/lib/signoff.mjs'; import { folderEnv } from '../tools/lib/folderenv.mjs'; import { MAIN, ORIGIN_MAIN } from '../tools/lib/branch.mjs';
-import { ghRun } from '../tools/lib/gh.mjs'; import { changedSince, shipPassOf } from '../tools/lib/shippass.mjs';
+import { apartFileOf, dataCopyOf, restSessionServer, stopMessage, stopSessionServer } from './session-stop.mjs'; import { SIGNOFFS } from '../tools/lib/signoff.mjs'; import { folderEnv } from '../tools/lib/folderenv.mjs'; import { MAIN, ORIGIN_MAIN } from '../tools/lib/branch.mjs';
+import { replayOwn } from './session-replay.mjs'; import { ghRun } from '../tools/lib/gh.mjs'; import { changedSince, gatePassed, mapScript, shipPassOf, treeOf, writtenPages } from '../tools/lib/shippass.mjs'; export { mapScript };
 import { readConfig } from '../tools/lib/config.mjs'; import { standalone, inMode } from '../tools/lib/standalone.mjs';
 
 export const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -111,10 +111,10 @@ export const waiting = (n) => `${n} finished feature${n === 1 ? '' : 's'}`;
 export const looseMessage = (loose) => `The main folder has uncommitted files:\n${loose.join('\n')}\nCommit them, move them to a session or ask the owner first.`;
 
 /** A main that is only behind origin is moved forward; one with unpushed features of its own AND new origin commits needs --push (which replays them). */
-export function catchUp(s, ctx = getSessionContext()) {
+export function catchUp(s, ctx = getSessionContext(), taken = null) {
   const m = ctx.main;
   if (s.behind && s.ahead.length) {
-    if (ctx.FLOW === 'pr') throw new Error('Local main and origin/main have diverged. Preserve the local commits on a branch for review before syncing main.');
+    if (ctx.FLOW === 'pr') return replayOwn(ctx, taken, { git, gitQuiet });
     const cmd = ctx.runtimeRoot ? 'cairvio session --push' : 'node workflow/scripts/session.mjs --push';
     throw new Error(`main has ${waiting(s.ahead.length)} that ${s.ahead.length === 1 ? 'is' : 'are'} not pushed (${s.ahead.map((c) => c.slice(c.indexOf(' ') + 1)).join('; ')}) and origin/main has ${s.behind} new commit${s.behind === 1 ? '' : 's'}. Run: ${cmd} (it replays yours on top).`);
   }
@@ -187,7 +187,6 @@ export const CHECKPOINT = 'checkpoint:';
 export { folderEnv };
 
 /** The file map is written by a script (`map` in package.json); its path comes from the config. */
-export const mapScript = (dir) => existsSync(join(dir, 'package.json')) && Boolean(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).scripts?.map);
 
 /** The app map's request rows, written from the request pages by their own script (the map module), when the project has it. */
 const REQUESTS = { script: 'docs/flow/build-requests.mjs', out: 'docs/flow/requests.js' };
@@ -200,7 +199,7 @@ const hasRequests = (dir) => existsSync(join(dir, REQUESTS.script));
 export function mapPages(dir) {
   let map = {};
   try { map = readConfig(dir).map ?? {}; } catch { /* the defaults */ }
-  return [...(map.out === false ? [] : [map.out ?? 'docs/MAP.md']), 'docs/README.md', map.infraOut ?? 'docs/run/INFRA-MAP.md', ...(hasRequests(dir) ? [REQUESTS.out] : [])];
+  return [...writtenPages(map), ...(hasRequests(dir) ? [REQUESTS.out] : [])];
 }
 
 /**
@@ -341,21 +340,21 @@ export function runChecks(dir, again, since, ctx = getSessionContext()) {
   if (since && ctx.runtimeRoot) {
     console.log(`the quick gate on what changed since ${since.slice(0, 7)} (the whole suite ran at /ship) …`);
     const r = spawnSync(process.execPath, [join(ctx.runtimeRoot, 'bin/cairvio.mjs'), '--project', dir, 'gate', '--base', since], { cwd: dir, env: folderEnv(dir), stdio: 'inherit' });
-    if (r.status !== 0) throw new Error(`The quick gate fails after the rebase. Fix it in ${dir} and run ${again} again. Nothing was pushed.`);
+    if (r.status !== 0) throw new Error(`The quick gate fails after the rebase. Fix it in ${dir} and run ${again} again. Nothing was pushed. What the owner said for this finish still counts, unless the fix changes what the work does.`);
     return;
   }
   const gate = join(dir, 'workflow', 'tools', 'gate.mjs');
   if (since && existsSync(gate)) {
     console.log(`the quick gate on what changed since ${since.slice(0, 7)} (the whole suite ran at /ship) …`);
     const r = spawnSync(process.execPath, [gate, '--base', since], { cwd: dir, env: folderEnv(dir), stdio: 'inherit' });
-    if (r.status !== 0) throw new Error(`The quick gate fails after the rebase. Fix it in ${dir} and run ${again} again. Nothing was pushed.`);
+    if (r.status !== 0) throw new Error(`The quick gate fails after the rebase. Fix it in ${dir} and run ${again} again. Nothing was pushed. What the owner said for this finish still counts, unless the fix changes what the work does.`);
     return;
   }
   const scripts = existsSync(join(dir, 'package.json')) ? JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).scripts ?? {} : {};
   for (const step of ['typecheck', 'test']) {
     if (!scripts[step]) continue;
     console.log(`npm run ${step} …`);
-    if (!npmRun(dir, step, false)) throw new Error(`npm run ${step} failed. Fix it in ${dir} and run ${again} again. Nothing was pushed.`);
+    if (!npmRun(dir, step, false)) throw new Error(`npm run ${step} failed. Fix it in ${dir} and run ${again} again. Nothing was pushed. What the owner said for this finish still counts, unless the fix changes what the work does.`);
   }
 }
 
@@ -364,6 +363,10 @@ export function runChecks(dir, again, since, ctx = getSessionContext()) {
  * gate on what differs from them when it passed on others (what the rebase brought in), else the quick gate on the feature.
  */
 export function finishChecks(dir, base) {
+  // before the commit the same files passed already, on what the review asks for too
+  if (base && shipPassOf(dir) !== treeOf(dir) && gatePassed(dir, treeOf(dir), git(dir, 'merge-base', MAIN, 'HEAD'), { extraBases: [base] })) return console.log('The checks passed on exactly these files: not run again.');
+  // the app the owner had open keeps files busy that the checks start it with; one on a copy of the data or on the Wi-Fi stays
+  if (!existsSync(apartFileOf(dir)) && !existsSync(dataCopyOf(dir)) && restSessionServer(dir)) console.log('Closed the app that was open for the owner, so the checks can start it.');
   const passed = shipPassOf(dir);
   if (!passed) return runChecks(dir, '--finish', base);
   const pages = mapPages(dir);

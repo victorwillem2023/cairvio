@@ -9,6 +9,12 @@ const CODE = /\.(?:[cm]?[jt]sx?|json)$/i, WORDS = /\.(?:txt|md|csv|svg|html|css|
 const NODE = new Set(builtinModules);
 /** Files that hold keys are never part of a page. */
 const SECRET = /[\\/](?:\.env[^\\/]*|\.npmrc|\.netrc|id_(?:rsa|ed25519|ecdsa)|[^\\/]+\.(?:pem|key|p12|pfx))$/i;
+/** Behind the # stands which of the ways it shows, and whether it is one of the small pictures. A way that changes goes on in the same page when the piece can do that. */
+const TURNS = `let is = { way: 0, small: false };
+const now = () => { const m = /^#(\\d+)([fs])$/.exec(location.hash); return m ? (is = { way: Number(m[1]), small: m[2] === 's' }) : is; };
+const turn = start(document.getElementById('piece'), now());
+// a link in the app itself can change it too, and that says nothing about the way
+addEventListener('hashchange', () => { const was = is; if (now() === was || is.way === was.way) return; if (typeof turn === 'function') turn(is.way); else location.reload(); });`;
 /** @param {string} folder @param {string} file */
 const inside = (folder, file) => { const r = relative(folder, file); return r !== '' && !r.startsWith('..') && !isAbsolute(r); };
 /** @param {string} path */
@@ -23,7 +29,8 @@ export async function makePane({ look, root, modules = [], project = root, piece
   const { build } = await import('esbuild');
   const at = real(root), own = real(look), live = real(project);
   const made = await build({
-    stdin: { contents: piece ? `import start from ${JSON.stringify(`./${piece}`)}; start(document.getElementById('piece'));` : "import * as look from './look'; globalThis.cairvioLook = look;", resolveDir: own, sourcefile: 'cairvio-window.js', loader: 'js' },
+    stdin: { contents: piece ? `import start from ${JSON.stringify(`./${piece}`)}; 
+${TURNS}` : "import * as look from './look'; globalThis.cairvioLook = look;", resolveDir: own, sourcefile: 'cairvio-window.js', loader: 'js' },
     absWorkingDir: at, nodePaths: [join(at, 'node_modules'), ...modules], bundle: true, write: false, metafile: true, format: 'iife', platform: 'browser', target: 'es2024', charset: 'utf8', minifyWhitespace: true, minifySyntax: true, logLevel: 'silent', legalComments: 'none', outfile: 'window.js',
     define: { 'process.env.NODE_ENV': '"production"', 'import.meta.url': '"https://window.invalid/"', 'import.meta.env': '{}' }, ...(piece ? { jsx: 'automatic' } : { loader: { '.css': 'empty' } }),
     plugins: [{

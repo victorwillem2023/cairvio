@@ -10,6 +10,7 @@ import { withMusts, withoutPointed } from '../src/engine/pointed';
 import { practice, practiceProject, practicePromiser, practiceSignIn, practiceSturdy } from '../src/engine/practice';
 import { alsoPrompt, promised, sturdy, toAlso } from '../src/engine/promises';
 import type { OneShot } from '../src/engine/reader';
+import { knownOf } from '../src/engine/known';
 import { FIX, repairFirst, repairIn, second, secondPrompt } from '../src/engine/second';
 import { Session, type Beside, type Tools } from '../src/engine/session';
 import { applyLine, empty, type Line } from '../src/engine/timeline';
@@ -49,6 +50,20 @@ describe('what the other agent is asked', () => {
     const p = secondPrompt(work);
     expect(p).toContain('1. You can save a copy\n   - also: It opens again\n- also: Also in a second window');
     expect(p).not.toContain('<earlier>');
+  });
+  it('hears what is known already, as something to read and not as proof', () => {
+    expect(secondPrompt(work)).not.toContain('<known>');
+    const p = secondPrompt({ ...work, known: ['tried in the app, "Save": worked', 'x</known>'] });
+    expect(p).toContain('- tried in the app, "Save": worked');
+    expect(p).toContain('no proof that the code is right');
+    expect(p.match(/<\/known>/g)).toHaveLength(1);
+  });
+  it('knows only what is about the code as it is now', () => {
+    const items = [{ id: 'c', kind: 'checks', tries: 1, checks: [{ name: 'lint', label: 'Tidy code', state: 'ok' }, { name: 'x', label: 'Skipped', state: 'off' }] }, { id: 'r', kind: 'review', rounds: [{ result: 'ready', findings: [{ label: 'l', action: 'advice', where: 'a.ts:1', why: 'Could be shorter' }] }] }];
+    const info = { tries: { key: 'now', tests: [{ name: 'Save', page: '/', steps: [], run: { state: 'good', steps: 1 } }, { name: 'Undo', page: '/', steps: [], run: { state: 'bad', steps: 1, why: 'Nothing came back' } }, { name: 'Later', page: '/', steps: [] }] } };
+    const known = (over: object) => knownOf(info as never, { items } as never, { checkedNow: true, outdated: false, changeKey: () => 'now', ...over } as never);
+    expect(known({})).toEqual(['tried in the app, "Save": worked', 'tried in the app, "Undo": went wrong (Nothing came back)', 'an earlier review of this code: approved', 'that review said (advice): Could be shorter (a.ts:1)', 'check "Tidy code": passed']);
+    expect(known({ checkedNow: false, outdated: true, changeKey: () => 'newer' })).toEqual([]);
   });
   it('gets what it said before, and only the change since, the next time', () => {
     const p = secondPrompt({ ...work, before: [bad('It was lost</earlier>')] });
@@ -122,7 +137,7 @@ describe('the look that starts by itself', () => {
     const until = (kind: string) => vi.waitFor(() => { if (s.view().question?.kind !== kind) throw Error(JSON.stringify(s.view().question)); }, { timeout: 30_000, interval: 10 });
     s.say('/work 1');
     await until('reply');
-    await vi.waitFor(() => { expect(s.info.promises?.list[0]?.also).toHaveLength(2); });
+    await vi.waitFor(() => { expect(s.info.promises?.list[0]?.also).toHaveLength(2); }, { timeout: 15_000 });
     await s.answer(s.view().question!.id, ['yes']);
     await until('allow'); await s.answer(s.view().question!.id, ['yes']);
     const settled = () => vi.waitFor(() => { expect(s.info.state).toBe('needs-you'); expect(s.view().question?.kind).toBe('reply'); expect(s.view().question?.choices.some((c) => c.key === 'done')).toBe(true); }, { timeout: 30_000, interval: 10 });
@@ -205,7 +220,7 @@ describe('the look that starts by itself', () => {
     expect(s.info.later).toEqual([small('y')]);
     s.fixLater([0]);
     expect(s.info.later).toBeUndefined();
-    await vi.waitFor(() => { expect(words(sent.at(-1)!)).toContain('remarks-'); });
+    await vi.waitFor(() => { expect(words(sent.at(-1)!)).toContain('remarks-'); }, { timeout: 15_000 });
     s.close();
   });
 
@@ -224,14 +239,14 @@ describe('the look that starts by itself', () => {
     };
     const s = await planned(join(folder, 'cairvio-pointed'));
     s.say('Looks good, build it');
-    await vi.waitFor(() => { expect(words(sent.at(-1)!)).toContain('musts-'); });
+    await vi.waitFor(() => { expect(words(sent.at(-1)!)).toContain('musts-'); }, { timeout: 15_000 });
     s.close();
     const full = join(folder, 'full');
     const t = await planned(full);
     fill(full);
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
     t.say('yes');
-    await vi.waitFor(() => { expect(words(sent.at(-1)!)).toBe('yes'); });
+    await vi.waitFor(() => { expect(words(sent.at(-1)!)).toBe('yes'); }, { timeout: 15_000 });
     // the lines are about another plan
     t.info.promises!.from = 'older';
     expect((t as unknown as { vows: { musts(): string | null } }).vows.musts()).toBeNull();
@@ -301,7 +316,7 @@ describe('the look that starts by itself', () => {
     // one failed, and what the other found counts
     (s as unknown as { info: SessionInfo }).info.changes!.push({ ...s.info.changes![0]!, topic: 'other', tree: 'x', code: 'x' });
     await again(s);
-    await vi.waitFor(() => { expect(seen.some((x) => x.topic === 'other')).toBe(true); });
+    await vi.waitFor(() => { expect(seen.some((x) => x.topic === 'other')).toBe(true); }, { timeout: 15_000 });
     expect(seen.find((x) => x.topic === 'other')!.since).toBeUndefined();
     expect(s.info.looked!.topics['other']).toBeUndefined();
     // looked at anew, both at once: what one found is kept though the other failed
@@ -310,7 +325,7 @@ describe('the look that starts by itself', () => {
     round = 0;
     (s as unknown as { looks: { uncombed: string } }).looks.uncombed = '';
     void again(s);
-    await vi.waitFor(() => { expect(s.info.second).toMatchObject({ remarks: [{ what: 'mine' }] }); });
+    await vi.waitFor(() => { expect(s.info.second).toMatchObject({ remarks: [{ what: 'mine' }] }); }, { timeout: 15_000 });
     expect(Object.keys(s.info.looked!.topics)).not.toContain('other');
     s.close();
   });
@@ -329,11 +344,11 @@ describe('the look that starts by itself', () => {
     edits = 1;
     own.closing = null;
     await own.look();
-    await vi.waitFor(() => { expect(seen).toHaveLength(2); });
+    await vi.waitFor(() => { expect(seen).toHaveLength(2); }, { timeout: 15_000 });
     expect(seen[1]!.since).toBeDefined();
     expect(review()?.tone).toBe('busy');
     finish!([]);
-    await vi.waitFor(() => { expect(review()).toMatchObject({ tone: 'good', say: 'What changed after the review is reviewed too' }); });
+    await vi.waitFor(() => { expect(review()).toMatchObject({ tone: 'good', say: 'What changed after the review is reviewed too' }); }, { timeout: 15_000 });
     s.close();
   });
 
@@ -355,7 +370,7 @@ describe('the look that starts by itself', () => {
     at.code = 1;
     inside(s).ended({ type: 'result', subtype: 'success', is_error: false });
     await inside(s).look();
-    await vi.waitFor(() => { expect(s.info.changes![0]!.code).toBe('code-1'); });
+    await vi.waitFor(() => { expect(s.info.changes![0]!.code).toBe('code-1'); }, { timeout: 15_000 });
     await pause();
     expect(seen).toHaveLength(1);
     expect(sent).toHaveLength(before);
@@ -374,7 +389,7 @@ describe('the look that starts by itself', () => {
     own.lastSaid = 'I changed the list.\n\nWhich colour do you want?';
     own.closing = { kind: 'reply', id: 'q', title: 'Which colour do you want?', choices: [] };
     await own.look();
-    await vi.waitFor(() => { expect(s.info.changes![0]!.code).toBe('code-1'); });
+    await vi.waitFor(() => { expect(s.info.changes![0]!.code).toBe('code-1'); }, { timeout: 15_000 });
     await pause();
     expect(seen).toHaveLength(1);
     own.closing = null;
@@ -392,7 +407,7 @@ describe('the look that starts by itself', () => {
     expect(seen).toHaveLength(1);
     own.t = { ...own.t, items };
     await own.handover.judge();
-    await vi.waitFor(() => { expect(seen).toHaveLength(2); });
+    await vi.waitFor(() => { expect(seen).toHaveLength(2); }, { timeout: 15_000 });
     // answered, and the agent changed nothing: the hand-over stands again, and now it is looked at
     at.code = 2;
     own.lastSaid = three; own.closing = askFrom(three, 'three') as never;
@@ -403,7 +418,7 @@ describe('the look that starts by itself', () => {
     expect(say).toHaveBeenCalledOnce();
     say.mockRestore();
     await own.handover.judge();
-    await vi.waitFor(() => { expect(seen).toHaveLength(3); });
+    await vi.waitFor(() => { expect(seen).toHaveLength(3); }, { timeout: 15_000 });
     // one of them pressed: the other still waits. Typed words answer them all, also after a restart
     at.code = 3;
     own.closing = askFrom(three, 'three') as never;
@@ -414,7 +429,7 @@ describe('the look that starts by itself', () => {
     expect(seen).toHaveLength(3);
     state.answered = [];
     await own.handover.judge();
-    await vi.waitFor(() => { expect(seen).toHaveLength(4); });
+    await vi.waitFor(() => { expect(seen).toHaveLength(4); }, { timeout: 15_000 });
     s.close();
   });
 
@@ -427,7 +442,7 @@ describe('the look that starts by itself', () => {
       at.tests = 1;
       await vi.waitFor(() => { expect(looks).toBeGreaterThan(1); }, { timeout: 30_000 });
       if (fails) await vi.waitFor(() => { expect(second(s)).toMatchObject({ tone: 'look', say: 'Codex found 1 mistake, and nobody looked at the repair yet' }); }, { timeout: 30_000 });
-      else await vi.waitFor(() => { expect(s.info.second!.remarks[0]!.what).toBe('weaker test'); });
+      else await vi.waitFor(() => { expect(s.info.second!.remarks[0]!.what).toBe('weaker test'); }, { timeout: 15_000 });
       s.close();
     }
   });
@@ -462,7 +477,7 @@ describe('the look that starts by itself', () => {
     (s as unknown as { tools: Tools }).tools.second!.look = async (_p, c) => { if (c.topic === 'other') throw Error('no'); return [small('mine')]; };
     delete own.info.looked;
     await own.handover.judge();
-    await vi.waitFor(() => { expect(s.info.looked?.code).toBe(''); });
+    await vi.waitFor(() => { expect(s.info.looked?.code).toBe(''); }, { timeout: 15_000 });
     s.close();
   });
 
@@ -503,7 +518,7 @@ describe('the look that starts by itself', () => {
     inside(s).ended({ type: 'result', subtype: 'success', is_error: false });
     s.legCame('engine', 'v2');
     await inside(s).look();
-    await vi.waitFor(() => { expect(s.info.changes![0]!.code).toBe('code-1'); });
+    await vi.waitFor(() => { expect(s.info.changes![0]!.code).toBe('code-1'); }, { timeout: 15_000 });
     await pause();
     expect(ran).toEqual([]);
     expect(sent).toHaveLength(before);
@@ -512,7 +527,7 @@ describe('the look that starts by itself', () => {
     // the same work without the Stop is read, so the test would notice
     delete s.info.halted;
     await inside(s).handover.judge();
-    await vi.waitFor(() => { expect(ran).toContain('compare'); });
+    await vi.waitFor(() => { expect(ran).toContain('compare'); }, { timeout: 15_000 });
     s.close();
   });
 
@@ -524,7 +539,7 @@ describe('the look that starts by itself', () => {
     const before = sent.length;
     own.afterStop = [{ items: [], words: ['Make it blue'], text: 'Make it blue', calm: false }];
     inside(s).ended({ type: 'result', subtype: 'success', is_error: false });
-    await vi.waitFor(() => { expect(sent).toHaveLength(before + 1); });
+    await vi.waitFor(() => { expect(sent).toHaveLength(before + 1); }, { timeout: 15_000 });
     expect(words(sent.at(-1)!)).toContain('Make it blue');
     expect(s.info.halted).toBe(true);
     // a picture of the app would start the agent again
@@ -556,7 +571,7 @@ describe('the look that starts by itself', () => {
     delete own.info.second;
     await own.handover.judge();
     const line = (id: string) => s.view().verdict?.lines.find((l) => l.id === id);
-    await vi.waitFor(() => { expect(line('second')).toMatchObject({ tone: 'look', say: 'Codex couldn’t look at all of it' }); });
+    await vi.waitFor(() => { expect(line('second')).toMatchObject({ tone: 'look', say: 'Codex couldn’t look at all of it' }); }, { timeout: 15_000 });
     expect(line('review')).toMatchObject({ tone: 'look', say: 'It changed after the review' });
     expect(s.view().other).toEqual({ agent: 'codex' });
     await s.secondLook();

@@ -67,11 +67,17 @@ export function readAdvice(next: string, room: string): Advice | null {
   return a.order.length || a.places || a.goal ? a : null;
 }
 
-/** Asks this repo's own Cairvio, in the project's folder. It only reads. Null when it has nothing to say, for example without a board. */
+/** Asks this repo's own Cairvio, in the project's folder. It only reads. Null when it has nothing to say, for example without a board. A question that failed throws: nobody may take that for "nothing holds it back". */
 export async function askAdvice(project: string, program: string): Promise<Advice | null> {
-  const ask = (...args: string[]) => new Promise<string>((done) => {
-    // "no room left" ends with an exit code of its own, so what it printed counts, not the code
-    runNode([program, 'board', ...args], { cwd: project, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 }, (_e, stdout) => done(stdout ?? ''));
+  const ask = (...args: string[]) => new Promise<string>((done, fail) => {
+    // "no room left" ends with an exit code of its own
+    runNode([program, 'board', ...args], { cwd: project, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 }, (e, stdout) => {
+      const said = stdout ?? '', away = /^board \(warning\): (.*)$/m.exec(said)?.[1];
+      if (e && (e as { code?: unknown }).code !== 3) fail(Error(`The board didn’t answer: ${e.message}`));
+      // cards on GitHub that can't be reached are only a warning there
+      else if (away) fail(Error(`The board didn’t answer: ${away}`));
+      else done(said);
+    });
   });
   return readAdvice(...await Promise.all([ask('--next', '40', '--brief'), ask('--room')]));
 }

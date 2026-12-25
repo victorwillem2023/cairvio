@@ -1,7 +1,7 @@
 import { agentSaid, kitSaid, skillName } from '../shared/plain';
 import type { Stage, Step, StepKind } from '../shared/types';
 import { appTool, useSays, type UseStep } from '../shared/using';
-import { ADDED_FILE, BRIEFED_FILE, CHOICES_FILE, DRAWN_FILE, HANDED_FILE, isPointed, KEPT_FILE, MEASURED_FILE, MUSTS_FILE, ONWARD_FILE, RAN_FILE, REMARKS_FILE, SCAN_FILE, SWAP_FILE, WRONG_FILE, madeIn, WEAK_FILE } from './pointed';
+import { ADDED_FILE, BRIEFED_FILE, CAME_FILE, CHOICES_FILE, DRAWN_FILE, HANDED_FILE, isPointed, KEPT_FILE, MEASURED_FILE, MUSTS_FILE, ONWARD_FILE, RAN_FILE, REMARKS_FILE, SCAN_FILE, PULL_FILE, SWAP_FILE, WRONG_FILE, madeIn, WEAK_FILE } from './pointed';
 
 type Input = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -25,7 +25,7 @@ function patchOf(input: Input): { patch?: string } {
 const ownFile = (path: string) => {
   const name = path.split(/[\\/]/).at(-1)!;
   const made = madeIn(path);
-  return made ? `The ${made} you picked` : ADDED_FILE.test(name) ? 'What you added' : SCAN_FILE.test(name) ? 'What you scanned' : CHOICES_FILE.test(name) ? 'What you chose' : MEASURED_FILE.test(name) ? 'What Cairvio measured' : MUSTS_FILE.test(name) ? 'What you get' : DRAWN_FILE.test(name) ? 'The drawing you picked' : WEAK_FILE.test(name) ? 'The test that has to get stronger' : WRONG_FILE.test(name) ? 'What went wrong in your app' : KEPT_FILE.test(name) ? 'The script to keep' : RAN_FILE.test(name) ? 'What came out before and now' : REMARKS_FILE.test(name) ? 'The remarks you picked' : HANDED_FILE.test(name) || ONWARD_FILE.test(name) ? 'Where the work stands' : SWAP_FILE.test(name) ? 'What you want instead' : BRIEFED_FILE.test(name) ? 'The brief you corrected' : name === 'likes.txt' ? 'What you like' : 'What you pointed at';
+  return made ? `The ${made} you picked` : ADDED_FILE.test(name) ? 'What you added' : SCAN_FILE.test(name) ? 'What you scanned' : CHOICES_FILE.test(name) ? 'What you chose' : CAME_FILE.test(name) ? 'The talk it came from' : MEASURED_FILE.test(name) ? 'What Cairvio measured' : MUSTS_FILE.test(name) ? 'What you get' : DRAWN_FILE.test(name) ? 'The drawing you picked' : WEAK_FILE.test(name) ? 'The test that has to get stronger' : WRONG_FILE.test(name) ? 'What went wrong in your app' : KEPT_FILE.test(name) ? 'The script to keep' : RAN_FILE.test(name) ? 'What came out before and now' : REMARKS_FILE.test(name) ? 'The remarks you picked' : HANDED_FILE.test(name) || ONWARD_FILE.test(name) ? 'Where the work stands' : PULL_FILE.test(name) ? 'What GitHub says' : SWAP_FILE.test(name) ? 'What you want instead' : BRIEFED_FILE.test(name) ? 'The brief you corrected' : name === 'likes.txt' ? 'What you like' : 'What you pointed at';
 };
 
 export const LOOKED = 'Looked at your screen in the app';
@@ -83,6 +83,9 @@ export const onlyLooks = (command: string) => parts(command)?.every((p) => LOOKS
 /** Whether a command does nothing but save what is there in git, so nothing it changed itself can be left. */
 export const onlySaves = (command: string) => parts(command)?.every((p) => LOOKS.test(p) || SAVES.test(p)) ?? false;
 
+/** Whether a command surely means to change files, and doesn't only run something that could. */
+export const writes = (command: string) => /\bsed\s+(?:-\w+\s+)*-\w*i|\bperl\s+-\w*i|(?:^|[^\d&>])>>?\s*(?!&|\/dev\/|\/tmp\/)\S|\s--(?:fix|write)\b|\b(?:mv|cp|rm)\s|\bgit\s+(?:apply|restore|checkout|revert|merge(?!-)|stash(?!\s+(?:list|show)\b)|reset|cherry-pick)\b|\b(?:npm|pnpm|yarn)\s+(?:i|install|add|remove)\b/.test(bare(command));
+
 // a web address is no path: two slashes would be a computer in the network on Windows
 const PATH = String.raw`(?:~?/(?!/)|~\\|\.(?:\.|[\w-]+)[\\/]|[A-Za-z]:[\\/])`;
 const home = (words: string) => words.replace(/\$(?:HOME\b|\{HOME\}|env:USERPROFILE\b)/g, '~');
@@ -102,7 +105,7 @@ const joined = (base: string, to: string) => {
 };
 const from = (bases: string[], to: string) => (ABSOLUTE.test(to) ? [to] : [...new Set(['.', ...bases].map((b) => (b === '.' || b === UNSURE ? to : joined(b, to))))].sort((a, b) => a.length - b.length).slice(0, MOST));
 /** What is only written to a file is no command. A shell that is fed does run it. */
-const withoutText = (command: string) => command.replace(/^([^\n]*)<<-?[ \t]*(["']?)(\w+)\2([^\n]*)\n[\s\S]*?\n[ \t]*\3(?=\n|$)/gm, (all, before: string, _q, _end, after: string) => (/(?:^|[\s;&|(/])(?:ba|z|da)?sh\b/.test(before) ? all : `${before}${after}`));
+export const withoutText = (command: string) => command.replace(/^([^\n]*)<<-?[ \t]*(["']?)(\w+)\2([^\n]*)\n[\s\S]*?\n[ \t]*\3(?=\n|$)/gm, (all, before: string, _q, _end, after: string) => (/(?:^|[\s;&|(/])(?:ba|z|da)?sh\b/.test(before) ? all : `${before}${after}`));
 /** Fills in the names whose value stands in the command itself. */
 function filled(command: string) {
   let words = home(withoutText(command)).replace(/"?(?:\$\(|`)git rev-parse --show-toplevel(?:\)|`)"?/g, '.').replace(/(\bmkdir[ \t][^\n;&|]*?)([^\s;&|]+)([ \t]*&&[ \t]*cd[ \t]+)"?\$_"?/g, '$1$2$3$2');
@@ -174,7 +177,7 @@ export function readCommand(command: string): Command {
 }
 
 function stageOf(c: string, gate: boolean): Stage | null {
-  if ((ran(c, 'push') && !/--dry-run/.test(c)) || session('push').test(c)) return 'push';
+  if ((ran(c, 'push') && !/--dry-run/.test(c)) || session('push').test(c) || session('merge').test(c)) return 'push';
   if ((ran(c, 'commit') && !/--dry-run/.test(c)) || session('finish').test(c)) return 'commit';
   if (gate) return 'check';
   if (session('approved').test(c)) return 'build';

@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, writeSync } from 'node:fs';
 import { version, runtimeRoot, createContext, readProject } from '../src/project.mjs';
 import { formatHelp, resolveCommand } from '../src/commands.mjs';
-import { newerMainPin, newerPin, resolveRuntime } from '../src/versions.mjs';
+import { judgedIn, newerMainPin, newerPin, resolveRuntime } from '../src/versions.mjs';
 
 function parseGateFlags(args) {
   const out = [];
@@ -138,7 +138,7 @@ async function main(rawArgs) {
     seen = createContext(start);
     rawArgs = ['--project', start, 'stop-points', ...rest];
   }
-  const context = seen;
+  let context = seen;
   if (spec.status === 'planned') {
     throw Error(`Command "${verb}" is not yet available in the ${version} source prototype (planned for step ${spec.step}).`);
   }
@@ -154,6 +154,16 @@ async function main(rawArgs) {
   }
   if (verb === 'update' && project.levels) {
     return (await import('../src/update.mjs')).runUpdateCli(rest, context, project);
+  }
+  // a session that moved to a newer Cairvio is judged by that one, also when its finish is asked for from the main folder; this
+  // process stays where it was, so the session's folder can go
+  const asked = verb === 'session' ? judgedIn(context, rest, project.version) : null, stay = verb !== 'session' ? null : asked ? context.projectRoot : process.env.CAIRVIO_STAYS;
+  delete process.env.CAIRVIO_STAYS;
+  if (asked) {
+    context = createContext(asked);
+    const newer = newerPin(asked, version);
+    project = newer ? { version: newer } : readProject(asked, { checkVersion: false });
+    rawArgs = ['--project', asked, 'session', ...rest];
   }
   let resolved;
   try {
@@ -189,7 +199,7 @@ async function main(rawArgs) {
       cwd: process.cwd(),
       ...(event === undefined ? { stdio: 'inherit' } : { input: event, stdio: ['pipe', 'inherit', 'inherit'] }),
       windowsHide: true,
-      env: { ...process.env, CAIRVIO_DISPATCHED: resolved.version },
+      env: { ...process.env, CAIRVIO_DISPATCHED: resolved.version, ...(stay ? { CAIRVIO_STAYS: stay } : {}) },
     });
     process.exitCode = r.status ?? (hook ? 2 : 1);
     return;
@@ -201,7 +211,7 @@ async function main(rawArgs) {
     console.error(`Note: main pins Cairvio ${mainPin}, this session pins ${project.version}. Staying on ${project.version}.`);
   }
 
-  process.chdir(context.projectRoot);
+  process.chdir(stay || context.projectRoot);
 
   if (verb === 'status' && !rest.length) return (await import('../src/preview.mjs')).run('status', context, project);
   if (verb === 'status') return (await import('../src/runtime.mjs')).runTool('status', context, project, rest);

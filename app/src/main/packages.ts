@@ -28,7 +28,7 @@ export function handlePackages(handle: Handle, { store, demo, bare, known, here,
     aside(project, took);
     return id;
   });
-  handle('packages-later', async (project: string) => aside(known(project), await news(project)));
+  handle('packages-later', async (project: string, holes?: boolean) => aside(known(project), (await news(project)).filter((u) => holes === undefined || holes === !!u.closes)));
 }
 
 /** Everything that was set aside about packages is one line on the page that lists it. */

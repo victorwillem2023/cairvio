@@ -21,6 +21,35 @@ export function withoutComments(command) {
   return out;
 }
 
+/**
+ * The command as Bash reads a \ before a space, a quote or a bracket: `cd my\ app` goes to "my app", so such a word goes in quotes here.
+ * In PowerShell the same \ ends a folder, so a stop point looks at both.
+ */
+export function escapesRead(command) {
+  const s = String(command ?? '');
+  if (!/\\[ \t'"()[\]&;#]/.test(s)) return s;
+  // of the word it stands in: as it is, without its \, and with each sign after a \ in quotes of its own
+  let out = '', raw = '', plain = '', apart = '', escaped = false, quoted = false;
+  const wordEnds = () => {
+    const name = /^\w+=/.exec(plain)?.[0] ?? '';
+    out += !escaped ? raw : quoted ? apart : `${name}"${plain.slice(name.length)}"`;
+    raw = plain = apart = ''; escaped = quoted = false;
+  };
+  const add = (as, bare = as, own = as) => { raw += as; plain += bare; apart += own; };
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i], next = s[i + 1] ?? '';
+    if (ch === '"' || ch === "'") {
+      let end = i + 1;
+      while (end < s.length && s[end] !== ch) end += ch === '"' && s[end] === '\\' ? 2 : 1;
+      add(s.slice(i, end + 1)); quoted = true; i = end;
+    } else if (ch === '\\' && next && ' \t\'"()[]&;#'.includes(next)) {
+      add(ch + next, next, next === "'" ? `"'"` : `'${next}'`); escaped = true; quoted ||= next === '"'; i++;
+    } else if (ch === '\\' && next) { add(ch + next); i++; } else if (/[\s;&|()<>]/.test(ch)) { wordEnds(); out += ch; } else { if (ch === '`' || ch === '$') quoted = true; add(ch); }
+  }
+  wordEnds();
+  return out;
+}
+
 /** What runs inside another command: (...), and $(...) or `...` also between double quotes. A bracket in a message runs nothing. */
 export function insides(command) {
   const out = [], s = String(command ?? '');
@@ -161,7 +190,7 @@ export function standing(start, to) {
       const words = bareWords(shellTokens(seg.replace(/^\\(?=\w)/, '')));
       const [verb = '', ...rest] = words.map((w) => w.replace(/^-(?:Literal)?Path:/i, ''));
       if (MOVES.test(verb.replace(/[)}]+$/, ''))) {
-        const name = verb.replace(/[)}]+$/, ''), folder = rest.map((t) => t.replace(t.includes('{') ? /\)+$/ : /[)}]+$/, '')).find((t) => t && (t === '-' || !t.startsWith('-')) && !/^\/d$/i.test(t));
+        const name = verb.replace(/[)}]+$/, ''), folder = rest.map((t) => /\([^()]*\)$/.test(t) ? t : t.replace(t.includes('{') ? /\)+$/ : /[)}]+$/, '')).find((t) => t && (t === '-' || !t.startsWith('-')) && !/^\/d$/i.test(t));
         if (/^pop/i.test(name)) { if (pushed.length) go(pushed.pop()); }
         else {
           if (/^push/i.test(name)) pushed.push(at);

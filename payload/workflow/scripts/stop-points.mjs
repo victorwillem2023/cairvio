@@ -20,7 +20,7 @@ import { saidInPrompt, typedPrint, notedFromTranscript } from './owner-words.mjs
 import { GUARD_PATHS, homeGuards, finishes, needsWords, ownersOnly, pluginFolder, deniedShell, siblingShell } from './stop-shell.mjs';
 export { saidInPrompt, typedPrint, notedFromTranscript, typedText } from './owner-words.mjs';
 export { needsWord, ownersOnly, deniedShell, siblingShell } from './stop-shell.mjs';
-import { cdTo, windowsDrive, withoutComments } from './shell-words.mjs';
+import { cdTo, escapesRead, windowsDrive, withoutComments } from './shell-words.mjs';
 import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,7 +32,11 @@ export const HOLDS_MS = 3 * 60 * 60 * 1000;
 
 /** The verdict on a command, given what the owner said and when: { ok, why }. */
 export function verdict(asWritten, noted, now = Date.now(), ctx = {}) {
-  const command = withoutComments(asWritten);
+  const command = withoutComments(asWritten), inBash = escapesRead(command), first = looked(command, noted, now, ctx);
+  return first.ok && inBash !== command ? looked(inBash, noted, now, ctx) : first;
+}
+
+function looked(command, noted, now, ctx) {
   const isStandalone = Boolean(ctx.standalone);
   const mine = ownersOnly(command, { standalone: isStandalone, cwd: ctx.cwd, roots: ctx.worktrees });
   if (mine) return { ok: false, why: `Refused: ${mine}. It is the owner's to write: tell them what it waits for, or what you would change and why (a sign-off: ${isStandalone ? 'cairvio skill guide SENSITIVE' : 'workflow/guides/SENSITIVE.md'}). (${isStandalone ? 'cairvio stop-points' : 'workflow/scripts/stop-points.mjs'})` };
@@ -198,7 +202,7 @@ function worksWithPulls(root) {
 }
 
 /** The main folders of the other projects a command goes to first (cd, --project). */
-const elsewhere = (command, cwd) => [...command.matchAll(/(?:\b(?:cd|chdir|pushd|set-location|sl)(?:\s+(?:\/d|-(?:Literal)?Path))?\s+|--project[\s=]+)("[^"]+"|'[^']+'|[^\s;&|]+)/gi)]
+const elsewhere = (command, cwd) => [...`${command}\n${escapesRead(command)}`.matchAll(/(?:\b(?:cd|chdir|pushd|set-location|sl)(?:\s+(?:\/d|-(?:Literal)?Path))?\s+|--project[\s=]+)("[^"]+"|'[^']+'|[^\s;&|]+)/gi)]
   .flatMap(([, to]) => { const at = followPath(cwd, windowsDrive(to.replace(/^["']|["']$/g, ''))); return existsSync(at) ? [worktreesOf([at])[0] ?? at] : []; });
 
 /** Where a command stands: the project's folders, the session's own one, and whether its work goes through pull requests. */

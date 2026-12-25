@@ -10,6 +10,7 @@ import { launchReview, reviewInput } from '../payload/workflow/tools/lib/reviewe
 import { nextStep, recordVerdict, requireReview, saveReview } from '../payload/workflow/tools/lib/reviewstate.mjs';
 import { lookBefore, MOST_LOOKS, stands, unlooked } from '../payload/workflow/tools/lib/reviewstands.mjs';
 import { recordShipPass, treeOf } from '../payload/workflow/tools/lib/shippass.mjs';
+import { byHand, mergedTree } from '../payload/workflow/tools/lib/mergedtree.mjs';
 import { cantReview, refusalIn } from '../payload/workflow/tools/lib/reviewers-known.mjs';
 
 const clean = { requirements: 'plan matched', architecture: 'one home', maintainability: 'local', edgeCases: 'empty input', tests: 'covers zero', uncertainty: 'offline', findings: [] };
@@ -78,6 +79,33 @@ test('a clash where git keeps one side whole is looked at too', (t) => {
   write('score.ts', ['export const top = 1;', ...LINES].join('\n') + '\n'); git('add', '.');
   execFileSync('git', ['-c', 'core.editor=true', 'rebase', '--continue'], { cwd: dir, stdio: 'pipe' });
   assert.equal(step(state), 'review');
+});
+
+test('a git from before 2.38 puts two changes together just the same, and never settles a clash', (t) => {
+  const { dir, git, write } = approved(t);
+  const score = (first, last) => `${[first, ...LINES, last].filter(Boolean).join('\n')}\n`;
+  write('score.ts', score('', '')); write('long name é.txt', 'a\r\nb\r\nc\r\nd\r\n'); write('own.lock', `${LINES.join('\n')}\n`); write('.gitattributes', '*.lock merge=binary\n'); git('add', '.'); git('commit', '-qm', 'from');
+  const from = git('rev-parse', 'HEAD');
+  const side = (name, files) => {
+    git('checkout', '-q', '-B', name, from);
+    for (const [file, text] of Object.entries(files)) if (text === null) git('rm', '-q', file); else write(file, text);
+    git('add', '-A'); git('commit', '-qm', name);
+    return git('rev-parse', 'HEAD');
+  };
+  const both = (mine, other) => { const a = side('mine', mine), b = side('theirs', other), status = git('status', '--porcelain'); const trees = [byHand(dir, from, a, b), mergedTree(dir, from, a, b)]; assert.equal(git('status', '--porcelain'), status); return trees; };
+  for (const [mine, other] of [
+    [{ 'score.ts': score('top', '') }, { 'score.ts': score('', 'end') }], [{ 'long name é.txt': 'A\r\nb\r\nc\r\nd\r\n' }, { 'long name é.txt': 'a\r\nb\r\nc\r\nD\r\n' }],
+    [{ 'new.ts': 'x\n' }, { 'other.ts': null }], [{ 'other.ts': 'same\n' }, { 'other.ts': 'same\n' }],
+  ]) {
+    const [older, newer] = both(mine, other);
+    assert.match(older ?? '', /^[0-9a-f]{40}/);
+    // on this computer git itself can be that old one, and then both are the same way
+    assert.equal(older, newer);
+  }
+  for (const [mine, other] of [
+    [{ 'other.ts': 'mine\n' }, { 'other.ts': 'theirs\n' }], [{ 'other.ts': 'mine\n' }, { 'other.ts': null }], [{ 'new.ts': 'mine\n' }, { 'new.ts': 'theirs\n' }],
+    [{ 'own.lock': score('top', '') }, { 'own.lock': score('', 'end') }],
+  ]) assert.deepEqual(both(mine, other), [null, null]);
 });
 
 test('a page counts as written by itself only where a script writes it', (t) => {

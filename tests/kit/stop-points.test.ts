@@ -276,6 +276,20 @@ describe('commands that get around the plain spelling', () => {
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 
+  it('reads a space or a bracket after a backslash as Bash does, and the backslash at the end of a folder as PowerShell does', () => {
+    const now = Date.now(), said = { commit: now, push: now };
+    const root = mkdtempSync(join(tmpdir(), 'push-escaped-')), git = (at: string, ...a: string[]) => execFileSync('git', ['-C', at, ...a], { stdio: 'pipe' });
+    try {
+      for (const [folder, branch] of [['my app', 'main'], ["it's (one)", 'main'], ['my tiles', 'tiles']]) { mkdirSync(join(root, folder!)); git(join(root, folder!), 'init', '-q', '-b', branch!); }
+      const ctx = { pulls: true, where: whereOf(root, root, (from: string, to: string) => resolve(from, to)) }, ok = (c: string, noted = said) => verdict(c, noted, now, ctx).ok;
+      for (const c of ['cd my\\ app && git push', `cd ${root}/my\\ app && git push`, 'cd my\\ app; git push origin HEAD', 'git -C my\\ app push', "cd it\\'s\\ \\(one\\) && git push", "cd 'it'\\''s (one)' && git push", 'cd "my app" && git push']) assert.equal(ok(c), false, c);
+      for (const c of ['cd my\\ tiles && git push', 'git -C my\\ tiles push', 'cd "my tiles" && git push']) assert.equal(ok(c), true, c);
+      for (const c of ['git -C my\\ tiles push', 'git -C my\\ tiles commit -m x', 'git -C tiles\\ push', 'git -C my\\ tiles push --force origin tiles']) assert.equal(verdict(c, {}, now, ctx).ok, false, c);
+      assert.equal(ok('git -C my\\ tiles push --force origin tiles'), false);
+      assert.equal(ok('grep -rn foo\\(bar src && ls my\\ tiles'), true);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
   it('a yes is taken back in the words it was given in, and a merge is only about the pull request', () => {
     for (const t of ["don't save it yet, the button is still wrong", 'the button is still wrong, don\'t save it yet', 'nee wacht, nog niet', 'wacht even', 'nee', 'niet opslaan', "don't keep it", 'please wait', 'cancel that']) assert.equal(saidInPrompt(t).clear, true, t);
     for (const t of ["don't save the password", 'the cancel button is red', 'cancel button in blue', 'a list of what is not done']) assert.equal(saidInPrompt(t).clear, false, t);

@@ -1,7 +1,8 @@
 // Whether an approval still stands, and how often a change is looked at. An approval belongs to the content of a change: a commit,
 // other settings, or a main that moved on underneath it ask for no new look. Something that was added gets a look at only that.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { mergedTree } from './mergedtree.mjs';
 
 /** Looks at one plan: a whole one with two at repairs, and two more at what was added later. After those the owner decides. */
 export const MOST_LOOKS = 5;
@@ -28,9 +29,7 @@ export function onBase(dir, look, base) {
     if (look.base === base) return look.tree;
     git(dir, 'merge-base', '--is-ancestor', look.base, base);
     const then = git(dir, 'commit-tree', look.tree, '-p', look.base, '-m', 'what was looked at');
-    const r = spawnSync('git', ['merge-tree', '--write-tree', '--no-messages', then, base], { cwd: dir, encoding: 'utf8', windowsHide: true });
-    // it ends with 1 on a clash: somebody settles that by hand, and nobody looked at how
-    return r.status === 0 ? /^[0-9a-f]{40,64}/.exec(r.stdout)?.[0] ?? null : null;
+    return mergedTree(dir, look.base, then, base);
   } catch { return null; }
 }
 

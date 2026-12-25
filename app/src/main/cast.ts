@@ -4,8 +4,8 @@ import { CHANGED, markOf, WAYS, type Cast, type InGame, type Way } from '../shar
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
 
 /** How the characters of a game look: their sheets stand in the project, and an agent thinks along when asked. */
-export function handleCast(handle: Handle, { dresser, seen, known, mayChange, put }: {
-  dresser: Dresser; seen: (project: string, key: string, scene: string, make: boolean) => Promise<InGame>;
+export function handleCast(handle: Handle, { dresser, seen, left, known, mayChange, put }: {
+  dresser: Dresser; seen: (project: string, key: string, scene: string, make: boolean) => Promise<InGame>; left: (project: string) => void;
   known: (project: string) => string; mayChange: (project: string) => string; put: (project: string, card: { title: string; body: string }) => Promise<number>;
 }) {
   /** The same question twice at once is one question: it costs some of the person's plan. */
@@ -32,5 +32,5 @@ export function handleCast(handle: Handle, { dresser, seen, known, mayChange, pu
   handle('cast-seen', (project: string, key: string, scene: string) => { about(known(project), key); return seen(project, key, String(scene ?? ''), false); });
   // Godot takes in new files first, and writes beside them
   handle('cast-show', (project: string, key: string, scene: string) => { about(mayChange(project), key); return once([project, 'show', key, String(scene)], () => seen(project, key, String(scene ?? ''), true)); });
-  handle('cast-leave', (project: string) => keepCast(mayChange(project)));
+  handle('cast-leave', (project: string) => { left(project); return keepCast(mayChange(project)); });
 }

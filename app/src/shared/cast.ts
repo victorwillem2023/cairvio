@@ -27,7 +27,7 @@ export const CHANGED = 'The characters changed somewhere else meanwhile. Here is
 export interface Proposal { title: string; why: string; look: Look }
 export interface Change { look: Look; said: string }
 /** A picture from the game: all sides in one, in rows. `scene`: where the character stands. */
-export interface Shot { src: string; columns: number; frames: number; width: number; height: number; by: string; at: number; /** The model or the scene is another one since. */ old?: true; note?: string }
+export interface Shot { src: string; columns: number; frames: number; width: number; height: number; by: string; at: number; /** The model or the scene is another one since. */ old?: true; note?: string; /** What the engine said was wrong meanwhile. */ errors?: string[] }
 export interface InGame { scenes: string[]; scene: string; shot?: Shot }
 
 export interface CastApi {

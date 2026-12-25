@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { castCard, keepCast, readCast, saveCast, toChange, toProposals } from '../src/engine/cast';
-import { scenesOf, Shots } from '../src/engine/ingame';
+import { heldNode } from '../src/engine/held';
+import { printOfAll, scenesOf, Shots } from '../src/engine/ingame';
 import { readTale, saveTale } from '../src/engine/tale';
 import { changesIn, drawLook, isOlder, markOf, soundLook, START, tall, type Cast, type Look, type Member } from '../src/shared/cast';
 import { COATS, drawFigure, EXTRAS, HAIRS, HATS, VIEWS } from '../src/shared/figure';
@@ -128,4 +129,92 @@ test('a picture from the game is only the engine’s, and one from before a chan
   expect((await shots.of(dir, 'nel', 'b.tscn', false)).shot!.old).toBe(true);
   await expect(new Shots(at('kept'), () => Promise.reject(Error('No Godot'))).of(dir, 'nel', '', true)).rejects.toThrow('No Godot');
   expect((await shots.of(dir, 'nel', 'b.tscn', false)).shot!.old).toBe(true);
+});
+
+test('a drawing of the person where Cairvio keeps its own is set aside, and never thrown away', () => {
+  put('characters/concept/nel/front.svg', '<svg>mine</svg>\n');
+  const c = save(member('nel', nel));
+  expect(text('characters/concept/nel/front-own.svg')).toBe('<svg>mine</svg>\n');
+  expect(c.odd![0]).toMatch(/Yours is safe.*front-own\.svg/);
+  // changed by hand after Cairvio drew it
+  put('characters/concept/nel/side.svg', text('characters/concept/nel/side.svg').replace('</svg>', '<circle r="3"/></svg>'));
+  expect(() => saveCast(dir, c)).toThrow(/changed somewhere else/);
+  saveCast(dir, { ...readCast(dir), people: [{ ...c.people[0]!, look: null }] });
+  expect(['front', 'side', 'side-own', 'front-own'].map((f) => existsSync(at(`characters/concept/nel/${f}.svg`)))).toEqual([false, true, false, true]);
+});
+
+test('a look that changes writes over what Cairvio drew, without a copy', () => {
+  const c = save(member('nel', nel), member('cat', cat));
+  const d = saveCast(dir, { ...c, people: [{ ...c.people[0]!, look: { ...cat, height: 50 } }, { ...c.people[1]!, look: tall(nel, 140) }] });
+  expect(d.odd).toBeUndefined();
+  expect(d.people.map((m) => m.look!.height)).toEqual([50, 140]);
+  expect(existsSync(at('characters/concept/nel/front-own.svg'))).toBe(false);
+});
+
+test('someone with anything else on their page can not be removed', () => {
+  for (const more of ['# nel\n\nShe was born at sea.\n', '# nel\n\n## Looks\n\nFreckles in summer.\n\n```yaml\nheight_cm: 128\n```\n', '# nel\n\n## Looks\n\n```yaml\nheight_cm: 128\nvoice: high\n```\n']) {
+    put('characters/nel.md', more);
+    const c = readCast(dir);
+    expect(c.people[0]!.story).toBe(true);
+    expect(() => saveCast(dir, { ...c, people: [] })).toThrow(/holds more than the look/);
+  }
+  put('characters/nel.md', '# nel\n\n## Who\n\nTen.\n\n## Looks\n\n```yaml\nheight_cm: 128\nmark: abc\n```\n\nAlways the same:\n\n- The scarf.\n');
+  expect(readCast(dir).people[0]!.story).toBeUndefined();
+});
+
+const repo = (where: string) => { const git = (...a: string[]) => execFileSync('git', a, { cwd: where, encoding: 'utf8' }); git('init', '-q', '-b', 'main'); git('config', 'user.email', 'a@b.c'); git('config', 'user.name', 'A'); git('commit', '-q', '--allow-empty', '-m', 'x'); return git; };
+test('leaving commits only what this page wrote, also in a folder of a larger repository', async () => {
+  const git = repo(dir), own = dir;
+  put('part/characters/oda.md', '# Oda\n\nStill being written.\n');
+  dir = join(own, 'part');
+  try {
+    save(member('nel', nel), ...readCast(dir).people);
+    await keepCast(dir);
+    expect(git('show', '--name-only', '--format=').trim().split('\n')).toEqual(['part/characters/concept/.gdignore', 'part/characters/concept/nel/back.svg', 'part/characters/concept/nel/front.svg', 'part/characters/concept/nel/side.svg', 'part/characters/nel.md']);
+    expect(git('status', '--porcelain', '-uall').trim()).toBe('?? part/characters/oda.md');
+    // removed again: that goes along too, and a page that an agent changed since doesn't
+    save(member('bo', nel), ...readCast(dir).people); put('characters/bo.md', '# bo\n\nAn agent is busy here.\n');
+    save(...readCast(dir).people.filter((m) => m.key !== 'nel'));
+    await keepCast(dir);
+    expect(git('show', '--name-status', '--format=').trim().split('\n')).toContain('D\tpart/characters/nel.md');
+    expect(git('status', '--porcelain', '-uall')).toMatch(/part\/characters\/bo\.md/);
+  } finally { dir = own; }
+});
+
+test.skipIf(process.platform === 'win32')('one page that leads outside the project hides nobody else', () => {
+  const away = mkdtempSync(join(tmpdir(), 'cairvio-away-'));
+  try {
+    writeFileSync(join(away, 'x.md'), '# X\n'); save(member('nel', nel)); symlinkSync(join(away, 'x.md'), at('characters/x.md'));
+    const c = readCast(dir);
+    expect([c.people.map((m) => m.key), c.odd?.length]).toEqual([['nel'], 1]);
+    expect(() => saveCast(dir, { ...c, people: [...c.people, member('x', nel)] })).toThrow(/already|outside/);
+    expect(readFileSync(join(away, 'x.md'), 'utf8')).toBe('# X\n');
+  } finally { rmSync(away, { recursive: true, force: true }); }
+});
+
+test('a game in another folder is found, with the scene it starts with by its number', () => {
+  put('app/project.godot', 'run/main_scene="uid://b2"\n'); put('app/a.tscn', '[gd_scene format=3 uid="uid://a1"]'); put('app/b.tscn', '[gd_scene format=3 uid="uid://b2"]'); put('app/characters/nel.glb', 'x');
+  expect(scenesOf(at('app'))).toEqual(['b.tscn', 'a.tscn']);
+  expect(save(member('nel', nel))).toMatchObject({ godot: true, people: [{ file: 'app/characters/nel.glb' }] });
+});
+
+test('a picture is old when anything it is made of changed, and not when something else did', () => {
+  put('project.godot', '[autoload]\n\nState="*res://state.gd"\n\n[display]\n'); put('level.tscn', '[ext_resource path="res://nel.tscn"]'); put('nel.tscn', '[ext_resource path="res://nel.glb"]\n[ext_resource path="res://coat.tres"]'); put('coat.tres', 'path="res://coat.png"');
+  for (const f of ['nel.glb', 'coat.png', 'coat.png.import', 'state.gd', 'other.gd']) put(f, 'x');
+  const now = () => printOfAll(dir, ['level.tscn']), was = now();
+  put('other.gd', 'y'); expect(now()).toBe(was);
+  for (const f of ['nel.glb', 'coat.png', 'coat.png.import', 'state.gd', 'coat.tres']) { const before = now(); put(f, `${text(f)}y`); expect(now(), f).not.toBe(before); }
+});
+
+test('what the engine found wrong is told, and a picture nobody waits for stops', async () => {
+  put('project.godot', ''); put('a.tscn', 'a'); put('characters/nel.glb', 'x'); save(member('nel', nel));
+  const made = new Shots(at('kept'), (args) => { writeFileSync(args[3]!, 'webp'); return Promise.resolve(JSON.stringify({ columns: 1, frames: 1, width: 1, height: 1, by: 'Godot', errors: ['No coat.png'] })); });
+  expect((await made.of(dir, 'nel', '', true)).shot!.errors).toEqual(['No coat.png']);
+  // a script that would go on for a minute, and says when its line was let go
+  put('slow.mjs', `import { writeFileSync } from 'node:fs'; process.stdin.on('close', () => { writeFileSync(${JSON.stringify(at('ended'))}, 'x'); process.exit(1); }).resume(); writeFileSync(${JSON.stringify(at('began'))}, 'x'); setTimeout(() => {}, 60000);`);
+  const slow = new Shots(at('kept'), (_args, stop) => heldNode([at('slow.mjs')], { cwd: dir, env: process.env, limit: 60_000, stop })), run = slow.of(dir, 'nel', '', true), over = expect(run).rejects.toThrow('stopped');
+  for (let i = 0; i < 200 && !existsSync(at('began')); i++) await new Promise((r) => { setTimeout(r, 25); });
+  slow.stop('/another/project'); expect(existsSync(at('ended'))).toBe(false);
+  slow.stop(dir); await over;
+  expect(existsSync(at('ended'))).toBe(true);
 });

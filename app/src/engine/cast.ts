@@ -1,13 +1,12 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { relative } from 'node:path';
 import { CHANGED, changesIn, isOlder, markOf, sheetFile, soundLook, strokesIn, WAYS, type Cast, type Change, type Look, type Member, type Proposal, type Way } from '../shared/cast';
 import { COLOURS, PARTS, VIEWS, type Part, type View } from '../shared/figure';
-import { git } from './changes';
 import { godotIn } from './engine';
 import { at, calm, lf, loud, pageOf, part, partsOf, put, read, write } from './pages';
 import { DATA, fence, list, readOnce, rows, words, type OneShot } from './reader';
-import { blocked } from './settings';
-import { commit } from './starting';
+import { Wrote } from './wrote';
 
 // How the characters look, in the same files where the story keeps who they are
 
@@ -46,8 +45,16 @@ const cardIn = (f: Fields, way: Way) => { const [, n, mark] = /^(\d{1,9})\s+([0-
 /** What a game uses to show someone: a scene of theirs, the model itself, or a sheet of sprites. */
 const FILES = ['.tscn', '.glb', '.png'];
 function fileOf(project: string, key: string): string | undefined {
-  const game = godotIn(project) ? existsSync(at(project, 'game/project.godot')) ? ['game/', ''] : [''] : [''];
+  const root = godotIn(project), inside = root ? relative(project, root).replaceAll('\\', '/') : '', game = inside ? [`${inside}/`, ''] : [''];
   return game.flatMap((d) => FILES.map((e) => `${d}${PEOPLE}/${key}${e}`)).find((f) => existsSync(at(project, f)));
+}
+const by = (svg: string) => createHash('sha256').update(svg).digest('hex').slice(0, 12), SIGNED = / data-by="cairvio ([0-9a-f]+)"/;
+/** A drawing with a sign that Cairvio made it as it is. */
+const signed = (svg: string) => svg.replace('<svg ', () => `<svg data-by="cairvio ${by(svg)}" `);
+/** Whether nothing of somebody else would be lost with it. */
+function isOurs(project: string, m: Member | undefined, v: View): boolean {
+  const svg = lf(read(project, viewOf(m?.key ?? '', v)));
+  return !svg || by(svg.replace(SIGNED, '')) === SIGNED.exec(svg)?.[1] || Boolean(m?.look && svg.replace(SIGNED, '') === sheetFile(m.look, v));
 }
 /** Everyone who says something in the story. */
 const speakers = (project: string) => new Set([...lf(read(project, 'story/story.ink')).matchAll(/^\s*([a-z][a-z0-9_]*):/gm)].map((m) => m[1]!));
@@ -60,7 +67,9 @@ function memberOf(project: string, key: string, page: string, speaks: boolean): 
   const look = yaml === undefined || lost || !(valueOf(f, 'height_cm') || Object.keys(colours).length) ? null
     : soundLook({ height: valueOf(f, 'height_cm'), head: valueOf(f, 'head_cm'), shoulders: valueOf(f, 'shoulders_cm'), shapes: Object.fromEntries(Object.keys(PARTS).map((p) => [p, valueOf(f, p)])), colours, always: rules, ...(isDrawn ? { drawn } : {}) });
   const cards = Object.fromEntries((Object.keys(WAYS) as Way[]).flatMap((w) => { const c = cardIn(f, w); return c ? [[w, c]] : []; })), from = valueOf(f, 'made_from');
-  return { key, name: /^#\s+(.+?)\s*$/m.exec(parts[0]!.body)?.[1] ?? key, who: loud(part(parts, 'Who')), look, cards, ...(file ? { file } : {}), ...(from ? { from } : {}), ...(speaks || parts.some((p) => p.head && !/^(?:who|looks)$/i.test(p.head) && p.body) ? { story: true as const } : {}) };
+  // whatever stands there beside the look: words without a heading, a line in the look that Cairvio doesn't know
+  const more = speaks || parts.some((p, i) => (i && p.head ? !/^(?:who|looks)$/i.test(p.head) && p.body : p.body.replace(/^#\s+.+$/m, '').trim())) || Boolean(rulesIn(looks.replace(FENCE, '')).rest) || f.some((x) => !OWN.includes(x.key));
+  return { key, name: /^#\s+(.+?)\s*$/m.exec(parts[0]!.body)?.[1] ?? key, who: loud(part(parts, 'Who')), look, cards, ...(file ? { file } : {}), ...(from ? { from } : {}), ...(more ? { story: true as const } : {}) };
 }
 
 const flat = (t: string) => t.replace(/\s+/g, ' ').trim();
@@ -88,11 +97,15 @@ function pageWith(was: string, m: Member, leave: boolean): string {
 }
 
 export function readCast(project: string): Cast {
-  const pages = peopleIn(project).map((key) => [key, lf(read(project, pathOf(key)))] as const), speak = speakers(project), people = pages.map(([key, page]) => memberOf(project, key, page, speak.has(key)));
-  const odd = people.flatMap((m, i) => (!m.look && FENCE.test(part(partsOf(pages[i]![1]), 'Looks')) ? [`Cairvio can’t read how ${m.name} looks in ${pathOf(m.key)}. ${existsSync(at(project, viewOf(m.key, 'front'))) ? 'There is no height and no colour in it, or a drawing beside it is damaged.' : `The drawings in ${DRAWN}/${m.key} are missing.`} What stands there stays until you choose a new look.`] : []));
+  const odd: string[] = [], speak = speakers(project);
+  const all = peopleIn(project).flatMap((key) => {
+    // one page that can't be read is no reason to hide everybody else
+    try { const page = lf(read(project, pathOf(key))), drawn = VIEWS.map((v) => lf(read(project, viewOf(key, v)))); return [{ page, drawn, m: memberOf(project, key, page, speak.has(key)) }]; } catch (e) { odd.push(`${pathOf(key)} isn’t shown here: ${(e as Error).message}`); return []; }
+  });
+  for (const { page, m } of all) if (!m.look && FENCE.test(part(partsOf(page), 'Looks'))) odd.push(`Cairvio can’t read how ${m.name} looks in ${pathOf(m.key)}. ${existsSync(at(project, viewOf(m.key, 'front'))) ? 'There is no height and no colour in it, or a drawing beside it is damaged.' : `The drawings in ${DRAWN}/${m.key} are missing.`} What stands there stays until you choose a new look.`);
   // a model that is made meanwhile is no reason to refuse a change, so it doesn't count
-  const mark = createHash('sha256').update(JSON.stringify([pages, people.map((m) => m.look?.drawn)])).digest('hex');
-  return { people, mark, ...(odd.length ? { odd } : {}), ...(godotIn(project) ? { godot: true as const } : {}) };
+  const mark = createHash('sha256').update(JSON.stringify(all.map(({ m, page, drawn }) => [m.key, page, drawn]))).digest('hex');
+  return { people: all.map((x) => x.m), mark, ...(odd.length ? { odd } : {}), ...(godotIn(project) ? { godot: true as const } : {}) };
 }
 
 const str = (v: unknown) => String(v ?? '');
@@ -109,32 +122,39 @@ export function saveCast(project: string, given: Cast): Cast {
   if (was.mark !== given.mark) throw Error(CHANGED);
   if (new Set(people.map((m) => m.key)).size !== people.length) throw Error('Two characters have the same name.');
   const gone = was.people.filter((m) => !people.some((x) => x.key === m.key)), kept = gone.find((m) => m.story);
-  if (kept) throw Error(`The page of ${kept.name} holds something of the story too, so it stays. You can take only the look away.`);
-  for (const m of people) {
-    const before = was.people.find((x) => x.key === m.key);
-    if (before && same(before, m)) continue;
-    write(project, pathOf(m.key), pageWith(lf(read(project, pathOf(m.key))), m, !m.look && !before?.look));
-    if (m.look) {
-      // so that Godot doesn't take these drawings into the game
-      write(project, IGNORE, '');
-      for (const v of VIEWS) write(project, viewOf(m.key, v), sheetFile(m.look, v));
-    } else if (before?.look) away(project, m.key);
-  }
-  for (const m of gone) { rmSync(at(project, pathOf(m.key)), { force: true }); away(project, m.key); }
-  return readCast(project);
+  if (kept) throw Error(`The page of ${kept.name} holds more than the look, such as something of the story, so it stays. You can take only the look away.`);
+  const hidden = people.find((m) => !was.people.some((x) => x.key === m.key) && existsSync(at(project, pathOf(m.key))));
+  if (hidden) throw Error(`There is a page for ${hidden.name} already, in ${pathOf(hidden.key)}, and Cairvio can’t read it.`);
+  const done: string[] = [], aside: string[] = [], save = (path: string, text: string) => { write(project, path, text); done.push(path); };
+  const away = (m: Member) => { for (const v of VIEWS) if (isOurs(project, m, v) && existsSync(at(project, viewOf(m.key, v)))) { rmSync(at(project, viewOf(m.key, v))); done.push(viewOf(m.key, v)); } };
+  try {
+    for (const m of people) {
+      const before = was.people.find((x) => x.key === m.key);
+      if (before && same(before, m)) continue;
+      save(pathOf(m.key), pageWith(lf(read(project, pathOf(m.key))), m, !m.look && !before?.look));
+      if (m.look) {
+        // so that Godot doesn't take these drawings into the game
+        save(IGNORE, '');
+        for (const v of VIEWS) {
+          const path = viewOf(m.key, v), next = sheetFile(m.look, v);
+          if (lf(read(project, path)).replace(SIGNED, '') === next) continue;
+          if (!isOurs(project, before ?? m, v)) { const kept = freeBeside(project, path); renameSync(at(project, path), at(project, kept)); aside.push(kept); }
+          save(path, signed(next));
+        }
+      } else if (before?.look) away(before);
+    }
+    for (const m of gone) { rmSync(at(project, pathOf(m.key)), { force: true }); done.push(pathOf(m.key)); away(m); }
+  } finally { wrote.add(project, done); }
+  const now = readCast(project);
+  return aside.length ? { ...now, odd: [...(now.odd ?? []), `You drew something yourself where Cairvio keeps its drawings. Yours is safe, now as ${aside.join(' and ')}.`] } : now;
 }
-/** Only the three drawings that Cairvio made itself: a picture that somebody put beside them stays. */
-const away = (project: string, key: string) => { for (const v of VIEWS) rmSync(at(project, viewOf(key, v)), { force: true }); };
+function freeBeside(project: string, path: string): string {
+  for (let i = 1; ; i++) { const to = path.replace(/\.svg$/, `-own${i > 1 ? `-${i}` : ''}.svg`); if (!existsSync(at(project, to))) return to; }
+}
 
-/** Commits the characters and nothing else, on main only: that is where a session begins. On another branch they wait in the files. */
-export async function keepCast(project: string): Promise<void> {
-  if (!(await git(project, ['rev-parse', '--git-dir']).catch(() => '')) || await blocked(project)) return;
-  const changed = (await git(project, ['status', '--porcelain', '--no-renames', '-z', '--untracked-files=all', '--', `:(glob)${PEOPLE}/*.md`, `:(literal)${IGNORE}`, ...VIEWS.map((v) => `:(glob)${DRAWN}/*/${v}.svg`)])).split('\0').filter(Boolean)
-    // one that is staged as removed is known to git already, and can't be added
-    .flatMap((l) => (l.startsWith('D ') ? [] : [l.slice(3)]));
-  const n = readCast(project).people.length;
-  if (changed.length) await commit(project, changed, `Characters: ${n} ${n === 1 ? 'character' : 'characters'}`);
-}
+/** What this page wrote, until it is committed. */
+export const wrote = new Wrote();
+export const keepCast = (project: string): Promise<void> => { const n = readCast(project).people.length; return wrote.commit(project, `Characters: ${n} ${n === 1 ? 'character' : 'characters'}`); };
 
 /** What a session gets to make someone for the game. */
 export function castCard(m: Member, way: Way): { title: string; body: string } {

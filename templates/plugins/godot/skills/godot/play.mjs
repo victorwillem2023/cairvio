@@ -78,7 +78,7 @@ process.on('exit', () => { running.forEach(end); for (const dir of places) try {
 for (const how of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(how, () => process.exit(1));
 
 /** A program that shows the rounds holds this line open. Once it lets go, or is gone, the games end here and take their folders along: Windows has no gentler way to ask. */
-function heldBy() {
+export function heldBy() {
   process.stdin.on('close', () => process.exit(1)).on('error', () => process.exit(1)).resume();
   process.stdin.unref?.();
 }

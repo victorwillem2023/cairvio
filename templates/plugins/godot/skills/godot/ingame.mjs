@@ -5,7 +5,7 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { playOnce, ready } from './play.mjs';
+import { heldBy, playOnce, ready } from './play.mjs';
 
 const FRAMES = 24, SIZE = '480x600';
 const inGame = f => /^res:\/\/(?!.*(?:^|\/)\.\.(?:\/|$)).+/.test(f);
@@ -24,5 +24,5 @@ export async function show(folder, character, scene, out) {
 
 if (process.argv[1] && pathToFileURL(realpathSync(process.argv[1])).href === import.meta.url) {
   const given = process.argv.slice(2);
-  if (given.length !== 4) { console.error('node ingame.mjs <folder with project.godot> <res://the character> <res://the scene> picture.webp'); process.exitCode = 1; } else show(...given).then(m => console.log(JSON.stringify(m)), e => { console.error(e.message); process.exitCode = 1; });
+  if (given.length !== 4) { console.error('node ingame.mjs <folder with project.godot> <res://the character> <res://the scene> picture.webp'); process.exitCode = 1; } else { if (process.env.CAIRVIO_HELD) heldBy(); show(...given).then(m => console.log(JSON.stringify(m)), e => { console.error(e.message); process.exitCode = 1; }); }
 }

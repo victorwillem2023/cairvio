@@ -31,6 +31,7 @@ export function CastGame({ m, cast, project, busy, ask, onCard, onBoard, to }: C
       {is?.shot && <>
         <Turn shot={is.shot} name={m.name} />
         <p className="soft"><span className="c-tag game">In the game</span> Made by {is.shot.by} in {is.scene}, {new Date(is.shot.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}. {is.shot.note}</p>
+        {is.shot.errors && <details className="amber"><summary>Godot found something wrong while it made this, so the picture can miss a part.</summary><ul>{is.shot.errors.map((t) => <li key={t}>{t}</li>)}</ul></details>}
         {is.shot.old && <p className="amber">The game changed after this picture. Make it again to see how it is now.</p>}
       </>}
     </div></div>

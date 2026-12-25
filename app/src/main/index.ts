@@ -50,7 +50,8 @@ import { codeAt, ideaReader, IdeaShelf } from '../engine/ideas';
 import { BrandShelf, designer } from '../engine/brand';
 import { checker } from '../engine/names';
 import { practiceBrand, practiceCheck } from '../engine/practice-brand';
-import { dresser } from '../engine/cast';
+import { dresser, wrote as wroteCast } from '../engine/cast';
+import { heldNode } from '../engine/held';
 import { Shots } from '../engine/ingame';
 import { practiceDresser } from '../engine/practice-cast';
 import { practiceWriter } from '../engine/practice-tale';
@@ -936,8 +937,9 @@ handleIdeas(handle, ideaShelf, minds, known, (project, words, title, about) => s
 }));
 /** A page of a plugin puts its work on the board. */
 const onBoard = async (project: string, card: { title: string; body: string }) => { const n = demo ? practiceCard(card) : await offerCard(project, program, { ...card, kind: 'feature' }); advising.clear(); return n; };
-const shots = new Shots(join(app.getPath('userData'), 'in-game'), (args) => new Promise((done, fail) => { runNode([godotScript('ingame.mjs'), ...args], { cwd: app.getPath('temp'), maxBuffer: 8 << 20, timeout: 15 * 60_000 }, (e, out, err) => (e ? fail(Error(err.trim() || 'Godot couldn’t make this picture.')) : done(out))); }));
-handleCast(handle, { dresser: demo ? practiceDresser() : dresser(query, cleanEnv()), known, mayChange, put: onBoard, seen: (project, key, scene, make) => shots.of(project, key, scene, make) });
+const shots = new Shots(join(app.getPath('userData'), 'in-game'), (args, stop) => heldNode([godotScript('ingame.mjs'), ...args], { cwd: app.getPath('temp'), env: process.env, limit: 15 * 60_000, stop }));
+wroteCast.in(join(app.getPath('userData'), 'characters-written.json'));
+handleCast(handle, { dresser: demo ? practiceDresser() : dresser(query, cleanEnv()), known, mayChange, put: onBoard, seen: (project, key, scene, make) => shots.of(project, key, scene, make), left: (project) => shots.stop(project) });
 const sounds = handleSounds(handle, { folder: join(dirname(dirname(program)), 'templates', 'plugins', 'music', 'skills', 'music'), maker: (rules) => (demo ? practiceSounds() : soundMaker(query, rules, cleanEnv())), known, mayChange });
 handleTale(handle, { sounds: sounds.leave, writer: demo ? practiceWriter() : writer(query, cleanEnv()), known, mayChange, put: onBoard });
 const stopRounds = handleBalance(handle, { rounds: demo ? practiceRounds() : gameRounds(godotScript('play.mjs'), cleanEnv), known, mayChange, start: (project, words, title) => start(project, words, null, title), tell: (now) => win?.webContents.send('balance-round', now) });
@@ -2302,7 +2304,7 @@ else void (demo ? Promise.resolve(true) : alone()).then((mine) => (mine ? run() 
 function run(): Promise<void> {
   app.on('second-instance', () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); });
   // what runs for this window ends with it, whichever way the program closes
-  app.on('will-quit', () => { store?.saveNow(); gate?.shut(); stopScripts(); endApps(); stopRuns(); stopRounds(); stopGuards(); apk.stopNow(); });
+  app.on('will-quit', () => { store?.saveNow(); gate?.shut(); stopScripts(); endApps(); stopRuns(); stopRounds(); shots.stop(); stopGuards(); apk.stopNow(); });
   app.on('window-all-closed', () => { stopScripts(); endApps(); if (sendSoon) { clearTimeout(sendSoon); sendNews(); } app.quit(); });
   void leftover.clear();
   return app.whenReady().then(() => {

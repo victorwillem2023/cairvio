@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { abreast, atMost, roomy } from '../../payload/workflow/tools/lib/abreast.mjs';
+import { abreast, atMost, roomy, withCard } from '../../payload/workflow/tools/lib/abreast.mjs';
 
 const servers = [{ name: 'dev' }, { name: 'built' }];
 const place = (t: { after: (f: () => void) => void }) => { const dir = mkdtempSync(join(tmpdir(), 'abreast-')); t.after(() => rmSync(dir, { recursive: true, force: true })); return join(dir, 'starts.json'); };
@@ -48,4 +48,23 @@ test('what goes wrong alone too is wrong, with what it said then, and nothing is
   assert.deepEqual(results.map((r) => r.bad), [['broken 1 again'], []]);
   assert.equal(note, '');
   assert.equal(existsSync(file), false);
+});
+
+test('the graphics card draws first, and what goes wrong with it counts only when it goes wrong without it too', async () => {
+  const opened: boolean[] = [];
+  const browser = (byCard: boolean) => async (o: { card?: boolean }) => { opened.push(Boolean(o.card)); return { byCard: byCard && Boolean(o.card) }; };
+  const run = (bad: (byCard: boolean) => string) => async (open: (o: object) => Promise<{ byCard: boolean }>) => bad((await open({ width: 400 })).byCard);
+  assert.equal(await withCard(browser(true), 1, undefined, 'walk', run(() => '')), '');
+  assert.deepEqual(opened.splice(0), [true]);
+  assert.equal(await withCard(browser(true), 1, undefined, 'walk', run((c) => (c ? 'no map' : ''))), '');
+  assert.deepEqual(opened.splice(0), [true, false], 'done again at once');
+  assert.equal(await withCard(browser(true), 1, undefined, 'walk', run((c) => (c ? 'no map' : 'really broken'))), 'really broken');
+  opened.length = 0;
+  assert.equal(await withCard(browser(true), 2, undefined, 'walk', run((c) => (c ? 'no map' : ''))), 'no map', 'beside other work the second try comes later');
+  assert.equal(await withCard(browser(true), 1, { bad: ['no map'] }, 'walk', run((c) => (c ? 'no map' : ''))), '', 'and that one is without the card');
+  assert.deepEqual(opened.splice(0), [true, false]);
+  assert.equal(await withCard(browser(false), 1, undefined, 'walk', run(() => 'broken')), 'broken');
+  assert.deepEqual(opened.splice(0), [true], 'no card was used, so nothing is done again and a walk that fails now and then stays seen');
+  const stuck = async (o: { card?: boolean }) => { if (o.card) throw Error('it did not start'); return { byCard: false }; };
+  assert.equal(await withCard(stuck, 1, undefined, 'walk', run(() => '')), '');
 });

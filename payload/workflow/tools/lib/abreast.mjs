@@ -45,3 +45,18 @@ export async function abreast(servers, one, { room = roomy(), file, key }) {
     before: healed.map((s) => first[servers.indexOf(s)]),
   };
 }
+
+/**
+ * Does `run` in browsers where the graphics card draws: without it a map or a 3D game keeps half the processor busy in each. What
+ * goes wrong with the card counts only when it goes wrong without it too. Beside other work the second try does that (`before`),
+ * by itself it is done here at once.
+ */
+export async function withCard(openBrowser, most, before, what, run) {
+  if (before) return run(openBrowser);
+  let used = true; // until a browser says otherwise: one that didn't start may have failed on the card
+  const first = await run(async (o) => { const b = await openBrowser({ ...o, card: true }); used = Boolean(b.byCard); return b; }).catch((e) => e.message);
+  if (most > 1 || !used || !first.length) return first;
+  const again = await run(openBrowser);
+  if (!again.length) console.log(`advice: ${what} went wrong with the graphics card and passed without it (${[first].flat()[0].split('\n')[0]})`);
+  return again;
+}

@@ -245,7 +245,7 @@ test('dynamic cairvio-actions block turns into allowlisted buttons and strips fr
   // only a yes that was given is told to the agent
   await runReplyAction('arch-approve:2', { project: '/p', tools, say: (t) => said.push(t) });
   await runReplyAction('ok-loosened', { project: '/p', tools, say: (t) => said.push(t) });
-  expect(said).toEqual(['Commit the work. Push it now.', 'Show details', 'I accepted the looser rules. Please continue.']);
+  expect(said).toEqual(['Done, save it. Push it now.', 'Show details', 'I accepted the looser rules. Please continue.']);
   // the stop points hear both words in it
   expect(saidInPrompt(said[0]!)).toMatchObject({ commit: true, push: true });
   expect(started).toEqual([1]);
@@ -257,7 +257,7 @@ const yesIn = (key: string) => { const s = saidInPrompt(key.replace(/^reply:/, '
 test('a press says what stands on the button, and Cairvio names what its own buttons do', () => {
   expect(buttons('Ready.', 'And now?', { kind: 'reply', label: 'The blue one', text: '/ship' }, { kind: 'reply', label: 'Looks nice', text: 'merge it' }).map((c) => c.key)).toEqual(['reply:The blue one', 'reply:Looks nice']);
   expect(buttons('Ready.', 'And now?', { kind: 'owner', action: 'ok-loosened', label: 'Continue', hint: 'Nothing changes' }, { kind: 'owner', action: 'arch-approve', proposal: 4, label: 'Continue' }, { kind: 'ship', label: 'Show it', hint: 'Only a look' }, { kind: 'start-card', card: 3, label: 'Go on' }).map((c) => [c.key, c.label, c.hint]))
-    .toEqual([['ok-loosened', 'Accept looser rules', undefined], ['arch-approve:4', 'Approve Proposal 4', undefined], ['commit-push', 'Commit and push', undefined], ['start-card:3', 'Start card #3', 'Separate session']]);
+    .toEqual([['ok-loosened', 'Accept looser rules', undefined], ['arch-approve:4', 'Approve Proposal 4', undefined], ['commit-push', 'Save it and push', undefined], ['start-card:3', 'Start card #3', 'Separate session']]);
 });
 
 test('an answer about something else is no yes to a commit, a push or a merge', () => {

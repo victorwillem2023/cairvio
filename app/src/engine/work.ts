@@ -5,7 +5,7 @@ import type { Timeline } from './timeline';
 
 /** A stop point held a commit or a push for the person's own word. Then that is a button here, however the agent asks for it. */
 export const heldForYes = (results: { type: string }[]) => results.some((b) => 'is_error' in b && b.is_error && /Stop point: this (?:commit|push) waits for the owner/.test(JSON.stringify(b)));
-export const UNKEPT = 'This work isn’t committed yet';
+export const UNKEPT = 'This work isn’t saved yet';
 
 /** What is known about the work as it is now: read from the session, and never changed here. Only what is being found out at this moment is kept here, because every part has to know it. */
 export class Work {

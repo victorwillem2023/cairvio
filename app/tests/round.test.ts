@@ -62,7 +62,7 @@ describe('the steps while it goes round again', () => {
   it('says after such a round what isn’t committed, and what nothing showed', () => {
     const a = agent();
     a.run('npm run gate')(GATE); a.run('git commit -m x')('[x 1a2b3c4] x'); a.edit()('ok'); a.run('npm run gate')(GATE);
-    const question = { kind: 'reply', id: 'q', title: '', choices: [{ key: 'done', label: 'Done, commit it' }] } as unknown as SessionView['question'];
+    const question = { kind: 'reply', id: 'q', title: '', choices: [{ key: 'done', label: 'Save it' }] } as unknown as SessionView['question'];
     expect(a.steps({ state: 'quiet' })).toBe('done done done open open stuck');
     expect(a.flow({ state: 'quiet', question }).stop).toMatchObject({ tone: 'look', say: 'It changed again after your yes', button: { act: { do: 'answer', key: 'done' } } });
     a.run('git commit -m y')('[x 2a2b3c4] y');

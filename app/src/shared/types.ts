@@ -339,6 +339,8 @@ export interface Learned {
 
 /** Something a session made. `page`: in the project's docs, at `path`; `link`: on claude.ai. */
 export interface Made { id: string; kind: 'picture' | 'plan' | 'page' | 'link'; name: string; path?: string; url?: string }
+/** A game that is ready to give away: one program, made from the project. */
+export interface Exported { name: string; at: number; size: number }
 export interface MadeBy { session: string; title: string; at: number; things: Made[] }
 
 /** How hard a check is: it stops the work, it only says so, or it doesn't look. */
@@ -463,6 +465,8 @@ export interface Drawing {
   doing?: string;
   why?: string;
   rounds: Round[];
+  /** The version the person went on with last. */
+  picked?: string;
   notes: Note[];
   /** The first drawing of a new project: its three versions differ in their look. */
   style?: Style; looks?: true;
@@ -681,7 +685,7 @@ export type InsideFact = { name: string; under?: string } & ({ kind: 'number' | 
 export interface Inside { state: InsideFact[]; actions: { nth: number; id: string; name: string; on?: boolean }[]; bad?: string }
 
 /** What came of opening the app. `start`: Cairvio can start it for this session. */
-export type Opened = { ok: true } | { ok: false; start: boolean; why?: string; /** Cairvio put it to sleep, so it starts again without a press. */ asleep?: true };
+export type Opened = { ok: true; /** The person said they use it on a phone. */ phone?: true } | { ok: false; start: boolean; why?: string; /** Cairvio put it to sleep, so it starts again without a press. */ asleep?: true };
 
 export type Item =
   | { id: string; kind: 'you'; text: string; /** What stands there instead, when a button sent words that are for the agent. */ shown?: string; pointed?: Pointed[];
@@ -1323,7 +1327,7 @@ export interface Api {
     settle(project: string, path: string, points: Point[]): Promise<string>;
   };
   /** What the sessions made, and one of those things itself. */
-  made: { looks(project: string): Promise<Look[]>; list(project: string): Promise<MadeBy[]>; open(session: string, id: string): Promise<string> };
+  made: { looks(project: string): Promise<Look[]>; list(project: string): Promise<MadeBy[]>; open(session: string, id: string): Promise<string>; /** The games that start with a double click. */ games(project: string): Promise<Exported[]>; /** Shows one in its folder on this computer. */ show(project: string, name: string): Promise<void> };
   /** What an agent suggests to add. Nothing is made before a yes. */
   wanted: { choose(session: string, id: string, choice: 'yes' | 'no'): Promise<void> };
   /** The cards an agent made for the chat. Only a press of the person does something. `given`: what they picked and typed, by the place of the block. */
@@ -1388,7 +1392,8 @@ export interface Api {
     /** How far the film is, from 0 to 1. */
     onFilm(cb: (done: number) => void): () => void;
     /** Saves it as a picture, where the person says, the way they see it now. */
-    save(id: string, version: string, how: { phone: boolean; dark: boolean; /** Where a 3D scene is looked at from. */ view?: string }): Promise<boolean>;
+    /** Gives the file and its folder back, or null when nothing was saved. */
+    save(id: string, version: string, how: { phone: boolean; dark: boolean; /** Where a 3D scene is looked at from. */ view?: string }): Promise<string | null>;
     /** Starts a session that builds it. `made`: the film and sound files of a video or music. */
     build(id: string, version: string, made?: { name: string; bytes: Uint8Array }[]): Promise<string>;
     /** Makes the look of a drawing the style of the app, as a session with a plan first. */

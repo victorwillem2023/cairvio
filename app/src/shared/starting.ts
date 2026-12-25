@@ -1,4 +1,4 @@
-import type { Drawing, About, Round, Start, Version } from './types';
+import type { Drawing, About, Round, SessionInfo, Start, Version } from './types';
 
 /** Said to the agent with every look that was picked before the work began. A plan that comes after it needs no three others. */
 export const NO_OTHERS = 'so no other versions of it first.';
@@ -69,3 +69,5 @@ export function chosen(s: Start, d: Drawing): Version | undefined {
   for (const r of d.rounds) if (now && r.versions[0] && r.from === now.id && s.picked?.asked?.includes(r.id)) now = r.versions[0];
   return now;
 }
+/** The starts, where one whose project had work saved is done: its first cards are no news anymore, whichever talk that work came from. */
+export const pastStart = (starts: Start[], all: SessionInfo[]): Start[] => starts.map((s) => (!s.done && s.path && all.some((x) => x.project === s.path && !x.first && !x.spike && x.stages.includes('commit')) ? { ...s, done: true } : s));

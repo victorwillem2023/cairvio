@@ -17,7 +17,7 @@ This page takes you from an idea to a finished change. New here? [Open the windo
 3. **Read the plan.** Change a point, or press "Yes, go ahead".
 4. **Let it build.** It works in a separate folder. It asks you when it needs a yes.
 5. **Try it.** Your app opens beside the talk.
-6. **Say yes.** "Done, commit it" keeps the work on your computer. "Push it" sends it to GitHub. Do you work with others? Under Settings, Code and cards, finished work can go through a pull request instead.
+6. **Say yes.** "Save it" keeps the work on your computer. "Push it" sends it to GitHub. Do you work with others? Under Settings, Code and cards, finished work can go through a pull request instead.
 
 ## Change something you see
 

@@ -67,7 +67,7 @@ function toChoice(raw: unknown): Choice | null {
     const label = cleanStr(a.label, 80), hint = cleanStr(a.hint, 80);
     return label ? { key: `reply:${label}`, label, ...(hint ? { hint } : {}), ...main } : null;
   }
-  if (a.kind === 'ship') return { key: 'commit-push', label: 'Commit and push', ...main };
+  if (a.kind === 'ship') return { key: 'commit-push', label: 'Save it and push', ...main };
   if (a.kind === 'start-card') {
     const card = posInt(a.card);
     return card ? { key: `start-card:${card}`, label: `Start card #${card}`, hint: 'Separate session', ...main } : null;
@@ -118,7 +118,7 @@ export async function runReplyAction(
     return;
   }
   // two sentences, because the stop points hear a push only where it is said by itself
-  if (k === 'commit-push') { ctx.say('Commit the work. Push it now.'); return; }
+  if (k === 'commit-push') { ctx.say('Done, save it. Push it now.'); return; }
   if (k.startsWith('start-card:')) {
     await ctx.tools.startCard?.(ctx.project, Number(k.slice(11)));
     return;

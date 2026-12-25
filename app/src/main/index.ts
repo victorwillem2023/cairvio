@@ -120,9 +120,12 @@ import { setPlace, type Ask } from '../engine/places';
 import { maker, ownCairvio, ownPackages, Starts, thinker } from '../engine/starting';
 import { closedBy, Closer, comesBack, mainWay, startHint } from '../engine/closing';
 import { clearAway, isOver, letGoOf } from '../engine/finished';
-import { ownersHint } from '../engine/owners';
+import { forPhone, ownersHint } from '../engine/owners';
+import { handleExported } from './exported';
+import { isPicture, USE_PICTURE, workNow } from '../engine/use-picture';
 import { choicesHint, chosenIn, LOOK_AGAIN, WRITE_DOWN } from '../engine/choices';
 import { NO_OTHERS } from '../shared/starting';
+import { shortName } from '../shared/short';
 import { shippedLately, takeBack } from '../engine/shipped';
 import { onComputer, projectAt, Store } from '../engine/store';
 import { Stills } from '../engine/stills';
@@ -606,7 +609,7 @@ function begin(what: Begin, scans: string[] = []): string {
   return start(what.project, text, card, title, undefined, Boolean(card || title), scans, 'typed' in what && what.typed === true);
 }
 
-function start(project: string, text: string, card: Card | null, title = card?.title ?? buttonSaid(text.split('\n')[0]!).slice(0, 80), send = (_id: string) => text, button = true, scans: string[] = [], typed = false): string {
+function start(project: string, text: string, card: Card | null, title = card?.title ?? shortName(buttonSaid(text.split('\n')[0]!), 80), send = (_id: string) => text, button = true, scans: string[] = [], typed = false): string {
   if (!text) throw Error('Say what you want to make first.');
   const id = randomUUID(), files = along(id, scans);
   const info = add(project, title, card, id);
@@ -1091,6 +1094,7 @@ handle('made-open', async (id: string, thing: string) => {
   if (saved.size > 6) saved.delete(saved.keys().next().value!);
   return reopen(await lines.catch(() => []), thing);
 });
+handleExported(handle, known);
 handle('studio', (project: string) => studio.list(known(project)));
 handle('studio-game', async (project: string) => {
   const parts = [known(project), ...(await family(project).catch(() => [])).flatMap((l) => l.path ?? [])];
@@ -1124,12 +1128,13 @@ handle('studio-save', async (id: string, version: string, how: { phone: boolean;
   const d = studio.get(id), { name, shape } = d;
   const view = shape === 'scene' ? readView(how.view) : null;
   const to = win && await dialog.showSaveDialog(win, { title: 'Save as a picture', defaultPath: `${fileName(name)}.png`, filters: [{ name: 'Picture', extensions: ['png'] }] });
-  if (!to || to.canceled || !to.filePath) return false;
-  if (shape === 'sprite') { writeFileSync(to.filePath, sheetPng(await studio.html(id, version))); return true; }
+  if (!to || to.canceled || !to.filePath) return null;
+  const saved = `${basename(to.filePath)}, in ${basename(dirname(to.filePath)) || dirname(to.filePath)}`;
+  if (shape === 'sprite') { writeFileSync(to.filePath, sheetPng(await studio.html(id, version))); return saved; }
   writeFileSync(to.filePath, (await photograph(id, version, shape, [sizesOf(d).find((s) => how.phone && s.phone) ?? sizesOf(d)[0]!], how.dark === true, view ? viewText(view) : ''))[0]!.toPNG());
   // a picture to share is never built: saving it is the choice
-  if (likeKind(shape) === 'picture') likes.picked(d, version);
-  return true;
+  if (likeKind(shape) === 'picture') took(d, version);
+  return saved;
 });
 const fileName = (name: string) => name.replace(/[^\p{L}\p{N} -]/gu, '').trim() || 'Drawing';
 handle('studio-copy', (project: string) => {
@@ -1156,7 +1161,7 @@ handle('studio-film-keep', async (id: string, bytes: Uint8Array, kind: 'mp4' | '
   if (!to || to.canceled || !to.filePath) return false;
   await writeFile(to.filePath, bytes);
   const d = studio.get(id);
-  if (version && (d.shape === 'video' || d.shape === 'music')) likes.picked(d, String(version));
+  if (version && (d.shape === 'video' || d.shape === 'music')) took(d, String(version));
   return true;
 });
 handle('studio-frames', async (id: string, version: string, from: number, to: number, perSecond: number) => {
@@ -1240,12 +1245,19 @@ async function reelFilesOf(d: Drawing, v: Version, made: ReelFile[]) {
   };
 }
 handle('studio-build', async (id: string, version: string, made?: ReelFile[]) => {
+  await studio.enough(id, version);
   const d = studio.get(id);
   const files = await filesOf(id, version, Array.isArray(made) ? made : []);
-  likes.picked(d, version);
+  took(d, version);
   if (d.shape === 'video' || d.shape === 'music') {
     const words = `/work Put the ${d.shape} I made in the studio and picked in my project, where it belongs. Use the files as they are.`;
     return start(d.project, words, null, `Use: ${d.name}`, (session) => withDrawing(words, files(session)));
+  }
+  if (isPicture(d.shape)) {
+    const busy = workNow(store.sessions, d.project), given = (to: string) => withDrawing(USE_PICTURE, files(to));
+    if (!busy) return start(d.project, `/work ${USE_PICTURE}`, null, `Use: ${d.name}`, (to) => `/work ${given(to)}`);
+    await shutting.get(busy.id); unshut(busy.id); await sessionOf(busy.id).load(); sessionOf(busy.id).say(given(busy.id), [], true);
+    return busy.id;
   }
   // its name can come from a page, so it stands in the file and not in the person's words
   const words = d.shape === 'sprite' ? `/work Put the sprite I made in the studio and picked in my game, with its movements. It is the design to follow, ${NO_OTHERS}`
@@ -1255,10 +1267,12 @@ handle('studio-build', async (id: string, version: string, made?: ReelFile[]) =>
 handle('studio-taste', async (id: string, version: string) => {
   const d = studio.get(id);
   const files = await filesOf(id, version);
-  likes.picked(d, version);
+  took(d, version);
   const words = '/work Make the look of the drawing I picked my style. Take its colours, letters, sizes and corners into my style sheet and docs/STYLE.md, with a taste line. Show me first which screens it changes.';
   return start(d.project, words, null, `My style: ${d.name}`, (session) => withDrawing(words, files(session)));
 });
+/** They go on with this version: it stands for the drawing from now on, and says what they like. */
+const took = (d: Drawing, version: string) => { studio.pick(d.id, version); likes.picked(d, version); };
 handleLikes(handle, likes);
 handle('decided-change', (id: string, choice: string, to: string) => sessionOf(id).otherwise(String(choice), String(to)));
 handle('brief-correct', (id: string, brief: unknown) => sessionOf(id).correct(brief));
@@ -1280,10 +1294,10 @@ handle('concepts-again', (id: string) => {
 handle('concepts-pick', async (id: string, version: string, made?: ReelFile[]) => {
   const s = sessionOf(id);
   if (!s.info.concepts) return;
-  if (studio.get(s.info.concepts.drawing).state === 'drawing') throw Error('It is still being drawn.');
+  await studio.enough(s.info.concepts.drawing, version);
   const { drawing } = s.info.concepts, { shape } = studio.get(drawing);
   s.drawn(version, (await filesOf(drawing, version, Array.isArray(made) ? made : []))(id), shape === 'video' || shape === 'music');
-  if (s.info.concepts?.picked === version) likes.picked(studio.get(drawing), version);
+  if (s.info.concepts?.picked === version) took(studio.get(drawing), version);
 });
 handle('also', (id: string, tree: string) => {
   const s = sessionOf(id);
@@ -1604,7 +1618,7 @@ tools.toolbox = {
   },
   lend: (id, session) => (demo ? practiceHave.lend(join(notes, session)) : worth!.lend(id, session)),
   waits: (drawing) => { try { const d = studio.get(drawing); return d.state === 'drawing' || d.rounds.some((r) => r.versions.length > 0); } catch { return false; } },
-  draw: (project, session, kind, words) => studio.make(known(project), kind, words, undefined, { session, name: words.split(/[\n.:]/)[0]!.trim().slice(0, 70) || 'Drawing' }),
+  draw: (project, session, kind, words) => studio.make(known(project), kind, words, undefined, { session, name: shortName(words.split(/[\n.:]/)[0]!, 70) || 'Drawing' }),
   lay: (project, name) => addFree(askPlugin, mayChange(project), name),
   away: async (project, name) => { const p = (await listPlugins(askPlugin, project)).find((x) => x.name === name); if (p?.state === 'off' && !p.everywhere && !p.elsewhere) await removePlugin(askPlugin, mayChange(project), name); },
   on: async (project, name, print, session) => {
@@ -1691,7 +1705,7 @@ async function say(id: string, text: string, found: PointedAt[], typed = false) 
   unshut(id);
   const s = sessionOf(id);
   const files = [...(s.info.beside ? await beside.filesFor(id).catch(() => []) : []), ...atop.filesFor(id)];
-  if (s.info.title === UNNAMED && text.trim()) s.info.title = text.trim().split('\n')[0]!.slice(0, 80);
+  if (s.info.title === UNNAMED && text.trim()) s.info.title = shortName(text.trim().split('\n')[0]!, 80);
   // a command is theirs too; a draft that Cairvio wrote is not, and neither is what they said before it still the last
   s.info.said = typed ? inShort(text, YOU) : '';
   const first = projectAt(s.info.project).cairvio ? saidFirst(s.info.project, text) : null;
@@ -1728,7 +1742,7 @@ handle('leg', async (id: string, repo: string, words: string) => {
   // a project that takes a branch or a commit gets no versions, so it waits for main
   const at = one.latest ?? one.at;
   const before = newer(at, '0.0.0') ? at : undefined;
-  const session = start(one.path, forApp(String(words), basename(app.project), Boolean(before)), null, String(words).trim().split('\n')[0]!.slice(0, 80));
+  const session = start(one.path, forApp(String(words), basename(app.project), Boolean(before)), null, shortName(String(words).trim().split('\n')[0]!, 80));
   sessionOf(session).info.waiting = id;
   app.legs = [...(app.legs ?? []), { session, repo, name: one.name, ...(before ? { before } : {}), state: 'busy' }];
   sessionOf(id).show();
@@ -1960,7 +1974,7 @@ async function openApp(id: string, nth: number, page: string | null, started?: s
     void untilGone(id);
     // the app of the project itself stays: nothing has to let go of that folder
     if (folder !== project) finishing(s); else if (s.info.stages.includes('commit')) closing.add(id);
-    return { ok: true };
+    return { ok: true, ...(forPhone(folder) ? { phone: true as const } : {}) };
   }
   if (wanted === id && nth === asks) phone.follow(null);
   return { ok: false, ...(napping.has(id) ? { asleep: true } as const : {}), start: napping.has(id) || folder !== project || way !== null, ...(why === undefined ? {} : { why }) };
@@ -1992,7 +2006,7 @@ handle('app-show', async (project: string, at?: string): Promise<Opened> => {
     if (is === 'other' || (is === 'unknown' && (typeof of === 'string' || of?.liveUrl !== url))) continue;
     if (!live || wanted !== from || nth !== asks) break;
     void live.open(url, from, join(notes, 'studio'));
-    return { ok: true };
+    return { ok: true, ...(forPhone(from) ? { phone: true as const } : {}) };
   }
   return { ok: false, start: false };
 });
@@ -2348,7 +2362,7 @@ function run(): Promise<void> {
       think: demo ? practiceThinker() : thinker(query, notes, cleanEnv()),
       maker: keepingLines(demo ? practiceMaker() : maker(ownCairvio, always, ownPackages)),
       draw: { make: (project, words) => studio.make(project, 'screen', words, 'The first screen'), others: (id, words) => studio.others(id, words), change: (id, version, words) => studio.again(id, version, words, false), halt: (id) => studio.halt(id), get: (id) => studio.get(id), html: (id, version) => studio.html(id, version), beside: async (id, name) => ({ bytes: (await studio.kept(id, name)).bytes, scene: studio.sceneOf(id, name) }) },
-      likes,
+      likes: { picked: took, turnedDown: (d, why) => likes.turnedDown(d, why) },
       place: (path, place) => setPlace(ownProgram, path, demo ? { ...place, cards: 'cairvio' } : place),
       made: async (path) => { await thrownAway.open(path); },
       first: {

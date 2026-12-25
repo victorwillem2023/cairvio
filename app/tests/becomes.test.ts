@@ -95,7 +95,7 @@ describe('the label', () => {
     await d.pick('script'); await d.pick('script');
     expect([d.said, d.get()]).toEqual([[INSTEAD.script], { kind: 'script', by: 'you' }]);
     d.info.stages = ['commit'];
-    await expect(d.pick('app')).rejects.toThrow('committed already');
+    await expect(d.pick('app')).rejects.toThrow('saved already');
     expect(d.get()?.kind).toBe('script');
   });
 });

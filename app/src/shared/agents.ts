@@ -20,7 +20,7 @@ export const AGENTS = Object.keys(NAMES) as Agent[];
 
 /** What the person has to know before they pick it: where it is held less well than Claude and Codex. */
 export const LESS: Partial<Record<Agent, string>> = {
-  opencode: 'Less protected than Claude and Codex. A commit and a push wait for your yes, but nothing else checks its commands unless you turn on “Ask before each step”.',
+  opencode: 'Less protected than Claude and Codex. Saving and a push wait for your yes, but nothing else checks its commands unless you turn on “Ask before each step”.',
   antigravity: 'Less protected than Claude and Codex, and new here. If a check takes too long, Antigravity lets the step through, and tools from its plugins aren’t checked.',
   pi: 'Less protected than Claude and Codex. Pi has no safety check of its own, so Cairvio asks you about each command it doesn’t know. Outside this window, that only counts if you set it up there too.',
 };

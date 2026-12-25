@@ -160,7 +160,7 @@ function words(ask: string): Set<string> {
     const from = at && line.slice(at.index + at[0].length);
     // "don't say done yet", "before you say done": not now
     if (!from || /\b(?:not|don['’]?t|never|before|until|i will|i['’]ll|must|should)\b/.test(line.slice(0, at.index)) || /\b(?:terminal|console|field|box|prompt)\b/.test(from)) continue;
-    for (const m of from.matchAll(/["“'](yes|go|ok|go ahead|done|commit|finish it|push)["”']/g)) out.add(m[1]!);
+    for (const m of from.matchAll(/["“'](yes|go|ok|go ahead|done|save it|save|commit|finish it|push)["”']/g)) out.add(m[1]!);
     const bare = /^ (?:with )?(done|push|yes|go)\b/.exec(from)?.[1];
     if (bare) out.add(bare);
   }
@@ -178,7 +178,7 @@ function archProposal(clean: string): Choice[] {
 function nextSteps(rest: string): Choice[] {
   const out: Choice[] = [];
   if (/\b(?:whether you (?:would like|want) (?:me )?to|would you like (?:me )?to)\s+commit\b(?!\s+to\b)/i.test(rest) && !/\b(?:before|until|not|don['’]?t)\s+(?:you\s+|i\s+)?(?:commit|push)|\blocally\b|\b(?:no|without)\s+(?:a\s+)?push/i.test(rest)) {
-    out.push({ key: 'commit-push', label: 'Commit and push', main: true });
+    out.push({ key: 'commit-push', label: 'Save it and push', main: true });
   }
   const card = /\b(?:start(?:ing)?(?:\s+working)?\s+on|work(?:ing)?\s+on|begin)\s+card\s*#?(\d+)\b/i.exec(rest)?.[1];
   if (card) out.push({ key: `start-card:${card}`, label: `Start card #${card}` });
@@ -189,10 +189,10 @@ function nextSteps(rest: string): Choice[] {
 function approvals(ask: string): Choice[] {
   const said = words(ask), act = SHALL.exec(ask)?.[1] ?? /^((?:commit|push)\b.*)\?$/.exec(ask.trim())?.[1] ?? '';
   const send = SEND.exec(act);
-  const done = said.has('done') || said.has('commit') || said.has('finish it') || send?.[1] === 'commit';
+  const done = said.has('done') || said.has('save it') || said.has('save') || said.has('commit') || said.has('finish it') || send?.[1] === 'commit';
   const push = said.has('push') || send?.[1] === 'push' || Boolean(send?.[2]);
   const both: Choice[] = [];
-  if (done) both.push({ key: 'done', label: 'Done, commit it', main: true });
+  if (done) both.push({ key: 'done', label: 'Save it', main: true });
   if (push) both.push({ key: 'push', label: 'Push it', main: !done });
   if (both.length) return both;
   const yes = said.has('yes') || said.has('go') || said.has('ok') || said.has('go ahead') || ASKED_FOR.test(ask) || yesToPlan(ask) || yesNo(ask, act);

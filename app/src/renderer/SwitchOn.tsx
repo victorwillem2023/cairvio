@@ -51,7 +51,7 @@ export function SwitchOn({ project, onDone }: { project: Project; onDone: () => 
   };
   return (
     <section className="switchon" aria-label="Switch Cairvio on">
-      <div className="head"><div className="grow"><h2>Cairvio isn’t switched on here yet</h2><p className="soft">Without it, a commit doesn’t wait for your yes and nothing checks the work.</p></div>{!open && <button className="button main" onClick={() => setOpen(true)}>Switch it on</button>}</div>
+      <div className="head"><div className="grow"><h2>Cairvio isn’t switched on here yet</h2><p className="soft">Without it, saving doesn’t wait for your yes and nothing checks the work.</p></div>{!open && <button className="button main" onClick={() => setOpen(true)}>Switch it on</button>}</div>
       {open && !look && <p className="soft"><span className="spin" /> Looking at your project</p>}
       {open && look?.why && (look.why === NO_COMMIT ? <Refused why={look.why} project={project.path} onDone={() => { setLook(null); setAgain((n) => n + 1); }} /> : <p className="amber">{look.why}</p>)}
       {open && look && (
@@ -60,7 +60,7 @@ export function SwitchOn({ project, onDone }: { project: Project; onDone: () => 
             <>
               {uses.cards.choices.length > 1 && <Pick title="Where do your cards live?" note="Cairvio’s own board works without internet and without an account." q={uses.cards} picked={[now.cards]} onPick={(cards) => setPicks({ ...now, cards })} />}
               {/* found on the computer, so it is no question: only whoever wants it otherwise opens it */}
-              <details><summary>Works with {now.agents.map((a) => NAMES[a as Agent]?.short ?? a).join(', ')}<Icon name="down" size={14} /></summary><Pick title="Your agents" note="Each of them then waits for your yes before a commit. The ones this window runs are always on." q={uses.agents} picked={now.agents} always={uses.own}
+              <details><summary>Works with {now.agents.map((a) => NAMES[a as Agent]?.short ?? a).join(', ')}<Icon name="down" size={14} /></summary><Pick title="Your agents" note="Each of them then waits for your yes before it saves. The ones this window runs are always on." q={uses.agents} picked={now.agents} always={uses.own}
                 onPick={(a) => { const agents = now.agents.includes(a) ? now.agents.filter((x) => x !== a) : [...now.agents, a]; setPicks({ ...now, agents }); }} /></details>
               {uses.checks.choices.length > 1 && <Pick title="Where do the checks run?" note={`Your code goes to ${uses.code.name}. A second check there catches a step that was skipped.`} q={uses.checks} picked={[now.checks]} onPick={(checks) => setPicks({ ...now, checks })} />}
             </>

@@ -8,6 +8,7 @@ import { IdeasShelf } from './Spike';
 import { Sheet } from './Studio';
 import { useFinds } from './Worth';
 import { versionsIn } from './versions';
+import { faceOf } from '../shared/face';
 
 const { cairvio } = window;
 type Kind = Made['kind'] | 'look' | 'drawing';
@@ -54,7 +55,7 @@ export function Collection({ project, onSession, onPage, onDrawing, onArchitectu
   /** Everything beside each other, the newest first, each as high as it is. */
   const wall = [
     ...shelves.flatMap(({ by, groups }) => groups.map((g) => ({ key: g.at(-1)!.id + by.session, at: by.at, tile: <Tile by={by} things={g} onPress={press} from /> })).reverse()),
-    ...drawings.map((d) => ({ key: d.id, at: d.at, tile: <button className="tile" onClick={() => onDrawing(d.id)}><span className="face"><Sheet near d={d} v={d.rounds.findLast((r) => r.versions.length)!.versions[0]!} /></span><span className="name">{d.name}<small>From the Studio</small></span></button> })),
+    ...drawings.map((d) => ({ key: d.id, at: d.at, tile: <button className="tile" onClick={() => onDrawing(d.id)}><span className="face"><Sheet near d={d} v={faceOf(d)!} /></span><span className="name">{d.name}<small>From the Studio</small></span></button> })),
   ].sort((a, b) => b.at - a.at);
   return (
     <main className="main">
@@ -83,10 +84,9 @@ export function Collection({ project, onSession, onPage, onDrawing, onArchitectu
         {drawings.length > 0 && kind === 'drawing' && (
           <section className="shelf made drawings">
             <h2>From the Studio</h2>
-            <ul>{drawings.map((d) => {
-              const round = d.rounds.findLast((r) => r.versions.length)!;
-              return <li key={d.id}><button className="tile" onClick={() => onDrawing(d.id)}><span className="face"><Sheet near d={d} v={round.versions[0]!} /></span><span className="name">{d.name}{count(d.rounds.reduce((n, r) => n + r.versions.length, 0))}</span></button></li>;
-            })}</ul>
+            <ul>{drawings.map((d) => (
+              <li key={d.id}><button className="tile" onClick={() => onDrawing(d.id)}><span className="face"><Sheet near d={d} v={faceOf(d)!} /></span><span className="name">{d.name}{count(d.rounds.reduce((n, r) => n + r.versions.length, 0))}</span></button></li>
+            ))}</ul>
           </section>
         )}
         {kind && shelves.map(({ by, groups }) => ({ by, groups: groups.filter((g) => g[0]!.kind === kind) })).filter((s) => s.groups.length).map(({ by, groups }) => (

@@ -53,7 +53,7 @@ function looked(command, noted, now, ctx) {
   // with pull requests a finish also puts the work on GitHub, so it waits for both words
   const word = [...words, ...(ctx.pulls && finishes(command) ? ['push'] : [])].find((w) => !(noted?.[w] && now - noted[w] <= HOLDS_MS));
   if (!word) return { ok: true };
-  const say = { push: '"push"', merge: '"merge it" (or "put it on main"; "done" and "push" only open the pull request)', commit: '"done" (or "commit", "finish it")' }[word];
+  const say = { push: '"push"', merge: '"merge it" (or "put it on main"; "done" and "push" only open the pull request)', commit: '"save it" (or "done", "commit")' }[word];
   return { ok: false, why: `Stop point: this ${word} waits for the owner. They have not said ${say} in this chat in the last ${HOLDS_MS / 3600000} hours.${ontoMain && word === 'merge' ? ' It reads as a push onto main. If it is about a branch, name it: git push origin <branch>.' : ''} Hand the change over as the skill says and ask; do not try another way to ${word}. (${by})` };
 }
 

@@ -2,7 +2,7 @@ import type { Pull } from './pull-types';
 import type { SessionView } from './types';
 
 /** The person's words behind the buttons of this step. The stop points take the first as a yes to a commit and a push, and the other two as a yes to a merge. */
-export const PULL_IT = 'Commit the work. Push it: open a pull request.';
+export const PULL_IT = 'Done, save it. Push it: open a pull request.';
 export const MERGE_IT = 'Merge it: put this pull request on main.';
 export const MERGED_THERE = 'Merge it: GitHub has it on main already, so bring it to this computer too.';
 

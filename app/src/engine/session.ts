@@ -34,6 +34,8 @@ import { ownLooks } from './reads';
 import { READY_FILE, smallOf } from './atop';
 import { hearAfar } from './hearing';
 import { stuckOn } from './fails';
+import { asksFirst } from './owners';
+import { behindSaid, heldBack } from './plain-run';
 import { asksIfBusy, busyWords, doingNow, Underway, type Waiting } from './midway';
 import { CARDS_FILE, cardsHint, ideaHint, isPiece } from './chatcards';
 import { BECOMES_FILE } from './becomes';
@@ -160,7 +162,7 @@ const MOST_PICKED = 100;
 
 const wait = (ms: number) => Math.min(ms, 2 ** 31 - 1);
 /** Words the stop points take as a yes to just that. */
-export const COMMIT_IT = 'Commit the work.', PUSH_IT = 'Push it now.';
+export const COMMIT_IT = 'Done, save it.', PUSH_IT = 'Push it now.';
 
 export class Session {
   private t: Timeline;
@@ -324,10 +326,10 @@ export class Session {
     const commit = !stages.includes('commit') && this.work.planned && Boolean(this.info.changes?.length) && !this.work.halfway && (due === 'commit' || this.work.checkedWork);
     // a push while there is newer work would leave that work behind
     if (!commit && !(due === 'push' && !this.info.pull && !this.t.loose && stages.includes('commit') && !stages.includes('push'))) return q;
-    const choice: Choice = commit ? { key: 'done', label: q ? 'Commit it as it is' : 'Done, commit it' } : { key: 'push', label: 'Push it' };
+    const choice: Choice = commit ? { key: 'done', label: q ? 'Save it as it is' : 'Save it' } : { key: 'push', label: 'Push it' };
     const id = q?.id ?? was ?? this.nextId();
     this.added = id;
-    return q ? { ...q, choices: [...q.choices, choice] } as Question : { kind: 'reply', id, title: commit ? UNKEPT : 'It is committed, and not on GitHub yet', choices: [{ ...choice, main: true }] };
+    return q ? { ...q, choices: [...q.choices, choice] } as Question : { kind: 'reply', id, title: commit ? UNKEPT : 'It is saved, and not on GitHub yet', choices: [{ ...choice, main: true }] };
   }
   /** Its checks still run, out of sight of the talk. */
   private get checking() { return Boolean(this.t.afar && !this.t.afar.stale && this.run && behind(this.run)); }
@@ -1177,7 +1179,7 @@ export class Session {
           ...(this.info.agentId ? { resume: this.info.agentId } : {}),
           additionalDirectories: [...(notes ? [notes] : []), ...this.agreed.dirs],
           ...this.agreed.settings,
-          hooks: { PreToolUse: [{ matcher: 'Write|Edit|MultiEdit', hooks: [async (h) => { const why = h.hook_event_name === 'PreToolUse' ? this.tools.held?.(String((h.tool_input as { file_path?: unknown } | null)?.file_path ?? '')) : null; return why ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } } : {}; }] }, { hooks: [async (h) => { if (this.run !== run || h.hook_event_name !== 'PreToolUse') return {}; const held = this.builders.before(h); if (!('hookSpecificOutput' in held)) await this.builders.move(h); return held; }] }, { hooks: [async (h) => {
+          hooks: { PreToolUse: [asksFirst(() => this.info.project), { matcher: 'Write|Edit|MultiEdit', hooks: [async (h) => { const why = h.hook_event_name === 'PreToolUse' ? this.tools.held?.(String((h.tool_input as { file_path?: unknown } | null)?.file_path ?? '')) : null; return why ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } } : {}; }] }, { hooks: [async (h) => { if (this.run !== run || h.hook_event_name !== 'PreToolUse') return {}; const held = this.builders.before(h); if (!('hookSpecificOutput' in held)) await this.builders.move(h); return held; }] }, { hooks: [async (h) => {
             // a helper would keep it for itself
             const news = this.run === run && h.hook_event_name === 'PreToolUse' && !h.agent_id ? this.tools.tookBack?.(this.info.id) : null;
             return news ? { hookSpecificOutput: { hookEventName: 'PreToolUse' as const, additionalContext: news } } : {};
@@ -1255,11 +1257,11 @@ export class Session {
             this.t = add(this.t, { id: `held-${m.uuid}`, kind: 'say', text: `**Held back.** A rule in your own settings didn’t let a step go through${why ? `: ${why}` : '.'}\n\nIf you do want it, change that rule first.` });
             break;
           }
-          this.t = add(this.t, { id: `held-${m.uuid}`, kind: 'say', text: `**Held back.** ${NAMES[this.info.agent ?? 'claude'].full}’s own check didn’t let a step go through${why ? `: ${why}` : '.'}\n\nIf you do want it, say so in your own words.` });
+          this.t = add(this.t, { id: `held-${m.uuid}`, kind: 'say', text: heldBack(NAMES[this.info.agent ?? 'claude'].full, why) });
           break;
         }
         if (m.subtype === 'background_tasks_changed') {
-          this.behind = new Map(m.tasks.filter((x) => !x.ambient).map((x) => [x.task_id, this.behind.get(x.task_id) ?? { name: x.description, steps: 0, helper: /agent|workflow/.test(x.task_type) }]));
+          this.behind = new Map(m.tasks.filter((x) => !x.ambient).map((x) => [x.task_id, this.behind.get(x.task_id) ?? { name: behindSaid(x.description, x.task_type, this.run?.commands.values()), steps: 0, helper: /agent|workflow/.test(x.task_type) }]));
           break;
         }
         if (m.subtype === 'task_progress') {
@@ -1834,14 +1836,14 @@ export class Session {
       };
       case 'signin': return { kind: 'trouble', id, title: `${short} needs you to sign in`, detail: `You sign in on ${short}’s own page. This program never sees your password.`, choices: [...(NEWER.includes(this.info.agent ?? 'claude') ? [{ key: 'go-on', label: 'Try again' }] : []), ...hand, { key: 'sign-in', label: 'Sign in', main: true }] };
       case 'hooks': return this.info.agent === 'pi' ? {
-        kind: 'trouble', id, title: 'Cairvio’s own part didn’t start in Pi', detail: 'Without it a commit would not wait for your yes, so nothing was started.', choices: [...hand, { ...go, label: 'Try again' }],
+        kind: 'trouble', id, title: 'Cairvio’s own part didn’t start in Pi', detail: 'Without it saving would not wait for your yes, so nothing was started.', choices: [...hand, { ...go, label: 'Try again' }],
       } : NEWER.includes(this.info.agent ?? 'claude') ? {
         kind: 'trouble', id, title: `${full} has no stop points here yet`,
-        detail: `Until it does, a commit would not wait for your yes, so nothing was started. Cairvio can put them in ${full}’s own folder on this computer. They only do something in projects that use Cairvio.${t.tried ? ' That didn’t work just now: its settings there can’t be read, or its hooks are switched off. “Is everything set up right?” under How it goes says which.' : ''}`,
+        detail: `Until it does, saving would not wait for your yes, so nothing was started. Cairvio can put them in ${full}’s own folder on this computer. They only do something in projects that use Cairvio.${t.tried ? ' That didn’t work just now: its settings there can’t be read, or its hooks are switched off. “Is everything set up right?” under How it goes says which.' : ''}`,
         choices: [...hand, { key: 'go-on', label: 'Check again' }, { key: 'hold', label: 'Switch them on', main: true }],
       } : {
         kind: 'trouble', id, title: `${full} doesn’t follow Cairvio’s stop points here yet`,
-        detail: `Until you approve them, a commit would not wait for your yes. Only you can do that: open ${full}, type “/hooks”, press Enter and approve what it lists. Then check again. Nothing to approve there? Then one is missing, and “Is everything set up right?” under How it goes says which.`,
+        detail: `Until you approve them, saving would not wait for your yes. Only you can do that: open ${full}, type “/hooks”, press Enter and approve what it lists. Then check again. Nothing to approve there? Then one is missing, and “Is everything set up right?” under How it goes says which.`,
         choices: [...hand, { key: 'go-on', label: 'Check again' }, { key: 'terminal', label: `Open ${full}`, main: true }],
       };
       case 'offline': return { kind: 'trouble', id, title: `No connection to ${short}`, detail: `Everything so far is saved.${this.info.agent === 'pi' || this.info.agent === 'opencode' ? ' Does it use a model on this computer? Then turn that on first, under Settings, Agents.' : ''}`, choices: [{ ...go, label: 'Try again' }] };

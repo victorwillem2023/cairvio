@@ -8,6 +8,8 @@ import type { Style } from '../shared/scene';
 import { filesIn, readReel } from '../shared/reel';
 import type { Like } from '../shared/types';
 import { keepLast, TIDY } from '../shared/kinds';
+import { waitsFor } from '../shared/face';
+import { shortName } from '../shared/short';
 import { besideIn, godotIn, type Engine } from './engine';
 import { clean, MOST_OF_APP, type Drawer, type DrawWork, type Sheet, type Shot } from './draw';
 import { saveFile } from './save';
@@ -118,14 +120,14 @@ export class Studio {
     const asked = words.trim();
     if (shape === 'own' && !own) throw Error('This kind isn’t in your Studio anymore.');
     if (!asked) throw Error('Say what you want to see first.');
-    const d: Drawing = { id: randomUUID(), project, name: looks ?? forCard?.name ?? asked.split('\n')[0]!.slice(0, 70), shape, at: Date.now(), state: 'drawing', rounds: [], notes: [], ...(looks ? { looks: true } : {}), ...(forCard ? { session: forCard.session } : {}), ...(style && shape === 'scene' ? { style } : {}), ...(own ? { own } : {}) };
+    const d: Drawing = { id: randomUUID(), project, name: looks ?? forCard?.name ?? shortName(asked.split('\n')[0]!, 70), shape, at: Date.now(), state: 'drawing', rounds: [], notes: [], ...(looks ? { looks: true } : {}), ...(forCard ? { session: forCard.session } : {}), ...(style && shape === 'scene' ? { style } : {}), ...(own ? { own } : {}) };
     this.all.set(d.id, d);
     this.run(d.id, asked, true);
     return d.id;
   }
   /** One quick drawing of a thought, instead of three versions of something that will be built. */
   sketch(project: string, words: string): string {
-    const d: Drawing = { id: randomUUID(), project, name: words.split(/[\n:]/)[0]!.trim().slice(0, 70), shape: 'screen', at: Date.now(), state: 'drawing', rounds: [], notes: [] };
+    const d: Drawing = { id: randomUUID(), project, name: shortName(words.split(/[\n:]/)[0]!, 70), shape: 'screen', at: Date.now(), state: 'drawing', rounds: [], notes: [] };
     this.all.set(d.id, d);
     this.run(d.id, words, false);
     return d.id;
@@ -173,6 +175,12 @@ export class Studio {
   private readonly ends = new Map<string, Promise<void>>();
   private run(id: string, ...how: Parameters<Studio['round']> extends [string, ...infer R] ? R : never) { this.ends.set(id, this.round(id, ...how)); }
   /** Stops the round that is being drawn, and comes back when it is over. What was drawn of it stays. */
+  /** They go on with one of the three while the others are still being drawn: those stop. A change that is being drawn on that one is waited for. */
+  async enough(id: string, version: string): Promise<void> {
+    if (!this.busy.has(id)) return;
+    if (waitsFor(this.get(id), version)) throw Error('Your change is still being drawn. Wait for it, or stop it first.');
+    await this.halt(id);
+  }
   async halt(id: string) { this.stop(id); await this.ends.get(id); }
 
   private async round(id: string, asked: string, three: boolean, from?: Sheet, notes: Note[] = [], version?: string, stop = new AbortController(), more?: { called: string; request: string; said: Asked[] }) {
@@ -229,6 +237,8 @@ export class Studio {
   }
 
   stop(id: string) { this.busy.get(id)?.abort(); }
+  /** They go on with this version, so it is the one that is shown. */
+  pick(id: string, version: string) { this.version(id, version); if (this.get(id).picked !== version) this.set({ ...this.get(id), picked: version }); }
 
   drop(id: string) {
     this.get(id);

@@ -47,6 +47,8 @@ import { ChatCardRow, keptOf, KeepSystem, LostCard } from './ChatCard';
 import { useFinds } from './Worth';
 import { WantedCard } from './Wanted';
 import { LearnedCard, SpikeTop } from './Spike';
+import { Games } from './Exported';
+import { saysGame } from '../shared/exported';
 import { Concepts, useDrawing } from './Concepts';
 import { agentSaid } from '../shared/plain';
 import { Easel, said as saidWhy } from './Studio';
@@ -58,7 +60,7 @@ const { cairvio } = window;
 const PAGE = 150;
 /** A scan leaves the list once it really went along: then it comes in as news. */
 const unsent = (l: Pointed[]) => l.filter((p) => p.scan);
-const REACHED: Record<Stage, string> = { plan: 'You approved the plan', build: 'It works in its own folder, main stays safe', check: 'All checks passed', commit: 'Committed after your yes', push: 'On GitHub' };
+const REACHED: Record<Stage, string> = { plan: 'You approved the plan', build: 'It works in its own folder, main stays safe', check: 'All checks passed', commit: 'Saved after your yes', push: 'On GitHub' };
 const TROUBLE = (name: string): Record<Trouble['kind'], string> => ({ limit: `Your ${name} plan was used up`, signin: `${name} no longer knew you`, hooks: `${name} didn’t follow the stop points yet`, offline: 'The connection was gone', stopped: 'It stopped halfway', stuck: 'It hit the same mistake three times' });
 
 export function Session({ appOpen = false, view, sessions, linked, onSession, onDrawing, onStudio, onChecks, onAgents, uses, start, onStart, onThrow, onShut, home, onHome, onBoard }: { /** To the board of its project. */ onBoard: () => void; /** The name of its project. */ home: string; /** To the page of its project. This session stays as it is. */ onHome: () => void; /** The start of its project, when this makes a first version of an app. */ start?: Start | undefined; onStart: () => void; onThrow: () => void; /** Closes this session. */ onShut: () => void; /** Its app is open from the start. */ appOpen?: boolean; /** To the checks in Settings. */ onChecks: () => void; /** To the agents there. */ onAgents: () => void; /** Its project uses Cairvio. */ uses: boolean; onStudio: (kind: string) => void; onDrawing: (id: string) => void; view: SessionView; sessions: SessionInfo[]; linked: Linked[]; onSession: (id: string) => void }) {
@@ -216,6 +218,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
           {!flow && !view.spike && Boolean(view.changes?.length) && !busy && ((view.verdict && !(view.verdict.state === 'busy' && view.verdict.lines.some((l) => l.tone === 'busy' && l.id !== 'guards'))) || view.stages.includes('commit')) && <li><ProofLine session={view.id} /></li>}
           {heavy.length > 0 && <DecidedCard session={view.id} all={heavy} done={view.stages.includes('commit')} busy={busy} />}
           {view.chatCards?.filter((c) => c !== idea).map((c) => <ChatCardRow key={c.id} view={view} now={c} sessions={sessions} onSession={onSession} />)}
+          {!busy && saysGame(view.items.flatMap((it) => (it.kind === 'say' ? [it.text] : []))) && <li><Games project={view.project} turn={turn} /></li>}
           {view.cardLost && !busy && <LostCard session={view.id} />}
           {system && !busy && (system.find.into || offer === 'keep') && <KeepSystem key={system.card.id} card={system.card} find={system.find} onNow={setFinds} onSession={onSession} />}
           {offer === 'idea' && ideaCard}

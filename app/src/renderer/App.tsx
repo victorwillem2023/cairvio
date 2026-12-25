@@ -27,6 +27,7 @@ import { Along, Say } from './Say';
 import { Start } from './Start';
 import { QuickStart } from './First';
 import { NewProject } from './NewProject';
+import { pastStart } from '../shared/starting';
 import { isLoose } from '../shared/storm';
 import { isPlaying, isSettled } from '../shared/quick';
 import { Storm } from './Storm';
@@ -62,14 +63,15 @@ export function App() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [view, setView] = useState<SessionView | null>(null);
 
-  const [starts, setStarts] = useState<Started[]>([]);
+  const [begunHere, setStarts] = useState<Started[]>([]);
+  const starts = useMemo(() => pastStart(begunHere, sessions), [begunHere, sessions]);
   /** A project that isn't made yet, `new` for one that has no first sentence yet, or the ideas board it can start from. */
   const [unmade, setUnmade] = useState<string | null>(null);
 
   useEffect(() => {
-    void Promise.all([cairvio.projects(), cairvio.starting.list()]).then(([p, all]) => {
+    void Promise.all([cairvio.projects(), cairvio.starting.list(), cairvio.sessions()]).then(([p, all, talks]) => {
       setStarts(all); setProjects(p); setPath(p[0]?.path ?? null);
-      if (all.some((s) => s.path === p[0]?.path && !s.done)) setPlace('start');
+      if (pastStart(all, talks).some((s) => s.path === p[0]?.path && !s.done)) setPlace('start');
       else if (p[0] && !p[0].cairvio) setPlace((now) => (now === 'project' ? 'board' : now));
     });
     const off = cairvio.starting.onChange(setStarts);

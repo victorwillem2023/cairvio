@@ -334,6 +334,7 @@ details.more { padding: 0; } details.more:hover { background: none; } details.mo
 iframe { border: 0; display: block; transform-origin: 0 0; background: #fff; color-scheme: normal; }
 /* the white paper lies behind the drawing and stops just before its edge, or it shines through along the round corners */
 .page iframe, .sheet-of iframe { position: relative; background: none; } .page::before, .sheet-of:not(.scene) i::before { content: ''; position: absolute; inset: 1px; border-radius: inherit; background: #fff; }
+.sheet-of:is(.music, .video) i::before { background: #0e0e10; }
 .sheet-of { display: flex; justify-content: space-between; width: 100%; } .sheet-of i { position: relative; flex: none; overflow: hidden; border-radius: 8px; box-shadow: 0 0 0 1px var(--line); } .sheet-of iframe { pointer-events: none; } .sheet-of.scene i { display: grid; place-items: center; background: var(--card); } .sheet-of.scene i > * { grid-area: 1 / 1; } .sheet-of.scene img { width: 100%; height: 100%; }
 .drawings ul { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); } .drawings .face { height: auto; min-height: 150px; border: 0; align-items: start; } .drawings .face > svg, .drawings .face > .spin { align-self: center; }
 .versions { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; } .versions.story { grid-template-columns: repeat(3, minmax(0, 260px)); justify-content: center; }

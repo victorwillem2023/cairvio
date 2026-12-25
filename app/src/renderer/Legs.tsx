@@ -4,7 +4,7 @@ import { Icon } from './Icon';
 import { Mark } from './Sidebar';
 
 const { cairvio } = window;
-const DOING = { plan: 'Plan approved', build: 'Building', check: 'Checked', commit: 'Committed', push: 'On GitHub' } as const;
+const DOING = { plan: 'Plan approved', build: 'Building', check: 'Checked', commit: 'Saved', push: 'On GitHub' } as const;
 
 /** The repos this work goes through, in order: each engine first, then the app itself. */
 export function Legs({ id, legs, app, sessions, onSession }: { id: string; legs: Leg[]; app: string; sessions: SessionInfo[]; onSession: (id: string) => void }) {

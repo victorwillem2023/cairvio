@@ -11,7 +11,7 @@ codesign --verify --deep --strict --verbose=2 /Applications/Cairvio.app
 app=/Applications/Cairvio.app/Contents
 "$(find $app -path '*claude-agent-sdk-darwin*/claude' -type f)" --version
 
-# opens it, and says whether it still runs and shows a page
+# opens it, and says whether it still runs and what it shows
 try() {
   local name=$1; shift
   env -i HOME="$HOME" USER="$USER" SHELL=/bin/zsh TMPDIR="$TMPDIR" PATH=/usr/bin:/bin:/usr/sbin:/sbin "$app/MacOS/Cairvio" --remote-debugging-port=9333 "$@" > "$shots/$name.txt" 2>&1 &
@@ -22,6 +22,7 @@ try() {
   cat "$shots/$name.txt"
   kill -0 $pid
   [ -n "$page" ]
+  node build/what-shows.mjs 9333
   kill $pid; wait $pid || true
 }
 try practice --demo

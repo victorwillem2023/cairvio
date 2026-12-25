@@ -100,7 +100,7 @@ export function takeTurn({ lanes, what, folder = process.cwd(), quiet = false, w
   let still = () => {};
   const free = () => { still(); done.add(id); for (const l of taken.splice(0)) if (read(held(l))?.id === id) gone(held(l)); gone(go); gone(file); };
   for (const old of done) { const f = join(dir, `${old}.json`); if (existsSync(f)) gone(f); }
-  const over = endOf((id, t) => put(join(dir, `${id}.json`), t));
+  const over = endOf((id, t) => { const f = join(dir, `${id}.json`); if (existsSync(f)) put(f, t); }); // another one may have cleared it meanwhile
   // what a program left that was cut off
   for (const n of readdirSync(dir)) {
     const pid = Number(/^(?:\d{14}|person)-(\d+)\.(?:json|go)/.exec(n)?.[1]);
@@ -122,7 +122,10 @@ export function takeTurn({ lanes, what, folder = process.cwd(), quiet = false, w
   const left = (holder) => {
     if (done.has(holder)) return true;
     const t = read(join(dir, `${holder}.json`));
-    return t !== SHUT && (!t || silent({ id: holder }) || over(holder, t));
+    if (t === SHUT || !t || silent({ id: holder })) return t !== SHUT;
+    if (!over(holder, t)) return false;
+    gone(join(dir, `${holder}.json`)); // or it counts again once another program gets one of its numbers
+    return true;
   };
   /** Takes a lane, and clears it first when its holder is gone. One at a time clears, so nobody clears what another one just took. */
   const grab = (lane) => {

@@ -6,3 +6,4 @@
 .gamepages li svg, .gamepages li .spin { flex: none; margin-top: 2px; } .gamepages > p { margin-top: 10px; }
 .viewsheet .gamepages { margin: 0; } .viewsheet .gamepages ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } .viewsheet .gamepages li { padding: 0; border: 0; }
 @media (max-width: 1000px) { .gamepages ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.gamepages > summary { font-size: 15px; font-weight: 600; cursor: pointer; } .gamepages > summary .soft { margin-left: 8px; font-size: 13px; font-weight: 400; } .gamepages[open] > summary { margin-bottom: 10px; } .gamepages[open] > summary .soft { display: none; }

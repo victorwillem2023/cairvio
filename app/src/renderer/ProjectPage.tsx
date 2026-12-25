@@ -186,7 +186,7 @@ function About({ project, start, places, sessions, onPlace, onOpen, onDrawing, o
           <HabitCard project={project.path} />
           <FitCard project={project.path} />
           <Panes project={project.path} onSession={onOpen} />
-          <GamePages project={project} places={places} can={can} onPlace={onPlace} onOpen={onOpen} onPlugins={onPlugins} />
+          <GamePages folded={Boolean(first)} project={project} places={places} can={can} onPlace={onPlace} onOpen={onOpen} onPlugins={onPlugins} />
           <section className="lately">
             <h2>Made so far{all && all.length > 0 && places.includes('collection') && <button className="link" onClick={() => onPlace('collection')}>See everything<Icon name="right" size={14} /></button>}</h2>
             <ul>

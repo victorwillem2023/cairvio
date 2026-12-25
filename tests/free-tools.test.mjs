@@ -230,9 +230,9 @@ test('a game is played without the saved things of the person, and its files are
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   // stands in for Godot: says what it was asked, and where the game would save
   writeFileSync(join(dir, 'godot'), `#!${process.execPath}
-const fs = require('node:fs');
-if (process.argv.includes('--import')) { fs.writeFileSync((process.env.XDG_DATA_HOME || process.env.HOME) + '/saved', 'x'); fs.appendFileSync(${JSON.stringify(join(dir, 'count'))}, 'x'); process.exit(0); }
-const job = JSON.parse(process.env.CAIRVIO_PLAY), home = process.env.XDG_DATA_HOME || process.env.HOME;
+const fs = require('node:fs'), home = process.platform === 'darwin' ? process.env.HOME : process.env.XDG_DATA_HOME || process.env.HOME; // as Godot does
+if (process.argv.includes('--import')) { fs.writeFileSync(home + '/saved', 'x'); fs.appendFileSync(${JSON.stringify(join(dir, 'count'))}, 'x'); process.exit(0); }
+const job = JSON.parse(process.env.CAIRVIO_PLAY);
 fs.appendFileSync(${JSON.stringify(join(dir, 'homes'))}, home + ' ' + fs.readdirSync(home).length + '\\n');
 fs.writeFileSync(home + '/saved', 'x');
 console.error('ERROR: no card\\n   at: x (drivers/vulkan/a.cpp:1)');

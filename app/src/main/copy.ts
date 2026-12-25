@@ -9,7 +9,8 @@ import { BARS } from './bars';
 import { OVERLAY } from './live';
 import { LOADING, differs, hidden, soon } from './shoot';
 import { pointer, ready, spot, type Spot } from './spot';
-import type { Did, Trail } from './trail';
+import { replay } from './replay';
+import type { Trail } from './trail';
 
 const WORLD = 1207;
 /** How long one question to a page may take, how long a page gets to open, and how long a thing gets to come up. */
@@ -207,7 +208,7 @@ export class Copy {
           const first = await ask<string>(page!, 'performance.getEntriesByType("navigation")[0]?.name ?? location.href') ?? from.page;
           copy.fit(...trail.size, zoom);
           await start(URL.canParse(first) && new URL(first).origin === home ? first : from.page, trail);
-          await copy.again(trail.did, zoom, signal);
+          await replay(trail.did, zoom, signal, { page: copy.page, gone: () => copy.gone, shot: () => copy.shot(), key: (way, key, text) => copy.key(way, key, text), fit: (w, h) => copy.fit(w, h, zoom) });
           copy.win.setContentSize(size.width, size.height);
           await rest(300);
           const again = await off();
@@ -292,32 +293,6 @@ export class Copy {
   }
 
   private fit(w: number, h: number, zoom: number) { this.win.setContentSize(Math.max(200, Math.round(w * zoom)), Math.max(200, Math.round(h * zoom))); }
-
-  /** The person's own moves once more: the drags at their own pace, the waiting in between cut short. */
-  private async again(did: Did[], zoom: number, signal: AbortSignal) {
-    const c = this.page, until = Date.now() + 20_000;
-    let last = did[0]?.t ?? 0, held: 'left' | 'right' | 'middle' | null = null;
-    for (const d of did) {
-      if (signal.aborted || Date.now() > until || this.gone) return;
-      const gap = Math.min(d.t - last, held ? 60 : 150);
-      last = d.t;
-      if (gap > 2) await rest(gap);
-      if (d.is === 'size') { await this.still(signal); this.fit(d.w, d.h, zoom); await rest(300); continue; }
-      if ('key' in d) { this.key(d.is === 'keydown' ? 'down' : 'up', d.key, d.text); continue; }
-      const x = Math.round(d.x * zoom), y = Math.round(d.y * zoom);
-      if ('dx' in d) { c.sendInputEvent({ type: 'mouseWheel', x, y, deltaX: -d.dx * zoom, deltaY: -d.dy * zoom, canScroll: true }); continue; }
-      const button = d.b === 2 ? 'right' as const : d.b === 1 ? 'middle' as const : 'left' as const;
-      if (d.is === 'move') c.sendInputEvent({ type: 'mouseMove', x, y, ...(held ? { button: held, modifiers: [`${held}buttondown` as const] } : {}) });
-      else { held = d.is === 'down' ? button : null; c.sendInputEvent({ type: d.is === 'down' ? 'mouseDown' : 'mouseUp', x, y, button, clickCount: 1 }); }
-    }
-    await this.still(signal);
-  }
-
-  /** A view that was turned glides on for a while. */
-  private async still(signal: AbortSignal) {
-    let was = await this.shot();
-    for (let i = 0; i < 10 && was && !signal.aborted; i++) { await rest(300); const now = await this.shot(); if (!now || differs(was, now) < 24) break; was = now; }
-  }
 
   private key(way: 'down' | 'up', key: string, text?: string) { sendKey(this.page, way, key, text); }
 

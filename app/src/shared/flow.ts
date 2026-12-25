@@ -1,5 +1,6 @@
 import { CHECKS } from './checks';
 import { pullStep, viaPull } from './pull';
+import { goesOn, keptState, roundState, unshownAfter } from './round';
 import { solveTip, tipOf } from './tips';
 import type { Check, Effect, PromiseRow, Question, SessionView, TryTest, VerdictLine } from './types';
 
@@ -100,6 +101,29 @@ function proofStop(view: SessionView, look: VerdictLine | undefined): FlowStop |
 const ASKS = 'Answer it below.';
 const asking = (q: Question): FlowStop => ({ tone: 'look', say: 'It needs an answer from you, below', ...(q.title ? { more: q.title } : {}) });
 
+const step = (id: StepId, state: StepState, part?: FlowStep['part']): FlowStep => ({ id, name: NAMES[id], state, ...(part ? { part } : {}) });
+type Own = Exclude<StepId, 'pull'>;
+const OWN: Own[] = ['plan', 'build', 'checks', 'proof', 'review', 'yes'];
+const orderOf = (view: SessionView): StepId[] => [...OWN, ...(viaPull(view) ? ['pull' as const] : [])];
+
+/** After the yes. What never happened gets no tick, and what changes after it goes round again. */
+function keptFlow(view: SessionView, mine: PromiseRow[]): Flow {
+  const { stages, question: q } = view;
+  const shown = mine.filter((r) => isProven(r) && !r.saved).length, checks = view.items.findLast((it) => it.kind === 'checks');
+  const was: Record<Own, boolean> = { plan: true, build: true, yes: true, checks: checks?.kind === 'checks' && !checks.checks.some((c) => c.state === 'failed'), proof: mine.length ? shown === mine.length : Boolean(view.wasShown),
+    review: view.items.some((it) => (it.kind === 'review' && it.rounds.at(-1)?.result !== 'skipped') || (it.kind === 'second' && it.state === 'read')) };
+  const asks = q && q.kind !== 'reply' ? q : null, missing = unshownAfter(view, { shown, of: mine.length, was: was.proof });
+  const steps = OWN.map((id) => step(id, keptState(view, id, was[id], Boolean(asks)), id === 'proof' && mine.length && !view.since ? { done: shown, of: mine.length } : undefined));
+  const last = viaPull(view) ? pullStep(view) : null;
+  // a new round goes through the other steps first
+  if (last) return { steps: [...steps, step('pull', view.round?.at && (goesOn(view) || asks) ? 'later' : last.state)], stop: last.stop };
+  const yes = q?.choices.find((c) => c.key === 'done'), where = stages.includes('push') ? 'It is on GitHub.' : 'It is kept on this computer.';
+  const stop: FlowStop | null = asks ? asking(asks) : goesOn(view) ? null
+    : view.loose ? { tone: 'look', say: 'It changed again after your yes', more: 'That part isn’t committed yet.', ...(yes ? { button: { label: yes.label, act: { do: 'answer', question: q!.id, key: yes.key } } } : {}) }
+    : { tone: 'good', say: 'You said yes to this', more: missing ? `${where} ${missing}` : where, ...(missing ? { button: { label: 'Show me', act: { do: 'show', step: 'proof' } } } : {}) };
+  return { steps, stop };
+}
+
 /** The way of one piece of work, from the plan to the person's yes. Null when there is no such way: a talk, or an idea that is only tried. */
 export function flowOf(view: SessionView): Flow | null {
   const { stages, verdict, promised, question: q, trying } = view;
@@ -109,24 +133,16 @@ export function flowOf(view: SessionView): Flow | null {
   const waits = plan?.kind === 'plan' && plan.state === 'open', built = stages.includes('build') || stages.includes('check') || Boolean(view.changes?.length);
   const rows = promised?.rows ?? [], gap = rows.find((r) => r.gap);
   const mine = rows.filter((r) => !r.extra), done = mine.filter(isProven).length;
-  const step = (id: StepId, state: StepState, part?: FlowStep['part']): FlowStep => ({ id, name: NAMES[id], state, ...(part ? { part } : {}) });
   const count = mine.length ? { done, of: mine.length } : undefined;
-  const order: StepId[] = ['plan', 'build', 'checks', 'proof', 'review', 'yes', ...(viaPull(view) ? ['pull' as const] : [])];
-  if (kept) {
-    // what never happened gets no tick, also after the yes
-    const shown = mine.filter((r) => isProven(r) && !r.saved).length, checks = view.items.findLast((it) => it.kind === 'checks');
-    const was: Record<Exclude<StepId, 'pull'>, boolean> = { plan: true, build: true, yes: true, checks: checks?.kind === 'checks' && !checks.checks.some((c) => c.state === 'failed'), proof: mine.length ? shown === mine.length : Boolean(view.wasShown),
-      review: view.items.some((it) => (it.kind === 'review' && it.rounds.at(-1)?.result !== 'skipped') || (it.kind === 'second' && it.state === 'read')) };
-    const last = order.includes('pull') ? pullStep(view) : null;
-    if (last) return { steps: order.map((id) => (id === 'pull' ? step(id, last.state) : step(id, was[id as keyof typeof was] ? 'done' : 'open', id === 'proof' && mine.length ? { done: shown, of: mine.length } : undefined))), stop: last.stop };
-    return { steps: order.map((id) => step(id, was[id as keyof typeof was] ? 'done' : 'open', id === 'proof' && mine.length ? { done: shown, of: mine.length } : undefined)), stop: working ? null : { tone: 'good', say: 'You said yes to this', more: stages.includes('push') ? 'It is on GitHub.' : 'It is kept on this computer.' } };
-  }
+  if (kept) return keptFlow(view, mine);
+  const order = orderOf(view);
 
   if (!verdict) {
     const at: StepId = waits || (!built && !stages.includes('plan')) ? 'plan' : 'build';
     // a question in between holds it up as much as a plan that waits
     const held = !working && (waits || Boolean(q));
-    const steps = order.map((id) => step(id, order.indexOf(id) < order.indexOf(at) ? 'done' : id === at ? (held ? 'stuck' : working ? 'busy' : 'open') : 'later', id === 'proof' ? count : undefined));
+    const now = held ? 'stuck' : working ? 'busy' : 'open', whole = mine.length > 0 && done === mine.length;
+    const steps = order.map((id) => step(id, at === 'plan' ? (id === 'plan' ? now : 'later') : id === 'pull' ? 'later' : roundState(view, id, { now, whole }), id === 'proof' ? count : undefined));
     const stop: FlowStop | null = working ? null
       : gap ? { tone: 'look', say: `You also asked: ${gap.say}`, more: 'The plan doesn’t have it yet.', button: { label: 'Put it in', act: { do: 'gap', promise: gap.id } } }
       : waits ? { tone: 'look', say: 'The plan waits for your yes', more: ASKS }

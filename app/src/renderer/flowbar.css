@@ -11,6 +11,7 @@
 .flowbar .ring { position: absolute; inset: -1.5px; width: 34px; height: 34px; fill: none; stroke: var(--edge); stroke-width: 2; } .flowbar .ring .there { stroke: var(--green); transition: stroke-dasharray 400ms; }
 .flowbar .done i { border-color: var(--green); background: #16291f; color: var(--green); }
 .flowbar .stuck i { background: #241d10; color: var(--amber); box-shadow: 0 0 0 4px rgb(229 174 82 / 15%); } .flowbar .stuck i:not(:has(.ring)) { border-color: var(--amber); } .flowbar .stuck button { color: var(--amber); }
+.flowbar .busy i { border-color: transparent; background: var(--hover); color: var(--text); } .flowbar .busy .spin { width: 100%; height: 100%; } .flowbar .busy button { color: var(--text); font-weight: 600; }
 .flowbar .later i { opacity: .7; }
 .halt { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 20px; border-top: 1px solid var(--line); }
 .halt.look { border-color: #4d3d20; background: #1f1a10; } .halt.good { border-color: #2b4636; background: #14211a; }

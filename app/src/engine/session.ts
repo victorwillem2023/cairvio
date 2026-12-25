@@ -24,6 +24,7 @@ import { find, madeOf, together } from './made';
 import { inShort, YOU } from '../shared/glance';
 import { judging, lookAtIt, lookedIn, type Shown } from './seen';
 import { add, applyLine, cut, empty, withChanges, withEffect, withIntent, withSeen, lookingAt, withoutChanges, withSecond, sentBack, stuckOn, isAsked, PASSED, pictureName, youSaid, type Line, type Running, type Timeline } from './timeline';
+import { commits, roundNow } from './round';
 import { stepFor, UNSURE, WORDS } from './steps';
 import { BRIEF_FILE, briefHint } from './brief';
 import { DECIDED_FILE, decidedHint } from './decided';
@@ -364,7 +365,7 @@ export class Session {
   view(): SessionView {
     const { spike, parts: _parts, ...info } = this.info, builds = this.builders.shown;
     return {
-      ...info, ...(spike && this.spiking ? { spike } : {}), stages: this.t.stages, ...(this.pulls.through ? { throughPull: true as const } : {}), items: this.inWords(), live: this.live, question: this.question,
+      ...info, ...(spike && this.spiking ? { spike } : {}), stages: this.t.stages, ...(this.pulls.through ? { throughPull: true as const } : {}), round: roundNow(this.t, this.work), items: this.inWords(), live: this.live, question: this.question,
       ...(this.info.state === 'working' && (this.glancing || lookingAt(this.t)) ? { looks: true } : {}),
       ...((this.info.state === 'working' || this.helped.length) && this.moved ? { doing: this.doing } : {}),
       ...(this.t.app.url || this.t.topics.length ? { app: this.t.app } : {}),
@@ -720,7 +721,7 @@ export class Session {
     if (this.spiking) { if (this.info.state !== 'working') await this.learn(); return; }
     const { look } = this.tools;
     if (this.looking) { this.lookOnce = true; return; }
-    if (!look || this.lookAgain || !this.t.topics.length || this.t.stages.includes('commit')) return;
+    if (!look || this.lookAgain || !this.t.topics.length || this.t.stages.includes('commit') || commits(this.running)) return;
     this.looking = true;
     try {
       for (const topic of this.t.topics.filter((x) => !isSpike(x))) {
@@ -730,7 +731,7 @@ export class Session {
           console.error('Cairvio could not read what changed:', e instanceof Error ? e.message : e);
           return null;
         });
-        if (!c || this.t.stages.includes('commit')) continue;
+        if (!c || this.t.stages.includes('commit') || commits(this.running)) continue;
         const others = (this.info.changes ?? []).filter((x) => x.topic !== topic);
         if (!c.areas.length) {
           // Undone, or on main already: main moved along in that case, and the card stays.
@@ -1839,6 +1840,7 @@ export class Session {
 
   /** `known`: from before the talk was read back. It leaves out what helpers did, so what was known stays; the code of an ended try-out is gone, and the work from before it isn't. */
   private keepLoose(known?: Pick<SessionInfo, 'loose' | 'ran'>) {
+    if (this.t.since) this.info.since = true; else if (this.info.since) this.t = { ...this.t, since: true };
     if (this.t.places !== this.placedAt) { this.placedAt = this.t.places; this.info.places = [...new Set([...(this.info.places ?? []), ...(this.t.places ?? []).flatMap((p) => { if (this.found.has(p)) return []; this.found.add(p); return p === UNSURE ? [p] : repoAt(this.info.project, p); })])]; }
     const ended = Boolean(this.info.spike?.end);
     if (ended && !this.triedOut) { this.t = { ...this.t, loose: false, ran: false, ...this.t.before }; }

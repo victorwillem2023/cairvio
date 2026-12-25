@@ -757,6 +757,8 @@ export interface SessionInfo {
   closed?: number;
   /** It changed files after its last commit, or without one. */
   loose?: true;
+  /** Its code changed after the first commit, so what showed the work before that says nothing about the newest code. */
+  since?: true;
   /** A command that can have changed files ran since then. */
   ran?: true;
   /** The repos it can have changed files in, by their folders. The project itself is one of them, and '?' stands for one nobody can tell, such as after it went on in a terminal. */
@@ -958,7 +960,11 @@ export interface Verdict { state: 'busy' | 'good' | 'look'; look: number; lines:
 /** What the agent does now. `since`: when that began; `moved`: when something last came in. */
 export interface Doing { what: string; since: number; moved: number; helpers?: { name: string; steps: number; what?: string }[] }
 
+/** Where the agent is in this round, by what it really ran. `at`: the step it is at now, also between two commands; `checks` and `review`: done on the code as it is now. */
+export interface Lap { at?: 'build' | 'checks' | 'review' | 'yes'; checks: boolean; review: boolean }
 export interface SessionView extends Omit<SessionInfo, 'parts'> {
+  /** Where the agent is now, and what still counts for the code as it is. */
+  round?: Lap;
   doing?: Doing;
   /** Finished work goes through a pull request in this project. */
   throughPull?: true;

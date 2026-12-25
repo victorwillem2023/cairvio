@@ -151,7 +151,8 @@ export class Handover extends Part {
     if (!ended.length || !look) return;
     const { edits } = this.t, at = Date.now();
     this.info.proven = Object.fromEntries(Object.entries(this.info.proven ?? {}).filter(([k]) => !ended.some((e) => e.kind === k)));
-    const seen = await Promise.all(this.t.topics.map((topic) => look(this.info.project, topic, this.t.touches))).catch(() => []);
+    // the committed change stays as it was, so a run after it is about that one, also when its folder is gone or main moved
+    const seen = this.t.stages.includes('commit') ? this.info.changes ?? [] : await Promise.all(this.t.topics.map((topic) => look(this.info.project, topic, this.t.touches))).catch(() => []);
     if (!seen.length || seen.some((c) => !c)) return;
     const now = seen.filter((c) => c !== null && c.areas.length > 0) as Changes[];
     // the timeline sees no edit from outside, such as in the person's own editor

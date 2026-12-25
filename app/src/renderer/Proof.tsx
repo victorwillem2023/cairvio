@@ -58,6 +58,7 @@ function Shown({ view, busy, row, onRow, onWatch }: Opened & { view: SessionView
   return (
     <>
       {promised?.now && <p className="soft mark now"><span className="spin" />{promised.now === 'finding' ? 'Reading the plan' : 'Reading the code'}</p>}
+      {view.since && <p className="soft nothing">It changed after this. What stands here is about the work before that, and nothing shows the newest code yet.</p>}
       {promised?.failed && !promised.now && <p className="soft nothing">Cairvio couldn’t read the code this time.</p>}
       {promised && rows.length > 0 ? <PromiseList session={view.id} view={promised} trying={trying} busy={busy} done={done} row={row} onRow={onRow} onWatch={onWatch} /> : !promised?.now && <Nothing>What you get stands here once there is a plan.</Nothing>}
       {Boolean(view.promises?.still?.length) && rows.length > 0 && <div className="still"><Musts lines={view.promises!.still!} name="And what you have now must keep working" /></div>}
@@ -90,7 +91,7 @@ function Checked({ view, onAct }: { view: SessionView; onAct: (what: FlowAct) =>
   const looks = lines.filter((l) => (l.tone === 'look' || l.tone === 'busy') && !(l.id === 'shape' && l.tone === 'look' && worse.length)), notes = lines.filter((l) => l.tone === 'note'), good = lines.filter((l) => l.tone === 'good' && l.id !== 'checks');
   if (!lines.length && !stops.length && !fine.length) return <Nothing>The checks run once something is built.</Nothing>;
   // while the agent works, the last run is about older code
-  const older = !view.verdict && !view.stages.includes('commit');
+  const older = !view.verdict && (view.loose === true || !view.stages.includes('commit'));
   return (
     <div className="gate">
       {older ? <p className="calm soft">{view.state === 'working' ? 'The agent is still working. The checks run again after that.' : 'This is from the last run. The code can have changed since.'}</p> : !stops.length && !looks.length && !worse.length && <p className="calm green"><Icon name="ok" size={16} />Nothing here stops you.</p>}

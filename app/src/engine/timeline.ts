@@ -1,7 +1,7 @@
 import { onCard } from './chatcards';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { basename } from 'node:path/posix';
-import type { Changes, Check, Drifted, Effect, Heed, Item, Picture, Point, Pointed, ReviewRound, Second, Seen, Stage, Step } from '../shared/types';
+import type { Changes, Check, Drifted, Effect, Heed, Item, Lap, Picture, Point, Pointed, ReviewRound, Second, Seen, Stage, Step } from '../shared/types';
 import { agreed, asksToBuild, plainYes, withoutAsk } from './ask';
 import { readDrift, readHeed } from './health';
 import { gateChecks, gatePassed, readChecks, readReview } from './report';
@@ -38,6 +38,10 @@ export interface Timeline {
   edits: number;
   /** Files changed since its last commit. */
   loose?: boolean;
+  /** Its code changed after a commit. */
+  since?: true;
+  /** The step it is at, by the last thing it ran that belongs to one. Empty once that ended well. */
+  at?: Lap['at'];
   /** A command that can have changed files ran since its last commit. */
   ran?: boolean;
   /** Where it can have changed files: paths as the agent wrote them, '.' for the folder it began in and '?' for one that can't be read. Commits don't take these away: git says whether they held all of it. */
@@ -112,10 +116,10 @@ const answered = (t: Timeline, state: 'approved' | 'older'): Timeline => {
 };
 
 /** A plain yes right after the plan is the yes to that plan. */
-export const youSaid = (t: Timeline, text: string, pointed: Pointed[] = []) => add({ ...(plainYes(text) && t.items.findLast((it) => it.kind === 'say' || it.kind === 'plan')?.kind === 'plan' ? answered(t, 'approved') : t), fails: {} }, { id: newId('y'), kind: 'you', text, ...(pointed.length ? { pointed } : {}) });
+export const youSaid = (t: Timeline, text: string, pointed: Pointed[] = []) => add({ ...(plainYes(text) && t.items.findLast((it) => it.kind === 'say' || it.kind === 'plan')?.kind === 'plan' ? answered(t, 'approved') : t), fails: {}, at: undefined }, { id: newId('y'), kind: 'you', text, ...(pointed.length ? { pointed } : {}) });
 
 /** Cairvio sent it back by itself. */
-export const sentBack = (t: Timeline, facts: string[], repair = false) => add(t, { id: newId('b'), kind: 'back', facts, ...(repair ? { repair: true as const } : {}) });
+export const sentBack = (t: Timeline, facts: string[], repair = false) => add({ ...t, at: 'build' }, { id: newId('b'), kind: 'back', facts, ...(repair ? { repair: true as const } : {}) });
 
 function withStep(t: Timeline, step: Step): Timeline {
   const last = t.items.at(-1);
@@ -261,11 +265,16 @@ function said(t: Timeline, text: string): Timeline {
 interface Call { command: Command | null; path: string; ran: string; edits?: boolean; /** It can have changed files. */ acts?: boolean; /** The paths an unknown tool was given. */ paths: string[]; /** The folder it surely ran in. */ cwd?: string; /** It moves the agent to a folder of its own, or back. */ moves?: 'in' | 'out'; /** Something ran before it that wasn't committed. */ after: boolean; /** When it began. */ at: number }
 export type Running = Map<string, Call>;
 
+/** Cairvio's own commit first brings main in and runs the checks, and one of those can still stop it. Behind a pipe, or in the background, it ends well all the same, so then its own words decide. */
+const IN = /^(?:On local main\b|Merged "[^"]+" into |"[^"]+" was already on |Pull request: https:)/m;
+const stopped = (ran: string, output: string) => FINISH.test(ran) && !IN.test(output) && (/[|;&\n]/.test(ran.replace(/"[^"]*"|'[^']*'|\d?>&\d|&&/g, '').trim()) || /\brunning in (?:the )?background\b/i.test(output));
+const FINISH = /\bsession(?:\.mjs)?\b[^&|;]*?\s--finish\b/;
+
 /** What a finished command proves. A gate piped through another command ends well even when a check failed, so its own last line decides. */
-function proved(command: Command, output: string, failed: boolean): Stage | null {
+function proved(command: Command, ran: string, output: string, failed: boolean): Stage | null {
   if (command.stage === 'check') return gatePassed(output) ? 'check' : null;
   if (failed || (command.stage === 'push' && /Nothing to push|^Merge not confirmed/m.test(output))) return null;
-  return command.stage;
+  return command.stage === 'commit' && stopped(ran, output) ? null : command.stage;
 }
 
 /** Where a commit went. Cairvio makes one new commit of all the work, on its main, or first on a pull request that still has to be merged. */
@@ -297,8 +306,15 @@ export const stuckOn = (t: Timeline): string | undefined => Object.values(t.fail
 
 const at = (t: Timeline, places: string[]): Timeline => (places.every((p) => t.places?.includes(p)) ? t : { ...t, places: [...new Set([...(t.places ?? []), ...places])] });
 
+/** The step a call belongs to. What it only reads or writes beside the project says nothing about that. */
+const stepOf = ({ command, edits, path }: Call): Lap['at'] => (edits ? (isPointed(path) || ASIDE.test(path) ? undefined : 'build') : command?.stage === 'commit' ? 'yes' : command?.gate ? 'checks' : command?.review ? 'review' : undefined);
+/** A page of text changes nothing in how the app works, and a try-out goes away again. */
+const isSince = (t: Timeline, path: string) => t.stages.includes('commit') && !/\.(?:mdx?|txt)$/i.test(path) && !isSpike(t.topics.at(-1));
+
 /** What a call can change counts from its start: a program that stops halfway never says how it ended. */
 function begun(t: Timeline, call: Call): Timeline {
+  const step = stepOf(call);
+  if (step) t = { ...t, at: step };
   if (call.edits) return isPointed(call.path) ? t : at(t, [call.path || '.']);
   const { places, went } = call.ran ? wentTo(call.ran, call.cwd ? [call.cwd] : t.went) : { places: ['.', ...(t.went ?? []), ...call.paths], went: t.went };
   // each command of Codex says where it ran
@@ -319,10 +335,12 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean, ru
   if (call.moves) { const to = call.moves === 'in' ? pathsIn(textOf(content)).filter((p) => /worktrees/.test(p)) : []; t = { ...t, went: call.moves === 'in' && !to.length ? [UNSURE] : to }; if (call.moves === 'in') t = at(t, t.went!); }
   if (call.ran) t = { ...t, fails: counted(t.fails, call, textOf(content), failed) };
   // what it writes beside the project changes nothing in it
-  if (call.edits && !failed && !isPointed(call.path)) t = { ...t, edits: t.edits + 1, ...(ASIDE.test(call.path) ? {} : { loose: true }), fresh: false, reviewed: false };
+  if (call.edits && !failed && !isPointed(call.path)) t = { ...t, edits: t.edits + 1, ...(ASIDE.test(call.path) ? {} : { loose: true, ...(isSince(t, call.path) ? { since: true as const } : {}) }), fresh: false, reviewed: false };
   const { command } = call;
   if (!command) return t;
-  const output = textOf(content);
+  const output = textOf(content), step = stepOf(call), stage = proved(command, call.ran, output, failed);
+  // what a check or a review found is repaired next, and so is what kept it from a commit
+  if (step && step === t.at) t = { ...t, at: (step === 'checks' ? gatePassed(output) : step === 'review' ? readReview(output)?.result !== 'repair' : stage === 'commit') ? undefined : 'build' };
   const heed = command.card && !failed ? readHeed(output) : null;
   // the agent reads neighbouring cards too, before or after its own
   if (heed && (!t.heed || t.heed.card === heed.card || (t.card && heed.card === t.card))) t = { ...t, heed };
@@ -336,12 +354,11 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean, ru
   if (round) t = { ...withRound(t, round), reviewed: true };
   if (!failed && command.topic && !t.topics.includes(command.topic)) t = { ...t, topics: [...t.topics, command.topic], ...(isSpike(command.topic) ? { before } : {}) };
   if (!failed && command.touches) t = { ...t, touches: [...new Set([...t.touches, ...command.touches])] };
-  const landed = failed ? null : landedAt(command, output);
+  const landed = failed || (command.stage === 'commit' && !stage) ? null : landedAt(command, output);
   if (landed) t = { ...t, landed };
-  const opened = failed || command.stage !== 'commit' ? undefined : /^Pull request: (https:\/\/\S+)$/m.exec(output)?.[1];
+  const opened = stage !== 'commit' ? undefined : /^Pull request: (https:\/\/\S+)$/m.exec(output)?.[1];
   if (opened) t = { ...t, pull: { url: opened, turn: (t.pull?.turn ?? 0) + 1 } };
-  const stage = proved(command, output, failed);
-  if (landed || stage === 'commit') t = { ...t, loose: false, ran: !onlySaves(call.ran) || [...running.values()].some((c) => c.acts && !onlySaves(c.ran)), ...(isSpike(/^\[([^\s\]]+)/m.exec(output)?.[1]) ? {} : { before: undefined }) };
+  if (landed || stage === 'commit') t = { ...t, loose: false, fresh: t.fresh || gatePassed(output), ran: !onlySaves(call.ran) || [...running.values()].some((c) => c.acts && !onlySaves(c.ran)), ...(isSpike(/^\[([^\s\]]+)/m.exec(output)?.[1]) ? {} : { before: undefined }) };
   return stage ? reach(t, stage) : t;
 }
 

@@ -23,11 +23,11 @@ export function act(session: string, what: FlowAct, { show, watch }: { show: (st
 
 /** The whole way on top, with the step where it stands still and what solves that. */
 export function FlowBar({ flow: { steps, stop }, held, at, onStep, onAct }: { flow: Flow; /** Why a try-out didn't start. */ held: string | null; /** The step whose proof is open beside the talk. */ at: StepId | null; onStep: (step: StepId) => void; onAct: (what: FlowAct) => void }) {
-  const here = steps.findIndex((s) => s.state !== 'done');
+  const here = steps.findIndex((s) => s.state !== 'done'), busy = steps.findIndex((s) => s.state === 'busy'), now = busy < 0 ? here : busy;
   return (
     <section className="flowbar" aria-label="How far it is">
       <ol>{steps.map((s, i) => (
-        <li key={s.id} className={`${s.state}${here < 0 || i <= here ? ' past' : ''}`} aria-current={i === here ? 'step' : undefined}>
+        <li key={s.id} className={`${s.state}${here < 0 || i <= here ? ' past' : ''}`} aria-current={i === now ? 'step' : undefined}>
           <button aria-pressed={at === s.id} aria-label={`${s.name}: ${s.part ? `${s.part.done} of ${s.part.of} shown, ` : ''}${SAID[s.state]}`} onClick={() => onStep(s.id)}>
             <i>{s.part && s.state !== 'done' && <Ring {...s.part} />}{s.state === 'busy' ? <span className="spin" /> : s.state === 'done' ? <Icon name="ok" size={16} /> : s.part ? <b>{s.part.done}/{s.part.of}</b> : <Icon name={PICTURE[s.id]} size={15} />}</i>
             <span>{s.name}</span>

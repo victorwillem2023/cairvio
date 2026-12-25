@@ -169,7 +169,7 @@ export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /*
             );
             const v = b.round.versions[0], from = d?.rounds.flatMap((x) => x.versions).find((x) => x.id === b.round.from);
             return d && (v || now) && (
-              <Moment key={b.id} icon="change" title={from ? `${from.name}, changed` : 'Changed'} side={v && !s.taste ? 'Click it to see it up close' : ''}>
+              <Moment key={b.id} icon="change" title={from ? `${from.name}, ${b.round.better ? 'made better' : 'changed'}` : 'Changed'} side={b.round.better && now ? 'Your pick was a rough draft. You can stop this at any time' : v && !s.taste ? 'Click it to see it up close' : ''}>
                 <ul className="said-so"><li><button disabled={!v || !!s.taste} onClick={() => v && open(v.id)}><span className="face">{v ? <Sheet d={d} v={v} dark={night} /> : <Sketching />}</span><span className="words"><strong>{v?.name ?? from?.name}</strong><span className="soft">{v ? v.idea : d.doing ?? 'Starting'}</span></span></button>{v && !s.taste && pick(v)}</li></ul>
               </Moment>
             );
@@ -187,7 +187,7 @@ export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /*
         <div ref={end} />
       </div></div>
       <footer className="dock"><div className="column">
-        {(why || s.why || (d?.state === 'stopped' && !look && d.why)) && <p className="notice" role="status">{why || s.why || (!look && d?.why)}</p>}
+        {(why || s.why || (d?.state === 'stopped' && !s.taste && d.why)) && <p className="notice" role="status">{why || s.why || (look ? `${d!.why} Your pick is still there.` : d!.why)}</p>}
         {scouted > saw && !s.scout?.busy && !s.done && <p className="notice" role="status">The look at what exists already is ready. <button className="link" onClick={weigh}>See it</button></p>}
         {s.done ? null : s.doing ? <p className="thinking soft"><span className="spin" />{s.doing}</p>
           : asked ? <Ask key={asked.id} s={s} q={asked} onAnswer={(a) => run(cairvio.starting.answer(s.id, asked.id, a))} />
@@ -195,7 +195,7 @@ export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /*
           : weighing ? <p className="thinking soft"><span className="spin" /><span className="grow">Looking for choices that are hard to undo later</span><button className="button" onClick={() => run(cairvio.starting.unweighed(s.id))}>Skip this</button></p>
           : big && !s.path ? <AskBig key={big.id} s={s} b={big} onAnswer={(a) => run(cairvio.starting.choose(s.id, big.id, a))} />
           : !s.path ? <Make s={s} place={place} setPlace={setPlace} name={name} setName={setName} onMake={(as, at) => run(cairvio.starting.make(s.id, as, at))} />
-          : drawing ? <p className="thinking soft"><span className="spin" /><span className="grow">{d.doing ?? 'Starting'}. {s.picked ? 'You can already look at your pick up close.' : round?.versions.length ? 'You can already pick one.' : 'This takes a few minutes.'}</span><button className="button" onClick={() => run(cairvio.studio.stop(d.id))}>Stop</button></p>
+          : drawing ? <p className="thinking soft"><span className="spin" /><span className="grow">{d.doing ?? 'Starting'}. {d.rounds.at(-1)?.better ? 'This can take ten minutes.' : s.picked ? 'You can already look at your pick up close.' : round?.versions.length ? 'You can already pick one.' : 'This takes a few minutes.'}</span><button className="button" onClick={() => run(cairvio.studio.stop(d.id))}>Stop</button></p>
           : s.taste ? <p className="soft center">Your project is ready. Press the first card to start building.</p>
           : look ? <div className="ask"><div className="words"><strong>Is this the start you want?</strong><span className="soft">Click the screen to change something in it first.</span></div><div className="choices"><Others label="Three other looks" onOthers={(w) => run(cairvio.starting.looks(s.id, w))} /><button className="button main" onClick={() => run(cairvio.starting.agree(s.id))}>Yes, plan the first cards</button></div></div>
           : <div className="ask"><div className="words"><strong>{round ? 'Which look fits?' : 'The looks aren’t drawn yet'}</strong><span className="soft">{round ? 'Click one to see it up close.' : 'Draw them again when you are ready.'}</span></div>{round ? <Others label="Three other looks" onOthers={(w) => run(cairvio.starting.looks(s.id, w))} /> : <button className="button" onClick={() => run(cairvio.starting.looks(s.id))}>Draw three looks</button>}</div>}

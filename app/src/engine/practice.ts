@@ -217,9 +217,10 @@ export function practiceDrawer(pace = 1100): Drawer {
       if (!w.stop.signal.aborted) await w.show({ ...(sheets === SKETCHES ? SKETCHES[1]! : sheets[0]!), letter: 'A' });
       return;
     }
-    w.doing('Changing it');
+    w.doing(w.better ? 'Looking at your pick with a strict eye' : 'Changing it');
     await rest();
     if (w.stop.signal.aborted) return;
+    if (w.better) { await w.show(w.from); return; }
     if (w.shape === 'scene') { await w.show({ ...w.from, html: noted(w.from.html, w.notes) }); return; }
     if (w.shape === 'sprite') { await w.show({ ...w.from, html: notedSprite(w.from.html, w.notes) }); return; }
     if (w.shape === 'video' || w.shape === 'music') { await w.show({ ...w.from, html: notedReel(w.from.html, w.notes.map((n) => n.at ?? [])) }); return; }

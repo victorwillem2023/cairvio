@@ -10,6 +10,7 @@ import type { Like } from '../shared/types';
 import { keepLast, TIDY } from '../shared/kinds';
 import { besideIn, godotIn, type Engine } from './engine';
 import { clean, MOST_OF_APP, type Drawer, type DrawWork, type Sheet, type Shot } from './draw';
+import { fromGoogle, withLetters, type Get } from './letters';
 import { saveFile } from './save';
 
 const ID = /^[\da-f-]{36}$/;
@@ -30,7 +31,7 @@ export class Studio {
   /** What a version was before each change by hand, as long as the program is open. */
   private readonly before = new Map<string, string[]>();
 
-  constructor(private readonly folder: string, private readonly draw: Drawer, private readonly shots: (id: string, version: string, shape: Shape, night: boolean, own?: OwnKind) => Promise<Shot[]>, private readonly changed: (d: Drawing) => void, private readonly fonts: (project: string) => Promise<string[]> = async () => [], /** What the person likes that matters for a new drawing. */ private readonly likes: (d: Drawing, words: string) => string = () => '', /** The engine a game of this project is made in, when its first look can be a picture from it. */ private readonly engine: (project: string) => Promise<{ make: Engine; jpeg: (png: Buffer) => Buffer } | null> = async () => null) {
+  constructor(private readonly folder: string, private readonly draw: Drawer, private readonly shots: (id: string, version: string, shape: Shape, night: boolean, own?: OwnKind) => Promise<Shot[]>, private readonly changed: (d: Drawing) => void, private readonly fonts: (project: string) => Promise<string[]> = async () => [], /** What the person likes that matters for a new drawing. */ private readonly likes: (d: Drawing, words: string) => string = () => '', /** The engine a game of this project is made in, when its first look can be a picture from it. */ private readonly engine: (project: string) => Promise<{ make: Engine; jpeg: (png: Buffer) => Buffer } | null> = async () => null, /** Fetches letters from the web. */ private readonly web: Get = fromGoogle) {
     if (!existsSync(folder)) return;
     for (const id of readdirSync(folder).filter((f) => ID.test(f))) {
       try {
@@ -169,16 +170,32 @@ export class Studio {
     this.run(id, words.trim(), three, { letter: v.letter, name: v.name, idea: v.idea, html }, notes, version, stop);
   }
 
+  /** Takes a look they picked further, by itself. `words`: what the screen is for. Null when it was done before, or can't be: the world of a game comes from its engine. */
+  async better(id: string, version: string, words: string): Promise<string | null> {
+    const d = this.get(id);
+    if (this.busy.has(id)) throw Error('It is still drawing.');
+    if (!d.rounds.some((r) => r.three && !r.from && r.versions.some((v) => v.id === version)) || d.rounds.some((r) => r.better && r.from === version && r.versions.length) || godotIn(d.project)) return null;
+    const v = this.version(id, version), stop = new AbortController();
+    this.busy.set(id, stop);
+    let html: string;
+    try { html = await this.html(id, version); } catch (e) { this.busy.delete(id); throw e; }
+    if (stop.signal.aborted) { this.busy.delete(id); return null; }
+    this.run(id, words, false, { letter: v.letter, name: v.name, idea: v.idea, html }, [], version, stop, { called: 'Made better', said: [], better: true });
+    return this.get(id).rounds.at(-1)!.id;
+  }
+
   /** The rounds that are being drawn, to wait for their end. */
   private readonly ends = new Map<string, Promise<void>>();
   private run(id: string, ...how: Parameters<Studio['round']> extends [string, ...infer R] ? R : never) { this.ends.set(id, this.round(id, ...how)); }
   /** Stops the round that is being drawn, and comes back when it is over. What was drawn of it stays. */
   async halt(id: string) { this.stop(id); await this.ends.get(id); }
+  /** Comes back when nothing is being drawn, and says whether it came to its own end: nobody stopped it. */
+  async rest(id: string) { const going = this.busy.get(id); await this.ends.get(id); return !going?.signal.aborted; }
 
-  private async round(id: string, asked: string, three: boolean, from?: Sheet, notes: Note[] = [], version?: string, stop = new AbortController(), more?: { called: string; request: string; said: Asked[] }) {
+  private async round(id: string, asked: string, three: boolean, from?: Sheet, notes: Note[] = [], version?: string, stop = new AbortController(), more?: { called: string; request?: string; said: Asked[]; better?: true }) {
     this.busy.set(id, stop);
     const looks = this.get(id).looks && three && !from ? this.get(id).rounds.flatMap((r) => (r.three ? r.versions.map((v) => v.name) : [])) : undefined;
-    const round: Round = { id: randomUUID(), at: Date.now(), asked: looks ? (looks.length ? 'Three other looks' : 'Three looks') : more?.called || asked || (notes.length ? notes.map((n) => n.text).join(' · ') : 'Three more versions'), three, ...(more ? { request: more.request } : {}), ...(version ? { from: version, said: more?.said ?? [...notes.map((n) => ({ text: n.text, part: n.part, ...(n.like ? { shown: [n.like.take.join(', '), n.like.measured].filter(Boolean).join(': ') } : {}) })), ...(asked ? [{ text: asked }] : [])] satisfies Asked[] } : {}), versions: [] };
+    const round: Round = { id: randomUUID(), at: Date.now(), asked: looks ? (looks.length ? 'Three other looks' : 'Three looks') : more?.called || asked || (notes.length ? notes.map((n) => n.text).join(' · ') : 'Three more versions'), three, ...(more?.request ? { request: more.request } : {}), ...(more?.better ? { better: true } : {}), ...(version ? { from: version, said: more?.said ?? [...notes.map((n) => ({ text: n.text, part: n.part, ...(n.like ? { shown: [n.like.take.join(', '), n.like.measured].filter(Boolean).join(': ') } : {}) })), ...(asked ? [{ text: asked }] : [])] satisfies Asked[] } : {}), versions: [] };
     const { why: _why, ...now } = this.get(id);
     this.set({ ...now, state: 'drawing', rounds: [...now.rounds, round] });
     let end: Partial<Drawing> = { state: 'ready' }, cant = '';
@@ -187,6 +204,8 @@ export class Studio {
       const fonts = looks ? [] : await this.fonts(now.project).catch(() => []);
       await this.draw({
         folder: now.project, fonts, ...(engine ? { engine: this.engineFor(id, engine, from) } : {}), shape: now.shape, ...(now.style ? { style: now.style } : {}), ...(now.own ? { own: now.own } : {}), words: asked, notes: await Promise.all(notes.map(async ({ part, at, text, like }) => ({ part, at, text, ...(like ? { like: { ...like, picture: like.file ? await this.picture(id, like.file) : null } } : {}) }))), three, stop, ...(from ? { from } : {}), ...(looks ? { looks } : {}),
+        ...(more?.better && version ? { better: { seen: () => this.shots(id, version, now.shape, false, now.own) } } : {}),
+        letters: (html) => withLetters(html, (bytes) => { if (!this.all.has(id)) throw Error('This drawing is gone.'); return this.keep(id, bytes, 'font/woff2'); }, this.web),
         // a change in one version keeps the rest as it is, so what they liked elsewhere has no part in it
         ...(three || !from ? { likes: this.likes(now, `${now.name} ${asked}`) } : {}),
         doing: (doing) => { if (this.all.has(id) && !stop.signal.aborted) this.set({ ...this.get(id), doing }); },

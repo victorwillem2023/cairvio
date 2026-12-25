@@ -73,7 +73,7 @@ shape first" choice, and go on the page afterwards (step 5); the chat says:
 > Needed from you: make the three cards, see the shape first, change something, or stop?
 
 Use the last line as the picker (AskUserQuestion) with making the cards recommended. Only print that line in chat when no picker is available. The shape first: the
-jobs, their homes and marks as `.claude/skills/anatomy/shown.md` says when cards in the chat can hold "jobs", else as a table, then ask again without that choice. Only
+jobs, their homes and marks as `.claude/skills/anatomy/shown.md` says when cards in the chat can hold "jobs", else as a table, then ask again without that choice (in your text after a drawing: it only appears when your turn ends). Only
 on yes: each card with `npm run board -- --add "<title>" --label refactor --body-file <file>` (never `--unsorted`:
 the owner said yes; `workflow` if `--labels` lacks `refactor`; code health area if there), and the dependencies with
 `npm run board -- --depends <n> <m>`, so the order lives on the board, not in a chat.

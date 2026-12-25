@@ -7,20 +7,23 @@ export interface BoardCard { id: string; title: string; size?: string; type?: st
 export interface BoardGroup { command?: string; cards: BoardCard[] }
 /** `n`: how many there are in all, which can be more than are shown. */
 export interface BoardLane { lane: Lane; n: number; sub: string; groups: BoardGroup[] }
-export interface BoardFigure { goal?: string; lanes: BoardLane[] }
+/** `together`: which cards go well together, and why. */
+export interface BoardFigure { goal?: string; lanes: BoardLane[]; together: string[] }
 
 export type Mark = 'changed' | 'new' | 'removed';
 /** One part of the app with the files in it that change. `n`: how many in all. */
 export interface ChangePart { name: string; n: number; files: { title: string; mark: Mark; /** The plan didn't name it. */ unplanned?: true }[] }
 /** A value the change moved. `from` and `to`: the numbers, when both are one. */
-export interface Moved { title: string; was?: string; now?: string; from?: number; to?: number; lines: string[]; why?: string }
+export interface Moved { title: string; was?: string; now?: string; from?: number; to?: number; /** The value is the same, and only its lines changed. */ same?: true; lines: string[]; why?: string }
 /** `way`: how a request goes through the app. `still`: the parts that stay as they are, `quiet` of them in all. */
 /** `built`: it is made, and no plan anymore. Then `moved` was read from the code, and `words` are the agent's own. */
-export interface ChangeFigure { built?: true; moved: Moved[]; words: { title: string; before: string; now: string; unplanned?: true }[]; about: string[]; headline?: string; watch?: string; fits?: string; way: { name: string; does?: string; changes?: true }[]; parts: ChangePart[]; still: string[]; quiet: number; looks: { what: string; says: string }[] }
+/** `n`: how many parts in all. `of`: the topic it is about. */
+export interface ChangeFigure { built?: true; of?: string; n: number; moved: Moved[]; words: { title: string; before: string; now: string; unplanned?: true }[]; about: string[]; headline?: string; watch?: string; fits?: string; way: { name: string; does?: string; changes?: true }[]; parts: ChangePart[]; still: string[]; quiet: number; looks: { what: string; says: string }[] }
 
 /** The parts where the code keeps changing. `of`: over how many changes that was counted. */
 export interface TroublePart { name: string; of: number; files: { title: string; changes: number; repairs: number }[]; last: { at: string; says: string; repair?: true }[] }
-export interface TroubleFigure { why: string[]; parts: TroublePart[]; still: string[]; quiet: number }
+/** `card`: the title of the card that lands there. */
+export interface TroubleFigure { of?: string; card?: string; why: string[]; parts: TroublePart[]; still: string[]; quiet: number }
 
 // What an agent tells in a drawing of the window. The words are the agent's; what is counted or added up is done here.
 
@@ -39,7 +42,7 @@ export function sumsOf(c: CostsFigure): { now: number; later: number; once: numb
   const sum = (pick: (r: CostRow) => number) => Math.round(c.rows.reduce((n, r) => n + pick(r), 0) * 100) / 100;
   return { now: sum((r) => r.now), later: sum((r) => r.later), once: sum((r) => r.once ?? 0) };
 }
-export const priceOf = (money: string, n: number) => `${money}${/^[A-Z]{3}$/.test(money) ? ' ' : ''}${n.toLocaleString('en', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }).replaceAll(',', ' ')}`;
+export const priceOf = (money: string, n: number) => `${n < 0 ? '−' : ''}${money}${/^[A-Z]{3}$/.test(money) ? ' ' : ''}${Math.abs(n).toLocaleString('en', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }).replaceAll(',', ' ')}`;
 
 export interface Tile { x: number; y: number; at: number }
 /** So many parts are drawn at most; the rest is told in words. */

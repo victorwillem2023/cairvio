@@ -37,7 +37,7 @@ describe('a drawing that an agent tells', () => {
     for (const bad of [{ advise: 'C' }, { options: [{ name: 'A' }] }, { options: [...options, { name: 'A' }] }, { advisors: [] }, { advisors: [{ role: 'r', takes: 'C', sees: see }] }, { advisors: [...advisors, ...advisors] }, { advisors: [{ role: 'r', sees: [{ option: 'C', says: 'x' }] }] }, { why: '' }]) expect(card('views', { ...ok, ...bad }), JSON.stringify(bad)).toBeNull();
     const row = { what: 'a', now: 1, later: 2 };
     expect(card('costs', { rows: [row] })).not.toBeNull();
-    for (const bad of [{ rows: [] }, { rows: [{ ...row, now: '1' }] }, { rows: [{ ...row, later: -1 }] }, { rows: [{ ...row, once: 'x' }] }, { rows: [row], today: '38' }, { rows: [row], money: '' }]) expect(card('costs', bad), JSON.stringify(bad)).toBeNull();
+    for (const bad of [{ rows: [] }, { rows: [{ ...row, now: '1' }] }, { rows: [{ ...row, once: -1 }] }, { rows: [{ ...row, once: 'x' }] }, { rows: [row], today: '38' }, { rows: [row], money: '' }]) expect(card('costs', bad), JSON.stringify(bad)).toBeNull();
     for (const bad of [{ rows: [] }, { rows: [{ part: 'a', choice: 'b' }] }, { left: [{ what: 'a' }] }]) expect(card('stack', bad), JSON.stringify(bad)).toBeNull();
     const job = { job: 'a', home: ['b'] };
     expect(card('jobs', { jobs: [job, job] })).not.toBeNull();
@@ -50,6 +50,6 @@ describe('a drawing that an agent tells', () => {
     expect(sumsOf(b.costs)).toEqual({ now: 38.7, later: 368, once: 40 });
     expect(b.costs.rows.filter((r) => !r.checked)).toHaveLength(1);
     expect(sumsOf({ money: '€', rows: [{ what: 'a', now: .1, later: 0 }, { what: 'b', now: .2, later: 0 }] }).now).toBe(.3);
-    expect([priceOf('€', 38), priceOf('USD', 9.5)]).toEqual(['€38', 'USD 9.50']);
+    expect([priceOf('€', 38), priceOf('USD', 9.5), priceOf('€', -5)]).toEqual(['€38', 'USD 9.50', '−€5']);
   });
 });

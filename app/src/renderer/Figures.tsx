@@ -54,7 +54,7 @@ function LaneOf({ l, view, onSession }: { l: BoardLane; view: SessionView; onSes
 }
 
 function Board({ b, view, onSession }: { b: BoardFigure; view: SessionView; onSession: (id: string) => void }) {
-  return <>{b.goal && <p className="for-goal"><span className="soft">Your goal</span><strong>{b.goal}</strong></p>}<div className="fig-lanes">{b.lanes.map((l) => <LaneOf key={l.lane} l={l} view={view} onSession={onSession} />)}</div></>;
+  return <>{b.goal && <p className="for-goal"><span className="soft">Your goal</span><strong>{b.goal}</strong></p>}<div className="fig-lanes">{b.lanes.map((l) => <LaneOf key={l.lane} l={l} view={view} onSession={onSession} />)}</div>{b.together.length > 0 && <div className="looks-of"><h4>These go well together</h4><ul className="lines-of">{b.together.map((t, i) => <li key={i}>{agentSaid(t)}</li>)}</ul></div>}</>;
 }
 
 const ICONS: Partial<Record<ChatBlock['is'], IconName>> = { board: 'board', change: 'fork', trouble: 'alert', views: 'talk', costs: 'scales', stack: 'docs', jobs: 'fork' };

@@ -16,7 +16,7 @@ export function Views({ d }: { d: ViewsFigure }) {
           <li key={o.name} className={o.name === d.advise ? 'lit' : ''}>
             <strong>{agentSaid(o.name)}</strong>{o.says && <span className="soft">{agentSaid(o.says)}</span>}
             <span className="told-votes" role="img" aria-label={`${by.length} of ${all} advisors would take this`}>{d.advisors.map((a) => <i key={a.role} className={by.includes(a) ? 'yes' : ''} />)}<small>{by.length ? `${by.length} of ${all} would take this` : 'Nobody would take this'}</small></span>
-            <dl>{d.advisors.map((a) => { const s = a.sees.find((x) => x.option === o.name); return s && <div key={a.role}><dt>{by.includes(a) && <Icon name="ok" size={13} />}{agentSaid(a.role)}</dt><dd>{agentSaid(s.says)}</dd></div>; })}</dl>
+            <dl>{d.advisors.map((a) => { const s = a.sees.find((x) => x.option === o.name); return <div key={a.role}><dt>{by.includes(a) && <Icon name="ok" size={13} />}{agentSaid(a.role)}</dt><dd className={s ? '' : 'dim'}>{s ? agentSaid(s.says) : 'Said nothing about this one'}</dd></div>; })}</dl>
           </li>
         );
       })}</ul>
@@ -25,18 +25,20 @@ export function Views({ d }: { d: ViewsFigure }) {
   );
 }
 
+const dayOf = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 const FEW_COSTS = 6;
 /** What it costs, added up here, so the sum is always that of the lines. */
 export function Costs({ d }: { d: CostsFigure }) {
   const [all, setAll] = useState(false), sums = sumsOf(d), p = (n: number) => priceOf(d.money, n), most = Math.max(...d.rows.flatMap((r) => [r.now, r.later]), 0);
   // the largest first, because those decide
-  const sorted = [...d.rows].sort((a, b) => b.later - a.later || b.now - a.now), folds = sorted.length > FEW_COSTS + 1, rows = all || !folds ? sorted : sorted.slice(0, FEW_COSTS), unsure = d.rows.filter((r) => !r.checked).length;
-  const wide = (n: number) => ({ width: `${most ? (n / most) * 100 : 0}%` });
+  const sorted = [...d.rows].sort((a, b) => b.later - a.later || b.now - a.now), folds = sorted.length > FEW_COSTS + 1, rows = all || !folds ? sorted : sorted.slice(0, FEW_COSTS), unsure = d.rows.filter((r) => !r.checked).length, read = d.rows.flatMap((r) => r.checked ?? []).sort();
+  const more = (n: number) => (n < 0 ? 'less' : 'more');
+  const wide = (n: number) => ({ width: `${most ? Math.max(0, n / most) * 100 : 0}%` });
   return (
     <>
       <div className="told-sums">
-        <p><small className="soft">{d.today === undefined ? 'More each month' : 'Each month'}</small><strong>{d.today === undefined ? p(sums.now) : <><span className="soft">{p(d.today)}</span><Icon name="right" size={16} />{p(Math.round((d.today + sums.now) * 100) / 100)}</>}</strong></p>
-        <p><small className="soft">With ten times the users</small><strong>{p(sums.later)}<small> more each month</small></strong></p>
+        <p><small className="soft">{d.today === undefined ? `${sums.now < 0 ? 'Less' : 'More'} each month` : 'Each month'}</small><strong>{d.today === undefined ? p(Math.abs(sums.now)) : <><span className="soft">{p(d.today)}</span><Icon name="right" size={16} />{p(Math.round((d.today + sums.now) * 100) / 100)}</>}</strong></p>
+        <p><small className="soft">With ten times the users</small><strong>{p(Math.abs(sums.later))}<small> {more(sums.later)} each month</small></strong></p>
         {sums.once > 0 && <p><small className="soft">Once, to start</small><strong>{p(sums.once)}</strong></p>}
       </div>
       <ul className="told-costs">{rows.map((r, i) => (
@@ -47,7 +49,8 @@ export function Costs({ d }: { d: CostsFigure }) {
         </li>
       ))}</ul>
       {folds && <button className="more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show ${sorted.length - FEW_COSTS} smaller ones`}</button>}
-      <p className="dim told-key"><i className="lit" /> now <i className="then" /> with ten times the users{unsure > 0 && `. ${unsure === 1 ? 'One price is' : `${unsure} prices are`} a guess.`}</p>
+      <p className="dim told-key"><span><i className="lit" />now</span><span><i className="then" />with ten times the users</span></p>
+      <p className="dim">{[unsure > 0 && `${unsure === 1 ? 'One price is' : `${unsure} prices are`} a guess.`, read.length > 0 && `The ${read[0] === read.at(-1) ? (unsure ? 'other prices are' : 'prices are') : 'oldest price is'} from ${dayOf(read[0]!)}.`].filter(Boolean).join(' ')}</p>
     </>
   );
 }

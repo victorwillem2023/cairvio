@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { boardColumns } from '../../payload/workflow/tools/lib/boardtext.mjs';
 import { toWindow } from '../../payload/workflow/tools/lib/inwindow.mjs';
-import { sameFigure, stillShown, takeFigures, toBoard, toChange } from '../src/engine/figures';
+import { dropFigures, replaces, stillShown, takeFigures, toBoard, toChange } from '../src/engine/figures';
 import { boardInPractice, builtInPractice, changeInPractice, troubleInPractice } from '../src/engine/practice-figures';
 import { waitsOn } from '../src/shared/ending';
 import { floorOf, MOST_TILES } from '../src/shared/figures';
@@ -16,7 +16,7 @@ describe('what a tool leaves for the window', () => {
   it('is the board as the tool of the kit makes it, also a big one', () => {
     const all = [issue(1, 'The map'), issue(2, 'The list', { body: 'Depends on: #1' }), issue(3, 'Busy', { column: 'In progress' }), ...Array.from({ length: 200 }, (_, i) => issue(10 + i, `Card ${i}`))];
     const data = boardColumns({ all, ranked: all.filter((c) => c.number !== 3 && c.number !== 2), plan: { limit: 3, count: 1, free: 2, sessions: [[1]], after: [] }, goal: [], types: ['feature'] } as never), dir = fresh();
-    expect(toWindow('board', { ...(data as object), goal: 'Maps' }, dir)).toBe(true);
+    expect(toWindow('board', { ...(data as object), goal: 'Maps' }, '', dir)).toBe(true);
     const [card] = takeFigures(dir), b = card!.blocks[0]!;
     if (b.is !== 'board') throw Error('no board');
     expect(b.board.goal).toBe('Maps');
@@ -30,8 +30,8 @@ describe('what a tool leaves for the window', () => {
     expect(readdirSync(dir)).toEqual([]);
   });
   it('is left for nobody in a terminal', () => {
-    expect(toWindow('board', {}, '')).toBe(false);
-    expect(toWindow('board', {}, join(fresh(), 'gone'))).toBe(false);
+    expect(toWindow('board', {}, '', '')).toBe(false);
+    expect(toWindow('board', {}, '', join(fresh(), 'gone'))).toBe(false);
   });
   it('never breaks the window when it is something else', () => {
     for (const bad of [null, 3, [], {}, { columns: [] }, { columns: [1, 2, 3, 4], cards: 3 }, { parts: 'x' }, { parts: [{ name: 'a', files: [{ title: 'x', st: 'odd' }] }] }]) { expect(toBoard(bad)).toBeNull(); expect(toChange(bad)).toBeNull(); }
@@ -65,7 +65,32 @@ describe('what was built, and where it keeps going wrong', () => {
     const dir = fresh(), opts = { additionalDirectories: [dir] };
     changeInPractice(opts); const [plan] = takeFigures(dir);
     builtInPractice(opts); troubleInPractice(opts); const later = takeFigures(dir);
-    expect(later.map((c) => [c.blocks[0]!.is, sameFigure(plan!, c)]).sort()).toEqual([['change', true], ['trouble', false]]);
+    expect(later.map((c) => [c.blocks[0]!.is, replaces(c, plan!)]).sort()).toEqual([['change', true], ['trouble', false]]);
+  });
+});
+
+describe('a figure in a big project', () => {
+  const part = (i: number) => ({ name: `Part ${i}`, files: [{ title: 'x', st: 'changed' }] });
+  it('counts what it leaves out, and cuts no finding away', () => {
+    const c = toChange({ built: true, parts: Array.from({ length: 230 }, (_, i) => part(i)), untouched: ['a'], looks: Array.from({ length: 40 }, () => ({ pill: 'x', text: 'y'.repeat(700) })) })!;
+    expect([c.n, c.parts.length, c.quiet, c.looks.length, c.looks[0]!.says.length]).toEqual([230, 200, 1, 40, 700]);
+    const cards = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [i, { title: `Card ${i}`, frees: i ? 0 : 20 }]));
+    const b = toBoard({ columns: [{ groups: [{ cards: Object.keys(cards).map(Number) }] }, {}, {}, {}], cards, offers: ['#1 and #2: the same part'] })!;
+    expect(b.lanes[0]).toMatchObject({ n: 30, groups: [{ cards: { length: 24, 0: { frees: 20 } } }] });
+    expect(b.together).toEqual(['“Card 1” and “Card 2”: the same part']);
+  });
+  it('tells what was built when no part of the app changed', () => {
+    expect(toChange({ built: true, parts: [], looks: [{ pill: 'Check', text: 'Read the new page' }] })).toMatchObject({ n: 0, looks: [{ says: 'Read the new page' }] });
+    expect(toChange({ built: true, parts: [part(1)], words: [{ title: 'The old banner', before: 'On every page', now: '' }] })!.words).toHaveLength(1);
+  });
+  it('keeps two of a kind apart, and forgets those of a turn that was stopped', () => {
+    const dir = fresh();
+    for (const topic of ['maps', 'lists']) toWindow('change', { topic, headline: `About ${topic}`, parts: [part(1)] }, topic, dir);
+    const [a, b] = takeFigures(dir);
+    expect([a!.title, b!.title]).toEqual(['What changes in your app: About lists', 'What changes in your app: About maps']);
+    expect([replaces(a!, b!), replaces(a!, a!)]).toEqual([false, true]);
+    toWindow('board', {}, '', dir); toWindow('change', {}, 'maps', dir); dropFigures(dir);
+    expect(readdirSync(dir)).toEqual([]);
   });
 });
 

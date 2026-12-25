@@ -29,11 +29,11 @@ function toViews(v: unknown, line: Line): ViewsFigure | null {
   return advisors && !twice(names) && !twice(advisors.map((a) => a.role)) && names.includes(advise) && why ? { options, advisors, advise, why, unsure: list(r.unsure).slice(0, 5).map((u) => short(u, 200, line)).filter(Boolean) } : null;
 }
 
-const sum = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1e9 ? v : null);
+const sum = (v: unknown, least = 0) => (typeof v === 'number' && Number.isFinite(v) && v >= least && v < 1e9 ? v : null);
 function toCosts(v: unknown, line: Line): CostsFigure | null {
   const r = raw(v), money = line(r.money, 3), today = sum(r.today);
   const rows = every(r.rows, 24, (c): CostRow | null => {
-    const what = short(c.what, 100, line), who = line(c.who, 40), now = sum(c.now), later = sum(c.later), once = sum(c.once), checked = line(c.checked, 10);
+    const what = short(c.what, 100, line), who = line(c.who, 40), now = sum(c.now, -1e9), later = sum(c.later, -1e9), once = sum(c.once), checked = line(c.checked, 10);
     if (!what || now === null || later === null || (c.once !== undefined && once === null)) return null;
     return { what, now, later, ...(who ? { who } : {}), ...(once ? { once } : {}), ...(/^\d{4}-\d\d-\d\d$/.test(checked) ? { checked } : {}) };
   });

@@ -25,8 +25,8 @@ describe('a figure in the window', () => {
     assert.equal(shown.status, 0, shown.stderr);
     assert.match(shown.stdout, /^figure: the window draws it/m);
     assert.doesNotMatch(shown.stdout, /end of figure/);
-    assert.deepEqual(readdirSync(show), ['figure-change.json']);
-    const data = JSON.parse(readFileSync(join(show, 'figure-change.json'), 'utf8'));
+    assert.deepEqual(readdirSync(show), ['figure-change-plan.json']);
+    const data = JSON.parse(readFileSync(join(show, 'figure-change-plan.json'), 'utf8'));
     assert.equal(data.parts[0].name, 'Prices');
     assert.equal(data.parts[0].files[0].st, 'changed');
     assert.equal(data.untouched.length, 1);
@@ -35,7 +35,7 @@ describe('a figure in the window', () => {
     const run = (...a: string[]) => spawnSync(process.execPath, ['workflow/tools/picture.mjs', ...a], { cwd: dir, encoding: 'utf8', env: { ...process.env, CAIRVIO_SHOW: show } });
     git('checkout', '-qb', 'card'); git('add', '-A'); git('commit', '-qm', 'fix: the total is right again');
     const made = run('total', '--built'); assert.equal(made.status, 0, made.stderr); assert.match(made.stdout, /^figure: the window draws it/m);
-    const built = JSON.parse(readFileSync(join(show, 'figure-change.json'), 'utf8'));
+    const built = JSON.parse(readFileSync(join(show, 'figure-change-total.json'), 'utf8'));
     assert.equal(built.built, true);
     assert.deepEqual(built.parts.find((p: { name: string }) => p.name === 'Prices').files.map((f: { st: string }) => f.st).sort(), ['changed', 'new']);
     const often = run('--trouble', JSON.stringify({ card: null, why: ['It keeps coming back'], files: ['src/core/total.ts'], areas: [] }));

@@ -639,7 +639,7 @@ function boardFigure(config, all, ranked, plan, goal, lines, brief = false) {
     return;
   }
   // --draw: the answer shows the board, so Cairvio's window draws it when there is one
-  if (data && process.argv.includes('--draw') && toWindow('board', { ...data, goal: goal?.name ?? null })) { console.log(IN_WINDOW); return; }
+  if (data && process.argv.includes('--draw') && toWindow('board', { ...data, goal: goal?.name ?? null, offers })) { console.log(IN_WINDOW); return; }
   console.log(data ? ['figure:', ...boardText({ ...data, goal: goal?.name ?? null, offers }), 'end of figure'].join('\n') : 'figure: none, no card is in progress or can start');
 }
 

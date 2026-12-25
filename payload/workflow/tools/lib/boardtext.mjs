@@ -64,12 +64,13 @@ export function boardColumns({ ranked = [], all = ranked, plan = null, startable
   ];
   const shown = new Set(columns.flatMap((c) => c.groups.flatMap((g) => g.cards)));
   const mark = new Set(goal);
-  const cards = {};
+  const cards = {}, frees = new Map();
+  for (const [n, deps] of waitsFor) if (open(n)) for (const d of new Set(deps)) frees.set(d, (frees.get(d) ?? 0) + 1);
   for (const n of shown) {
     const c = byNo.get(n);
     const cardRepo = c.repo || repo;
     const issueNo = c.rawNumber ?? n;
-    cards[n] = { number: n, title: c.title, size: effortOf(c), type: c.labels.find((l) => types.includes(l)) ?? null, goal: mark.has(n), why: waits.get(n)?.why ?? null, full: waits.get(n)?.full ?? null,
+    cards[n] = { number: n, title: c.title, size: effortOf(c), type: c.labels.find((l) => types.includes(l)) ?? null, goal: mark.has(n), frees: frees.get(n) ?? 0, why: waits.get(n)?.why ?? null, full: waits.get(n)?.full ?? null,
       url: cardRepo ? 'https://github.com/' + cardRepo + '/issues/' + issueNo : null };
   }
   const links = [];

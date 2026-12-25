@@ -4,7 +4,7 @@ import { agentSaid } from '../shared/plain';
 import { Icon } from './Icon';
 
 /** A long list shows a few, and the rest after a press. One more than that is just shown. */
-const FEW_FILES = 4, FEW_STILL = 10;
+const FEW_FILES = 4, FEW_STILL = 10, FEW_PARTS = 6, FEW_LOOKS = 6;
 const MARKS: Record<Mark, string> = { changed: 'Changes', new: 'New', removed: 'Goes away' }, DONE: Record<Mark, string> = { changed: 'Changed', new: 'New', removed: 'Taken out' };
 
 function PartOf({ p, on, built, onPick }: { p: ChangePart; on: boolean; built: boolean; onPick: () => void }) {
@@ -49,7 +49,7 @@ function MovedOf({ m }: { m: Moved }) {
     <li>
       <strong>{agentSaid(m.title)}</strong>
       {m.from !== undefined && m.to !== undefined ? <div className="was-now"><span className="soft">Before</span><i><b style={wide(m.from)} /></i><span className="soft">{m.was}</span><span>Now</span><i><b className="lit" style={wide(m.to)} /></i><span>{m.now}</span></div>
-        : m.now && <p>{m.was && <><span className="soft">{m.was}</span><Icon name="right" size={12} /></>}<span className="fig-now">{m.now}</span>{!m.was && <span className="tag">New</span>}</p>}
+        : m.now && <p>{m.was && <><span className="soft">{m.was}</span><Icon name="right" size={12} /></>}<span className="fig-now">{m.now}</span>{!m.was && !m.same && <span className="tag">New</span>}</p>}
       {m.lines.length > 0 && <ul className="soft">{m.lines.map((l, i) => <li key={i}>{agentSaid(l)}</li>)}</ul>}
       {m.why && <small className="soft">{agentSaid(m.why)}</small>}
     </li>
@@ -57,22 +57,27 @@ function MovedOf({ m }: { m: Moved }) {
 }
 
 export function Change({ d }: { d: ChangeFigure }) {
-  const [pick, setPick] = useState<number | null>(null), [still, setStill] = useState(false);
-  const choose = (at: number) => setPick(pick === at ? null : at), built = Boolean(d.built), names = useMemo(() => d.parts.map((p) => p.name), [d]);
+  const [pick, setPick] = useState<number | null>(null), [still, setStill] = useState(false), [all, setAll] = useState(false), [looks, setLooks] = useState(false);
+  const folds = d.parts.length > FEW_PARTS + 1, many = d.looks.length > FEW_LOOKS + 1;
+  const choose = (at: number) => { setPick(pick === at ? null : at); if (at >= FEW_PARTS) setAll(true); }, built = Boolean(d.built), names = useMemo(() => d.parts.map((p) => p.name), [d]);
   return (
     <>
       {d.headline && <strong className="title">{agentSaid(d.headline)}</strong>}
       {d.fits && <p className="green fig-verdict"><Icon name="ok" size={15} /><span>{agentSaid(d.fits)}</span></p>}
       {d.watch && <p className="amber fig-verdict"><Icon name="alert" size={15} /><span>{agentSaid(d.watch)}</span></p>}
-      {d.words.length > 0 && <div className="fig-words"><h4>What is different<small className="soft">In the agent’s words</small></h4><ul>{d.words.map((w, i) => <li key={i}><strong>{agentSaid(w.title)}{w.unplanned && <small className="amber"> Not in the plan</small>}</strong>{w.before && <span className="soft">Before: {agentSaid(w.before)}</span>}<span>{agentSaid(w.now)}</span></li>)}</ul></div>}
+      {d.words.length > 0 && <div className="fig-words"><h4>What is different<small className="soft">In the agent’s words</small></h4><ul>{d.words.map((w, i) => <li key={i}><strong>{agentSaid(w.title)}{w.unplanned && <small className="amber"> Not in the plan</small>}</strong>{w.before && <span className="soft">Before: {agentSaid(w.before)}</span>}{w.now && <span>{agentSaid(w.now)}</span>}</li>)}</ul></div>}
       {d.moved.length > 0 && <div className="fig-moved"><h4>What moved<small className="soft">Read from the code</small></h4><ul>{d.moved.map((m, i) => <MovedOf key={i} m={m} />)}</ul></div>}
-      <div className="fig-changes">
-        <Floor parts={names} still={d.still} quiet={d.quiet} pick={pick} onPick={choose} words={`${d.parts.length} of ${d.parts.length + d.quiet} parts ${built ? 'changed' : 'change'}`} rest={d.quiet ? `The other ${d.quiet === 1 ? `one ${built ? 'stayed' : 'stays'} as it ${built ? 'was' : 'is'}` : `${d.quiet} ${built ? 'stayed' : 'stay'} as they ${built ? 'were' : 'are'}`}.` : `Every part of your app ${built ? 'changed' : 'changes'}.`} />
-        <ul className="parts-of">{d.parts.map((p, i) => <PartOf key={p.name + i} p={p} on={pick === i} built={built} onPick={() => choose(i)} />)}</ul>
-      </div>
+      {!d.parts.length && <p className="soft">None of the parts of your app changed.</p>}
+      {d.parts.length > 0 && <div className="fig-changes">
+        <Floor parts={names} still={d.still} quiet={d.quiet} pick={pick} onPick={choose} words={`${d.n} of ${d.n + d.quiet} parts ${built ? 'changed' : 'change'}`} rest={d.quiet ? `The other ${d.quiet === 1 ? `one ${built ? 'stayed' : 'stays'} as it ${built ? 'was' : 'is'}` : `${d.quiet} ${built ? 'stayed' : 'stay'} as they ${built ? 'were' : 'are'}`}.` : `Every part of your app ${built ? 'changed' : 'changes'}.`} />
+        <ul className="parts-of">{(folds && !all ? d.parts.slice(0, FEW_PARTS) : d.parts).map((p, i) => <PartOf key={p.name + i} p={p} on={pick === i} built={built} onPick={() => choose(i)} />)}
+          {folds && <li><button className="more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer parts' : `Show ${d.parts.length - FEW_PARTS} more parts`}</button></li>}
+          {d.n > d.parts.length && (all || !folds) && <li className="dim">And {d.n - d.parts.length} more parts</li>}
+        </ul>
+      </div>}
       {d.about.length > 0 && <p className="soft">{d.about.map((a) => `${agentSaid(a)}.`).join(' ')}</p>}
       {d.way.length > 0 && <div className="fig-way"><small className="soft">How it goes through your app</small><ol>{d.way.map((s, i) => <li key={i} className={s.changes ? 'lit' : ''}><strong>{s.name}</strong>{s.does && <small>{agentSaid(s.does)}</small>}</li>)}</ol></div>}
-      {d.looks.length > 0 && <div className="looks-of"><h4>Worth checking</h4><ul>{d.looks.map((l, i) => <li key={i}><span className="amber">{l.what}</span><span>{agentSaid(l.says)}</span></li>)}</ul></div>}
+      {d.looks.length > 0 && <div className="looks-of"><h4>Worth checking</h4><ul>{(many && !looks ? d.looks.slice(0, FEW_LOOKS) : d.looks).map((l, i) => <li key={i}><span className="amber">{l.what}</span><span>{agentSaid(l.says)}</span></li>)}</ul>{many && <button className="more" aria-expanded={looks} onClick={() => setLooks(!looks)}>{looks ? 'Show fewer' : `Show ${d.looks.length - FEW_LOOKS} more`}</button>}</div>}
       {d.still.length > 0 && <div className="still-of"><button className="more" aria-expanded={still} onClick={() => setStill(!still)}>{still ? 'Hide the parts that stay' : 'Which parts stay as they are'}</button>{still && <Still names={d.still} n={d.quiet} />}</div>}
     </>
   );

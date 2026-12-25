@@ -18,6 +18,7 @@ export function boardInPractice(options: Options) {
   const card = (number: number, title: string, more: object = {}) => [number, { number, title, size: 'medium', type: 'feature', goal: false, why: null, ...more }] as const;
   leave(options, 'board', {
     goal: 'Find a good loop in every city',
+    offers: ['#2 and #10: both are about the map, so one session can do them'],
     columns: [
       { title: 'In progress', sub: '1 of 3 places taken', groups: [{ cards: [6] }] },
       { title: 'Can start', sub: '2 sessions side by side', groups: [{ title: 'Session 1', command: '/work 1', cards: [1] }, { title: 'Session 2', command: '/work 2 10', cards: [2, 10] }] },

@@ -808,7 +808,7 @@ const adviceOf = async (project: string): Promise<Advice | null> => {
   // a card that was added meanwhile starts a question of its own
   return asked.finally(() => { if (advising.get(project) === asked) advising.delete(project); });
 };
-handle('advice', adviceOf);
+handle('advice', (project: string) => adviceOf(project).catch(() => null));
 /** Measuring a big project takes some seconds, and it only changes with the code, so one commit is measured once. An answer to a proposal is written in its file before it is committed. */
 const measured = new Map<string, { head: string; found: Promise<Advised[]> }>();
 async function reviews(project: string): Promise<Advised[]> {
@@ -993,7 +993,7 @@ const startFrom = async (project: string, card: Card, from: string) => {
   const along = await broughtAlong(notes, sessionOf(from), card.title), has = store.sessions.find((s) => s.card === card.number && !s.closed && !s.spike && s.project === known(project)), words = `/work ${card.number}`;
   return has?.id ?? start(project, words, card, undefined, (id) => along(words, id));
 };
-follows = followUps({ sessions: () => store.sessions, sessionOf, mayChange, list: cardsOf, put: putCard, start: startFrom, onMain, settled, advice: adviceOf, tight: () => room.tight, until: () => room.until, shut: (id) => shutNow(id) });
+follows = followUps({ sessions: () => store.sessions, sessionOf, mayChange, list: cardsOf, put: putCard, start: startFrom, onMain, settled, advice: adviceOf, tight: () => room.tight, until: () => (room.knows ? room.until : undefined), shut: (id) => shutNow(id) });
 chatCards = handleChatCards(handle, {
   piece: async (s, folder, file) => { const topic = s.info.changes?.at(-1)?.topic; return working.open(folder, file, demo ? folder : (topic && await folderOf(s.info.project, topic).catch(() => undefined)) || s.cwd, s.info.project); },
   notes, sessionOf, mayChange, list: cardsOf, start: startFrom, shut: (id) => shutNow(id), drop: async (project, n, why) => { if (demo) practiceUncard(n); else await dropCard(project, program, n, why); advising.clear(); },

@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, expect, test, vi } from 'vitest';
 import { drawPrompt } from '../src/engine/draw';
 import { practiceDrawer } from '../src/engine/practice';
 import { LOOKS, practiceMaker, practiceThinker } from '../src/engine/practice-start';
-import { maker, plainCards, productPage, Starts, stylePage, tasteOf, type Maker, type Thinker } from '../src/engine/starting';
+import { commit, maker, plainCards, productPage, Starts, stylePage, tasteOf, type Maker, type Thinker } from '../src/engine/starting';
 import { Studio } from '../src/engine/studio';
 import { around, comesUp, openedOn, originOf, roundWith } from '../src/renderer/easel';
 import { answersChanged, storyOf, wordsOf } from '../src/shared/story';
@@ -399,4 +399,20 @@ test('a damaged list of new projects is set aside, so the next one doesn’t wri
   expect(again.list()).toEqual([]);
   again.begin('An app for walks');
   expect(readFileSync(`${file}.unreadable`, 'utf8')).toBe('[{ half');
+});
+
+test('two pages that are left at once are both committed, and a lock of somebody else is waited for and left alone', async () => {
+  const dir = temp();
+  git(dir, 'init', '-q');
+  writeFileSync(join(dir, 'a.md'), 'a'); writeFileSync(join(dir, 'b.md'), 'b'); writeFileSync(join(dir, 'c.md'), 'c');
+  await Promise.all([commit(dir, ['a.md'], 'A'), commit(dir, ['b.md'], 'B')]);
+  expect(git(dir, 'log', '--format=%s').split('\n').sort()).toEqual(['A', 'B']);
+  const lock = join(dir, '.git', 'index.lock');
+  writeFileSync(lock, '');
+  setTimeout(() => rmSync(lock), 600);
+  await commit(dir, ['c.md'], 'C');
+  expect(git(dir, 'log', '-1', '--format=%s')).toBe('C');
+  writeFileSync(join(dir, 'c.md'), 'c2'); writeFileSync(lock, '');
+  await expect(commit(dir, ['c.md'], 'C2')).rejects.toThrow('Something else is using git');
+  expect(existsSync(lock)).toBe(true);
 });

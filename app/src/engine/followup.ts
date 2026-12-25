@@ -14,7 +14,7 @@ export interface Around {
   cards: Card[];
   /** The person's plan is nearly used up. */
   tight: boolean;
-  /** Until when, as far as Claude said. */
+  /** Until when, as far as Claude said since Cairvio opened. Left out when it said nothing yet. */
   until?: number;
   now?: number;
 }
@@ -45,15 +45,18 @@ export async function holdsBack(from: SessionInfo, card: ChatCard, { sessions, o
     if (!other || other.kept) {
       if (!onlyTalk(from) && !(await allIn(from, onMain))) return mayCome(from) ? { for: 'work', name: from.title } : 'never';
       if (from.card !== undefined) known.add(from.card);
-    } else if (other.choice !== 'no') {
+    } else if (other.choice === 'no') {
+      // they said no to what it needs, so it can't start without them
+      return 'never';
+    } else {
       const child = other.into ? sessions.find((s) => s.id === other.into) : undefined;
       if (other.into && !child) return 'never';
       if (!child || !(await allIn(child, onMain))) return !child || mayCome(child) ? { for: 'work', name: other.title } : 'never';
       if (other.number !== undefined) known.add(other.number);
     }
   }
-  // after a restart nobody has said anything about the plan yet, so what was heard before still counts
-  const said = Math.max(until ?? 0, card.waits?.for === 'plan' ? card.waits.until ?? 0 : 0);
+  // after a restart nobody has said anything about the plan yet: only then what was heard before still counts
+  const said = until ?? (card.waits?.for === 'plan' ? card.waits.until ?? 0 : 0);
   if (tight || said > now) return { for: 'plan', ...(said > now ? { until: said } : {}) };
   const says = await advice(from.project);
   const open = card.number === undefined ? undefined : says?.waits[card.number]?.find((n) => !known.has(n as Card['number']));

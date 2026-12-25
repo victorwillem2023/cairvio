@@ -220,13 +220,27 @@ export function refused(e: unknown): Error {
   if ((e as NodeJS.ErrnoException).code === 'ENAMETOOLONG') return Error(TOO_LONG);
   return Error(/user\.(?:name|email)|identity|tell me who you are/i.test(`${(e as { stderr?: string }).stderr} ${(e as Error).message}`) ? 'Git doesn’t know your name yet. Set it once with “git config --global user.name” and “user.email”, then try again.' : `Git didn’t take it: ${why}`);
 }
-export async function commit(project: string, files: string[], says: string) {
+const saving = new Map<string, Promise<void>>();
+/** Two pages can be left at the same moment, and git takes one at a time. */
+export function commit(project: string, files: string[], says: string): Promise<void> {
+  const mine = (saving.get(project) ?? Promise.resolve()).catch(() => undefined).then(() => commitNow(project, files, says));
+  saving.set(project, mine);
+  void mine.catch(() => undefined).finally(() => { if (saving.get(project) === mine) saving.delete(project); });
+  return mine;
+}
+const LOCKED = /index\.lock/, TRIES = 8, AGAIN = 400;
+async function commitNow(project: string, files: string[], says: string, tries = TRIES): Promise<void> {
   if (!files.length) return; // without a name git takes everything that stands ready
   try {
     await git(project, ['add', '--', ...files]);
     // the files of someone else's work stay out of it
     if ((await git(project, ['status', '--porcelain', '--', ...files])).trim()) await git(project, ['commit', '-m', says, '--', ...files]);
   } catch (e) {
+    // an agent, or the person's own editor, is busy with git at this moment. Its lock is not ours to take away
+    if (LOCKED.test(`${(e as { stderr?: string }).stderr} ${(e as Error).message}`)) {
+      if (tries > 1) { await new Promise((r) => setTimeout(r, AGAIN)); return commitNow(project, files, says, tries - 1); }
+      throw Error('Something else is using git in this project right now, so this isn’t committed yet. Your changes are saved. Try again in a moment, or ask your agent when it keeps saying this.');
+    }
     throw refused(e);
   }
 }

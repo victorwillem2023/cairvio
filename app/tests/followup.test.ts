@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { saidInPrompt } from '../../payload/workflow/scripts/owner-words.mjs';
 import { CARDS_FILE, toCard } from '../src/engine/chatcards';
 import { barCard, bigIn, cardOf } from '../src/engine/barcards';
+import { askAdvice } from '../src/engine/advice';
 import { holdsBack, keepHere } from '../src/engine/followup';
 import { withCame, withoutPointed } from '../src/engine/pointed';
 import { Session, type Tools } from '../src/engine/session';
@@ -24,7 +25,7 @@ const ALONE = card('A dark look', { asked: true });
 /** House Twin: one floor is being built in the talk "floor", and its agent writes `writes` in each turn. */
 function twin(writes: (unknown[] | null)[]) {
   const notes = mkdtempSync(join(tmpdir(), 'cairvio follow ')), sent: string[] = [], main = new Set<string>(), board: Card[] = [], bodies: string[] = [], dropped: number[] = [], shut: string[] = [];
-  const on = { down: false, breaks: 0, slow: null as Promise<void> | null, tight: false, advice: null as Advice | null, says: 'Fine.', clean: false };
+  const on = { down: false, breaks: 0, slow: null as Promise<void> | null, tight: false, advice: null as Advice | null, says: 'Fine.', clean: false, fails: 0, back: '' };
   let after = () => {};
   const tools = {
     query: (p: { options: Options; prompt: AsyncIterable<unknown> }) => Object.assign((async function* () {
@@ -50,12 +51,13 @@ function twin(writes: (unknown[] | null)[]) {
     const along = await broughtAlong(notes, s, c.title), id = `s${c.number}`;
     expect(from).toBe('floor');
     if (on.breaks-- > 0) throw Error('git is away');
-    started.push({ id, card: c.number, words: along(`/work ${c.number}`, id) });
+    started.push({ id: on.back || id, card: c.number, words: along(`/work ${c.number}`, id) });
+    if (on.back) { await on.slow; return on.back; }
     all.push({ id, project, title: c.title, card: c.number, state: 'working', stages: [], updated: 0 });
     await on.slow;
     return id;
   };
-  const runner = followUps({ sessions: () => all, sessionOf: () => s, mayChange: (p) => p, list, put, start, onMain, settled: async () => on.clean, advice: async () => on.advice, tight: () => on.tight, shut: async (id) => { shut.push(id); }, soon: 5, every: 20 });
+  const runner = followUps({ sessions: () => all, sessionOf: () => s, mayChange: (p) => p, list, put, start, onMain, settled: async () => on.clean, advice: async () => { if (on.fails > 0) { on.fails--; throw Error('The board didn’t answer'); } return on.advice; }, tight: () => on.tight, shut: async (id) => { shut.push(id); }, soon: 5, every: 20 });
   after = runner.after;
   const calls = new Map<string, (...a: never[]) => unknown>();
   handleChatCards((name, run) => { calls.set(name, run as never); }, {
@@ -205,6 +207,21 @@ describe('something new the person asks for in a talk', () => {
     expect(t.of(ALONE.title)).toMatchObject({ choice: 'no', kept: true, into: undefined });
     t.s.close();
   });
+  it('leaves a talk open that was there already when the card is kept just as it starts', async () => {
+    const t = twin([[ALONE]]);
+    let go = () => {};
+    t.on.slow = new Promise((r) => { go = r; });
+    t.on.back = 'older';
+    t.all.push({ id: 'older', project: '/twin', title: ALONE.title, card: 13, state: 'quiet', stages: ['plan', 'build'], loose: true, updated: 0 });
+    typed(t.s, 'make a dark look too');
+    await vi.waitFor(() => expect(t.started).toHaveLength(1));
+    await vi.waitFor(() => expect(t.s.info.state).toBe('quiet'));
+    await t.press('keep', t.of(ALONE.title)!.id);
+    go();
+    await still();
+    expect(t.shut).toEqual([]);
+    t.s.close();
+  });
   it('makes no card that starts by itself of what they wanted in the open level', async () => {
     const t = twin([null, [ALONE]]);
     typed(t.s, 'hello');
@@ -232,8 +249,27 @@ describe('something new the person asks for in a talk', () => {
     expect(await holdsBack({ ...from, stages: ['plan'], loose: true, closed: 1 }, { ...c, asked: { game: '/g' } }, { ...around, settled: async () => 'gone' })).toBe('never');
     expect(await holdsBack(from, { ...c, asked: { game: '/g' } }, { ...around, settled: async () => 'gone' })).toBeNull();
     const plan = { ...c, waits: { for: 'plan' as const, until: 1000 } };
-    expect(await holdsBack(from, plan, { ...around, until: 0, now: 900 })).toEqual({ for: 'plan', until: 1000 });
-    expect(await holdsBack(from, plan, { ...around, until: 0, now: 1100 })).toBeNull();
+    expect(await holdsBack(from, plan, { ...around, now: 900 })).toEqual({ for: 'plan', until: 1000 });
+    expect(await holdsBack(from, plan, { ...around, now: 1100 })).toBeNull();
+    // Claude said since then that there is room
+    expect(await holdsBack(from, plan, { ...around, until: 0, now: 900 })).toBeNull();
+  });
+  it('keeps waiting while the board doesn’t answer, and never starts what builds on a card they said no to', async () => {
+    const t = twin([[ALONE]]);
+    t.on.fails = 2;
+    typed(t.s, 'make a dark look too');
+    await vi.waitFor(() => expect(t.started).toHaveLength(1));
+    expect(t.on.fails).toBe(0);
+    t.s.close();
+    const from: SessionInfo = { id: 'a', project: '/a', title: 'A', state: 'quiet', stages: [], updated: 0 }, box = { ...toCard(BOX, '/n')!, choice: 'no' as const };
+    const around = { sessions: [from], onMain: async () => true, settled: async () => true, advice: async () => null, cards: [], tight: false };
+    expect(await holdsBack({ ...from, cards: [box] }, toCard(HOUSE, '/n')!, around)).toBe('never');
+    // a project without a board says nothing; one whose board can't be asked says that it failed
+    const dir = mkdtempSync(join(tmpdir(), 'cairvio ask ')), program = join(dir, 'cairvio.mjs');
+    writeFileSync(program, 'process.exit(process.argv.includes("--room") ? 3 : 0)');
+    expect(await askAdvice(dir, program)).toBeNull();
+    writeFileSync(program, 'process.exit(process.argv.includes("--room") ? 3 : 1)');
+    await expect(askAdvice(dir, program)).rejects.toThrow('didn’t answer');
   });
   it('stops waiting for work that was closed without coming on main', async () => {
     const from: SessionInfo = { id: 'a', project: '/a', title: 'A', state: 'quiet', stages: ['plan'], loose: true, closed: 1, updated: 0 };

@@ -18,7 +18,7 @@ interface Needs {
   settled: Around['settled'];
   advice: Around['advice'];
   tight: () => boolean;
-  until?: () => number;
+  until?: () => number | undefined;
   shut?: (id: string) => Promise<unknown>;
   /** So long after something changed it looks, and so often while a card waits. */
   soon?: number; every?: number;
@@ -60,15 +60,15 @@ export function followUps({ sessions, sessionOf, mayChange, list, put, start, on
       if (!there) all.cards.push({ number, title: card.title, labels: [], summary: '' });
     }
     if (!(card = now())) return;
-    const why = await holdsBack(s.info, card, { sessions: sessions(), onMain, settled, advice, cards: all.cards, tight: tight(), ...(until ? { until: until() } : {}) });
+    const why = await holdsBack(s.info, card, { sessions: sessions(), onMain, settled, advice, cards: all.cards, tight: tight(), ...(until?.() === undefined ? {} : { until: until()! }) });
     if (!(card = now())) return;
     const on = all.cards.find((c) => c.number === card!.number);
     // closed on the board, or what it builds on never came: it doesn't start by itself anymore
     if (!on || why === 'never') { s.settleCard(id, { asked: undefined, waits: undefined }); return; }
-    if (why) { if (JSON.stringify(why) !== JSON.stringify(card.waits)) s.settleCard(id, { waits: why }); return; }
-    const into = await start(project, on, info.id);
-    // they said meanwhile that it stays in the talk
-    if (!now()) { if (s.info.cards?.find((c) => c.id === id)?.into !== into) await shut?.(into); return; }
+    if (why) { failed.delete(id); if (JSON.stringify(why) !== JSON.stringify(card.waits)) s.settleCard(id, { waits: why }); return; }
+    const there = new Set(sessions().map((x) => x.id)), into = await start(project, on, info.id);
+    // they said meanwhile that it stays in the talk. A talk that was there already is not this one's to close
+    if (!now()) { if (!there.has(into) && s.info.cards?.find((c) => c.id === id)?.into !== into) await shut?.(into); return; }
     s.settleCard(id, { choice: 'yes', into, waits: undefined });
     failed.delete(id);
   };

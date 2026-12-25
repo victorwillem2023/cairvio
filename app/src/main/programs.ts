@@ -168,7 +168,7 @@ export function handlePrograms(handle: Handle, w: With) {
     /** Every message of an agent passes here. */
     heard(session: string, m: SDKMessage) {
       let f = all.get(session);
-      if (m.type === 'result') { if (f) { f.ended = true; f.steps.clear(); clearInterval(f.timer); f.timer = undefined; } return; }
+      if (m.type === 'result') { if (f) { f.ended = true; if (m.subtype !== 'success') f.turn++; f.steps.clear(); clearInterval(f.timer); f.timer = undefined; } return; }
       if ((m.type !== 'assistant' && m.type !== 'user') || !Array.isArray(m.message.content)) return;
       // new work began: what stood there was about the work before it
       if (m.type === 'assistant' && f?.ended) { f.ended = false; clear(session, f); }
@@ -194,11 +194,11 @@ export function handlePrograms(handle: Handle, w: With) {
         }
       }
     },
-    /** Whether the agent works now. While it waits for the person nothing new happens there. `asks`: it wants a yes in the middle of its work; without that it stopped, and its steps never end. */
+    /** Whether the agent works now. While it waits for the person nothing new happens there. `asks`: it wants a yes in the middle of its work; without that it stopped, its steps never end, and a window that comes later is the person's. */
     works(session: string, busy: boolean, asks = false) {
       const f = all.get(session);
       if (!f) return;
-      if (busy) { if (f.steps.size) often(session, f); } else { clearInterval(f.timer); f.timer = undefined; if (!asks) { f.ended = true; f.steps.clear(); } }
+      if (busy) { if (f.steps.size) often(session, f); } else { clearInterval(f.timer); f.timer = undefined; if (!asks) { if (!f.ended) f.turn++; f.ended = true; f.steps.clear(); } }
     },
     letGo(session: string) { const f = all.get(session); if (f) { clear(session, f); all.delete(session); } },
     close() { for (const f of all.values()) { f.turn++; clearInterval(f.timer); } all.clear(); eye.end(); },

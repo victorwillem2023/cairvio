@@ -8,9 +8,12 @@ const NEARLY = 0.8, HOUR = 3_600_000;
 export class Room {
   /** The windows that are nearly full, with when each opens again. */
   private readonly full = new Map<string, number>();
+  /** Claude said something about it since Cairvio opened. */
+  knows = false;
   constructor(private readonly now: () => number = Date.now) {}
   heard(r: Pick<SDKRateLimitInfo, 'status' | 'resetsAt' | 'rateLimitType' | 'utilization'>) {
     const which = r.rateLimitType ?? 'any';
+    this.knows = true;
     if (r.status === 'allowed' && (r.utilization ?? 0) < NEARLY) { this.full.delete(which); return; }
     const at = r.resetsAt === undefined ? 0 : r.resetsAt < 1e12 ? r.resetsAt * 1000 : r.resetsAt;
     this.full.set(which, at > this.now() ? at : this.now() + HOUR);

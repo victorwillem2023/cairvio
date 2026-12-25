@@ -147,3 +147,21 @@ it.skipIf(process.platform === 'win32')('opens only a model, also when its name 
   expect(await open('s')).toContain('couldn’t open');
   expect(screen.opened).toEqual([]);
 });
+
+it('looks for no window anymore after a stop: one that comes then is the person’s', async () => {
+  vi.useFakeTimers();
+  const stopped = async (how: () => void) => {
+    screen.taken = []; screen.windows = [];
+    const id = starts('Bash', { command: 'blender' });
+    p.heard('s', { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok', is_error: false }] } } as unknown as SDKMessage);
+    await vi.advanceTimersByTimeAsync(500);
+    how();
+    screen.windows = [UNSAVED];
+    await vi.advanceTimersByTimeAsync(70_000);
+    return screen.taken.length;
+  };
+  expect(await stopped(() => p.works('s', false))).toBe(0);
+  expect(await stopped(() => { p.heard('s', { type: 'result', subtype: 'error_during_execution' } as unknown as SDKMessage); p.works('s', false); })).toBe(0);
+  // it only finished its turn: the program it started can still come
+  expect(await stopped(() => { p.heard('s', { type: 'result', subtype: 'success' } as unknown as SDKMessage); p.works('s', false); })).toBeGreaterThan(0);
+});

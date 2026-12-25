@@ -10,6 +10,9 @@ import { mindPrompt, minds, onlyShapes, toAnswer, whoFor, type Asked, type Minds
 import { practiceConcepts, practiceMinds } from '../src/engine/practice-storm';
 import type { OneShot } from '../src/engine/reader';
 import { LooseBoards, StormShelf, toKept } from '../src/engine/storm';
+import { gameFinder, pasted, practiceGames, type GameFinder } from '../src/engine/games';
+import type { Learner } from '../src/engine/lessons';
+import { practiceLearner } from '../src/engine/practice-lessons';
 import { handleStorm } from '../src/main/storm';
 import { stormBoard } from '../src/main/storm-board';
 import { conceptPage, handleConcept, handleLoose } from '../src/main/storm-loose';
@@ -26,14 +29,14 @@ const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200"><rect
 const gives = (...parts: { text: string; more: string }[]): Minds => async ({ count }) => ({ on: 'ME', says: '', parts: parts.slice(0, count).map((p) => ({ ...p, art: SVG })) });
 
 /** The board as the window talks to it. */
-function board(think: Minds = practiceMinds(0), at = folder(), finds: Finder = practiceFinds()) {
+function board(think: Minds = practiceMinds(0), at = folder(), finds: Finder = practiceFinds(), learn: Learner = practiceLearner(0), games: GameFinder = practiceGames()) {
   const calls = new Map<string, (...a: never[]) => unknown>(), drawn: string[] = [], live: Live[] = [], starts: Start[] = [];
   const handle = (name: string, run: unknown) => { calls.set(name, run as never); };
   const shelf = new StormShelf(at), loose = new LooseBoards(at, shelf);
   const b = stormBoard({ shelf, known: (p) => { if (p !== P && !loose.has(p)) throw Error('unknown'); return p; }, changed: () => undefined, page: (_p, n) => `page ${n}` });
   const app = async () => ({ about: 'Bike loops', does: [], cards: [] });
   handleStorm(handle as never, b, (_p, words) => { drawn.push(words); return 'drawing-1'; });
-  handleWall(handle as never, b, { think, finds, app, live: (l) => { live.push(l); } });
+  handleWall(handle as never, b, { think, finds, games, learn, app, live: (l) => { live.push(l); } });
   handleConcept(handle as never, b, practiceConcepts(0), app);
   const { from, settle: settleNow } = handleLoose(handle as never, b, loose, () => starts);
   const call = async <T>(name: string, ...a: unknown[]) => await (calls.get(name) as (...x: unknown[]) => T)(...a);
@@ -265,6 +268,50 @@ describe('a picture on the board', () => {
     expect(seen).toHaveLength(3);
     expect(seen.every((a) => a.jpg?.[0] === 0xff)).toBe(true);
     await expect(b.call('storm-picture', P, shown, 'data:text/html;base64,AAAA', 'x', { x: 0, y: 0 })).rejects.toThrow('can’t be read');
+  });
+});
+
+describe('what players say about similar games', () => {
+  const FISH = { name: 'Fish', link: 'https://store.steampowered.com/app/42/' };
+  it('comes as cards that say where they are from, and what was dropped stays away', async () => {
+    const at = folder(), b = board(undefined, at);
+    await b.add('A game about cooking in turns');
+    await b.call('storm-players', P, '');
+    const cards = (await b.now()).thoughts.filter((t) => t.source);
+    expect(cards).toHaveLength(3); expect((await b.now()).coming).toEqual([]);
+    expect(cards[0]).toMatchObject({ by: 'claude', text: 'Cooking together makes them laugh', source: { name: 'Example kitchen', side: 'praise', said: 14, of: 80, link: 'https://steamcommunity.com/app/1/positivereviews/?browsefilter=toprated' } });
+    cards.forEach((x, i) => cards.slice(i + 1).forEach((y) => expect(hits(boxOf(x), boxOf(y), 0)).toBe(false)));
+    await b.call('storm-drop', P, cards[0]!.id); await b.call('storm-players', P, 'Example kitchen');
+    expect((await board(undefined, at).now()).thoughts.filter((t) => t.source).map((t) => t.text)).toEqual(cards.slice(1).map((t) => t.text));
+  });
+  it('searches with the idea on the wall, and needs that or a name', async () => {
+    const asked: object[] = [], b = board(undefined, undefined, undefined, undefined, async (a) => { asked.push(a); return [FISH]; });
+    await expect(b.call('storm-players', P, ' ')).rejects.toThrow('Name a game first');
+    await b.call('storm-players', P, 'that fishing one'); await b.add('Fishing at night'); await b.call('storm-players', P, '');
+    expect(asked).toEqual([{ named: 'that fishing one', idea: '' }, { named: '', idea: 'Fishing at night' }]);
+  });
+  it('goes into the project with the game it is about', async () => {
+    const b = board(), key = await b.call<string>('storm-begin');
+    await b.add('A cooking game', undefined, key); await b.call('storm-players', key, '');
+    const card = (await b.now(key)).thoughts.find((t) => t.source?.side === 'complaint')!;
+    await b.call('storm-keep', key, card.id, true);
+    expect(givenText(await b.call<Given>('storm-given', key))).toContain(`${card.text}: ${card.more} (what players of Example kitchen complain about`);
+  });
+  it('lets no other address through than a page of Steam', () => {
+    const t = { id: 'a', text: 'x', by: 'claude', from: [], x: 0, y: 0, at: 1 }, link = (l: string) => toKept({ thoughts: [{ ...t, source: { name: 'Fish', link: l, side: 'praise', said: 3, of: 9 } }] }).thoughts[0]!.source;
+    expect(link('https://steamcommunity.com/app/42/positivereviews/')).toBeTruthy();
+    for (const no of ['javascript:alert(1)', 'https://steamcommunity.com.evil.com/app/42/x', 'https://steamcommunity.com/profiles/7', 'http://steamcommunity.com/app/42/x']) expect(link(no)).toBeUndefined();
+  });
+  it('takes a pasted page without a search, and otherwise only a game that came by in one', async () => {
+    expect(pasted('like https://store.steampowered.com/app/1868140/DAVE_THE_DIVER/?x=1 please')).toEqual([{ name: 'DAVE THE DIVER', link: 'https://store.steampowered.com/app/1868140/DAVE_THE_DIVER/?x=1' }]);
+    const none = (async function* () { yield { type: 'result', subtype: 'success', is_error: false, structured_output: { points: [{ name: 'Made up', link: FISH.link }] } }; });
+    await expect(gameFinder((() => none()) as never, '/x')({ named: 'x', idea: '' }, new AbortController().signal)).rejects.toThrow('didn’t turn up');
+    const found = (async function* () {
+      yield { type: 'assistant', message: { content: [{ type: 'tool_use', id: '1', name: 'WebSearch', input: { query: 'x' } }] } };
+      yield { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: '1', content: 'Links' }] }, tool_use_result: { query: 'x', results: [{ content: [{ title: 'Fish on Steam', url: FISH.link }] }] } };
+      yield* none();
+    });
+    expect(await gameFinder((() => found()) as never, '/x')({ named: 'x', idea: '' }, new AbortController().signal)).toEqual([{ name: 'Made up', link: FISH.link }]);
   });
 });
 

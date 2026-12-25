@@ -17,7 +17,7 @@ export function boardPart(s: Pick<Start, 'board' | 'words'>): string {
   if (!b) return '';
   const said = b.said.filter((t) => !s.words.includes(t)), list = (all: string[]) => all.map((x) => `- ${x}`).join('\n');
   const parts = [
-    b.kept.length ? `The owner brainstormed first and kept these. A sketch is quick work, not a design, and a picture is something the owner likes: take the feeling, not the picture itself.\n${list(files(b).map((k) => `**${cell(k.text)}.** ${cell(k.more)}${k.file ? ` ([${isPhoto(k.art) ? 'picture' : 'sketch'}](ideas/${k.file}))` : ''}`))}` : '',
+    b.kept.length ? `The owner brainstormed first and kept these. A sketch is quick work, not a design, and a picture is something the owner likes: take the feeling, not the picture itself.\n${list(files(b).map((k) => `**${cell(k.text)}.** ${cell(k.more)}${k.file ? ` ([${isPhoto(k.art) ? 'picture' : 'sketch'}](ideas/${k.file}))` : ''}${k.source ? ` It answers what players ${k.source.side === 'praise' ? 'like about' : 'complain about in'} [${cell(k.source.name)}](${k.source.link}).` : ''}`))}` : '',
     b.concept ? `One small thing to try came out of it: **${cell(b.concept.name)}**, [concept.html](ideas/concept.html). ${cell(b.concept.say)} It shows the feeling; no code comes from it.` : '',
     said.length ? `Also thrown in by the owner:\n${list(said.map(cell))}` : '',
     b.gone.length ? `Dropped by the owner, so leave these out:\n${list(b.gone.map(cell))}` : '',

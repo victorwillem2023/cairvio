@@ -28,6 +28,8 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing,
   const [board, setBoard] = useState<Board | null>(null);
   const [drawings, setDrawings] = useState<Drawing[]>([]);
   const tried = useTried(project.path);
+  /** Asking for what players say, about a game that is named. */
+  const [asking, setAsking] = useState(false);
   const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 });
   /** The view moves by itself, so it glides. */
   const [glide, setGlide] = useState(false);
@@ -126,7 +128,7 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing,
   };
   const held = useRef<{ id: string | null; from: Spot; was: Spot; moved: boolean } | null>(null);
   const down = (e: PointerEvent) => {
-    if (e.button !== 0 || (e.target as Element).closest('button, .tools')) return;
+    if (e.button !== 0 || (e.target as Element).closest('button, a, .tools')) return;
     const id = (e.target as Element).closest<HTMLElement>('[data-id]')?.dataset.id ?? null;
     held.current = { id, from: { x: e.clientX, y: e.clientY }, was: id ? spotFor(id)! : { x: view.x, y: view.y }, moved: false };
     stage.current!.setPointerCapture(e.pointerId);
@@ -206,6 +208,7 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing,
     const el = stage.current!;
     const at = { x: (el.clientWidth / 2 - view.x) / view.k - WIDE / 2, y: (el.clientHeight / 2 - view.y) / view.k - TALL / 2 };
     // when it doesn't work out, the words wait in the box of this same idea
+    if (asking) { setAsking(false); return run(cairvio.storm.players(project.path, text)); }
     if (changing) { setChanging(null); return wild('change', [changing], text); }
     // the words are on the board at once; what the three make of it comes after
     return run(cairvio.storm.add(project.path, text, at).then((id) => { setMix(null); setPicked(null); if (board!.off.length < MINDS.length) void wild('wild', [id]); }));
@@ -275,7 +278,7 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing,
             {thoughts.flatMap((t) => t.from.flatMap((f) => { const from = of.get(f); return from && f !== first ? [<Thread key={`${f} ${t.id}`} a={atOf(f, from)} b={atOf(t.id, t)} wide={WIDE} />] : []; }))}
             {coming.flatMap((c) => c.spots.flatMap((s, i) => c.from.flatMap((f) => { const from = of.get(f); return from && f !== first ? [<Thread key={`${c.key} ${f} ${i}`} a={atOf(f, from)} b={s} wide={WIDE} busy />] : []; })))}
           </svg>
-          {coming.flatMap((c) => c.spots.map((s, i) => <ComingCard key={`${c.key} ${i}`} mind={c.mind} part={live[c.key]?.[i]} play={play} style={style('', s)} />))}
+          {coming.flatMap((c) => c.spots.map((s, i) => <ComingCard key={`${c.key} ${i}`} mind={c.mind} about={c.about} part={live[c.key]?.[i]} play={play} style={style('', s)} />))}
           {thoughts.map((t) => (
             <WallCard
               key={t.id} t={t} play={play} drawing={t.drawing ? drawings.find((x) => x.id === t.drawing) : undefined} went={wentOf(t)} pressed={picked === t.id} fresh={t.at > opened.current}
@@ -316,9 +319,10 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing,
       </div>
       <footer className="dock"><div className="column">
         {change && <p className="changes">{change.art && <Art art={change.art} />}<span>Change “{change.text}”</span><button className="tool" aria-label="Don’t change it" onClick={() => setChanging(null)}><Icon name="close" size={14} /></button></p>}
-        <Composer key={changing ?? 'new'} keep={`ideas ${project.path} ${changing ?? ''}`} focus={!!changing} placeholder={change ? 'What should be different?' : 'Throw something in'} onSend={add} onFiles={(all) => addPicture(all.find((f) => f.type.startsWith('image/')))} before={<button className="tool" aria-label="Add a picture" title="Add a picture" onClick={() => file.current?.click()}><Icon name="plus" size={16} /></button>} />
+        {asking && !change && <p className="changes"><span>What players praise and complain about, from reviews on Steam</span>{first && <button className="button" onClick={() => { setAsking(false); run(cairvio.storm.players(project.path, '')); }}>Find games like mine</button>}<button className="tool" aria-label="Don’t read reviews" onClick={() => setAsking(false)}><Icon name="close" size={14} /></button></p>}
+        <Composer key={changing ?? (asking ? 'players' : 'new')} keep={`ideas ${project.path} ${changing ?? (asking ? 'players' : '')}`} focus={!!changing || asking} placeholder={change ? 'What should be different?' : asking ? 'Name a game, or paste its page on Steam' : 'Throw something in'} onSend={add} onFiles={(all) => addPicture(all.find((f) => f.type.startsWith('image/')))} before={<Menu label="Add something else" className="tool" onPick={(what) => { if (what === 'players') { setChanging(null); setAsking(true); } else file.current?.click(); }} items={[{ value: 'picture', label: 'A picture', hint: 'What makes it work comes beside it', mark: <Icon name="see" />, act: true }, { value: 'players', label: 'What players say', hint: 'About games like yours, on Steam', mark: <Icon name="ear" />, act: true }]}><Icon name="plus" size={16} /></Menu>} />
         <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { addPicture(e.target.files?.[0]); e.target.value = ''; }} />
-        <p className={why ? 'red' : 'soft'} role="status">{why || (coming.length ? <>{coming.at(-1)!.mind ? WAIT[coming.at(-1)!.how] : 'Looking at your picture'}. <button className="link" onClick={() => run(cairvio.storm.stop(project.path))}>Stop</button></> : 'Every picture is a sketch. Each round uses a little of your Claude plan.')}</p>
+        <p className={why ? 'red' : 'soft'} role="status">{why || (coming.length ? <>{coming.at(-1)!.mind ? WAIT[coming.at(-1)!.how] : coming.at(-1)!.about ? 'Reading what players say about these games' : 'Looking at your picture'}. <button className="link" onClick={() => run(cairvio.storm.stop(project.path))}>Stop</button></> : 'Every picture is a sketch. Each round uses a little of your Claude plan.')}</p>
       </div></footer>
       {going && <Onward {...going} onSend={onward} onClose={() => setGoing(null)} />}
     </main>

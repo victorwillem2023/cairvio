@@ -1,0 +1,6 @@
+/* What players of similar games say, on the page about whether an idea is worth building. */
+.scout .players { display: grid; gap: 14px; justify-items: start; } .scout .players h2 { margin: 0; } .players > div { width: 100%; }
+.players h3 { margin: 0 0 4px; font-size: inherit; font-weight: 600; } .players h3.praise { color: var(--green); } .players h3.complaint { color: var(--amber); }
+.players li { display: flex; align-items: flex-start; gap: 20px; padding: 14px 0; border-top: 1px solid var(--line); } .players li .words { display: grid; flex: 1; gap: 4px; } .players li .button { flex: none; }
+.players .thinking { width: 100%; }
+@media (max-width: 720px) { .players li { flex-direction: column; gap: 10px; } }

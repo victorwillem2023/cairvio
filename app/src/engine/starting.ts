@@ -8,6 +8,8 @@ import { toChoose } from '../shared/again';
 import { againPart, ownFits } from './again';
 import { ideaOf } from '../shared/scout';
 import { boardFiles, boardPart } from './given';
+import type { Learner } from './lessons';
+import { ended, PlayersAsked } from './starting-players';
 import { Plain, scoutPart, type Scout } from './scout';
 import { saidBefore } from '../shared/story';
 import { choicesPart, MOST, toFound, weighPrompt, WEIGHED } from './choices';
@@ -274,6 +276,8 @@ interface Tools {
   again?: { fits(idea: string): Promise<Again[]>; unseen(): number; look(): Promise<void> };
   /** Looks on the web whether the idea is worth building. */
   scout?: Scout;
+  /** Learns from what players say about the games that come close. */
+  learn?: Learner;
   likes?: { picked(d: Drawing, version: string): void; turnedDown(d: Drawing, why: string): void };
   /** Says where its code goes and its cards live, once it is there. */
   place(path: string, place: CodePlace): Promise<void>;
@@ -302,7 +306,6 @@ const BUSY = 'The agent is still working on this version. Wait until it stops.';
 const drawWords = (s: Start) => `Draw the first screen of this new app: ${firstOf(s)}. It is used ${{ phone: 'most on a phone', computer: 'most at a computer', both: 'on a phone and at a computer' }[answerOf(s, 'where') as 'phone' | 'computer' | 'both']}.\n\nIn my own words: ${ideaOf(s)}${s.look ? `\n\nWhat I said about the look: ${s.look}` : ''}${s.brief ? `\n\nThe brief, which I could correct:\n- What it is for: ${s.brief.for}\n- What good looks like: ${s.brief.good}\n- What it must not become: ${s.brief.not}` : ''}`;
 
 /** A search that was going on when the program closed. */
-const ended = ({ busy, ...s }: NonNullable<Start['scout']>): NonNullable<Start['scout']> => (busy ? { ...s, failed: 'It stopped when Cairvio closed.' } : s);
 
 const unbusy = ({ busy: _busy, ...l }: QuickLook): QuickLook => l;
 
@@ -459,6 +462,8 @@ export class Starts {
     this.put(id, rest.found ? { ...without, scout: rest } : without);
   }
   private halt(id: string) { const c = this.scouting.get(id); this.scouting.delete(id); c?.abort(); }
+  /** What players say about the games that come close. */
+  readonly players = new PlayersAsked({ all: () => this.all, get: (id) => this.get(id), set: (id, scout) => this.set(id, { scout }), learn: () => this.tools.learn });
   /** Takes a twist along in the idea, or takes it out. */
   twist(id: string, n: number | null) {
     const s = this.get(id);
@@ -867,13 +872,13 @@ export class Starts {
 
   drop(id: string) {
     if (this.get(id).path) throw Error('The project is made already.');
-    this.halt(id);
+    this.halt(id); this.players.halt(id);
     this.all = this.all.filter((s) => s.id !== id);
     this.save();
   }
 
   /** The project is gone for good. */
-  forget(path: string) { for (const s of this.all) if (s.path === path) this.halt(s.id); if (this.all.some((s) => s.path === path)) { this.all = this.all.filter((s) => s.path !== path); this.save(); } }
+  forget(path: string) { for (const s of this.all) if (s.path === path) { this.halt(s.id); this.players.halt(s.id); } if (this.all.some((s) => s.path === path)) { this.all = this.all.filter((s) => s.path !== path); this.save(); } }
 
   private async busy(id: string, doing: string, run: () => Promise<void>) {
     if (this.get(id).doing) throw Error('It is still busy.');

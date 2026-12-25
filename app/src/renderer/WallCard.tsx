@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react';
-import { FIND_NAMES, mindName, type Mind, type Part, type Remark, type Spot, type Thought } from '../shared/storm';
+import { FIND_NAMES, mindName, sourceName, type Mind, type Part, type Remark, type Spot, type Thought } from '../shared/storm';
 import type { Drawing } from '../shared/types';
 import { Icon, type IconName } from './Icon';
 import { Sketching } from './Sketching';
@@ -36,7 +36,7 @@ interface Props { t: Thought; play: boolean; drawing: Drawing | undefined; went:
 /** One thought on the wall, on a pin in the colour of who it is from. */
 export function WallCard({ t, play, drawing: d, went, state, pressed, fresh, style, onKeys, onFocus, onKeep, onSession }: Props) {
   const v = d?.rounds.findLast((r) => r.versions.length)?.versions[0], notes = t.notes ?? [];
-  const from = t.find ? FIND_NAMES[t.find] : t.mind ? mindName(t.mind, play) : '';
+  const from = t.find ? FIND_NAMES[t.find] : t.mind ? mindName(t.mind, play) : t.source ? sourceName(t.source) : '';
   return (
     <div data-id={t.id} role="button" tabIndex={0} aria-pressed={pressed} aria-label={[from, [t.text, t.more].filter(Boolean).join(': '), t.kept && 'You keep this', ...notes.map((n) => `${mindName(n.by, play)} says: ${n.text}`), went?.says].filter(Boolean).join('. ')} className={`thought ${t.by === 'you' ? 'own' : ''} ${t.find ? 'found' : ''} ${t.kept ? 'kept' : ''} ${state}`} style={style} onKeyDown={onKeys} onFocus={onFocus}>
       <span className="pin" />
@@ -47,6 +47,7 @@ export function WallCard({ t, play, drawing: d, went, state, pressed, fresh, sty
           <strong>{t.text}</strong>
           {t.more && <p>{t.more}</p>}
           {t.colours && <span className="found-colours" aria-label={`Colours: ${t.colours.join(', ')}`}>{t.colours.map((c) => <i key={c} style={{ background: c }} />)}</span>}
+          {t.source && <a className="source" href={t.source.link} target="_blank" rel="noreferrer" title="Opens those reviews on Steam">{t.source.of ? `${t.source.said} of ${t.source.of} reviews read of ` : ''}{t.source.name}</a>}
           {went && <button className={`went ${went.tone}`} onClick={() => onSession(t.went!.session)}><Icon name={went.icon} size={14} />{went.says}</button>}
           {went?.answer && <p className="gave">{went.answer}</p>}
         </div>
@@ -58,12 +59,12 @@ export function WallCard({ t, play, drawing: d, went, state, pressed, fresh, sty
 }
 
 /** One that is on its way, with what there is of it so far. */
-export function ComingCard({ mind, part, play, style }: { mind: Mind | undefined; part: Part | undefined; play: boolean; style: CSSProperties }) {
+export function ComingCard({ mind, about, part, play, style }: { mind: Mind | undefined; about?: 'players' | undefined; part: Part | undefined; play: boolean; style: CSSProperties }) {
   const name = mind ? mindName(mind, play) : '';
   return (
     <div className="thought coming" style={{ ...style, '--hue': mind ? HUES[mind] : HUES.found } as CSSProperties}>
       <span className="pin" />
-      <div className="in">{part?.art ? <Art art={part.art} /> : <Dots />}<div className="says"><small>{mind ? `${name} is ${part ? 'sketching' : 'thinking'}` : 'Looking at your picture'}</small>{part && <><strong>{part.text}</strong>{part.more && <p>{part.more}</p>}</>}</div></div>
+      <div className="in">{part?.art ? <Art art={part.art} /> : <Dots />}<div className="says"><small>{mind ? `${name} is ${part ? 'sketching' : 'thinking'}` : about ? 'Reading what players say' : 'Looking at your picture'}</small>{part && <><strong>{part.text}</strong>{part.more && <p>{part.more}</p>}</>}</div></div>
     </div>
   );
 }

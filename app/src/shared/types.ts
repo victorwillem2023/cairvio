@@ -542,7 +542,7 @@ export interface Start {
   /** What fits from their other projects. `settled`: they said which ones it builds on; `unseen`: so many projects were never looked through; `looking`: that goes on now. */
   again?: { found: Again[]; settled?: true; unseen?: number; looking?: true };
   /** Whether it is worth building, once they asked. `busy`: how far the search is; `twist`: which one they took. */
-  scout?: { goal: Goal; busy?: { searches: number; pages: number }; failed?: string; found?: Scouted; twist?: number };
+  scout?: { goal: Goal; busy?: { searches: number; pages: number }; failed?: string; found?: Scouted; twist?: number; /** What players of those games say. `took`: the lessons the person takes along, by id. */ players?: { busy?: true; failed?: string; found?: import('./lessons').Learned; took?: string[] } };
   /** The choices that are hard to undo, looked for once the questions are answered. */
   weighed?: Weighed;
   /** Where the project is, once it is made. */
@@ -1433,6 +1433,11 @@ export interface Api {
     scoutStop(id: string): Promise<void>;
     /** Takes one of the twists along in the idea, by its place. `null` takes it out. */
     twist(id: string, n: number | null): Promise<void>;
+    /** Reads on Steam what players say about the games that come close. */
+    players(id: string): Promise<void>;
+    playersStop(id: string): Promise<void>;
+    /** Takes a lesson of theirs along, or leaves it. */
+    lesson(id: string, lesson: string, on: boolean): Promise<void>;
     /** The folder new projects go in. `pick`: the person chooses another one. */
     where(pick: boolean): Promise<string>;
     /** Words of the person along the way: about the idea, about the looks, or about the look they picked. */

@@ -183,6 +183,10 @@ import { againTools } from './again';
 import { matcher } from '../engine/again';
 import { practiceScout } from '../engine/practice-scout';
 import { scout } from '../engine/scout';
+import { gameFinder, practiceGames } from '../engine/games';
+import { learner } from '../engine/lessons';
+import { practiceLearner } from '../engine/practice-lessons';
+import { steamReviews } from '../engine/steam-reviews';
 import { isGoal } from '../shared/scout';
 import { saidFirst, handleBecomes } from './becomes';
 import { becomesOf, orderOf } from '../shared/becomes';
@@ -961,7 +965,7 @@ const appNow = async (project: string) => {
   return { about, does: (ideaShelf.get(project)?.ideas ?? []).map(({ name, idea }) => ({ name, idea })), cards };
 };
 handleStorm(handle, board, (project, words) => studio.sketch(known(project), words));
-handleWall(handle, board, { think: demo ? practiceVoices() : voices(query, cleanEnv()), finds: demo ? practiceFinds() : pictureFinder(query, cleanEnv()), app: appNow, live: (now) => win?.webContents.send('storm-live', now) });
+handleWall(handle, board, { think: demo ? practiceVoices() : voices(query, cleanEnv()), finds: demo ? practiceFinds() : pictureFinder(query, cleanEnv()), app: appNow, games: demo ? practiceGames() : gameFinder(query, notes, cleanEnv()), learn: demo ? practiceLearner() : learner(query, notes, steamReviews(), cleanEnv()), live: (now) => win?.webContents.send('storm-live', now) });
 handleConcept(handle, board, demo ? practiceConcepts() : concepts(query, cleanEnv()), appNow);
 const looseWall = handleLoose(handle, board, looseBoards, () => starts.list()), fromBoard = looseWall.from;
 /** Starts work from a button. What it is about goes along as a file. */
@@ -1303,6 +1307,9 @@ handle('starting-again', (id: string, keys: unknown) => starts.again(id, Array.i
 handle('starting-look-back', (id: string) => starts.lookBack(id));
 handle('starting-scout', (id: string, goal: unknown, anew?: boolean) => { if (!isGoal(goal)) throw Error('Say first why you make it.'); starts.scout(id, goal, anew === true); });
 handle('starting-scout-stop', (id: string) => starts.scoutStop(id));
+handle('starting-players', (id: string) => starts.players.read(id));
+handle('starting-players-stop', (id: string) => starts.players.stop(id));
+handle('starting-lesson', (id: string, lesson: string, on: unknown) => starts.players.take(id, String(lesson), on === true));
 handle('starting-twist', (id: string, n: unknown) => starts.twist(id, typeof n === 'number' ? n : null));
 handle('starting-unweighed', (id: string) => starts.unweighed(id));
 handle('starting-quick', (words: string, board?: string) => fromBoard(board, (given) => starts.quick(words, newIn(), given)));
@@ -2309,6 +2316,7 @@ function run(): Promise<void> {
     starts = new Starts(join(app.getPath('userData'), 'starts.json'), {
       again,
       scout: demo ? practiceScout() : scout(query, notes, cleanEnv()),
+      learn: demo ? practiceLearner() : learner(query, notes, steamReviews(), cleanEnv()),
       think: demo ? practiceThinker() : thinker(query, notes, cleanEnv()),
       maker: keepingLines(demo ? practiceMaker() : maker(ownCairvio, always, ownPackages)),
       draw: { make: (project, words) => studio.make(project, 'screen', words, 'The first screen'), others: (id, words) => studio.others(id, words), change: (id, version, words) => studio.again(id, version, words, false), halt: (id) => studio.halt(id), get: (id) => studio.get(id), html: (id, version) => studio.html(id, version), beside: async (id, name) => ({ bytes: (await studio.kept(id, name)).bytes, scene: studio.sceneOf(id, name) }) },

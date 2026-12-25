@@ -1,5 +1,5 @@
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { GOALS, twistOf } from '../shared/scout';
+import { GOALS, tookOf, twistOf } from '../shared/scout';
 import type { Goal, Rival, Scouted, Start, Twist, Worth } from '../shared/types';
 import { DATA, fence, words as cut, type OneShot } from './reader';
 
@@ -200,6 +200,9 @@ Looked up on ${new Date(f.at).toISOString().slice(0, 10)}. The owner makes this 
 ${f.rivals.map((r) => `- ${cell(r.name)}: <${r.link}>`).join('\n') || '- Nothing close was found. That doesn’t mean it doesn’t exist.'}
 ${t ? `
 **The twist the owner picked.** ${cell(t.idea)} This is what makes it different, so it comes before what the others have.
+` : ''}${tookOf(s).length ? `
+**What the owner takes along from players of similar games.** Cairvio read it in reviews on Steam. It says what to look after, and not what to copy.
+${tookOf(s).map((l) => `- ${cell(l.use)} In ${cell(l.game)}, players ${l.side === 'praise' ? 'like' : 'complain'}: ${cell(l.what)}. <${l.link}>`).join('\n')}
 ` : ''}${f.test.do ? `
 **To find out in one day whether people want it.** ${cell(f.test.do)} It works when: ${cell(f.test.works)}
 ` : ''}`;

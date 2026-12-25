@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { boxOf, isFindKind, isLoose, MINDS, triedBox, WIDE, type Goes, type Given, type LooseBoard, type Mind, type Remark, type Spot, type Thought } from '../shared/storm';
+import { boxOf, isFindKind, isLoose, MINDS, triedBox, WIDE, type Goes, type Given, type LooseBoard, type Mind, type Remark, type Source, type Spot, type Thought } from '../shared/storm';
 import { words } from './reader';
 import { readKept, saveFile } from './save';
 
@@ -39,12 +39,18 @@ const conceptOf = (v: unknown): KeptConcept | undefined => {
   return name && typeof c.html === 'string' && c.html && typeof c.at === 'number' ? { of: texts(c.of, 60, MOST), at: c.at, name, say: words(c.say), html: c.html } : undefined;
 };
 /** Only what is a thought; the rest of a file from another version is left out. */
+const many = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+function sourceOf(v: unknown): Pick<Thought, 'source'> {
+  const s = (v ?? {}) as Partial<Record<keyof Source, unknown>>, name = words(s.name, 60), link = words(s.link, 300);
+  // it becomes something to press, so nothing but a page of Steam gets through
+  return name && /^https:\/\/(?:store\.steampowered|steamcommunity)\.com\/app\/\d+\//.test(link) ? { source: { name, link, side: s.side === 'complaint' ? 'complaint' : 'praise', said: many(s.said), of: many(s.of) } } : {};
+}
 export function toKept(raw: unknown): Kept {
   const all = (raw ?? {}) as { thoughts?: unknown; spots?: unknown; off?: unknown; gone?: unknown; concept?: unknown };
   const ids = new Set<string>();
   const looks = (t: Partial<Record<keyof Thought, unknown>>): Partial<Thought> => {
     const mind = mindOf(t.mind), notes = remarks(t.notes), colours = texts(t.colours, 7, 6).filter((c) => HEX.test(c));
-    return { ...(mind ? { mind } : {}), ...(t.kept === true ? { kept: true as const } : {}), ...(notes.length ? { notes } : {}), ...(isArt(t.art) ? { art: t.art } : {}), ...(isFindKind(t.find) ? { find: t.find } : {}), ...(colours.length ? { colours } : {}) };
+    return { ...(mind ? { mind } : {}), ...(t.kept === true ? { kept: true as const } : {}), ...(notes.length ? { notes } : {}), ...(isArt(t.art) ? { art: t.art } : {}), ...(isFindKind(t.find) ? { find: t.find } : {}), ...(colours.length ? { colours } : {}), ...sourceOf(t.source) };
   };
   const thoughts = (Array.isArray(all.thoughts) ? all.thoughts : []).flatMap((v: unknown): Thought[] => {
     const t = (v ?? {}) as Partial<Record<keyof Thought, unknown>>, at = spotOf(v), said = words(t.text, WORDS), id = words(t.id, 60);
@@ -87,7 +93,7 @@ export function givenBy(key: string, k: Kept): Given {
   const own = k.thoughts.filter((t) => t.by === 'you' && !t.kept && !isPhoto(t.art)).sort((a, b) => a.at - b.at), concept = k.concept;
   return {
     key, said: own.map((t) => t.text), gone: k.gone ?? [],
-    kept: k.thoughts.filter((t) => t.kept || isPhoto(t.art)).map((t) => ({ text: t.text, more: t.more ?? (isPhoto(t.art) ? 'A picture I like.' : ''), ...(t.art ? { art: t.art } : {}) })),
+    kept: k.thoughts.filter((t) => t.kept || isPhoto(t.art)).map((t) => ({ text: t.text, more: t.more ?? (isPhoto(t.art) ? 'A picture I like.' : ''), ...(t.art ? { art: t.art } : {}), ...(t.source ? { source: { name: t.source.name, link: t.source.link, side: t.source.side } } : {}) })),
     ...(concept ? { concept: { name: concept.name, say: concept.say, html: concept.html } } : {}),
   };
 }

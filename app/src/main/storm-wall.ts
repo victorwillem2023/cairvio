@@ -1,4 +1,6 @@
 import type { Finder } from '../engine/finds';
+import type { GameFinder } from '../engine/games';
+import type { Learner } from '../engine/lessons';
 import { whoFor, type Minds } from '../engine/minds';
 import { isPhoto, thoughtOf, type AppNow } from '../engine/storm';
 import { isGameIdea } from '../shared/starting';
@@ -6,8 +8,9 @@ import { boxOf, comingBox, COUNT, freeSpot, isLoose, mindName, MINDS, spread, ty
 import { toShown } from '../shared/style';
 import { placeOf } from './storm';
 import { type Handle, type StormBoard } from './storm-board';
+import { handlePlayers } from './storm-players';
 
-interface With { think: Minds; finds: Finder; app: (project: string) => Promise<AppNow>; live: (now: Live) => void }
+interface With { games: GameFinder; learn: Learner; think: Minds; finds: Finder; app: (project: string) => Promise<AppNow>; live: (now: Live) => void }
 const HOWS: How[] = ['wild', 'wilder', 'more', 'mix', 'change'];
 const FINDS = 8;
 const same = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -56,8 +59,9 @@ function underWay(board: StormBoard) {
 }
 
 /** The three that think along on the board, and what is found in a picture. Only a press of the person asks them something. */
-export function handleWall(handle: Handle, board: StormBoard, { think, finds, app, live }: With) {
-  const { known, kept, change, coming, taken, room, find } = board, { waitFor, place, busyWith, halt, halted } = underWay(board);
+export function handleWall(handle: Handle, board: StormBoard, { think, finds, app, live, games, learn }: With) {
+  const { known, kept, change, coming, taken, room, find } = board, way = underWay(board), { waitFor, place, busyWith, halt, halted } = way;
+  handlePlayers(handle, board, way, { games, learn });
 
   async function ask(project: string, mind: Mind, how: How, from: Thought[], count: number, words: string) {
     const k = kept(project), parent = from.length === 1 ? k.thoughts.find((t) => t.id === from[0]!.from[0]) : undefined;

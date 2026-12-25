@@ -297,6 +297,16 @@ describe('what players say about similar games', () => {
     await b.call('storm-keep', key, card.id, true);
     expect(givenText(await b.call<Given>('storm-given', key))).toContain(`${card.text}: ${card.more} (what players of Example kitchen complain about`);
   });
+  it('is the person’s own once they change its words, and no longer what players say', async () => {
+    const b = board(), key = await b.call<string>('storm-begin');
+    await b.add('A cooking game', undefined, key); await b.call('storm-players', key, '');
+    const card = (await b.now(key)).thoughts.find((t) => t.source)!, now = async () => (await b.now(key)).thoughts.find((t) => t.id === card.id)!;
+    await b.call('storm-keep', key, card.id, true);
+    await b.call('storm-say', key, card.id, `${card.text}: ${card.more}`); expect((await now()).source).toEqual(card.source);
+    await b.call('storm-say', key, card.id, 'Everyone stirs one pot'); expect(await now()).toMatchObject({ by: 'you', text: 'Everyone stirs one pot' }); expect((await now()).source).toBeUndefined();
+    const given = await b.call<Given>('storm-given', key);
+    expect(givenText(given)).toContain('Everyone stirs one pot'); expect(givenText(given)).not.toContain('players of'); expect(boardPart({ board: given, words: '' })).not.toContain('players');
+  });
   it('lets no other address through than a page of Steam', () => {
     const t = { id: 'a', text: 'x', by: 'claude', from: [], x: 0, y: 0, at: 1 }, link = (l: string) => toKept({ thoughts: [{ ...t, source: { name: 'Fish', link: l, side: 'praise', said: 3, of: 9 } }] }).thoughts[0]!.source;
     expect(link('https://steamcommunity.com/app/42/positivereviews/')).toBeTruthy();

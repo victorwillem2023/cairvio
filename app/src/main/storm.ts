@@ -19,8 +19,8 @@ export function handleStorm(handle: Handle, board: StormBoard, draw: (project: s
   handle('storm-say', (project: string, id: string, text: string) => one(known(project), id, (t) => {
     const words = said(text);
     if (words === wordsOf(t)) return t;
-    // the box held all its words, so nothing of them is lost; the sketch was of the old ones, and stays in the Studio
-    const { more: _more, drawing: _drawing, art, mind: _mind, find: _find, notes: _notes, ...rest } = t;
+    // the box held all its words, so nothing of them is lost; the sketch was of the old ones, and stays in the Studio. What players said was about the old ones too
+    const { more: _more, drawing: _drawing, art, mind: _mind, find: _find, notes: _notes, source: _source, ...rest } = t;
     return { ...rest, ...(isPhoto(art) ? { art } : {}), text: words, by: 'you' };
   }));
   handle('storm-move', (project: string, id: string, to: Spot) => {

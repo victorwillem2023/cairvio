@@ -45,8 +45,8 @@ export function Connect({ online: { now, connect, get }, busy, about }: { online
   );
 }
 
-/** The person's projects at GitHub that aren't on this computer. `here`: what was found on it, `sure`: all of it was looked through. */
-export function OnlineRows({ here, sure, words, way, onMany }: { here: { key?: string }[]; sure: boolean; words: string[]; way: Way; onMany: (n: number) => void }) {
+/** The person's projects at GitHub that aren't on this computer. `here`: what was found on it there. One that got another name at GitHub isn't recognised. */
+export function OnlineRows({ here, words, way, onMany }: { here: { key?: string }[]; words: string[]; way: Way; onMany: (n: number) => void }) {
   const online = useOnline(way), { now } = online, has = new Set(here.map((f) => f.key)), list = (now?.list ?? []).filter((p) => !has.has(p.key));
   useEffect(() => onMany(list.length), [list.length]);
   const seen = list.filter((p) => words.every((w) => p.repo.toLowerCase().includes(w)));
@@ -57,7 +57,7 @@ export function OnlineRows({ here, sure, words, way, onMany }: { here: { key?: s
       {now?.state === 'away' && <p className="soft">GitHub gives no answer now, so your projects there aren’t in this list.</p>}
       <Connect online={online} busy={way.busy} about="Your projects on GitHub can stand here too" />
       {seen.length > 0 && <>
-        <h3>{sure ? 'On GitHub, not on this computer yet' : 'On GitHub'}</h3>
+        <h3>On GitHub</h3>
         <ul className="online">{seen.map((p) => (
           <li key={p.repo}><Icon name="web" /><span className="name">{p.name}<small title={p.repo}>{[p.repo.split('/')[0] === now?.who ? '' : p.repo.split('/')[0], p.open ? 'Public' : 'Private', p.at ? `changed ${day(p.at)}` : ''].filter(Boolean).join(' · ')}</small></span>
             <button className="button small" disabled={way.busy} aria-label={`Bring ${p.name} here`} onClick={() => void way.bring(p.address)}>Bring it here</button></li>

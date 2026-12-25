@@ -10,7 +10,8 @@ import { practiceDrawer } from '../src/engine/practice';
 import { fontsOf } from '../src/engine/fonts';
 import { stillOf } from '../src/engine/screen';
 import { Studio } from '../src/engine/studio';
-import type { Drawing } from '../src/shared/types';
+import { neededBy, planned } from '../src/engine/drawing-needed';
+import type { Drawing, SessionInfo, Start } from '../src/shared/types';
 
 const page = (body: string) => `<!doctype html><html><head><style>p{color:red}</style></head><body>${body}</body></html>`;
 const folder = () => mkdtempSync(join(tmpdir(), 'cairvio-test-'));
@@ -131,7 +132,7 @@ describe('the studio', () => {
     expect(await studio.html(id, b.id)).not.toContain('#b04e14');
     expect(studioWith(practiceDrawer(0), at).studio.list('/p')).toMatchObject([{ id, state: 'ready' }]);
     studio.drop(id);
-    expect(readdirSync(at)).toEqual([]);
+    expect(readdirSync(at)).toEqual(['thrown.json']);
   });
 
   it('keeps changes by hand and takes them back', async () => {
@@ -289,5 +290,22 @@ describe('from the app', () => {
     expect(f.css.replace(/\s+/g, ' ')).toBe("@font-face { font-family: 'Sign'; font-weight: 700;src:url(f/0.woff2)} @font-face { font-family: 'Wide'; font-weight: 700;src:url(f/1.ttf)}");
     expect(f.files).toEqual([join(dir, 'src/sign.woff2'), join(dir, 'public/wide.ttf')]);
     expect(drawPrompt({ shape: 'screen', words: 'x', notes: [], three: true, fonts: f.families })).toContain('Sign, Wide');
+  });
+});
+
+describe('throwing a drawing away', () => {
+  const d = { id: 'd', rounds: [{ versions: [{ id: 'v' }] }] } as unknown as Drawing;
+  it('waits while a new project or some work still needs a pick from it', () => {
+    const start = { drawing: 'd' } as Start, work = { title: 'Loops', concepts: { drawing: 'd', by: 'agent' } } as SessionInfo;
+    expect(neededBy(d, [start], [])).toContain('starting'); expect(neededBy(d, [], [work])).toContain('Loops');
+    expect(neededBy(d, [{ ...start, taste: {} } as Start], [{ ...work, concepts: { drawing: 'd', by: 'agent', picked: 'v' } }])).toBeNull();
+    const drawn = { ...work, concepts: { drawing: 'd', plan: 'p' } };
+    expect([neededBy(d, [], [drawn]), planned('d', [drawn, work])]).toEqual([null, [drawn]]);
+    expect(neededBy({ ...d, rounds: [] }, [start], [work])).toBeNull();
+  });
+  it('is remembered after Cairvio closed', () => {
+    const at = mkdtempSync(join(tmpdir(), 'cairvio-test-')), id = '11111111-1111-4111-8111-111111111111', open = () => new Studio(at, vi.fn() as never, async () => [], () => undefined);
+    mkdirSync(join(at, id)); writeFileSync(join(at, id, 'drawing.json'), JSON.stringify({ ...d, id, notes: [] }));
+    open().drop(id); expect(open().thrown.has(id)).toBe(true);
   });
 });

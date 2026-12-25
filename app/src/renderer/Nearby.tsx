@@ -34,7 +34,7 @@ export function Nearby({ onOpen }: { onOpen: (path: string) => Promise<void> }) 
         : list.length && !seen.length ? 'No project here is called that.'
         : state === 'part' ? 'Not every folder could be looked through. Choose the folder yourself if yours is missing.'
         : list.length ? '' : 'No other projects with git were found on this computer.')}</p>
-      <OnlineRows here={list} sure={state === 'all'} words={asked} way={way} onMany={setMany} />
+      <OnlineRows here={list} words={asked} way={way} onMany={setMany} />
       <Address way={way} />
     </section>
   );

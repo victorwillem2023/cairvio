@@ -211,11 +211,11 @@ function computer(name: string) {
   const data = join(top, name), studio = join(data, 'studio'), kept = new Map<string, Kept>(), cards = new Map<string, string>(), all = new Map<string, Drawing>();
   const paths: string[] = [], busy = new Set<string>(), thrown = new Set<string>(), work: string[] = [];
   mkdirSync(studio, { recursive: true });
-  const me = { broken: 0, during: () => undefined as void, list: (p: string) => [...all.values()].filter((d) => d.project === p) };
+  const me = { broken: 0, needed: '', during: () => undefined as void, list: (p: string) => [...all.values()].filter((d) => d.project === p) };
   const paper: Paper<Kept> = { name: 'board', called: 'the ideas board', read: (p) => kept.get(p) ?? null, broken: () => me.broken, write: (p, k) => { kept.set(p, k); }, meet: boards };
   const place = () => new PrivatePlace(join(data, 'everywhere'), { id: name, name }, hubAsk, {
     projects: async () => { me.during(); return paths.map((path) => ({ path, name: basename(path), key: `github.com/me/${basename(path)}` })); }, papers: [paper as unknown as Paper<never>],
-    drawings: { folder: studio, list: (p) => me.list(p), busy: (id) => busy.has(id), thrown: (id) => thrown.has(id), take: (d) => { all.set(d.id, d); }, drop: (id) => { all.delete(id); execFileSync('rm', ['-r', join(studio, id)]); } },
+    drawings: { folder: studio, list: (p) => me.list(p), busy: (id) => busy.has(id), thrown: (id) => thrown.has(id), needed: (id) => me.needed === id, take: (d) => { all.set(d.id, d); }, drop: (id) => { all.delete(id); execFileSync('rm', ['-r', join(studio, id)]); } },
     cards: { read: async (p) => cards.get(p) ?? null, write: async (p, t) => { cards.set(p, t); } },
     unfinished: async (_p, key) => work.map((topic) => ({ key, topic, title: topic, steps: 1, files: 0 })),
   });
@@ -276,6 +276,12 @@ describe('the private place', { timeout: 60_000 }, () => {
     pc.all.delete(ID); pc.thrown.add(ID); execFileSync('rm', ['-r', join(pc.studio, ID)]);
     await onPc.sync(); await onMac.sync();
     expect(mac.all.size).toBe(0);
+  });
+  it('keeps a drawing here that something still waits for, until it no longer does', async () => {
+    const { pc, mac, onPc, onMac } = await two();
+    mac.needed = ID; pc.all.delete(ID); pc.thrown.add(ID); execFileSync('rm', ['-r', join(pc.studio, ID)]);
+    await onPc.sync(); await onMac.sync(); expect(mac.all.size).toBe(1);
+    mac.needed = ''; await onMac.sync(); expect([mac.all.size, pc.all.size]).toEqual([0, 0]);
   });
   it('asks which cards count when both changed them', async () => {
     const { pc, mac, a, b, onPc, onMac } = await two();
@@ -393,7 +399,7 @@ describe('the private place', { timeout: 60_000 }, () => {
   });
   it('takes the looks of the person along, and gives them back when the file here is gone', async () => {
     const shelf = (n: string) => new StyleShelf(join(top, `${n}.json`)), s1 = shelf('s1'), s2 = shelf('s2'), look = { ...STYLES[1]!, id: 'own-1', name: 'Mine' };
-    const place = (n: string, s: StyleShelf) => new PrivatePlace(join(top, n), { id: n, name: n }, hubAsk, { projects: async () => [], papers: [], drawings: { folder: top, list: () => [], busy: () => false, thrown: () => false, take: () => undefined, drop: () => undefined }, cards: { read: async () => null, write: async () => undefined }, unfinished: async () => [],
+    const place = (n: string, s: StyleShelf) => new PrivatePlace(join(top, n), { id: n, name: n }, hubAsk, { projects: async () => [], papers: [], drawings: { folder: top, list: () => [], busy: () => false, thrown: () => false, needed: () => false, take: () => undefined, drop: () => undefined }, cards: { read: async () => null, write: async () => undefined }, unfinished: async () => [],
       own: [{ name: 'looks', called: 'looks', read: () => s.shared(), write: (_p: string, k: Style[]) => s.share(k), meet: looks }] as unknown as Paper<never>[] });
     const one = place('p1', s1), other = place('p2', s2);
     s1.keep(look); await one.turnOn(); await one.sync(); await other.turnOn(); await other.sync();

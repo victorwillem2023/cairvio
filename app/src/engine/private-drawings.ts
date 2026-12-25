@@ -20,7 +20,7 @@ const bare = ({ doing: _doing, ...d }: Drawing): Drawing => ({ ...d, project: ''
 
 /** What a computer and the private place agreed on for one project. */
 export interface Seen { path: string; /** For each paper, the damaged one that was counted with. */ broken?: Record<string, number>; digest: Record<string, string>; /** The cards here go aside there before the other ones take their place. */ aside?: true }
-export interface DrawingsHere { folder: string; list(path: string): Drawing[]; busy(id: string): boolean; /** The person threw it away. */ thrown(id: string): boolean; /** Puts what was just written to its folder in the list. */ take(d: Drawing): void; drop(id: string): void }
+export interface DrawingsHere { folder: string; list(path: string): Drawing[]; busy(id: string): boolean; /** The person threw it away. */ thrown(id: string): boolean; /** Something here still waits for the person to pick from it, so it stays until then. */ needed(id: string): boolean; /** Puts what was just written to its folder in the list. */ take(d: Drawing): void; drop(id: string): void }
 
 /** The drawings of a project, with all their files, between this computer and the private place. */
 export class PrivateDrawings {
@@ -45,7 +45,7 @@ export class PrivateDrawings {
 
   /** All drawings of one project. What it does here waits in `after`, until what is there is safe. */
   async round(p: { path: string; name: string; key: string }, seen: Seen, to: string, stayed: string[], after: (() => Promise<void> | void)[]) {
-    const { folder, list, busy, thrown, take, drop } = this.here, here = new Map(list(p.path).map((d) => [d.id, d])), all = join(to, 'drawings');
+    const { folder, list, busy, thrown, needed, take, drop } = this.here, here = new Map(list(p.path).map((d) => [d.id, d])), all = join(to, 'drawings');
     const there = new Set((await readdir(all, { withFileTypes: true }).catch(() => [])).filter((d) => d.isDirectory() && ID.test(d.name)).map((d) => d.name));
     const sum = (files: Map<string, string>) => digest(JSON.stringify([...files]));
     const copy = async (from: string, files: Iterable<string>, into: string) => { for (const f of files) saveFile(join(into, f), await readFile(join(from, f))); };
@@ -93,7 +93,9 @@ export class PrivateDrawings {
       if (mine?.large) stayed.push(`a film or file of over 95 MB in the drawing “${d!.name}”`);
       if (h === t) { after.push(() => settle(h)); continue; }
       if (h === undefined && t === was) { await rm(from, { recursive: true, force: true }); after.push(() => settle(undefined)); continue; }
-      if (t === undefined && h === was) { after.push(async () => { if (await unchanged()) { drop(id); settle(undefined); } else this.again(); }); continue; }
+      if (t === undefined && h === was) {
+        if (needed(id)) continue;
+        after.push(async () => { if (await unchanged()) { drop(id); settle(undefined); } else this.again(); }); continue; }
       const text = theirs && await readFile(join(from, 'drawing.json'), 'utf8').catch(() => null);
       if (theirs && !text) continue; // not whole there: leave both alone
       if (h === undefined || (h === was && t !== undefined)) { after.push(async () => { if (await arrive(id, id, theirs!.files, text!, unchanged)) settle(t); else this.again(); }); continue; }

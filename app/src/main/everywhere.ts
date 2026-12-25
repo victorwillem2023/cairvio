@@ -1,3 +1,4 @@
+import type { droppingOf } from './drop-drawing';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -31,7 +32,7 @@ interface Needs {
   newIn: () => string; known: (path: string) => string; mayChange: (path: string) => string;
   /** Puts it in the list of projects. */ open: (path: string) => Promise<Project>;
   cairvio: Ask; start: (project: string, words: string, title: string) => string;
-  storm: StormShelf; ideas: IdeaShelf; brand: BrandShelf; styles: StyleShelf; studio: Studio; boardChanged: (project: string) => void;
+  storm: StormShelf; ideas: IdeaShelf; brand: BrandShelf; styles: StyleShelf; studio: Studio; dropping: ReturnType<typeof droppingOf>; boardChanged: (project: string) => void;
 }
 const EVERY = 5 * 60_000, SOON = 20_000;
 
@@ -58,7 +59,7 @@ export function handleEverywhere(handle: Handle, n: Needs): { begin: () => void 
   const tell = () => { void now().then((v) => send('everywhere', v), () => undefined); };
   const place: PrivatePlace = new PrivatePlace(folder, { id: id(), name: hostname().replace(/\.local$/, '') }, gh, {
     projects: placed, papers: papers as unknown as Paper<never>[], own: [{ name: 'looks', called: 'your own looks', read: () => n.styles.shared(), broken: () => n.styles.broken(), write: (_p, k) => n.styles.share(k), meet: looks } satisfies Paper<Style[]>] as unknown as Paper<never>[], cards: cardsOf(n.cairvio),
-    drawings: { folder: join(n.data, 'studio'), list: (p) => n.studio.list(p), busy: (d) => n.studio.isBusy(d), thrown: (d) => n.studio.thrown.has(d), take: (d) => n.studio.arrived(d), drop: (d) => n.studio.drop(d) },
+    drawings: { folder: join(n.data, 'studio'), list: (p) => n.studio.list(p), busy: (d) => n.studio.isBusy(d), thrown: (d) => n.studio.thrown.has(d), needed: (d) => n.dropping.needed(d) !== null, take: (d) => n.studio.arrived(d), drop: (d) => n.dropping.drop(d) },
     unfinished: async (path, key) => (await work(path, key)).map(({ session: _session, ...w }) => w),
   }, tell);
 

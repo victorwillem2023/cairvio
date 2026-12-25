@@ -264,7 +264,7 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', notYe
               <button className="button" onClick={() => run(cairvio.studio.again(d.id, from.id, '', true))}>Three more like this</button>
             </div>
           ) : last?.versions.length ? <div className="none-of"><span className="soft">Click the one you like best to go on with it.</span>{shown === last && last.three && !d.looks && <Others key={last.id} label="None of these" onOthers={(w) => run(cairvio.studio.others(d.id, w))} />}</div>
-          : <p className="center"><button className="button" onClick={() => void cairvio.studio.drop(d.id).then(onBack)}>Throw it away</button></p>}
+          : <p className="center"><button className="button" onClick={() => run(cairvio.studio.drop(d.id).then(onBack))}>Throw it away</button></p>}
       </div></footer>
     </main>
   );

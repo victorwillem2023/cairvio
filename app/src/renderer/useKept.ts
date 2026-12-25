@@ -12,9 +12,10 @@ const leaving = new Map<string, Promise<void>>();
 
 /**
  * Keeps what is on the screen and in the files of the project the same. What the person types stands there at once and is written after a
- * short rest; what somebody else wrote meanwhile is never written over, but shown.
+ * short rest; what somebody else wrote meanwhile is never written over, but shown. `guest`: another page shows it too, and what couldn't be
+ * kept there waits for that page.
  */
-export function useKept<T extends Kept>(project: string, what: string, api: Api<T>, moved: string, takes: (sent: T, got: T) => boolean = () => false) {
+export function useKept<T extends Kept>(project: string, what: string, api: Api<T>, moved: string, takes: (sent: T, got: T) => boolean = () => false, guest = false) {
   const id = `${what} ${project}`;
   const [is, setIs] = useState<T | null>(null);
   const [why, setWhy] = useState('');
@@ -41,7 +42,7 @@ export function useKept<T extends Kept>(project: string, what: string, api: Api<
       const why = said(e), theirs = why === moved ? await api.get(project).catch(() => null) : null;
       // read only now: the person can have typed on, or left, while it was read again
       const mine = now.current!;
-      if (!here.current) unkept.set(id, { why, mine });
+      if (!here.current && !(guest && unkept.has(id))) unkept.set(id, { why, mine });
       setWhy(why);
       if (!theirs) { dirty.current = true; return; } // what was typed stays, and is tried again
       take(theirs);
@@ -78,9 +79,9 @@ export function useKept<T extends Kept>(project: string, what: string, api: Api<
     void ready().then((t) => {
       if (!here.current) return;
       if (!dirty.current && !saving.current) take(t);
-      const left = unkept.get(id);
-      unkept.delete(id);
+      const left = guest ? undefined : unkept.get(id);
       if (!left) return;
+      unkept.delete(id);
       setWhy(left.why === moved ? moved : `The last time you left, not everything could be saved: ${left.why}${left.mine ? ' Undo puts yours back.' : ''}`);
       const { mine } = left;
       if (mine) setUndos((u) => [mine as T, ...u]);

@@ -304,7 +304,7 @@ export function App() {
           : place === 'brand' ? <Brand key={`${project.path} ${visit}`} project={project} onBack={toProject} onSession={setOpenId} />
           : place === 'characters' ? <Cast key={project.path} project={project} onBack={toProject} onBoard={() => visitPlace('board')} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} />
           : place === 'story' ? <Tale key={project.path} project={project} sounds={pages.includes('sounds')} onBack={toProject} onBoard={() => visitPlace('board')} />
-          : place === 'sounds' ? <Sounds key={project.path} project={project} onBack={toProject} onStory={pages.includes('story') ? () => visitPlace('story') : undefined} />
+          : place === 'sounds' ? <Sounds key={project.path} project={project} onBack={toProject} story={pages.includes('story')} />
           : place === 'balance' ? <Balance key={project.path} project={project} onBack={toProject} onSession={setOpenId} />
           : place === 'ideas' ? <Ideas key={`${project.path} ${visit}`} project={project} onBack={toProject} onSession={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} />
           : place === 'architecture' ? <Architecture key={`${project.path} ${visit}`} project={project} start={start} linked={family} onLinked={openLinked} onSession={setOpenId} onBack={toProject} />

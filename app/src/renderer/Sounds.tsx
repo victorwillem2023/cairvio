@@ -1,52 +1,70 @@
-import { useEffect, useRef, useState } from 'react';
-import { listed, mayReplace, placesOf, readable, type Offer, type Sound } from '../shared/sounds';
-import { fixed } from '../shared/tale';
+import { useEffect, useMemo, useState } from 'react';
+import { listed, placesOf, readable, type Offer, type Sound } from '../shared/sounds';
+import { fixed, MOVED, waysOf, type Placed } from '../shared/tale';
 import type { Project } from '../shared/types';
+import { hush } from './hear';
 import { Icon } from './Icon';
-import { Before, Hear, Three, useSounds, type Sounds as All } from './SoundPick';
+import { Before, Three, useSounds, type Sounds as All } from './SoundPick';
+import { SceneStage, SoundStage } from './SoundStage';
+import { isSilent, SoundStrip, type Part } from './SoundStrip';
+import { spoke } from './Tale';
+import { useKept } from './useKept';
+import { Wave } from './Wave';
 
 const { cairvio } = window;
+type Story = { scenes: Placed[]; why: string; put: (key: string, how: Partial<Placed>) => void; draw: (key: string) => Promise<void>; undo: (() => void) | null };
+type Page = { project: Project; onBack: () => void };
 
-/** All sounds of a game: what you hear, where, and what is still silent. */
-export function Sounds({ project, onBack, onStory }: { project: Project; onBack: () => void; onStory?: (() => void) | undefined }) {
-  const s = useSounds(project.path);
-  const [open, setOpen] = useState('');
-  const [adding, setAdding] = useState(false);
-  // a moment later, so what a row still has to save goes first
-  useEffect(() => () => { setTimeout(() => void cairvio.sounds.leave(project.path).catch(() => undefined)); }, [project.path]);
-  const there = s.shelf?.sounds.filter((x) => x.file) ?? [], missing = s.shelf?.sounds.filter((x) => !x.file) ?? [], silent = s.shelf?.silent ?? [];
-  const row = (x: Sound) => <Row key={x.name} s={s} x={x} project={project.path} open={open === x.name} onOpen={(on) => setOpen(on ? x.name : '')} />;
+/** All sounds of a game. `story`: the plugin with the scenes is on. */
+export function Sounds({ story, ...page }: Page & { story: boolean }) { return story ? <WithStory {...page} /> : <Alone {...page} />; }
+function WithStory(page: Page) {
+  // it commits the sounds too, when the person leaves
+  const { path } = page.project, { is, why, change, flush, merge, undo } = useKept(path, 'story', cairvio.tale, MOVED, spoke, true);
+  // the agent reads the scene from the project, so what was just picked goes there first
+  const draw = async (key: string) => { await flush(); const pic = await cairvio.tale.draw(path, key); merge((t) => ({ ...t, scenes: t.scenes.map((x) => (x.key === key ? { ...x, pic } : x)) }), false); };
+  return <Place {...page} story={{ scenes: is?.scenes ?? [], why, draw, undo, put: (key, how) => change((t) => ({ ...t, scenes: t.scenes.map((x) => (x.key === key ? { ...x, ...how } : x)) })) }} />;
+}
+function Alone(page: Page) {
+  const { path } = page.project;
+  // a moment later, so what the page still has to save goes first
+  useEffect(() => () => { setTimeout(() => void cairvio.sounds.leave(path).catch(() => undefined)); }, [path]);
+  return <Place {...page} />;
+}
+
+function Place({ project, onBack, story }: Page & { story?: Story }) {
+  const s = useSounds(project.path), told = story?.scenes, scenes = told ?? [], ways = useMemo(() => waysOf(told ?? [], 12), [told]);
+  const [open, setOpen] = useState<{ scene: string; part: Part } | { sound: string } | null>(null);
+  const [adding, setAdding] = useState(false), [picked, setPicked] = useState(0);
+  // what the story says now can be a moment before its file does
+  const scene = open && 'scene' in open ? scenes.find((x) => x.key === open.scene) : undefined, sound = open && 'sound' in open ? s.by(open.sound) : undefined;
+  // one that only a scene on no shown way names still has to be found
+  const inStory = new Set(ways.flat().flatMap((x) => [x.sound, x.under])), moments = s.shelf?.sounds.filter((x) => !inStory.has(x.name) || x.used.some((u) => u.how === 'code')) ?? [];
+  const silent = scenes.filter(isSilent).length, missing = s.shelf?.sounds.filter((x) => !x.file).length ?? 0;
+  const close = () => { setOpen(null); s.look(); };
   return (
     <main className="main soundpage">
-      <header className="top"><button className="tool" aria-label="Back to the project" onClick={onBack}><Icon name="back" /></button><h1>Sounds</h1>{s.shelf && <button className="button s-new" aria-pressed={adding} onClick={() => setAdding(!adding)}><Icon name="plus" size={14} />New sound</button>}</header>
-      {s.why && <p className="notice" role="alert">{s.why}</p>}
-      {s.shelf?.why && <p className="notice">The scenes of the story are left out here. {s.shelf.why}</p>}
-      {!s.shelf ? !s.why && <p className="thinking soft"><span className="spin" />Looking for the sounds</p> : <div className="scroll"><div className="column wide s-all">
-        <Before s={s} />
-        {adding && <Add s={s} project={project.path} onDone={() => setAdding(false)} />}
-        {!there.length && !missing.length && !adding && <section className="s-empty"><h2>Nothing sounds yet</h2><p className="soft">Say when you want to hear something, and pick one of three. The game plays it by its name, so you can always pick another one later.</p><button className="button main" onClick={() => setAdding(true)}>Make the first sound</button></section>}
-        {missing.length > 0 && <section><h2>Not made yet</h2><p className="soft">These have a name or notes, and there is no sound file for them.</p><ul className="s-list">{missing.map(row)}</ul></section>}
-        {there.length > 0 && <section><h2>What you hear</h2><ul className="s-list">{there.map(row)}</ul></section>}
-        {silent.length > 0 && <section><h2>Scenes that are still silent</h2><ul className="s-list">{silent.map((x) => <li key={x.key}><div className="s-top"><span><strong>{x.title}</strong><span className="soft">{x.hear}</span></span>{onStory && <button className="button small" onClick={onStory}>Open the story</button>}</div></li>)}</ul></section>}
-      </div></div>}
+      <header className="top"><button className="tool" aria-label="Back to the project" onClick={onBack}><Icon name="back" /></button><h1>Sounds</h1>{s.shelf && <span className="soft s-count">{[silent > 0 && `${silent} still silent`, missing > 0 && `${missing} not made yet`].filter(Boolean).join(', ')}</span>}{story?.undo && <button className="button quiet" title="Of what you changed in the scenes" onClick={() => story.undo?.()}><Icon name="undo" size={14} />Undo</button>}{s.shelf && <button className="button s-new" aria-pressed={adding} onClick={() => { setOpen(null); setAdding(!adding); }}><Icon name="plus" size={14} />New sound</button>}</header>
+      {[s.why, story?.why, s.shelf?.why && `The scenes of the story are left out here. ${s.shelf.why}`].map((t, i) => t && <p key={i} className="notice" role="alert">{t}</p>)}
+      {!s.shelf ? !s.why && <p className="thinking soft"><span className="spin" />Looking for the sounds</p>
+        : scene && open && 'scene' in open ? <SceneStage {...{ s, scene, scenes }} project={project.path} part={open.part} onPart={(part) => setOpen({ ...open, part })} put={(how) => story!.put(scene.key, how)} draw={() => story!.draw(scene.key)} by={(n) => setOpen({ ...open, scene: scenes[(scenes.indexOf(scene) + n + scenes.length) % scenes.length]!.key })} onClose={close} />
+        : sound ? <SoundStage s={s} project={project.path} x={sound} onClose={close} />
+        : <div className="scroll"><div className="s-all">
+          <Before s={s} />
+          {adding && <Add s={s} project={project.path} onDone={() => setAdding(false)} />}
+          {!s.shelf.sounds.length && !scenes.length && !adding && <section className="s-empty"><h2>Nothing sounds yet</h2><p className="soft">Say when you want to hear something, and pick one of three. The game plays it by its name, so you can always pick another one later.</p><button className="button main" onClick={() => setAdding(true)}>Make the first sound</button></section>}
+          {scenes.length > 0 && <SoundStrip {...{ s, scenes, ways, picked }} onPicked={setPicked} onOpen={(key, part) => setOpen({ scene: key, part })} />}
+          {moments.length > 0 && <section><h2>While you play</h2><div className="s-moments">{moments.map((x) => <Moment key={x.name} s={s} x={x} onOpen={() => { hush(); setOpen({ sound: x.name }); }} />)}</div></section>}
+          {scenes.length > 0 && <p className="dim">The pictures are sketches of the story, not the game itself.</p>}
+        </div></div>}
     </main>
   );
 }
 
-function Row({ s, x, project, open, onOpen }: { s: All; x: Sound; project: string; open: boolean; onOpen: (on: boolean) => void }) {
-  const title = readable(x.name), where = placesOf(x.used), loop = x.song?.loop ?? x.used.some((u) => u.how === 'under' || u.on), may = mayReplace(x);
-  /** Where the person holds the slider, until that is saved. */
-  const [loud, setLoud] = useState<number | null>(null);
-  const save = useRef<() => void>(() => undefined);
-  save.current = () => { if (loud !== null) void s.loud(x.name, loud).then(() => setLoud((now) => (now === loud ? null : now))); };
-  useEffect(() => { if (loud === null) return; const t = setTimeout(() => save.current(), 500); return () => clearTimeout(t); }, [loud]);
-  useEffect(() => () => save.current(), []);
+function Moment({ s, x, onOpen }: { s: All; x: Sound; onOpen: () => void }) {
+  const where = placesOf(x.used);
   return (
-    <li><div className="s-top">{x.file ? <Hear id={x.name} title={title} get={s.get(x.name)} loop={loop} onWhy={s.setWhy} /> : <span className="s-hear amber"><Icon name="mute" size={16} /></span>}
-      <span><strong>{title}</strong><span className="soft">{where.length ? `Heard in ${listed(where)}` : 'Not used yet'}{loop ? '. It repeats.' : ''}</span></span>
-      {x.file && x.song && <label className="s-loud">How loud<input type="range" min={.1} max={1} step={.05} value={loud ?? x.song.loud ?? 1} onChange={(e) => setLoud(Number(e.target.value))} /></label>}
-      {may ? <button className="button small" aria-expanded={open} onClick={() => onOpen(!open)}>{x.file ? 'Another sound' : 'Make it'}</button> : !x.file ? <button className="button small" onClick={() => void s.keep(x.name, x.song!, true)}>Make it from its notes</button> : <span className="soft s-own" title="It wasn’t made here, so Cairvio leaves it alone. Look yourself whether you may sell a game with it.">Your own file</span>}</div>
-      {open && may && <Three project={project} words="" loop={loop} onWhy={s.setWhy} onClose={() => onOpen(false)} uses={[{ say: where.length > 1 ? 'Change it everywhere' : 'Use this one', use: (o: Offer) => void s.keep(x.name, o.song).then((ok) => { if (ok) onOpen(false); }) }, ...(x.file ? [{ say: 'Keep both', use: (o: Offer) => void s.keep(fixed(x.name, s.shelf!.sounds.map((y) => y.name), 'sound'), o.song).then((ok) => { if (ok) onOpen(false); }) }] : [])]} />}</li>
+    <button className={`s-moment ${x.file ? '' : 'none'}`} onClick={onOpen}>{x.file ? <Wave id={x.name} mark={`${x.name} ${x.mark!}`} get={s.get(x.name)} /> : <span className="s-gap">Not made yet</span>}
+      <strong>{readable(x.name)}</strong><span className="soft">{where.length ? listed(where, 2) : 'Not used yet'}</span></button>
   );
 }
 
@@ -60,6 +78,6 @@ function Add({ s, project, onDone }: { s: All; project: string; onDone: () => vo
       <label>When do you hear it?<input autoFocus maxLength={60} value={when} placeholder="You hit a rock" onChange={(e) => setWhen(e.target.value)} /></label>
       {when.trim() && <p className="soft">Your agent and the game call it <code>{name}</code>. That never changes, also when you pick another sound.</p>}
       <label className="s-tick"><input type="checkbox" checked={loop} onChange={(e) => setLoop(e.target.checked)} />It goes on, such as wind or music</label>
-      <Three project={project} words="" loop={loop} onWhy={s.setWhy} onClose={onDone} uses={when.trim() ? [{ say: 'Use this one', use: (o: Offer) => void s.keep(name, o.song).then((ok) => { if (ok) onDone(); }) }] : []} /></section>
+      <Three project={project} of="new" words="" loop={loop} onWhy={s.setWhy} onClose={onDone} uses={when.trim() ? [{ say: 'Use this one', use: (o: Offer) => void s.keep(name, o.song).then((ok) => { if (ok) onDone(); }) }] : []} /></section>
   );
 }

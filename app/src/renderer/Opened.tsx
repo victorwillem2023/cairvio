@@ -16,7 +16,7 @@ export function Opened({ ready, onTalk }: { ready: boolean; onTalk?: (id: string
   if (!how.stopped && !how.damaged) return null;
   const close = () => { asked = Promise.resolve({}); setHow({}); };
   return (
-    <div className="notice over" role="alert">
+    <div className="notice over opened" role="alert">
       <span>{how.damaged ? <>
         Your list of projects and sessions {how.damaged.kept ? 'was damaged' : 'was gone'}. {how.damaged.from ? `Cairvio put back its copy of ${when(how.damaged.from)}, so only what changed after that can be missing.` : 'There was no copy yet, so the list starts empty. Open your projects again. If you made a backup, you can put it back in Settings.'} The files in your projects are untouched.{how.damaged.kept && ` The damaged list is kept here: ${how.damaged.kept}`}
       </> : 'Cairvio’s window stopped and opened again by itself. Your projects and sessions are still here.'}</span>

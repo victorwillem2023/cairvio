@@ -147,6 +147,10 @@ const NAMED = String.raw`(?<=^commit )(?:the|this|your) (?:(?!(?:other|rest|firs
 const SEND = new RegExp(String.raw`^(commit|push)(?: (?:${PART}|${NAMED}|${IT}))?(?: now)?(,? and (?:then )?push(?: ${IT})?)?(?: (?:to|on) (?:local |the )?(?:main|github|origin|branch|main branch))?(?: now)?$`);
 const ASKED_FOR = /\b(?:a|your) (?:yes|go|ok|okay|approval)\b|\b(?:you|please|to) approve (?:this|that|it|the plan)\b|^approve (?:this|that|it|the plan)\b/;
 
+/** "Do you say yes to this plan, so I can build it?" With a choice or a thing to do first in it, a bare yes says too little. */
+const YES_TO_PLAN = /\byes to (?:this|the) plan\b/, NOT_BARE = /\b(?:or|which|what|how|where|when|before|after|first)\b/;
+const yesToPlan = (ask: string) => YES_TO_PLAN.test(ask) && !NOT_BARE.test(ask);
+
 /** The words the agent asks for: say "done", or "push" to send it too. What stands on a button of the app, or goes in a terminal, is not for here. */
 function words(ask: string): Set<string> {
   const out = new Set<string>();
@@ -191,7 +195,7 @@ function approvals(ask: string): Choice[] {
   if (done) both.push({ key: 'done', label: 'Done, commit it', main: true });
   if (push) both.push({ key: 'push', label: 'Push it', main: !done });
   if (both.length) return both;
-  const yes = said.has('yes') || said.has('go') || said.has('ok') || said.has('go ahead') || ASKED_FOR.test(ask) || yesNo(ask, act);
+  const yes = said.has('yes') || said.has('go') || said.has('ok') || said.has('go ahead') || ASKED_FOR.test(ask) || yesToPlan(ask) || yesNo(ask, act);
   return yes && !/\b\d\b.*\b(?:or|both)\b/.test(ask) ? [{ key: 'yes', label: 'Yes, go ahead', main: true }] : [];
 }
 function yesNo(ask: string, act: string): boolean {
@@ -224,7 +228,7 @@ export function asksToBuild(text: string): { sure: boolean } | null {
   const clean = plain(text);
   const at = clean.toLowerCase().lastIndexOf('needed from you:');
   const asked = (at < 0 ? ask.title : clean.slice(at + 'needed from you:'.length)).trim().toLowerCase();
-  if (ASKED_FOR.test(asked)) return { sure: true };
+  if (ASKED_FOR.test(asked) || yesToPlan(asked)) return { sure: true };
   const above = (at < 0 ? clean.slice(0, clean.lastIndexOf(ask.title)) : clean.slice(0, at)).trim();
   const points = (above.match(/^\s*(?:[-+]|\d+[.)])\s+\S/gm) ?? []).length > 1;
   const act = SHALL.exec(asked)?.[1] ?? SAY_YES.exec(asked)?.[1] ?? '';

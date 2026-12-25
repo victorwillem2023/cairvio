@@ -160,7 +160,7 @@ const MOST_PICKED = 100;
 
 const wait = (ms: number) => Math.min(ms, 2 ** 31 - 1);
 /** Words the stop points take as a yes to just that. */
-export const COMMIT_IT = 'Commit the work.', PUSH_IT = 'Push it to GitHub now.';
+export const COMMIT_IT = 'Commit the work.', PUSH_IT = 'Push it now.';
 
 export class Session {
   private t: Timeline;

@@ -245,7 +245,7 @@ test('dynamic cairvio-actions block turns into allowlisted buttons and strips fr
   // only a yes that was given is told to the agent
   await runReplyAction('arch-approve:2', { project: '/p', tools, say: (t) => said.push(t) });
   await runReplyAction('ok-loosened', { project: '/p', tools, say: (t) => said.push(t) });
-  expect(said).toEqual(['Commit the work. Push it to GitHub now.', 'Show details', 'I accepted the looser rules. Please continue.']);
+  expect(said).toEqual(['Commit the work. Push it now.', 'Show details', 'I accepted the looser rules. Please continue.']);
   // the stop points hear both words in it
   expect(saidInPrompt(said[0]!)).toMatchObject({ commit: true, push: true });
   expect(started).toEqual([1]);
@@ -289,4 +289,7 @@ test('the agent’s own button for the same yes doesn’t stand beside Cairvio�
   expect(labels).toEqual(['Yes, go ahead', 'Make it smaller']);
   expect(asksToBuild(words)).toEqual({ sure: true });
   expect(asksToBuild('Shall I look at the tests first, before I write a plan for the films?')).toBeNull();
+  const asking = 'The newest film comes on top, with a small test for that order.\n\nNeeded from you: do you say yes to this plan, so I can build it?';
+  expect([buttons(asking, 'Build it?').map((c) => c.label), asksToBuild(asking)]).toEqual([['Yes, go ahead'], { sure: true }]);
+  expect(asksToBuild('The newest film comes on top, with a small test for that order.\n\nNeeded from you: which colour, before you say yes to this plan?')).toBeNull();
 });

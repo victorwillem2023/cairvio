@@ -108,6 +108,8 @@ describe('each part of a card runs on its own model', () => {
     const loose = { kind: 'say', text: 'I will put the newest film on top, with a small test for the order.\nIt touches one file.\n\nShall I go on with this plan?' } as Partial<Item>;
     for (const asked of [plan, { ...plan, state: 'approved' } as Partial<Item>, loose, { kind: 'say', text: 'Kind of work: code\nOk?' } as Partial<Item>]) expect((await said(asked, 'yes')).went).toEqual([SONNET]);
     for (const text of ['Yes, but make it smaller', 'yes?', 'not yet', 'What does it cost?']) expect((await said(plan, text)).went).toEqual([]);
+    for (const text of ['Newest on top.\n\nNeeded from you: is this plan what you meant?', 'Newest on top.\n\nWith your go I build this plan with a script.']) expect((await said({ kind: 'say', text } as Partial<Item>, 'Yes, go ahead')).went).toEqual([SONNET]);
+    expect((await said({ kind: 'say', text: 'Shall I look at the tests before I write the plan?' } as Partial<Item>, 'yes')).went).toEqual([]);
     expect((await said({ kind: 'say', text: 'Shall I look at the tests first?' } as Partial<Item>, 'yes')).went).toEqual([]);
     // a yes to a plan that came as plain words still counts at the first change
     const o = await said({ kind: 'say', text: 'Newest on top then. Fine?' } as Partial<Item>, 'Yes, go ahead');

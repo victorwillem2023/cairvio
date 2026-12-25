@@ -118,7 +118,7 @@ export async function runReplyAction(
     return;
   }
   // two sentences, because the stop points hear a push only where it is said by itself
-  if (k === 'commit-push') { ctx.say('Commit the work. Push it to GitHub now.'); return; }
+  if (k === 'commit-push') { ctx.say('Commit the work. Push it now.'); return; }
   if (k.startsWith('start-card:')) {
     await ctx.tools.startCard?.(ctx.project, Number(k.slice(11)));
     return;

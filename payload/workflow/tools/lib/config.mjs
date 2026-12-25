@@ -5,6 +5,7 @@
 // A project still on one workflow/config.json (before kit 4.75) is read as it is, with no defaults: `install --update` splits it.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import rawDefaults from './config-defaults.json' with { type: 'json' };
 import { formatJson, rewriteJson } from './jsonlayout.mjs';
 import { standalone } from './standalone.mjs';
 
@@ -47,7 +48,7 @@ export const isConfigFile = (path) => path === LEGACY || (path.startsWith(`${CON
 export const CONFIG_PATHS = [LEGACY, ...NAMES.map((n) => `${CONFIG_DIR}/${n}.json`)];
 
 /** The kit's defaults (config-defaults.json, shipped with the kit and replaced by each update). */
-const { $comment: _about, ...kitDefaults } = JSON.parse(readFileSync(new URL('./config-defaults.json', import.meta.url), 'utf8'));
+const { $comment: _about, ...kitDefaults } = structuredClone(rawDefaults);
 export const DEFAULTS = kitDefaults;
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);

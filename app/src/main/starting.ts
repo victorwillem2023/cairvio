@@ -73,6 +73,7 @@ function registerStartingFlow(handle: Handle, n: Needs, newIn: () => string): vo
 
 /** New-project starting flow and project code/board place endpoints. */
 export function handleStarting(handle: Handle, n: Needs): void {
+  /** Beside the project the person worked on last, unless they choose another folder. */
   const newIn = () => {
     const first = n.store().projectPaths.find((p) => existsSync(p));
     return n.store().newIn ?? (first ? dirname(first) : app.getPath('documents'));
@@ -88,6 +89,7 @@ export function handleStarting(handle: Handle, n: Needs): void {
     const was = n.starts().get(id).path;
     await n.starts().make(id, name, newIn(), place);
     const s = n.starts().get(id);
+    // the project is there either way
     if (s.path && !was) try { n.starts().copying(id, n.again.copies(s)); } catch { /* then its files come as they are */ }
     if (s.path && !was) void n.fitting()?.look(s.path, 'start', [s.words, s.brief?.for, s.brief?.good].filter(Boolean).join('. '));
   });
@@ -95,7 +97,9 @@ export function handleStarting(handle: Handle, n: Needs): void {
     const s = n.starts().get(id), c = s.cards?.[card];
     if (!s.path || !isSettled(s) || !c) throw Error('This card isn’t there anymore.');
     if (c.session && n.store().sessions.some((x) => x.id === c.session)) return c.session;
+    // a version that was kept has in it what it used of their other projects
     const bring = s.quick?.end?.way === 'repair' ? null : await n.again.bring(s);
+    // it could be pressed twice while that was laid ready
     const twice = n.starts().get(id).cards?.[card]?.session;
     if (twice && n.store().sessions.some((x) => x.id === twice)) return twice;
     const { end, versions = [] } = s.quick ?? {}, example = versions.find((v) => v.session === end?.session);

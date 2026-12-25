@@ -135,7 +135,7 @@ export async function offerCard(project: string, program: string, { title, kind,
 }
 
 /** Takes a card off the board, with why. */
-export const dropCard = (project: string, program: string, number: number, why: string): Promise<void> => board(project, program, ['--close', String(number), why]).then(() => undefined);
+export const dropCard = (project: string, program: string, number: number, why: string): Promise<void> => board(project, program, ['--close', String(number), why]).then(() => invalidateCards(project));
 
 /** The project's open cards and their column: from the board on this computer, or from GitHub with the person's own `gh`. */
 export function listCards(project: string, program: string): Promise<CardList> {

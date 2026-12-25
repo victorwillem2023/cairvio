@@ -34,15 +34,18 @@ export function handlePhone(handle: Handle, { phone, notes, demo, copy, live, wa
     const found = await findExpo(root);
     return found ? { ...found, root } : null;
   };
+  // Practice looks at nothing real and changes nothing. A live copy opens no door, so it has nothing to let in.
   const gate = demo || copy ? null : new Gate({ folder: join(app.getPath('userData'), 'letin'), program: process.execPath, address: lanAddress });
   if (gate) guardedBy(gate);
 
   handle('phone-expo', async (id: string) => Boolean(await expoOf(id)));
   handle('phone-open', async (id: string) => {
+    // the page of a live copy can be reached without its window, and nothing but a press there may open a port
     if (copy) return { ok: false, why: 'failed', detail: 'This is a live copy of Cairvio, and it stays on this computer.' };
     const s = sessionOf(id), address = demo ? process.env.CAIRVIO_PHONE_ADDRESS : undefined;
     const { turn } = phone, expo = await expoOf(id);
     if (turn !== phone.turn) return { ok: false, why: 'failed' };
+    // a project can have a site and an Expo app side by side: then what is open here goes to the phone
     const at = wanted() === id ? live()?.at ?? null : null;
     const opened = expo && (expo.whole || !at) ? await phone.openExpo(expo.folder, address) : await phone.open(at, s.info.project, s.topic ?? null, address);
     return opened.ok ? { ...opened, state: { ...opened.state, qr: qrOf(opened.state.url) } } : opened;

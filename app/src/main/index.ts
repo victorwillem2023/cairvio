@@ -1146,6 +1146,7 @@ fitting = handleFitting(handle, {
 });
 const { renewed, freeHere, getProgram } = handlePlugins(handle, {
   store: () => store, open, win: () => win, fitting: () => fitting, askPlugin, program, demo, known, mayChange, sessionOf, folderOfApp: (s) => folderOfApp(s), godotScript, beginSpike,
+  // the page of the try-out is served from the folder that goes
   dropWanted: async (id) => { if (wanted === id) { wanted = null; game.closed(); live?.close(); await phone.close(); } }, start,
 });
 /** What the person says or presses, with what goes along while an app is open beside the talk. */

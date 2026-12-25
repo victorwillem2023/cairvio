@@ -47,6 +47,9 @@ it('caches GitHub listCards() within TTL, bypasses on fresh, and invalidates on 
     assert.equal(listCalls, 3, 'commentCard invalidates cached card list');
     assert.equal(afterComment[0].title, 'Card v3');
 
+    // a list from the very moment of a change doesn't count, and this pretend GitHub answers within it
+    for (const at = Date.now(); Date.now() === at;);
+
     // Explicit fresh bypasses and overwrites cache (including board.cacheFresh)
     const forced = listCards({ ...board, cacheFresh: true }, run);
     assert.equal(listCalls, 4, 'cacheFresh forces a new gh call and updates cache');
@@ -56,10 +59,21 @@ it('caches GitHub listCards() within TTL, bypasses on fresh, and invalidates on 
     assert.equal(cachedAfterFresh[0].title, 'Card v4');
 
     // TTL expiration
-    writeBoardCache(cacheDir, 'me/app', [{ number: 9 }], 1000);
-    assert.deepEqual(readBoardCache(cacheDir, 'me/app', 30_000, 15_000), [{ number: 9 }]);
-    assert.equal(readBoardCache(cacheDir, 'me/app', 30_000, 35_000), null);
-    clearBoardCache(cacheDir, 'me/app');
-    assert.equal(readBoardCache(cacheDir, 'me/app', 30_000, 15_000), null);
+    writeBoardCache(cacheDir, 'me/other', [{ number: 9 }], 1000);
+    assert.deepEqual(readBoardCache(cacheDir, 'me/other', 30_000, 15_000), [{ number: 9 }]);
+    assert.equal(readBoardCache(cacheDir, 'me/other', 30_000, 35_000), null);
+    clearBoardCache(cacheDir, 'me/other');
+    assert.equal(readBoardCache(cacheDir, 'me/other', 30_000, 15_000), null);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+it('leaves out a list that was asked for before a card changed, also when it comes in later', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'boardcache-'));
+  try {
+    clearBoardCache(dir, 'me/app', 2000);
+    writeBoardCache(dir, 'me/app', [{ number: 1 }], 1000);
+    assert.equal(readBoardCache(dir, 'me/app', 30_000, 3000), null);
+    writeBoardCache(dir, 'me/app', [{ number: 2 }], 2500);
+    assert.deepEqual(readBoardCache(dir, 'me/app', 30_000, 3000), [{ number: 2 }]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

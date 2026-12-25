@@ -202,7 +202,14 @@ export class Store {
     const payload = JSON.stringify(this.data, null, 2);
     this.writing = saveFileAsync(this.file, payload, () => this.gen !== stamp, this.shut ? 1 : undefined).then(
       (wrote) => { if (wrote && this.gen === stamp) this.onSaved(); },
-      (e) => { try { this.onHeld(e); } catch { this.dirtyAsync = true; /* keep dirty so saveNow() retries on exit */ } },
+      (e) => {
+        if (held(e)) { this.onHeld(e); return; }
+        // such as a full disk: the person hears it at once, and it is tried again now and then
+        this.dirtyAsync = true;
+        this.shut = { since: Date.now(), wait: Math.min((this.shut?.wait ?? 1000) * 2, 30_000), told: true };
+        this.unsaved(this.file);
+        this.later ??= setTimeout(() => { this.later = undefined; void this.flushAsync(); }, this.shut.wait).unref();
+      },
     ).finally(() => {
       this.writing = null;
       if (this.dirtyAsync && !this.soon && !this.later && !this.shut) this.saveSoon(250);
@@ -220,7 +227,9 @@ export class Store {
   }
   /** Before the program ends: what still waited to be written. */
   saveNow() {
-    if (this.soon || this.later || this.dirtyAsync || this.writing) try { this.save(); } catch { /* it closes all the same */ } finally { clearTimeout(this.soon); clearTimeout(this.later); this.soon = undefined; this.later = undefined; }
+    if (this.soon || this.later || this.dirtyAsync || this.writing) try { this.save(); } catch { this.dirtyAsync = true; /* it closes all the same, and tries once more */ } finally { clearTimeout(this.soon); clearTimeout(this.later); this.soon = undefined; this.later = undefined; }
+    // still held: closing calls this once more at its very end, and by then the file can be free
+    if (this.shut) this.dirtyAsync = true;
     if (this.copying) this.copy();
   }
 }

@@ -45,6 +45,7 @@ interface Needs {
   start: (project: string, text: string, card: Card | null, title?: string, send?: (id: string) => string) => string;
 }
 
+/** A choice of board that can't be read is no reason to stop: the list of cards says so. */
 export const ownBoard = (project: string) => { try { return cardsHere(project); } catch { return false; } };
 const linesOf = (project: string, path: string) => git(project, ['show', `HEAD:${path}`]).then((t) => t.split('\n').filter((l) => l.trim()).length, () => 0);
 
@@ -65,6 +66,7 @@ function makeReviewer(n: Needs, measured: Map<string, { head: string; found: Pro
     found.catch(() => measured.delete(project));
     return found;
   };
+  /** One at a time, and never one that was set aside and isn't clearly worse since. */
   const nextReview = async (project: string): Promise<Advised | null> => {
     const a = (await reviews(project)).find((r) => worse(r, store().aside(project, r.id)));
     if (!a) return null;
@@ -95,6 +97,7 @@ function registerReviews(handle: Handle, n: Needs, advising: Map<string, Promise
     const a = await nextReview(project);
     if (a?.id !== id || !a.rebuild) throw Error('This is not up to date anymore. Open “What’s next” again.');
     const card = rebuildCard(a.around?.name ?? a.id, a);
+    // on GitHub others see it, so an agent adds it where the person can follow that
     if (boardRepo(project) || !ownBoard(project)) { const session = start(project, `/idea ${card.body}`, null, `Add a card: ${card.title}`); store().setAside(project, id, a); return { session }; }
     await addCard(mayChange(project), program, { ...card, kind: 'feature' });
     advising.clear();
@@ -134,6 +137,7 @@ function registerLinkedAndShipped(handle: Handle, n: Needs, family: (project: st
   };
   handle('linked', (project: string, under?: string) => family(project, under));
   handle('linked-groups', () => groupsOf(store().projectPaths));
+  /** One board for a project and its parts: each part keeps its cards where they are, and here they stand together. */
   handle('linked-cards', async (project: string, under?: string): Promise<PartCards[]> => {
     const parts = (await family(project, under)).flatMap((l) => (l.path ? [{ ...l, path: l.path }] : []));
     return Promise.all(parts.map(async (part) => ({ part, list: await cardsOf(part.path) })));
@@ -168,6 +172,7 @@ function registerLinkedAndShipped(handle: Handle, n: Needs, family: (project: st
 export function handleBoard(handle: Handle, n: Needs): { clearAdvice: () => void; clearMeasured: (project: string) => void; family: (project: string, under?: string) => Promise<Linked[]>; adviceOf: (project: string) => Promise<Advice | null> } {
   const { store, starts, fitting, program, demo, known, mayChange, cardsOf } = n;
   const advising = new Map<string, Promise<Advice | null>>();
+  /** Measuring a big project takes some seconds, and it only changes with the code, so one commit is measured once. An answer to a proposal is written in its file before it is committed. */
   const measured = new Map<string, { head: string; found: Promise<Advised[]> }>();
   const family = (project: string, under?: string) => linkedRepos(known(project), store().projectPaths, under);
 

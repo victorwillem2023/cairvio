@@ -41,7 +41,9 @@ function registerRoles(handle: Handle, n: Needs): void {
   const canPick = () => pickable(rolesFile, agents().here, modelsOf);
   const isLocal = (m: { agent: Agent; id: string }) => (demo ? practiceLocal.of(m.agent) : locals.of(m.agent)).some((l) => l.value === m.id);
   const target = ({ agent, id }: { agent: Agent; id: string }) => ({ agent, id, local: isLocal({ agent, id }) });
+  /** Work that is open goes on with the new list from its next helper on. */
   const relist = () => { for (const s of open.values()) void s.relist(); };
+  /** What new work uses now. */
   const sessionModel = () => {
     const { pick, wants, models: all } = agents();
     const own = all[pick]?.find((m) => m.value === (wants[pick] ?? 'default'));
@@ -53,8 +55,10 @@ function registerRoles(handle: Handle, n: Needs): void {
     await learnCodex();
     const { here } = agents(), can = canPick(), own = can.some(isLocal);
     const has = [...PAID.filter((s) => here.includes(s)), ...(own ? ['local' as const] : [])];
+    // until the person says it, what is on the computer is the best guess
     const plans = said ? plansIn(said) : store().plans ?? Object.fromEntries(has.map((s) => [s, 'normal' as const]));
     const list = presetsFor(plans, can, isLocal);
+    // no advice that leaves out what the person pays for, only because its models aren't known yet
     const unknown = PAID.filter((s) => plans[s] && here.includes(s) && !can.some((m) => m.agent === s && !isLocal(m)));
     const [who_, rules, files] = await Promise.all([demo ? practiceAnswers.who : who(project, program), readSettings(project).catch(() => null), git(project, ['ls-files']).then((o) => o.split('\n').length, () => 0)]);
     const now = listInUse(list, who_);
@@ -68,7 +72,7 @@ function registerRoles(handle: Handle, n: Needs): void {
     const one = list.find((p) => p.id === id);
     if (!one) throw Error('This list doesn’t fit what you have anymore. Pick another one.');
     if (demo) practiceAnswers.who = one.steps.map((s) => ({ step: s.step, model: modelName(s.id), id: s.id, agent: s.agent }));
-    else { keepList(rolesFile, new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })); if (one.own) useSetup(rolesFile, one.id); else { giveSteps(rolesFile, Object.fromEntries(one.steps.map((s) => [s.step, target(s)])), null, true); markReady(rolesFile); } }
+    else { keepList(rolesFile, new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })); if (one.own) useSetup(rolesFile, one.id); else { giveSteps(rolesFile, Object.fromEntries(one.steps.map((s) => [s.step, target(s)])), null, true); markReady(rolesFile); } } // what the person made or changed is their own work, so it stays to go back to
     if (said) store().plans = plans;
     reviewers.forget();
     relist();

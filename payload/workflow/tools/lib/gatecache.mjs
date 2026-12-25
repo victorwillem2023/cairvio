@@ -187,7 +187,7 @@ export function buildGraphFromCache(codePaths, others, { aliases = [], keepBrace
         const node = spec.startsWith('node:') ? spec : 'node:' + spec;
         nodes.push(node); outside.push(spec);
         if (forTypes.has(spec)) typeOut.add(spec).add(node); else valueNode.add(node).add(node.slice(5));
-        if (later.has(spec)) lazyOut.add(spec).add(node); else if (!forTypes.has(spec)) nowNode.add(spec).add(node.slice(5));
+        if (later.has(spec)) lazyOut.add(spec).add(node); else if (!forTypes.has(spec)) nowNode.add(node).add(node.slice(5));
         continue;
       }
       const to = resolveImport(file, spec, known, aliases);

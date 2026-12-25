@@ -36,6 +36,7 @@ export function handleDocs(handle: Handle, { store, open, shelf, eyes, notes, kn
   const comparing = new Map<string, Promise<PageCheck>>();
   handle('doc-compare', async (project: string, path: string) => {
     const text = await readDoc(known(project), path);
+    // a page that changed meanwhile is another question
     const key = `${project}\n${path}\n${markOf(text)}`;
     const asked = comparing.get(key) ?? eyes.page(project, path, text).then(async (points) => {
       const check = { at: Date.now(), points };
@@ -48,9 +49,11 @@ export function handleDocs(handle: Handle, { store, open, shelf, eyes, notes, kn
 
   handle('doc-settle', async (project: string, path: string, points: Point[]) => {
     const text = await readDoc(known(project), path);
+    // The answers belong to the points this program found itself; the window only says which side is right.
     const found = store().page(project, path, markOf(text))?.points ?? [];
     const chosen = found.map((p, i): Point => { const right = points[i]?.right; return right === 'asked' || right === 'code' ? { ...p, right } : p; });
     if (!chosen.some((p) => p.right)) throw Error('Choose first which side is right.');
+    // Correcting a page is small; changing the app needs a plan first.
     const code = chosen.some((p) => p.right === 'asked');
     const words = `${code ? '/work' : '/docs'} Make ${path} and the code say the same. Do what I chose for each point.`;
     return start(project, words, null, `${code ? 'Match the app to its page' : 'Correct the page'}: ${path.split('/').at(-1)!.replace(/\.md$/, '')}`, (id) => {
@@ -66,11 +69,13 @@ export function handleDocs(handle: Handle, { store, open, shelf, eyes, notes, kn
 }
 
 function registerMade(handle: Handle, { store, open, shelf, known, toolsFor }: Pick<Needs, 'store' | 'open' | 'shelf' | 'known' | 'toolsFor'>): void {
+  /** What the sessions of a project made, the latest session first. */
   handle('made', (project: string): MadeBy[] => store().sessions.filter((s) => s.project === known(project)).flatMap((s) => {
     const things = thingsOf(s);
     return things.length ? [{ session: s.id, title: s.title, at: s.updated, things }] : [];
   }).sort((a, b) => b.at - a.at));
 
+  /** The saved session is read once for all the things on the page that come from it. */
   const saved = new Map<string, ReturnType<Tools['history']>>();
   handle('made-open', async (id: string, thing: string) => {
     const info = store().sessions.find((s) => s.id === id);

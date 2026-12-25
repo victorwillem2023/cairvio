@@ -35,6 +35,7 @@ interface Needs {
 
 function registerSpikes(handle: Handle, n: Needs): void {
   const { store, program, demo, known, mayChange, sessionOf, beginSpike, dropWanted, start } = n;
+  /** The session of a spike that is written down. */
   const learnedIn = async (id: string) => {
     const s = sessionOf(id);
     await s.load();
@@ -65,11 +66,13 @@ function registerSpikes(handle: Handle, n: Needs): void {
 /** Plugins, free tools, plugin pages, and spikes IPC endpoints. */
 export function handlePlugins(handle: Handle, n: Needs): { renewed: (project: string, only?: boolean) => Promise<Plugin[]>; freeHere: (project: string) => Promise<FreeTool[]>; getProgram: (at: string, tool: string, need: string) => ReturnType<typeof getNeed> } {
   const { open, win, fitting, askPlugin, demo, known, mayChange, sessionOf, folderOfApp, godotScript } = n;
+  /** What is on now also counts in talks that are open already. */
   const renewed = (project: string, only = false) => {
     for (const s of open.values()) if (!only || s.info.project === project) s.renew();
     win()?.webContents.send('pages');
     return listPlugins(askPlugin, project);
   };
+  /** Only Windows has the installer that gets them. */
   const freeHere = async (project: string) => (await listFree(askPlugin, project)).map((t): FreeTool => (process.platform === 'win32' ? t : { ...t, needs: t.needs.map(({ winget: _, ...rest }) => rest) }));
 
   handle('plugins', (project: string) => listPlugins(askPlugin, known(project)));

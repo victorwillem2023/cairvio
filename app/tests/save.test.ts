@@ -145,3 +145,29 @@ it('caches projectAt() metadata in Store.projects until invalidated and exposes 
   store.invalidateProject(dir);
   expect(store.projects[0]?.cairvio).toBe(true);
 });
+
+it('writes what still waited at the very end, when the file was held while the window closed', () => {
+  vi.useFakeTimers();
+  try {
+    const file = place(), store = new Store(file);
+    store.newIn = 'first';
+    held.times = 99;
+    store.newIn = 'last';
+    store.saveNow();
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ newIn: 'first' });
+    held.times = 0;
+    store.saveNow();
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ newIn: 'last' });
+  } finally { vi.useRealTimers(); }
+});
+
+it('says it when the disk is full while it saves in the background, and writes the list once there is room', async () => {
+  const file = place(), said: string[] = [], store = new Store(file, (f) => said.push(f));
+  store.newIn = 'first';
+  held.code = 'ENOSPC'; held.times = 1;
+  store.everySession.push({ id: 'a', project: 'p', title: 't', state: 'working', stages: [], updated: 1 });
+  store.saveSoon(10);
+  await vi.waitFor(() => expect(said).toEqual([file]));
+  await vi.waitFor(() => expect(said).toEqual([file, '']), 5000);
+  expect(readFileSync(file, 'utf8')).toContain('"id": "a"');
+});

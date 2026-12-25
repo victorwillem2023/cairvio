@@ -25,6 +25,7 @@ import type { LiveApp } from './live';
 import type { WantedShelf } from './wanted';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
+/** What the window made of a video or music, under the names it may have. */
 export type ReelFile = { name: string; bytes: Uint8Array };
 
 interface Needs {
@@ -49,11 +50,13 @@ interface Needs {
 
 const fileName = (name: string) => name.replace(/[^\p{L}\p{N} -]/gu, '').trim() || 'Drawing';
 
+/** All pictures of a sprite in one, at their real size and see-through, as a game reads them. */
 function sheetPng(text: string): Buffer {
   const { width, height, pixels } = sheetOf(readSprite(text));
   return nativeImage.createFromBitmap(Buffer.from(pixels), { width, height }).toPNG();
 }
 
+/** A 3D scene as files: its data, how it looked, and the code that drew it here, so the app can show the very same thing. */
 async function sceneFilesOf(n: Needs, d: Drawing, v: Version) {
   const [scene, [day], [evening]] = await Promise.all([n.studio.html(d.id, v.id), photograph(d.id, v.id, 'scene'), photograph(d.id, v.id, 'scene', undefined, true)]);
   const beside = await Promise.all(takenIn(readScene(scene)).map(async (x) => ({ ...x, at: await n.models.fetched(x.from, x.name, x.what) })));
@@ -71,6 +74,7 @@ async function sceneFilesOf(n: Needs, d: Drawing, v: Version) {
   };
 }
 
+/** A sprite as files a game can use at once, and as the data it was drawn in. */
 async function spriteFilesOf(n: Needs, d: Drawing, v: Version) {
   const [text, [look]] = await Promise.all([n.studio.html(d.id, v.id), photograph(d.id, v.id, 'sprite')]);
   return (session: string): string[] => {
@@ -82,6 +86,7 @@ async function spriteFilesOf(n: Needs, d: Drawing, v: Version) {
   };
 }
 
+/** A video or music as files: the ones that play, each track by itself, and the tracks as data. */
 async function reelFilesOf(n: Needs, d: Drawing, v: Version, made: ReelFile[]) {
   const [reel, sheet] = await Promise.all([n.studio.html(d.id, v.id), d.shape === 'video' ? photographReel(d.id, v.id, { sheet: 9 }, { width: 1280, height: 744 }) : null]);
   return (session: string): string[] => {
@@ -106,6 +111,7 @@ async function makeFilesOf(n: Needs, id: string, version: string, made: ReelFile
     const at = join(folder, `drawing-${Date.now()}`);
     writeFileSync(`${at}.html`, html);
     writeFileSync(`${at}-about.json`, JSON.stringify({ name: d.name, asked: d.rounds.map((r) => r.asked), picked: { name: v.name, idea: v.idea } }, null, 2));
+    // its pictures and letters, where the page looks for them
     for (const { name, bytes } of beside) if (bytes) { mkdirSync(join(folder, 'a'), { recursive: true }); writeFileSync(join(folder, 'a', name), bytes); }
     const files = [`${at}.html`, `${at}-about.json`];
     for (const [name, picture] of [['browser', browser], ['phone', phone]] as const) if (picture && !picture.isEmpty()) { writeFileSync(`${at}-${name}.png`, picture.toPNG()); files.push(`${at}-${name}.png`); }
@@ -156,6 +162,7 @@ function registerStudioMedia(handle: Handle, n: Needs): void {
     const saved = `${basename(to.filePath)}, in ${basename(dirname(to.filePath)) || dirname(to.filePath)}`;
     if (shape === 'sprite') { writeFileSync(to.filePath, sheetPng(await studio.html(id, version))); return saved; }
     writeFileSync(to.filePath, (await photograph(id, version, shape, [sizesOf(d).find((s) => how.phone && s.phone) ?? sizesOf(d)[0]!], how.dark === true, view ? viewText(view) : ''))[0]!.toPNG());
+    // a picture to share is never built: saving it is the choice
     if (likeKind(shape) === 'picture') took(d, version);
     return saved;
   });
@@ -203,6 +210,7 @@ function registerStudioMedia(handle: Handle, n: Needs): void {
 export function handleStudio(handle: Handle, n: Needs): { filesOf: (id: string, version: string, made?: ReelFile[]) => Promise<(session: string) => string[]> } {
   registerStudioCore(handle, n);
   registerStudioMedia(handle, n);
+  /** A drawing as files the agent of a session can read. */
   const filesOf = (id: string, version: string, made: ReelFile[] = []) => makeFilesOf(n, id, version, made);
   handle('studio-build', async (id: string, version: string, made?: ReelFile[]) => {
     await n.studio.enough(id, version);
@@ -218,6 +226,7 @@ export function handleStudio(handle: Handle, n: Needs): { filesOf: (id: string, 
       await n.say(busy.id, given(busy.id));
       return busy.id;
     }
+    // its name can come from a page, so it stands in the file and not in the person's words
     const words = d.shape === 'sprite' ? `/work Put the sprite I made in the studio and picked in my game, with its movements. It is the design to follow, ${NO_OTHERS}`
       : `/work Build the ${d.shape === 'scene' ? '3D scene I made' : d.shape === 'own' ? 'drawing I made' : 'screen I drew'} in the studio and picked. It is the design to follow, ${NO_OTHERS}`;
     return n.start(d.project, words, null, `Build: ${d.name}`, (session) => withDrawing(words, files(session)));

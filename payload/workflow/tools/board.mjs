@@ -703,7 +703,7 @@ async function main() {
   const config = readConfig(root);
   const board = config.board;
   if (!board) throw new BoardError(`${fileFor('board')} has no "board" block.`);
-  try { board.cacheDir = commonFile('cairvio-board-cache'); if (argv.includes('--fresh')) board.cacheFresh = true; } catch { /* non-git dir: no disk cache */ }
+  try { board.cacheDir = commonFile('cairvio-board-cache'); if (argv.includes('--fresh') || argv.includes('--next')) board.cacheFresh = true; /* --next hands out work, so it asks GitHub itself: someone else can have taken it */ } catch { /* non-git dir: no disk cache */ }
   if (standalone && !board.repo && !['--labels', '--gaps', '--map', '--stopped'].some((f) => argv.includes(f))) {
     throw new BoardError('Set repo to owner/name in cairvio.json before using the GitHub board.');
   }

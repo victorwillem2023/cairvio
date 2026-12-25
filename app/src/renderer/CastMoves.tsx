@@ -8,7 +8,7 @@ import { Make } from './CastSheet';
 import { bake } from './gait';
 import { said } from './Notes';
 import { Icon } from './Icon';
-import { SIDES, Stage } from './stage';
+import { SIDES, Stage } from './modelstage';
 import { useKept } from './useKept';
 import './moves.css';
 

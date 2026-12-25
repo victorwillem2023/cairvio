@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { readCast } from '../src/engine/cast';
 import { keepMoves, modelOf, moveCard, putWalk, readMoves, saveMoves, toWalk, walkIn } from '../src/engine/moves';
-import { fewColours } from '../src/renderer/stage';
+import { fewColours } from '../src/renderer/modelstage';
 import { FEELS, GAIT, inModel, NUDGES, printOf, SKELETON, soundWalk, walkOf, type Baked } from '../src/shared/moves';
 
 let dir = '';

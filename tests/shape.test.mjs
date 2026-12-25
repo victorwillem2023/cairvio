@@ -49,3 +49,14 @@ it('leaves the index of this repository alone in a git hook, and counts the same
     assert.ok(before.equals(readFileSync(index)));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+it('no two files differ only in a capital: Windows opens the wrong one, and the app can’t be built there', () => {
+  const kit = fileURLToPath(new URL('..', import.meta.url)), seen = new Map(), clash = [];
+  for (const file of execFileSync('git', ['ls-files', '-z'], { cwd: kit, encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 }).split('\0').filter(Boolean)) {
+    // an import leaves out these endings, so Film.tsx and film.ts are the same to it
+    const name = file.replace(/\.(?:d\.)?[cm]?[jt]sx?$/, ''), had = seen.get(name.toLowerCase());
+    if (had && had !== name) clash.push(`${had} and ${name}`);
+    seen.set(name.toLowerCase(), name);
+  }
+  assert.deepEqual(clash, []);
+});

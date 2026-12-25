@@ -9,7 +9,7 @@
     "app/src/engine/phone.ts": 336,
     "app/src/engine/pi.ts": 357,
     "app/src/engine/practice.ts": 692,
-    "app/src/engine/session.ts": 1254,
+    "app/src/engine/session.ts": 1257,
     "app/src/engine/starting.ts": 618,
     "app/src/main/atop.ts": 417,
     "app/src/main/copy.ts": 354,
@@ -247,6 +247,7 @@
     "The idea wall: its calls stand in preload and main/index where every page has them, and a start knows its board. The rest is in files of its own.",
     "Pages that are left at the same moment are saved one after the other, in the one place that commits; and runHook was this long before the check could read it",
     "The window reaches the moves of a character through ten calls of its own, as every page does",
-    "PowerShell runs a text without -Command too, so a push in it is seen"
+    "PowerShell runs a text without -Command too, so a push in it is seen",
+    "the wiring of checks that ran out of sight; what reads them stands in afar.ts and hearing.ts"
   ]
 }

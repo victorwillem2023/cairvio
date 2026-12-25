@@ -9,6 +9,7 @@ import { askFrom } from '../src/engine/ask';
 import { clashing } from '../src/engine/beside';
 import { firstLine, toCards, whyNot } from '../src/engine/cards';
 import { readChanges, readPatch } from '../src/engine/changes';
+import { stuckOn } from '../src/engine/fails';
 import { withDuring } from '../src/engine/pointed';
 import { practice, practiceProject, practiceSignIn } from '../src/engine/practice';
 import { readChecks, readReview } from '../src/engine/report';
@@ -16,7 +17,7 @@ import { GO_ON, Session, type AgentQuery, type Tools } from '../src/engine/sessi
 import { readCommand, stepFor, summary } from '../src/engine/steps';
 import { shippedLately, takeBack } from '../src/engine/shipped';
 import { projectAt, Store } from '../src/engine/store';
-import { applyLine, empty, stuckOn, typed, youSaid, type Running, type Timeline } from '../src/engine/timeline';
+import { applyLine, empty, typed, youSaid, type Running, type Timeline } from '../src/engine/timeline';
 import type { Changes, Model, SessionInfo } from '../src/shared/types';
 
 const info = (more: Partial<SessionInfo> = {}): SessionInfo => ({ id: 's', project: '/p', title: 'T', state: 'quiet', stages: [], updated: 0, ...more });

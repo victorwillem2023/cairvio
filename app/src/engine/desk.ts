@@ -27,6 +27,8 @@ export interface Desk {
   readonly delivered: boolean;
   readonly handed: boolean;
   readonly stillOn: boolean;
+  /** The checks still run, out of sight of the talk. */
+  readonly checking: boolean;
   readonly asksOwn: boolean;
   /** The changes are being read, and the ones that couldn't be. */
   readonly looking: boolean;

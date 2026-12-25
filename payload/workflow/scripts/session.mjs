@@ -63,7 +63,7 @@ import { merge, openPullRequest, takeTheirs } from './session-pr.mjs';
 import { clean, list, resume } from './session-list.mjs';
 import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { heldMessage, removeFolder, unlinkModules } from './session-stop.mjs'; import { refuseOpenGame } from './session-game.mjs'; import { adopt, release, connect, prepare, orcaCreate, orcaNote, orcaCards, startAgent, spawnAgent, sessionNote, asTyped } from './session-adopt.mjs';
+import { heldMessage, removeFolder, unlinkModules } from './session-stop.mjs'; import { refuseOpenGame } from './session-game.mjs'; import { keepData } from './session-data.mjs'; import { adopt, release, connect, prepare, orcaCreate, orcaNote, orcaCards, startAgent, spawnAgent, sessionNote, asTyped } from './session-adopt.mjs';
 import { getSessionContext, git, gitQuiet, main, PREFIX, folderOf, FLOW, hasOrigin, mainState, waiting, looseMessage, catchUp, cardOf, moveAndSay, sayPartial, isAncestor, looseWork, stageLoose, stopServer, ensurePackages, ensureShortcuts, rebaseOn, remakeMap, runChecks, finishChecks, dropSpecs, CHECKPOINT } from './session-core.mjs';
 import { sync, checkMain, commitNotes, carryNotes, onOf, branchExists, stackedOn, restack, recordShip, linkRepo } from './session-extras.mjs'; import { restServer, serve, catchUpSession, handover } from './session-live.mjs'; import { beside, checkClaims, claimLines } from './session-claims.mjs'; import { MAIN, ORIGIN_MAIN } from '../tools/lib/branch.mjs'; import { markPushed, STOPPED_FILE } from '../tools/lib/stopped.mjs'; import { readConfig } from '../tools/lib/config.mjs'; import { linkedRepos, localLinkDeps, localLinkLock, resolveChatTargets } from '../tools/lib/workspace.mjs';
 import { inMode } from '../tools/lib/standalone.mjs';
@@ -126,7 +126,7 @@ function remove(topic) {
   if (looseWork(dir)) throw new Error(`${dir} has uncommitted work. Commit it (or ask the owner) first.`);
   try { git(main, 'merge-base', '--is-ancestor', topic, MAIN); }
   catch { throw new Error(inMode`Branch "${topic}" is not merged into main yet. Finish it first: node workflow/scripts/session.mjs --finish ${topic}`); }
-  stopServer(dir);
+  stopServer(dir); keepData(main, dir);
   const held = removeFolder(main, dir, { onRetry: () => stopServer(dir) }) === 'held';
   ensureShortcuts(); // a removal that went through the link anyway leaves main without tsc: put back here, not in the next gate
   // -D: "-d" asks whether it is merged into the branch the main folder has checked out, which may be another session's; main was checked above

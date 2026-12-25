@@ -23,7 +23,7 @@ import { openLine } from './live';
 import { find, madeOf, together } from './made';
 import { inShort, YOU } from '../shared/glance';
 import { judging, lookAtIt, lookedIn, type Shown } from './seen';
-import { add, applyLine, cut, empty, withChanges, withEffect, withIntent, withSeen, lookingAt, withoutChanges, withSecond, sentBack, stuckOn, isAsked, PASSED, pictureName, youSaid, type Line, type Running, type Timeline } from './timeline';
+import { add, applyLine, cut, empty, withChanges, withEffect, withIntent, withSeen, lookingAt, withoutChanges, withSecond, sentBack, isAsked, PASSED, pictureName, youSaid, type Line, type Running, type Timeline } from './timeline';
 import { commits, roundNow } from './round';
 import { stepFor, UNSURE, WORDS } from './steps';
 import { BRIEF_FILE, briefHint } from './brief';
@@ -31,6 +31,8 @@ import { DECIDED_FILE, decidedHint } from './decided';
 import { HEARD_FILE } from './likes';
 import { ownLooks } from './reads';
 import { READY_FILE, smallOf } from './atop';
+import { hearAfar } from './hearing';
+import { stuckOn } from './fails';
 import { asksIfBusy, busyWords, doingNow, Underway, type Waiting } from './midway';
 import { CARDS_FILE, cardsHint, ideaHint, isPiece } from './chatcards';
 import { BECOMES_FILE } from './becomes';
@@ -292,7 +294,7 @@ export class Session {
       get finished() { return s.finished; },
       get delivered() { return s.delivered; },
       get handed() { return s.handed; },
-      get stillOn() { return s.stillOn; },
+      get stillOn() { return s.stillOn; }, get checking() { return s.checking; },
       get asksOwn() { return s.asksOwn; },
       get looking() { return s.looking; },
       get blind() { return s.blind; },
@@ -326,6 +328,8 @@ export class Session {
     this.added = id;
     return q ? { ...q, choices: [...q.choices, choice] } as Question : { kind: 'reply', id, title: commit ? UNKEPT : 'It is committed, and not on GitHub yet', choices: [{ ...choice, main: true }] };
   }
+  /** Its checks still run, out of sight of the talk. */
+  private get checking() { return Boolean(this.t.afar && !this.t.afar.stale && this.run && behind(this.run)); }
   /** The commit is on offer, by the agent or because it still was. */
   private get stillOn() { return !this.helped.length && this.closing?.kind === 'reply' && this.closing.choices.some((c) => c.key === 'done'); }
   /** What the agent asked itself, without that button. */
@@ -353,7 +357,7 @@ export class Session {
   }
   /** Work with a failed check can't be committed, so repairing it comes first. */
   private mending(q: Question): Question {
-    if (q.kind !== 'reply' || !this.work.planned || !q.choices.some((c) => c.key === 'done' || c.key === 'push') || !this.work.failing.length) return q;
+    if (q.kind !== 'reply' || !this.work.planned || !q.choices.some((c) => c.key === 'done' || c.key === 'push') || !this.work.failing.length || this.checking) return q;
     return { ...q, choices: [...q.choices.map(({ main: _main, ...c }) => c), { key: 'repair', label: 'Repair it', main: true }] };
   }
 
@@ -1361,7 +1365,9 @@ export class Session {
     }
     if ((m.is_error || this.failure?.kind === 'stuck') && this.failure) { const { failure } = this; this.failure = null; this.halt(failure); return; }
     this.failure = null;
-    this.t = cut(this.t);
+    const before = this.t;
+    this.t = cut(hearAfar(before, [this.cwd, ...(before.went ?? []).map((w) => resolve(this.cwd, w))], this.checking));
+    if (before.afar && this.t.asOf) void this.handover.prove(before);
     // it goes on by itself with what the person said meanwhile
     if (this.underway.tells && this.underway.size) return;
     if (!this.glance()) this.rest();

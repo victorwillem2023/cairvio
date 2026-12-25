@@ -1,3 +1,4 @@
+import { changesFiles, filesOf, keptBehind, looksAt, outcome, type Afar } from './afar';
 import { isAside, isText } from './beside-work';
 import { onCard } from './chatcards';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
@@ -5,13 +6,14 @@ import { basename } from 'node:path/posix';
 import type { Changes, Check, Drifted, Effect, Heed, Item, Lap, Picture, Point, Pointed, ReviewRound, Second, Seen, Stage, Step } from '../shared/types';
 import { agreed, asksToBuild, plainYes, withoutAsk } from './ask';
 import { readDrift, readHeed } from './health';
-import { checksOf, gatePassed, isRemembered, readChecks, readReview, UNFINISHED } from './report';
+import { checksOf, gatePassed, isRemembered, readReview, UNFINISHED } from './report';
 import { openLine, servedAt } from './live';
 import { isAtBar, isPointed, withoutPointed } from './pointed';
 import { isLook, judgedIt, lookedIn } from './seen';
+import { counted, type Fails } from './fails';
 import { doingNow } from './midway';
 import { isSpike } from './spike';
-import { onlyLooks, onlySaves, pathsIn, readCommand, UNSURE, wentTo, writes, stepFor, type Command } from './steps';
+import { onlyLooks, onlySaves, pathsIn, readCommand, UNSURE, wentTo, stepFor, type Command } from './steps';
 import { repairIn } from './second';
 import { tidiedIn } from './verdict';
 import { usedIn } from '../shared/using';
@@ -39,6 +41,10 @@ export interface Timeline {
   home?: string;
   /** Something was changed since the last run of the checks. */
   mended?: boolean;
+  /** Its checks run where it doesn't see them. What they found is read once it is there. */
+  afar?: Afar;
+  /** The last checks ran out of sight, and began then: what changed since isn't in them. */
+  asOf?: number;
   /** How many edits there were. */
   edits: number;
   /** Files changed since its last commit. */
@@ -57,7 +63,7 @@ export interface Timeline {
   before?: { loose: boolean; ran: boolean };
   reviewed: boolean;
   /** What failed the same way, and how often in a row. Words of the person start the count again. */
-  fails: Record<string, { what: string; times: number }>;
+  fails: Fails;
   /** Where the work can be tried, and how often the agent handed it over. */
   app: { url?: string; turn: number };
   /** The pictures themselves, by id. The timeline holds only their names, because it is sent to the window often. */
@@ -266,7 +272,7 @@ function said(t: Timeline, text: string): Timeline {
 }
 
 /** Calls still running, by id, so a stage counts only once its command worked. Helpers' calls are in here too. */
-interface Call { command: Command | null; path: string; ran: string; edits?: boolean; /** It can have changed files. */ acts?: boolean; /** The paths an unknown tool was given. */ paths: string[]; /** The folder it surely ran in. */ cwd?: string; /** It moves the agent to a folder of its own, or back. */ moves?: 'in' | 'out'; /** Something ran before it that wasn't committed. */ after: boolean; /** When it began. */ at: number }
+interface Call { command: Command | null; path: string; ran: string; edits?: boolean; /** It can have changed files. */ acts?: boolean; /** The paths an unknown tool was given. */ paths: string[]; /** All words of a call that changes nothing by itself. */ words: string; /** The folder it surely ran in. */ cwd?: string; /** It moves the agent to a folder of its own, or back. */ moves?: 'in' | 'out'; /** Something ran before it that wasn't committed. */ after: boolean; /** When it began. */ at: number }
 export type Running = Map<string, Call>;
 
 /** Cairvio's own commit first brings main in and runs the checks, and one of those can still stop it. Behind a pipe, or in the background, it ends well all the same, so then its own words decide. */
@@ -289,25 +295,6 @@ function landedAt(command: Command, output: string): string | null {
   return [...output.matchAll(/^\[[^\]\n]*\b([0-9a-f]{7,40})\] /gm)].at(-1)?.[1] ?? (command.stage === 'commit' ? '?' : null);
 }
 
-const TRIES = 3;
-/** Numbers differ between two runs that fail the same way: times, ports, counts. */
-const same = (output: string) => output.replace(/\d+(?:[.,:]\d+)*/g, '#').trim().slice(-800);
-function counted(fails: Timeline['fails'], { command, ran }: Call, output: string, failed: boolean): Timeline['fails'] {
-  const next = { ...fails };
-  const more = (key: string, what: string) => { next[key] = { what, times: (next[key]?.times ?? 0) + 1 }; };
-  if (command?.gate) {
-    for (const c of readChecks(output)) if (c.state === 'failed') more(`check ${c.name}`, c.label); else delete next[`check ${c.name}`];
-    return next;
-  }
-  const own = `run ${ran}\n`;
-  const key = own + same(output);
-  for (const k of Object.keys(next)) if (k.startsWith(own) && k !== key) delete next[k];
-  if (failed && output.trim()) more(key, stepFor('', 'Bash', { command: ran }).label); else delete next[key];
-  return next;
-}
-/** The check or command that keeps failing the same way. */
-export const stuckOn = (t: Timeline): string | undefined => Object.values(t.fails).find((f) => f.times >= TRIES)?.what;
-
 const at = (t: Timeline, places: string[]): Timeline => (places.every((p) => t.places?.includes(p)) ? t : { ...t, places: [...new Set([...(t.places ?? []), ...places])] });
 
 /** The step a call belongs to. What it only reads or writes beside the project says nothing about that. */
@@ -319,6 +306,7 @@ const isSince = (t: Timeline, path: string) => t.stages.includes('commit') && !i
 function begun(t: Timeline, call: Call): Timeline {
   const step = stepOf(t, call);
   if (step) t = { ...t, at: step };
+  if (call.command?.gate) t = { ...t, afar: { names: filesOf(call.ran), at: call.at } };
   if (call.edits) return isPointed(call.path) ? t : at(t, [call.path || '.']);
   const { places, went } = call.ran ? wentTo(call.ran, call.cwd ? [call.cwd] : t.went) : { places: ['.', ...(t.went ?? []), ...call.paths], went: t.went };
   // each command of Codex says where it ran
@@ -327,6 +315,30 @@ function begun(t: Timeline, call: Call): Timeline {
   t = { ...t, ran: true };
   return call.ran && onlySaves(call.ran) ? t : at(t, places);
 }
+
+/** Code changed, so checks that still run are about older code. */
+const mended = (t: Timeline): Timeline => ({ ...t, mended: true, ...(t.afar ? { afar: { ...t.afar, stale: true as const } } : {}) });
+
+/** Checks that passed on these files before say nothing while the last run found something and nothing was changed since. */
+const unsure = (t: Timeline, output: string) => isRemembered(output) && !t.mended && lastChecks(t).some((c) => c.state === 'failed' && c.name !== UNFINISHED);
+
+/** What a run of the checks said. */
+function gated(t: Timeline, output: string): { t: Timeline; passed: boolean } {
+  const none = unsure(t, output), passed = gatePassed(output) && !none, checks = none ? [] : checksOf(output, lastChecks(t));
+  if (checks.length) t = { ...withChecks(t, checks), drifted: readDrift(output), fresh: passed, mended: false };
+  // The last run counts: checks that passed before a new edit prove nothing about it.
+  return { t: passed || t.stages.includes('commit') ? t : { ...t, stages: t.stages.filter((s) => s !== 'check') }, passed };
+}
+/** Checks that ran out of sight are over: from here on they count like any other run. */
+export function heardAfar(t: Timeline, output: string): Timeline {
+  const { afar, ...rest } = t;
+  if (!afar || afar.stale) return rest;
+  const now = gated({ ...rest, fails: counted(rest.fails, { command: { gate: true }, ran: '' }, output, false) }, output);
+  const next = { ...now.t, asOf: afar.at, ...(now.t.at === 'checks' ? { at: now.passed ? undefined : 'build' as const } : {}) };
+  return now.passed ? reach(next, 'check') : next;
+}
+/** Nothing runs anymore, and nobody could read what the checks found. */
+export function lostAfar({ afar, ...t }: Timeline): Timeline { return afar && t.at === 'checks' ? { ...t, at: 'build' } : t; }
 
 function finished(t: Timeline, call: Call, content: unknown, failed: boolean, running: Running): Timeline {
   // what the person pointed at stands beside their own words already
@@ -339,20 +351,20 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean, ru
   if (call.moves) { const to = call.moves === 'in' ? pathsIn(textOf(content)).filter((p) => /worktrees/.test(p)) : []; t = { ...t, went: call.moves === 'in' && !to.length ? [UNSURE] : to }; if (call.moves === 'in') t = at(t, t.went!); }
   if (call.ran) t = { ...t, fails: counted(t.fails, call, textOf(content), failed) };
   // what it writes beside the project changes nothing in it
-  if (call.edits && !failed && !isPointed(call.path)) t = { ...t, edits: t.edits + 1, ...(isAside(call.path, t.home, t.topics) ? {} : { loose: true, mended: true, ...(isSince(t, call.path) ? { since: true as const } : {}), fresh: false, reviewed: false }) };
+  if (call.edits && !failed && !isPointed(call.path)) t = { ...(isAside(call.path, t.home, t.topics) ? t : mended(t)), edits: t.edits + 1, ...(isAside(call.path, t.home, t.topics) ? {} : { loose: true, ...(isSince(t, call.path) ? { since: true as const } : {}), fresh: false, reviewed: false }) };
   const { command } = call;
+  if (t.afar && !command?.gate && call.words && looksAt(t.afar, call.words, call.ran)) { const said = outcome(textOf(content)); if (said) t = heardAfar(t, said); }
   if (!command) return t;
-  if (!command.gate && writes(call.ran)) t = { ...t, mended: true };
-  const output = textOf(content), step = stepOf(t, call), unsure = isRemembered(output) && !t.mended && lastChecks(t).some((c) => c.state === 'failed' && c.name !== UNFINISHED), passed = gatePassed(output) && !unsure, stage = command.stage === 'check' && !passed ? null : proved(command, call.ran, output, failed);
+  if (!command.gate && changesFiles(call.ran)) t = mended(t);
+  const output = textOf(content), step = stepOf(t, call), afar = command.gate && !/^(?:ok|FAIL|adv|off)\s/m.test(output) && !gatePassed(output) ? [...(t.afar?.names ?? []), ...keptBehind(output)] : [], ran = command.gate ? gated(t, output) : { t, passed: gatePassed(output) && !unsure(t, output) }, { passed } = ran, stage = command.stage === 'check' && !passed ? null : proved(command, call.ran, output, failed);
   // what a check or a review found is repaired next, and so is what kept it from a commit
-  if (step && step === t.at) t = { ...t, at: (step === 'checks' ? passed : step === 'review' ? readReview(output)?.result !== 'repair' : stage === 'commit') ? undefined : 'build' };
+  t = ran.t;
+  // nobody saw yet what they found
+  if (command.gate) { const { afar: was, asOf: _asOf, ...rest } = t; t = afar.length ? { ...rest, afar: { at: call.at, ...was, names: [...new Set(afar)] } } : rest; }
+  if (step && step === t.at && !afar.length) t = { ...t, at: (step === 'checks' ? passed : step === 'review' ? readReview(output)?.result !== 'repair' : stage === 'commit') ? undefined : 'build' };
   const heed = command.card && !failed ? readHeed(output) : null;
   // the agent reads neighbouring cards too, before or after its own
   if (heed && (!t.heed || t.heed.card === heed.card || (t.card && heed.card === t.card))) t = { ...t, heed };
-  const checks = command.gate && !unsure ? checksOf(output, lastChecks(t)) : [];
-  if (checks.length) t = { ...withChecks(t, checks), drifted: readDrift(output), fresh: passed, mended: false };
-  // The last run counts: checks that passed before a new edit prove nothing about it.
-  if (command.gate && !passed && !t.stages.includes('commit')) t = { ...t, stages: t.stages.filter((s) => s !== 'check') };
   const served = failed ? null : servedAt(output);
   if (served && !t.app.url) t = { ...t, app: { ...t.app, url: served } };
   const round = command.review ? readReview(output) : null;
@@ -376,7 +388,7 @@ export function applyLine(t: Timeline, m: Line, running: Running): Timeline {
         t = said(t, String(b.text));
       } else if (b.type === 'tool_use') {
         const input = (b.input ?? {}) as Record<string, unknown>;
-        const call: Call = { command: typeof input.command === 'string' ? readCommand(input.command) : null, ran: typeof input.command === 'string' ? input.command : '', path: String(input.file_path ?? input.notebook_path ?? ''), edits: EDITS.has(String(b.name)), acts: canChange(String(b.name), input), paths: EDITS.has(String(b.name)) ? [] : pathsIn(wordsIn(input)), ...(typeof input.cwd === 'string' && input.cwd ? { cwd: input.cwd } : {}), ...(b.name === 'EnterWorktree' ? { moves: 'in' as const } : b.name === 'ExitWorktree' ? { moves: 'out' as const } : {}), after: Boolean(t.ran), at: Date.now() };
+        const call: Call = { command: typeof input.command === 'string' ? readCommand(input.command) : null, ran: typeof input.command === 'string' ? input.command : '', path: String(input.file_path ?? input.notebook_path ?? ''), edits: EDITS.has(String(b.name)), acts: canChange(String(b.name), input), paths: EDITS.has(String(b.name)) ? [] : pathsIn(wordsIn(input)), words: EDITS.has(String(b.name)) ? '' : wordsIn(input), ...(typeof input.cwd === 'string' && input.cwd ? { cwd: input.cwd } : {}), ...(b.name === 'EnterWorktree' ? { moves: 'in' as const } : b.name === 'ExitWorktree' ? { moves: 'out' as const } : {}), after: Boolean(t.ran), at: Date.now() };
         running.set(String(b.id), call);
         t = begun(t, call);
         if (helper) t = patch(t, helper, (s) => ({ ...s, inner: (s.inner ?? 0) + 1, doing: doingNow(stepFor('', String(b.name), input)) }));

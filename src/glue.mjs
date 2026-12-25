@@ -1,5 +1,6 @@
 // Deterministic integration manifest (.cairvio/glue.json) and `cairvio sync [--check]`.
 // Stores no timestamps or runtime versions in unchanged generated files so repeated sync is byte-identical.
+import { OWNERS_RULES } from './owners.mjs';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -68,6 +69,7 @@ export const CAIRVIO_RULES_BODY = [
   '- **Big choices**: `cairvio arch --choices` prints what the owner chose because it is hard to undo. Read it before you plan. When the work goes against one, its "Look again when" has come true, or the plan needs a new choice like that (where data lives, a service the app leans on, what has to stay apart), say so before building: two or three options in everyday words, your advice first, and the owner picks. Write the answer down there. Decide small choices yourself.',
   '- **Config & modules**: inspect with `cairvio config show`, `cairvio module list`, and `cairvio doctor`.',
   '- **Owner replies**: match `cairvio levels --replies` (`plain` default, `technical`, or `detailed`; `cairvio skill guide WORDS`). In `plain` mode, write everyday product English only — never put file paths, code/symbol/flag names, CLI/test commands, or `Files that change`/`Checks` lists in chat (keep those in the saved GitHub plan; show only on `"details"`).',
+  ...OWNERS_RULES,
   '- **Owner controls (stop points)**: never commit, push, merge, or edit `.cairvio/levels.json` without explicit owner approval.',
 ].join('\n');
 

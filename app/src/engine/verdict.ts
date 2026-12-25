@@ -11,6 +11,8 @@ export interface Known {
   unseen?: number;
   /** The last run of the checks. `fresh`: nothing was edited since. */
   checks?: Extract<Item, { kind: 'checks' }>['checks'];
+  /** They run right now, out of sight. */
+  running?: true;
   passed: boolean;
   fresh: boolean;
   effects: Effect[];
@@ -61,6 +63,7 @@ function asked(k: Known): VerdictLine[] {
 }
 
 function checked(k: Known): VerdictLine[] {
+  if (k.running) return [{ id: 'checks', tone: 'busy', say: 'The checks are still running', more: 'You don’t have to do anything' }];
   if (!k.checks) return [{ id: 'checks', tone: 'look', say: 'The checks didn’t run yet' }];
   const failed = k.checks.filter((c) => c.state === 'failed');
   if (failed.length || !k.passed) return [{ id: 'checks', tone: 'look', say: failed.length ? `${many(failed.length, 'check fails', 'checks fail')}` : 'The checks didn’t finish', ...(failed.length ? { more: failed.slice(0, 2).map((c) => c.label).join(', ') } : {}) }];

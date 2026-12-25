@@ -130,7 +130,7 @@ export class Handover extends Part {
     return withRan(verdict({
       ...intentOf(this.work.reading || (!compared && this.unread) ? 'reading' : read?.state === 'failed' ? 'failed' : compared || !this.tools.compare || this.s.spiking ? undefined : 'none', compared),
       ...(this.s.blind.size ? { intent: 'blind' as const } : {}),
-      ...(checks ? { checks: checks.checks } : {}), passed: this.t.stages.includes('check'), fresh: this.work.checkedNow,
+      ...(checks ? { checks: checks.checks } : {}), ...(this.s.checking ? { running: true as const } : {}), passed: this.t.stages.includes('check'), fresh: this.work.checkedNow,
       guards: this.work.guarded, tries: this.runs.tests, reach: reachLine(this.heeds.nowReach(), this.info.heeded ?? []), effects: this.work.nowEffects(), unseen: unseen(this.vows.promised), measuring: this.work.weighing, timing: this.timing !== '' && this.timing === this.work.changeKey(), tidied: this.info.tidied === true,
       ...(review ? { rounds: review.rounds, outdated: this.work.outdated, ...(this.looks.reviewedAgain ? { again: this.looks.reviewedAgain } : {}) } : {}),
       ...(second && (second.state === 'reading' || this.info.second?.key === this.work.lookedKey()) ? { second: { ...second, remarks: second.remarks.filter((r) => r.weight === 'fix' || !this.info.looked || this.info.later?.some((l) => l.what === r.what)) } }
@@ -159,7 +159,7 @@ export class Handover extends Part {
     const ended = (['checks', 'review'] as const).flatMap((kind) => { const card = last(this.t, kind); return card && card !== last(before, kind) ? [{ kind, card }] : []; });
     const { look, since } = this.tools;
     if (!ended.length || !look) return;
-    const { edits } = this.t, at = Date.now();
+    const { edits, asOf } = this.t, at = asOf && ended.some((e) => e.kind === 'checks') ? asOf : Date.now();
     this.info.proven = Object.fromEntries(Object.entries(this.info.proven ?? {}).filter(([k]) => !ended.some((e) => e.kind === k)));
     // the committed change stays as it was, so a run after it is about that one, also when its folder is gone or main moved
     const seen = this.t.stages.includes('commit') ? this.info.changes ?? [] : await Promise.all(this.t.topics.map((topic) => look(this.info.project, topic, this.t.touches))).catch(() => []);

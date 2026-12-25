@@ -31,10 +31,10 @@ export function gateChecks(output: string): Check[] {
 
 /** Checks that passed on these very files before don't run again, and only say that. */
 export const isRemembered = (output: string) => /^(?:gate(?::ship)?|The checks) passed on exactly these files\b/m.test(output);
-/** The checks of a run. Of one that only remembers a pass, what the last run found good still stands. What failed there is left out: this line doesn't say which check it was that passed. */
+/** The checks of a run. Of one that only remembers a pass, or of which only the last line was shown, what the last run found good still stands. What failed there is left out: this line doesn't say which check it was that passed. */
 export function checksOf(output: string, last: Check[] = []): Check[] {
   const now = gateChecks(output);
-  if (!isRemembered(output) || !gatePassed(output)) return now;
+  if (!gatePassed(output) || (now.length && !isRemembered(output))) return now;
   const before = last.filter((c) => c.state !== 'failed' && !now.some((n) => n.name === c.name));
   return before.length + now.length ? [...before, ...now] : [{ name: 'gate', label: 'Every check that can stop it', state: 'ok' }];
 }

@@ -43,6 +43,8 @@ if (!command.length) {
     turn = { id: null, free() {}, runs() {} };
   }
   if (!turn) { console.error(`No turn came within ${minutes} minutes, so nothing ran. Go on with other work and try it again later.`); process.exit(75); }
+  // before it starts: a stop that comes while the turn is still written down would leave the command running
+  for (const how of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(how, () => stop(how));
   const run = startCommand(command, { stdio: 'inherit', env: { ...process.env, ...(turn.id ? { CAIRVIO_TURN: turn.id } : {}) } });
   if (run.pid) try { turn.runs(run.pid); } catch { /* it runs all the same */ }
   const over = (code) => { turn.free(); process.exit(code); };
@@ -65,7 +67,6 @@ if (!command.length) {
       if (!stopping.tree.length) { clearInterval(look); over(code); } else if (Date.now() > until) tell(stopping.tree, 'SIGKILL'); else tell(stopping.tree.filter((pid) => !before.includes(pid)), how);
     }, 100);
   };
-  for (const how of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(how, () => stop(how));
   process.on('exit', () => turn.free());
   run.on('error', (e) => { console.error(`${command[0]} couldn’t start: ${e.message}`); over(127); });
   run.on('exit', (code, signal) => { if (!stopping) over(code ?? 128 + (constants.signals[signal] ?? 0)); });

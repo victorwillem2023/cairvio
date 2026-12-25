@@ -9,12 +9,16 @@ const plain = (s: string) => stripActions(s).replace(/[*_`]/g, '').replace(/^>\s
  * without it, a closing question counts. The buttons only ever send words the person could have typed.
  */
 export function askFrom(text: string, id: string): Question | null {
-  const buttons = actionsFrom(text, id), own = inWords(plain(text), id);
-  if (!buttons) return own;
+  const buttons = actionsFrom(text, id), own = ownFrom(text, id, buttons);
+  return buttons && own?.kind === 'reply' ? { ...own, choices: besides(own.choices, { ...buttons, title: own.title }) } : own;
+}
+/** The same question with only the buttons Cairvio reads out of the words themselves. */
+function ownFrom(text: string, id: string, buttons = actionsFrom(text, id)): Question | null {
+  const own = inWords(plain(text), id);
   // the words lead where they ask for a yes, or for more than one answer
-  if (own?.kind === 'reply' && (own.each || own.choices.some(isOwn))) return { ...own, choices: besides(own.choices, { ...buttons, title: own.title }) };
+  if (!buttons || (own?.kind === 'reply' && (own.each || own.choices.some(isOwn)))) return own;
   const asked = inWords(plain(`Needed from you: ${buttons.title}`), id);
-  return { ...buttons, choices: besides(asked?.kind === 'reply' ? asked.choices.filter(isOwn) : [], buttons) };
+  return { ...buttons, choices: asked?.kind === 'reply' ? asked.choices.filter(isOwn) : [] };
 }
 const isOwn = (c: Choice) => c.key === 'done' || c.key === 'push' || c.key === 'yes';
 
@@ -223,7 +227,8 @@ const THE_PLAN = /^(?:(?:go on|go ahead|start|build|begin|continue)(?: with| on)
  * `sure`: it says so in words Cairvio's own skills use, or there are points above it.
  */
 export function asksToBuild(text: string): { sure: boolean } | null {
-  const ask = askFrom(text, '');
+  // the agent's buttons can say which way, and the question under the plan stays the same one
+  const ask = ownFrom(text, '');
   if (ask?.kind !== 'reply' || !ask.choices.some((c) => c.key === 'yes')) return null;
   const clean = plain(text);
   const at = clean.toLowerCase().lastIndexOf('needed from you:');

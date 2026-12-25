@@ -20,6 +20,7 @@ extraResources:
       - bin/cairvio.mjs
       - package.json
       - VERSION
+      - CHANGELOG.md
       - src/**
       - defaults/**
       - schemas/**

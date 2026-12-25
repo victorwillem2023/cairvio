@@ -173,10 +173,10 @@ export function flowOf(view: SessionView): Flow | null {
     if (told.some((s) => s.state === 'busy')) { const run = lines.checks.find((l) => l.tone === 'busy'); return { tone: 'busy', say: run?.say ?? 'Still looking at it', ...(run?.more ? { more: `${run.more}.` } : {}) }; }
     // nothing holds it up, but there is more to see before a yes
     if (left.length) return { tone: 'open', say: `${many(left.length, 'thing has', 'things have')} not been tried in your app yet`, more: 'Cairvio can do that while you watch.', button: { label: tests.length === left.length ? 'Try everything' : 'Try the rest', act: { do: 'try', tests: left } } };
-    const more = unshown ? `Nothing shows ${many(unshown, 'promise', 'promises')} yet, so look at ${unshown === 1 ? 'that one' : 'those'} yourself.` : mine.some((r) => r.stage === 'settled') ? 'Everything it promised was shown, or settled by you.' : 'Everything it promised was shown.';
+    const more = unshown ? `Cairvio has no proof yet for ${many(unshown, 'promise', 'promises')}, so look at ${unshown === 1 ? 'that one' : 'those'} yourself.` : mine.some((r) => r.stage === 'settled') ? 'Everything it promised was shown, or settled by you.' : 'Everything it promised was shown.';
     // what couldn't be tried and shows no promise holds nothing up, and is said
     const failed = tests.filter((t) => t.run?.state === 'stuck' && !t.proves?.length).length;
-    return { tone: whole && !failed ? 'good' : 'open', say: 'Ready for your yes', ...(mine.length ? { more: failed ? `${more} ${many(failed, 'test', 'tests')} couldn’t be done in your app.` : more } : whole ? {} : { more: 'Nothing shows yet that it does what you asked, so look at it yourself.' }), ...(yes ? { button: { label: yes.label, act: { do: 'answer', question: q!.id, key: yes.key } } } : {}) };
+    return { tone: whole && !failed ? 'good' : 'open', say: 'Ready for your yes', ...(mine.length ? { more: failed ? `${more} ${many(failed, 'test', 'tests')} couldn’t be done in your app.` : more } : whole ? {} : { more: 'Cairvio has no proof yet that it does what you asked, so look at it yourself.' }), ...(yes ? { button: { label: yes.label, act: { do: 'answer', question: q!.id, key: yes.key } } } : {}) };
   })();
   const ready = !asks && !held && !told.some((s) => s.state === 'busy');
   return { steps: [step('plan', 'done'), step('build', 'done'), ...told, step('yes', ready || (asks && !held) ? 'stuck' : 'later'), ...(viaPull(view) ? [step('pull', 'later')] : [])], stop };

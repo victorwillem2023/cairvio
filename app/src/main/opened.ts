@@ -25,7 +25,7 @@ function report(line: string): string {
 }
 
 /** The page of the window can stop: then it opens again by itself, on the talk that was open, and says so. `lets`: what lay over the window or was served for it. */
-export function handleOpened(handle: Handle, { left, damaged, lets }: { /** Gives the talk that was open, and forgets it: the page can't say anymore that it left. */ left: () => string | null; damaged: () => HowOpened['damaged']; lets: () => void }) {
+export function handleOpened(handle: Handle, { left, damaged, version, lets }: { /** Gives the talk that was open, and forgets it: the page can't say anymore that it left. */ left: () => string | null; damaged: () => HowOpened['damaged']; /** Of Cairvio, not of the package the window is in. */ version: () => string; lets: () => void }) {
   let stops: number[] = [], stopped: HowOpened['stopped'];
   let told = false;
   // each is said once: a window that opens again later has nothing old to say
@@ -37,7 +37,7 @@ export function handleOpened(handle: Handle, { left, damaged, lets }: { /** Give
   return (win: BrowserWindow) => win.webContents.on('render-process-gone', (_e, { reason, exitCode }) => {
     lets();
     if (reason === 'clean-exit') return;
-    const after = afterStop(stops, Date.now()), file = report(`${new Date().toISOString()} Cairvio ${app.getVersion()}, ${process.platform}: ${reason} (${exitCode})`);
+    const after = afterStop(stops, Date.now()), file = report(`${new Date().toISOString()} Cairvio ${version()}, ${process.platform}: ${reason} (${exitCode})`);
     stops = after.stops;
     const talk = left();
     stopped = { talk: after.talk ? talk : null };

@@ -114,11 +114,11 @@ export function groupOf(project: string, linked: Linked[] | null, whole: boolean
   return { group, top: (group && linked!.find((l) => l.root)?.path) || project };
 }
 
-/** The cards a project started with. `next`: the one to start now, which waits until the ones before it are committed. */
+/** The cards a project started with. One that other work did too is done with it. `next`: the one to start now, which waits until the ones before it are committed. */
 export function firstCards(start: Start, sessions: SessionInfo[]) {
-  const cards = (start.cards ?? []).map((c, i) => { const session = sessions.find((s) => s.id === c.session); return { ...c, i, session, done: !!session?.stages.includes('commit') }; });
+  const cards = (start.cards ?? []).map((c, i) => { const session = sessions.find((s) => s.id === c.session); return { ...c, i, session, done: !!session?.stages.includes('commit') || (!c.session && !!c.covered) }; });
   const half = cards.find((c) => c.session && !c.done);
-  return { cards, half, next: half ? undefined : cards.find((c) => !c.session) };
+  return { cards, half, next: half ? undefined : cards.find((c) => !c.session && !c.done) };
 }
 
 /** The first cards still count: until they are all built, and only as long as the board is on this computer or can't be read. */

@@ -50,7 +50,7 @@ export function storyOf(s: Start, d: Drawing | null): Beat[] {
       out.push({ id: r.id, at, kind: 'looks', round: r, nth: nth++ });
     } else if (r.three) out.push({ id: r.id, at, kind: 'did', text: `You asked for three more like ${nameOf(r.from)}`, ...(r.versions[0] ? { open: r.versions[0].id } : {}) });
     else {
-      if (!known) out.push({ id: `${r.id} said`, at, kind: 'said', text: r.said?.length ? r.said.map((a) => (a.part ? `At ${a.part}: ${a.text}` : a.text)).join('\n') : r.asked });
+      if (!known && !r.better) out.push({ id: `${r.id} said`, at, kind: 'said', text: r.said?.length ? r.said.map((a) => (a.part ? `At ${a.part}: ${a.text}` : a.text)).join('\n') : r.asked });
       out.push({ id: r.id, at, kind: 'change', round: r });
     }
     for (const v of r.versions) if (v.hand) out.push({ id: `${v.id} hand`, at: v.hand.at, kind: 'did', text: `You changed ${nameOf(v.id)} by hand${v.hand.times > 1 ? `, ${v.hand.times} times` : ''}`, open: v.id });

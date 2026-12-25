@@ -232,7 +232,7 @@ test('the pages keep a strange name or answer inside its own place', () => {
 
 test('looks are asked for as looks, and earlier ones are left out', () => {
   const ask = (looks?: string[]) => drawPrompt({ shape: 'screen', words: 'x', notes: [], three: true, ...(looks ? { looks } : {}) });
-  expect(ask(['Market sign'])).toMatch(/the look is another one each time[\s\S]*want other ones: Market sign/);
+  expect(ask(['Market sign'])).toMatch(/want other ones: Market sign[\s\S]*C goes all the way/);
   expect(ask(['Market sign'])).not.toContain('differ in their idea');
   expect(ask()).toContain('differ in their idea');
 });

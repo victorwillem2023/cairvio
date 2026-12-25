@@ -275,6 +275,8 @@ function Touch({ d, v, dark, sun, on, drawing, changing, onTrouble }: { d: Drawi
   const [moving, setMoving] = useState(false);
   /** How far the film is, or what went wrong. */
   const [film, setFilm] = useState<number | null>(null);
+  /** The page answers to a press as the app would, instead of giving its parts to change. */
+  const [trying, setTrying] = useState(false);
   /** How often each page was read again, because the other one was changed. */
   const [reads, setReads] = useState([0, 0]);
   const notes = d.notes.filter((n) => n.version === v.id);
@@ -347,15 +349,16 @@ function Touch({ d, v, dark, sun, on, drawing, changing, onTrouble }: { d: Drawi
       <div className="room canvas" ref={room} style={{ gap }}>
         {fit > 0 && pages.map(([size, scale], i) => scale > 0 && (
           <span key={i} className={`page ${i ? 'phone' : ''} ${sun ? 'sun' : ''} ${changing ? 'changing' : ''}`} style={{ width: size.width * scale, height: size.height * scale }}>
-            <iframe ref={(f) => { frames.current[i] = f; }} key={`${v.stamp} ${reads[i]}`} src={`cairvio-drawing://${d.id}/${v.id}?s=${v.stamp}.${reads[i]}`} sandbox="allow-scripts" title={i ? `${v.name} on a phone` : v.name} style={{ ...size, transform: `scale(${scale})` }} />
+            <iframe ref={(f) => { frames.current[i] = f; }} key={`${v.stamp} ${reads[i]}`} src={`cairvio-drawing://${d.id}/${v.id}?s=${v.stamp}.${reads[i]}${trying ? `&still${dark ? '&dark' : ''}` : ''}`} sandbox="allow-scripts" title={i ? `${v.name} on a phone` : v.name} style={{ ...size, transform: `scale(${scale})` }} />
           </span>
         ))}
       </div>
       <aside className="side-of" aria-label="Change it">
         {part ? <Part key={part.at.join()} part={part} colours={colours} drawing={drawing} act={act} onClose={() => { setPart(null); all({ do: 'pick', at: null }); }}
           d={d} onTrouble={onTrouble} onNote={(text, go, like) => leaveNote(d, { version: v.id, part: part.name, at: part.at, text, ...(like ? { like } : {}) }, go, onTrouble)} />
-          : <div className="words"><strong>{v.name}</strong><p className="soft">{v.idea}</p><p className="soft">Click a part to change it.</p></div>}
-        {!part && (colours.length > 0 || whole.corners || whole.spaces) && (
+          : <div className="words"><strong>{v.name}</strong><p className="soft">{v.idea}</p><p className="soft">{trying ? 'Press its buttons. Some of it may only be drawn.' : 'Click a part to change it.'}</p></div>}
+        <div className="choices"><button className="button" aria-pressed={trying} onClick={() => { setPart(null); setTrying(!trying); }}>{trying ? 'Change it again' : 'Try it'}</button></div>
+        {!trying && !part && (colours.length > 0 || whole.corners || whole.spaces) && (
           <div className="part-of">
             <h3>The whole look</h3>
             <div className="paints">{colours.map((c) => <Paint key={`${c.name} ${c.value}`} c={c} onPick={(value) => act({ do: 'paint', name: c.name, value })} />)}</div>
@@ -365,8 +368,8 @@ function Touch({ d, v, dark, sun, on, drawing, changing, onTrouble }: { d: Drawi
             </div>
           </div>
         )}
-        <details className="add"><summary><Icon name="plus" size={14} />Add something{part ? ' after this' : ''}</summary><div className="hand">{PIECES.map(([what, label]) => <button key={what} className="button" onClick={() => void add(what)}>{label}</button>)}</div></details>
-        {(moving || (v.back ?? 0) > 0) && (
+        {!trying && <details className="add"><summary><Icon name="plus" size={14} />Add something{part ? ' after this' : ''}</summary><div className="hand">{PIECES.map(([what, label]) => <button key={what} className="button" onClick={() => void add(what)}>{label}</button>)}</div></details>}
+        {!trying && (moving || (v.back ?? 0) > 0) && (
           <div className="choices">
             {moving && <button className="button" onClick={() => all({ do: 'play' })}><Icon name="run" size={14} />Play</button>}
             {moving && <button className="button" disabled={film !== null} onClick={() => void save()}>{film === null ? 'Save as film' : `${Math.round(film * 100)}%`}</button>}

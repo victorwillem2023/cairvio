@@ -223,6 +223,7 @@ const api: Api = {
     decided: (project) => ipcRenderer.invoke('decided', project),
     again: (project, session, about) => ipcRenderer.invoke('decided-again', project, session, about),
   },
+  examples: { list: (start) => ipcRenderer.invoke('examples', start), add: (start, x, jpg) => ipcRenderer.invoke('examples-add', start, x, jpg), link: (start, link) => ipcRenderer.invoke('examples-link', start, link), take: (start, id, take) => ipcRenderer.invoke('examples-take', start, id, take), drop: (start, id) => ipcRenderer.invoke('examples-drop', start, id), onChange: on('examples') },
   starting: {
     list: () => ipcRenderer.invoke('starting'),
     begin: (words, board) => ipcRenderer.invoke('starting-begin', words, board),

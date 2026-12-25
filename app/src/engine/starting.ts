@@ -24,6 +24,8 @@ import { putStopPoints } from './computer';
 import type { OneShot } from './reader';
 import { moveHeld, readKept, saveFile } from './save';
 import { TOO_LONG } from './unstarted';
+import { pickBetter } from './pick-better';
+import { drawWords } from './draw-words';
 
 /** Thinks along at the start of a project: what it could do first, and which cards come first. It reads and writes nothing. */
 export interface Thinker {
@@ -286,7 +288,7 @@ export function maker(cairvio: (cwd: string, args: string[]) => Promise<string>,
 interface Tools {
   think: Thinker;
   maker: Maker;
-  draw: { make(project: string, words: string): string; others(id: string, words: string): void; change(id: string, version: string, words: string): Promise<void>; /** Stops what is being drawn. */ halt(id: string): Promise<void>; get(id: string): Drawing; html(id: string, version: string): Promise<string>; /** A picture that stands beside a drawing, and the scene of the game engine it was made of. */ beside(id: string, name: string): Promise<{ bytes: Buffer; scene: string | null }> };
+  draw: { make(project: string, words: string): string; others(id: string, words: string): void; change(id: string, version: string, words: string): Promise<void>; /** Stops what is being drawn. */ halt(id: string): Promise<void>; /** Takes a look further, and says which round that is. `rest` waits until nothing is being drawn, and says whether it came to its own end. */ better?(id: string, version: string, words: string): Promise<string | null>; rest?(id: string): Promise<boolean>; get(id: string): Drawing; html(id: string, version: string): Promise<string>; /** A picture that stands beside a drawing, and the scene of the game engine it was made of. */ beside(id: string, name: string): Promise<{ bytes: Buffer; scene: string | null }> };
   /** What the person's other projects already have for this idea. */
   again?: { fits(idea: string): Promise<Again[]>; unseen(): number; look(): Promise<void> };
   /** Looks on the web whether the idea is worth building. */
@@ -317,8 +319,6 @@ export interface First {
   by?: Record<string, string>;
 }
 const BUSY = 'The agent is still working on this version. Wait until it stops.';
-
-const drawWords = (s: Start) => `Draw the first screen of this new app: ${firstOf(s)}. It is used ${{ phone: 'most on a phone', computer: 'most at a computer', both: 'on a phone and at a computer' }[answerOf(s, 'where') as 'phone' | 'computer' | 'both']}.\n\nIn my own words: ${ideaOf(s)}${s.look ? `\n\nWhat I said about the look: ${s.look}` : ''}${s.brief ? `\n\nThe brief, which I could correct:\n- What it is for: ${s.brief.for}\n- What good looks like: ${s.brief.good}\n- What it must not become: ${s.brief.not}` : ''}`;
 
 /** A search that was going on when the program closed. */
 
@@ -776,7 +776,7 @@ export class Starts {
     const picked = now.drawing && chosen(now, this.tools.draw.get(now.drawing));
     if (now.drawing && picked) {
       // a change that was stopped before anything of it was drawn is asked for again, with the new words
-      const lost = change && !change.three && change.from === picked.id && !this.tools.draw.get(now.drawing).rounds.some((r) => r.id === change.id);
+      const lost = change && !change.three && !change.better && change.from === picked.id && !this.tools.draw.get(now.drawing).rounds.some((r) => r.id === change.id);
       await this.tools.draw.change(now.drawing, picked.id, lost ? `${change.asked}\n${more}` : more);
       if (lost) this.mark(id, (p) => p.round === change.id, { joined: true });
       this.for(id, did);
@@ -844,6 +844,7 @@ export class Starts {
     const asked = d.rounds.filter((r) => r.from === version && !r.versions.length && s.picked?.asked?.includes(r.id)).map((r) => r.id);
     if (chosen(s, d)?.id !== version) this.did(id, { kind: 'picked', text: '', version });
     this.set(id, { picked: { version, ...(asked.length ? { asked } : {}) } });
+    void pickBetter(this.tools.draw, version, () => this.all.find((x) => x.id === id), (picked) => this.set(id, { picked }), () => this.saying.has(id)).catch(() => { /* the look they picked is still there, and says itself why it stopped */ });
   }
 
   private plan(id: string): Promise<void> {
@@ -859,11 +860,11 @@ export class Starts {
     const s = this.get(id);
     if (!s.path || !s.drawing || !s.picked) throw Error('Pick a look first.');
     if (s.taste) return;
-    const v = chosen(s, this.tools.draw.get(s.drawing));
-    if (!v) throw Error('This look isn’t there anymore. Pick another one.');
-    // who goes on with this look doesn't wait for the others
-    if (this.tools.draw.get(s.drawing).state === 'drawing') await this.tools.draw.halt(s.drawing);
+    if (!chosen(s, this.tools.draw.get(s.drawing))) throw Error('This look isn’t there anymore. Pick another one.');
     await this.busy(id, 'Planning the first cards', async () => {
+      // who goes on with this look doesn't wait for what is still being drawn
+      if (this.tools.draw.get(s.drawing!).state === 'drawing') await this.tools.draw.halt(s.drawing!);
+      const v = chosen(this.get(id), this.tools.draw.get(s.drawing!))!;
       const html = await this.tools.draw.html(s.drawing!, v.id);
       await this.plan(id);
       const now = this.get(id);

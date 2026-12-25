@@ -1,6 +1,7 @@
 import type { CodeMap } from './code-map';
 import type { Pull, WorkWay } from './pull-types';
 /** What the window shows. The engine makes these; the window only draws them. */
+import type { ExamplesApi } from './examples';
 import type { PaneOpen, PanesNow } from './pane';
 import type { Used } from './using';
 import type { ClipHow, ClipNow } from './clip';
@@ -446,7 +447,7 @@ export interface Like { file: string; name: string; take: string[]; measured: st
 /** Something from a scene that is kept, to use again in any scene. The scene holds only that one thing, or a ball that wears the material. */
 export interface KeptPiece { id: string; name: string; what: 'thing' | 'material'; at: number; scene: Scene }
 /** `from`: the version it goes on from. */
-export interface Round { id: string; /** When it was asked for. */ at?: number; asked: string; three: boolean; from?: string; versions: Version[]; /** What the person asked for in it, each in their own words. */ said?: Asked[]; /** What was asked, when `asked` says only why the three before it were wrong. */ request?: string }
+export interface Round { id: string; /** Cairvio took the look they picked further by itself. */ better?: true; /** When it was asked for. */ at?: number; asked: string; three: boolean; from?: string; versions: Version[]; /** What the person asked for in it, each in their own words. */ said?: Asked[]; /** What was asked, when `asked` says only why the three before it were wrong. */ request?: string }
 /** `part`: what they pointed at. `shown`: what to take over from the example they showed, and what was measured in it. */
 export interface Asked { text: string; part?: string; shown?: string }
 /** What the person likes, over all their projects. It stays on this computer. */
@@ -1428,6 +1429,7 @@ export interface Api {
     /** Starts a session about one of those, to decide it again. */
     again(project: string, session: string, about: string): Promise<string>;
   };
+  examples: ExamplesApi;
   starting: {
     list(): Promise<Start[]>;
     /** `board`: the ideas board it starts from. */

@@ -27,6 +27,7 @@ import { handlePlaces } from './places';
 import { practicePulls } from '../engine/practice-pulls';
 import { addCard, boardRepo, cardsHere, dropCard, listCards, offerCard } from '../engine/cards';
 import { drawer, sizesOf } from '../engine/draw';
+import { critic, improving } from '../engine/better';
 import { Films } from '../engine/film';
 import { fontFile, fontsOf, type Fonts } from '../engine/fonts';
 import { writtenSince } from '../engine/since';
@@ -226,6 +227,7 @@ import { LiveApp, type PointedAt } from './live';
 import { handleScans } from './scan';
 import { ScanWay } from '../engine/scanway';
 import { peekAt } from './peek';
+import { handleExamples } from './examples';
 import type { Advice, Advised, Agent, Agents, Begin, Card, CardList, PartCards, Changes, CodePlace, Drawing, Learned, MadeBy, Nearby, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, QuickVersion, QuickWay, Start, Rule, Rules, SessionInfo, SessionState, Shape, Story, Note, TryRun, TryTest, Version } from '../shared/types';
 import { Proofs } from './proof';
 
@@ -301,11 +303,11 @@ const models = new Models(join(app.getAppPath(), 'models'), join(app.getPath('us
 const kept = new Keep(join(app.getPath('userData'), 'kept'));
 /** What the person likes, over all their projects. */
 const likes = new LikesShelf(join(app.getPath('userData'), 'likes.json'));
-const studio = new Studio(join(app.getPath('userData'), 'studio'), demo ? practiceDrawer() : drawer(query, cleanEnv(), models, kept), shotsOf, (d) => win?.webContents.send('drawing', d), async (project) => (await lettersOf(project)).families, (d, words) => likes.forWork({ about: likeKind(d.shape), project: d.project, words }), async () => {
+const studio = new Studio(join(app.getPath('userData'), 'studio'), demo ? practiceDrawer() : improving(drawer(query, cleanEnv(), models, kept), critic(query, app.getPath('temp'), cleanEnv())), shotsOf, (d) => win?.webContents.send('drawing', d), async (project) => (await lettersOf(project)).families, (d, words) => likes.forWork({ about: likeKind(d.shape), project: d.project, words }), async () => {
   const script = godotScript('play.mjs');
   // without Godot the looks of a game are drawn, like those of any app
   return !demo && await hasGodot(script) ? { make: godotEngine(script, (name, what) => models.placeOf(name, what)), jpeg: (png) => nativeImage.createFromBuffer(png).toJPEG(90) } : null;
-});
+}, undefined, (project) => examples.given(project));
 const open = new Map<string, Session>();
 
 /** The agent's own program. It comes with the SDK, so the person installs nothing extra, and it shares their sign-in. */
@@ -1340,6 +1342,7 @@ handle('promise-missed', (id: string, promise: string) => sessionOf(id).missed(S
 handle('promise-mine', (id: string, promise: unknown) => sessionOf(id).looked(String(promise)));
 const decisions = handleDecisions(handle, { sessions: () => store.sessions, known, notes, start: (project, words, title) => start(project, words, null, title), startAbout });
 handle('starting', () => starts.list());
+const examples = handleExamples(handle, { data: app.getPath('userData'), starts: () => starts?.list() ?? [], tell: (now) => win?.webContents.send('examples', now) });
 handle('starting-begin', (words: string, board?: string) => fromBoard(board, (given) => starts.begin(words, given)));
 handle('starting-board', (id: string, words: string) => { const key = starts.get(id).board?.key; if (key) fromBoard(key, (given) => { starts.board(id, words, given!); return id; }); });
 handle('starting-choose', (id: string, choice: string, answer: string | null) => starts.choose(id, String(choice), answer));
@@ -1403,7 +1406,7 @@ handle('starting-build', async (id: string, card: number) => {
   starts.started(id, card, session);
   return session;
 });
-handle('starting-drop', (id: string) => starts.drop(id));
+handle('starting-drop', (id: string) => { starts.drop(id); examples.tidy(); });
 handle('settings', (project: string) => readSettings(known(project)));
 handle('settings-save', async (project: string, rules: Rules, stamp: string) => {
   await saveRules(mayChange(project), rules, stamp);
@@ -2361,7 +2364,7 @@ function run(): Promise<void> {
       learn: demo ? practiceLearner() : learner(query, notes, steamReviews(), cleanEnv()),
       think: demo ? practiceThinker() : thinker(query, notes, cleanEnv()),
       maker: keepingLines(demo ? practiceMaker() : maker(ownCairvio, always, ownPackages)),
-      draw: { make: (project, words) => studio.make(project, 'screen', words, 'The first screen'), others: (id, words) => studio.others(id, words), change: (id, version, words) => studio.again(id, version, words, false), halt: (id) => studio.halt(id), get: (id) => studio.get(id), html: (id, version) => studio.html(id, version), beside: async (id, name) => ({ bytes: (await studio.kept(id, name)).bytes, scene: studio.sceneOf(id, name) }) },
+      draw: { make: (project, words) => studio.make(project, 'screen', words, 'The first screen'), others: (id, words) => studio.others(id, words), change: (id, version, words) => studio.again(id, version, words, false), halt: (id) => studio.halt(id), better: (id, version, words) => studio.better(id, version, words), rest: (id) => studio.rest(id), get: (id) => studio.get(id), html: (id, version) => studio.html(id, version), beside: async (id, name) => ({ bytes: (await studio.kept(id, name)).bytes, scene: studio.sceneOf(id, name) }) },
       likes: { picked: took, turnedDown: (d, why) => likes.turnedDown(d, why) },
       place: (path, place) => setPlace(ownProgram, path, demo ? { ...place, cards: 'cairvio' } : place),
       made: async (path) => { await thrownAway.open(path); },
@@ -2384,6 +2387,7 @@ function run(): Promise<void> {
     for (const s of store.sessions) if (s.beside && existsSync(besideOf(s.beside.folder))) void rm(besideOf(s.beside.folder), { recursive: true, force: true }).catch(() => undefined);
     // a session can have stopped or gone while the program was closed
     starts.standing(worth!.copying);
+    examples.tidy();
     // Sessions that wait for the plan to open again keep their alarm, and a session cut off by closing the program says so.
     for (const s of store.sessions) if (s.wakeAt || s.state === 'working') sessionOf(s.id);
     const stills = new Stills((id, version) => studio.file(id, version), stillOf, (scene) => models.has(readScene(scene)));

@@ -5,7 +5,8 @@ import { extname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { asksFor, yesTo } from './confirming';
 import { forCodex } from './plugins';
-import type { Model } from '../shared/types';
+import { isEffort } from '../shared/agents';
+import type { Effort, Model } from '../shared/types';
 import type { ModelInfo, Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { OneShot } from './reader';
 import type { AgentQuery } from './session';
@@ -157,6 +158,7 @@ export function codex(find: () => Program, guarded: (project: string) => boolean
       cancelAsyncMessage: async (id: string) => session.back(id),
       setPermissionMode: async (mode: string) => { session.next = { ...session.next, ...FROM_NOW[mode === 'auto' ? 'auto' : 'default'] }; return undefined; },
       setModel: async (model?: string) => { const to = model ?? await session.own(); session.next = { ...session.next, ...(to ? { model: to } : {}) }; },
+      setEffort: async (effort?: Effort) => { const to = effort ?? await session.ownEffort(); session.next = { ...session.next, ...(to ? { effort: to } : {}) }; },
       supportedModels: () => session.models(),
     });
   };
@@ -272,6 +274,7 @@ class Run {
     ]);
     return set?.config?.model ?? all?.data?.find((m) => m.isDefault)?.model;
   }
+  async ownEffort(): Promise<string | undefined> { return (await this.server?.ask<{ config?: { model_reasoning_effort?: string | null } }>('config/read', { cwd: this.options.cwd ?? null, excludeOrigins: true }).catch(() => undefined))?.config?.model_reasoning_effort ?? undefined; }
 
   private async play() {
     const { cwd, resume, abortController } = this.options;
@@ -298,7 +301,7 @@ class Run {
     const more = typeof this.options.systemPrompt === 'object' && 'append' in this.options.systemPrompt ? this.options.systemPrompt.append : undefined;
     const theirs = more ? (await server.ask<{ config?: { developer_instructions?: string | null } }>('config/read', { cwd: cwd ?? null, excludeOrigins: true }).catch(() => undefined))?.config?.developer_instructions : undefined;
     const { thread, model } = await server.ask<{ thread: { id: string }; model: string }>(resume ? 'thread/resume' : 'thread/start', { cwd, ...(this.options.persistSession === false ? READS : this.options.permissionMode === 'auto' ? FREE : ASKS), ...(wants ? { model: wants } : {}), ...(Object.keys(tools).length ? { config: tools } : {}), ...(more ? { developerInstructions: [theirs, more].filter(Boolean).join('\n\n') } : {}), ...(resume ? { threadId: resume, excludeTurns: true } : {}) });
-    this.thread = thread.id;
+    this.thread = thread.id; if (this.options.effort) this.next.effort = this.options.effort;
     this.give({ type: 'system', subtype: 'init', uuid: `codex-${++this.said}`, session_id: thread.id, model, apiKeySource: account.account?.type === 'chatgpt' ? 'oauth' : account.account ? 'user' : 'none' });
     for await (const m of prompt) await this.send(toCodex(typeof m.message.content === 'string' ? m.message.content : words(m.message.content)), m);
     // no more words are coming, but what it is doing now may still finish
@@ -478,11 +481,11 @@ async function once<T>(program: Program, env: NodeJS.ProcessEnv, run: (s: Server
 export const codexHistory = (find: () => Program, env: NodeJS.ProcessEnv) => async (id: string) =>
   once(find(), env, async (s) => linesOf((await s.ask<{ thread: { turns: Turn[] } }>('thread/read', { threadId: id, includeTurns: true })).thread.turns));
 
-type ModelList = { data: { model: string; displayName: string; description: string; hidden: boolean }[] };
-const offered = (r?: ModelList): ModelInfo[] => (r?.data ?? []).filter((m) => !m.hidden).map((m) => ({ value: m.model, displayName: m.displayName, description: m.description }));
+type ModelList = { data: { model: string; displayName: string; description: string; hidden: boolean; supportedReasoningEfforts?: { reasoningEffort: string }[] }[] };
+const offered = (r?: ModelList): ModelInfo[] => (r?.data ?? []).filter((m) => !m.hidden).map((m) => { const levels = (m.supportedReasoningEfforts ?? []).map((e) => e.reasoningEffort).filter(isEffort); return { value: m.model, displayName: m.displayName, description: m.description, ...(levels.length ? { supportedEffortLevels: levels } : {}) }; });
 /** The models it offers, also before its first session. */
 export const codexModels = (find: () => Program, env: NodeJS.ProcessEnv): Promise<Model[]> =>
-  once(find(), env, async (s) => offered(await s.ask<ModelList>('model/list', {})).map((m) => ({ value: m.value, name: m.displayName, about: m.description })));
+  once(find(), env, async (s) => offered(await s.ask<ModelList>('model/list', {})).map((m) => ({ value: m.value, name: m.displayName, about: m.description, ...(m.supportedEffortLevels?.length ? { efforts: m.supportedEffortLevels } : {}) })));
 
 /** When the plan opens again, if it is used up now. */
 export const codexFull = (find: () => Program, env: NodeJS.ProcessEnv): Promise<number | null> =>

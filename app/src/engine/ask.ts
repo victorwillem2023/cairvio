@@ -1,4 +1,6 @@
 import type { Asks, Choice, Question } from '../shared/types';
+import { actionsFrom, stripActions } from './actions';
+export { ACTIONS_HINT, runReplyAction, stripActions } from './actions';
 
 const plain = (s: string) => s.replace(/[*_`]/g, '').replace(/^>\s?/gm, '').trim();
 
@@ -7,6 +9,8 @@ const plain = (s: string) => s.replace(/[*_`]/g, '').replace(/^>\s?/gm, '').trim
  * without it, a closing question counts. The buttons only ever send words the person could have typed.
  */
 export function askFrom(text: string, id: string): Question | null {
+  const dynamic = actionsFrom(text, id);
+  if (dynamic) return dynamic;
   const clean = plain(text);
   const at = clean.toLowerCase().lastIndexOf('needed from you:');
   if (at < 0) {
@@ -15,8 +19,9 @@ export function askFrom(text: string, id: string): Question | null {
     // another question before it needs words as well, so no button answers them both
     const more = /^\s*\d[.)].*\?\s*$/m.test(clean) || clean.split('\n').filter(Boolean).slice(-3).join(' ').slice(0, -1).includes('? ');
     const choices = approvals(title.toLowerCase()).filter((c) => !more || c.key !== 'yes');
+    const arch = choices.length ? [] : archProposal(clean);
     // "Reply "commit" to go ahead." asks as well, without a question mark
-    return last.endsWith('?') || (/^(?:just |please |then )*(?:say|reply|type|answer)\b/i.test(title) && choices.length) ? { kind: 'reply', id, title, choices } : null;
+    return last.endsWith('?') || arch.length || (/^(?:just |please |then )*(?:say|reply|type|answer)\b/i.test(title) && choices.length) ? { kind: 'reply', id, title, choices: choices.length ? choices : arch } : null;
   }
   const rest = clean.slice(at + 'needed from you:'.length).trim();
   const raw = ownLines(clean.slice(at + 'needed from you:'.length)), lines = raw.map((l) => l.trim());
@@ -39,7 +44,8 @@ export function askFrom(text: string, id: string): Question | null {
     return { kind: 'reply', id, title, choices, ...(whole ? { whole: true as const } : {}) };
   }
   const each = open || beside ? questionsIn(raw) : [];
-  return { kind: 'reply', id, title: open && each.length > 1 && !intro ? `${each.length} things need your answer` : title[0]!.toUpperCase() + title.slice(1), choices: yes, ...(each.length > 1 ? { each } : {}) };
+  const extra = yes.length || each.length > 1 ? [] : [...archProposal(clean), ...nextSteps(rest)];
+  return { kind: 'reply', id, title: open && each.length > 1 && !intro ? `${each.length} things need your answer` : title[0]!.toUpperCase() + title.slice(1), choices: yes.length ? yes : extra, ...(each.length > 1 ? { each } : {}) };
 }
 
 /** The lines, with numbers that stand deeper joined to the question above them: those are its options, and no questions. */
@@ -110,8 +116,9 @@ export function asksPlan(q: Question | null, said: string, before: string[] = []
 
 /** The text without its closing "Needed from you:" part, which stands above the chat as the question. */
 export function withoutAsk(text: string): string {
-  const at = [...text.matchAll(/^[>*_\s]*needed from you\b/gim)].at(-1);
-  return at ? text.slice(0, at.index).replace(/[>\s]+$/, '') : text;
+  const clean = stripActions(text);
+  const at = [...clean.matchAll(/^[>*_\s]*needed from you\b/gim)].at(-1);
+  return at ? clean.slice(0, at.index).replace(/[>\s]+$/, '') : clean;
 }
 
 const POLITE = String.raw`(?:(?:now|also|then|just|please|go ahead and)\s+)*`;
@@ -146,6 +153,24 @@ function words(ask: string): Set<string> {
     const bare = /^ (?:with )?(done|push|yes|go)\b/.exec(from)?.[1];
     if (bare) out.add(bare);
   }
+  return out;
+}
+
+/** Owner-only Cairvio confirmations that should be a button right in Cairvio instead of a terminal command. */
+function archProposal(clean: string): Choice[] {
+  const n = /\barch\b[^\n]*--approve\s+(\d+)\b/i.exec(clean)?.[1] ?? (/\bterminal\b/i.test(clean) && /\bapprove\b/i.test(clean) ? /\bproposal\s+(\d+)\b/i.exec(clean)?.[1] : undefined);
+  if (n) return [{ key: `arch-approve:${n}`, label: `Approve Proposal ${n}`, main: true }];
+  if (/--ok-loosened\b/i.test(clean)) return [{ key: 'ok-loosened', label: 'Accept looser rules', main: true }];
+  return [];
+}
+/** Offers to commit/push (or open a PR) and/or start a named card in its own separate session. */
+function nextSteps(rest: string): Choice[] {
+  const out: Choice[] = [];
+  if (/\b(?:whether you (?:would like|want) (?:me )?to|would you like (?:me )?to)\s+commit\b/i.test(rest) && !/\b(?:before|until|not|don['’]?t)\s+(?:you\s+|i\s+)?commit/i.test(rest)) {
+    out.push({ key: 'commit-push', label: 'Commit and push', main: true });
+  }
+  const card = /\b(?:start(?:ing)?(?:\s+working)?\s+on|work(?:ing)?\s+on|begin)\s+card\s*#?(\d+)\b/i.exec(rest)?.[1];
+  if (card) out.push({ key: `start-card:${card}`, label: `Start card #${card}` });
   return out;
 }
 

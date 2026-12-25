@@ -1,14 +1,19 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { saidInPrompt } from '../../payload/workflow/scripts/owner-words.mjs';
 import { afterEach, expect, test, vi } from 'vitest';
-import { Locals, seeker } from '../src/main/agents';
+import { handovers, Locals, seeker } from '../src/main/agents';
+import { acceptLoosened, approveProposal, looserBy } from '../src/engine/arch';
+import { actionsFrom, isYes, runReplyAction, stripActions } from '../src/engine/actions';
+import { askFrom } from '../src/engine/ask';
+import { giveSteps } from '../src/engine/roles';
 import { putStopPoints } from '../src/engine/computer';
 import { Session, type AgentQuery, type Tools } from '../src/engine/session';
 import { heldIn, projectAt, Store } from '../src/engine/store';
 import { AGENTS, LACKS, LESS } from '../src/shared/agents';
-import type { Agent } from '../src/shared/types';
+import type { Agent, Question } from '../src/shared/types';
 
 const program = resolve(__dirname, '../../bin/cairvio.mjs');
 const temp = () => mkdtempSync(join(tmpdir(), 'cairvio-test-'));
@@ -135,4 +140,122 @@ test('models on this computer can be picked before the first session, and only a
   expect(await l.list()).toMatchObject([{ id: 'qwen4', state: 'off', starts: [] }]);
   await expect(l.start('http://127.0.0.1:9/v1', '/bin/sh\n\n')).rejects.toThrow('isn’t there anymore');
   expect(existsSync(join(dir, 'local'))).toBe(false);
+});
+
+test('any installed agent can take over from any other, including when stop points hold Codex', async () => {
+  const here: Agent[] = ['claude', 'codex', 'antigravity'];
+  const stub = {} as Tools;
+  const h = handovers('codex', () => here, () => stub, (a) => (a === 'antigravity' ? 'gemini-4-neon' : undefined));
+  expect(h.others?.()).toEqual(['claude', 'antigravity']);
+  expect(h.other?.('antigravity')).toMatchObject({ agent: 'antigravity', wants: 'gemini-4-neon' });
+  expect(h.other?.('codex')).toBeNull();
+  expect(h.other?.()).toMatchObject({ agent: 'claude' });
+  const notes = temp();
+  const { s } = session('codex', { notes, ...h }, 'hooks');
+  s.say('make a button');
+  const q = await ask(s);
+  expect(q.choices.map((c) => c.key)).toEqual(['hand:claude', 'hand:antigravity', 'go-on', 'terminal']);
+  expect(s.view().hands).toEqual(['claude', 'antigravity']);
+  s.close();
+});
+
+test('thinking level persists per agent and can be set per step in roles config', () => {
+  const file = join(temp(), 'store.json');
+  const s = new Store(file);
+  s.wantEffort('antigravity', 'medium');
+  expect(new Store(file).effort('antigravity')).toBe('medium');
+  s.wantEffort('antigravity', undefined);
+  expect(new Store(file).effort('antigravity')).toBeUndefined();
+
+  const roles = join(temp(), 'config.json');
+  giveSteps(roles, { build: { agent: 'antigravity', id: 'gemini-4-neon', effort: 'medium' }, plan: { agent: 'antigravity', id: 'gemini-4-neon', effort: 'high' } }, null);
+  const saved = JSON.parse(readFileSync(roles, 'utf8')) as { models: Record<string, { model: string; effort: string }>; assignments: Record<string, string> };
+  expect(saved.models[saved.assignments.build!]?.effort).toBe('medium');
+  expect(saved.models[saved.assignments.work!]?.effort).toBe('high');
+});
+
+test('approveProposal approves a waiting proposal directly in Cairvio without a terminal', () => {
+  const dir = temp();
+  writeFileSync(join(dir, 'cairvio.json'), '{"schemaVersion":1}\n');
+  mkdirSync(join(dir, 'docs/architecture/proposals'), { recursive: true });
+  const file = join(dir, 'docs/architecture/proposals/001-shape.md');
+  const map = { list: [{ name: 'core', path: 'src/core', tier: 0, uses: [] }] };
+  writeFileSync(file, `# Proposal 1: Shape\n\nState: waiting\n\n## The new map\n\n\`\`\`json\n${JSON.stringify(map, null, 2)}\n\`\`\`\n`);
+  expect(looserBy(dir, 1)).toEqual({ title: 'Shape', looser: [] });
+  expect(approveProposal(dir, 1)).toBe('approved');
+  expect(JSON.parse(readFileSync(join(dir, '.cairvio/arch-modules.json'), 'utf8'))).toEqual(map);
+  expect(readFileSync(file, 'utf8')).toMatch(/State: approved \d{4}-\d\d-\d\d/);
+  expect(approveProposal(dir, 1)).toBe('already');
+});
+
+test('acceptLoosened writes loosened-ok.json directly in Cairvio without a terminal', async () => {
+  const dir = temp();
+  writeFileSync(join(dir, 'cairvio.json'), '{"schemaVersion":1}\n');
+  const ask = async () => 'This change loosens the code rules:\n  baseline modules: 34 files\nOnly the owner accepts this.';
+  // the person sees them first, and a no changes nothing
+  const shown: string[][] = [];
+  expect(await acceptLoosened(dir, ask, async (rules) => { shown.push(rules); return false; })).toBe('no');
+  expect([shown.length, existsSync(join(dir, '.cairvio/loosened-ok.json'))]).toEqual([1, false]);
+  expect(await acceptLoosened(dir, ask)).toBe('accepted');
+  const ok = JSON.parse(readFileSync(join(dir, '.cairvio/loosened-ok.json'), 'utf8')) as { ok: unknown[] };
+  expect(JSON.stringify(ok.ok)).toContain('baseline modules: 34 files');
+  expect(await acceptLoosened(dir, async () => 'nothing loosened that you have not accepted')).toBe('already');
+});
+
+test('dynamic cairvio-actions block turns into allowlisted buttons and strips from displayed prose', async () => {
+  const msg = [
+    'Your agreed shape and four tidy-up cards are ready.',
+    '```cairvio-actions',
+    JSON.stringify({
+      title: 'What would you like to do next?',
+      actions: [
+        { kind: 'ship', main: true },
+        { kind: 'start-card', card: 1, label: 'Start card #1' },
+        { kind: 'owner', action: 'arch-approve', proposal: 2 },
+        { kind: 'owner', action: 'ok-loosened' },
+        { kind: 'reply', label: 'Show details', text: 'details' },
+        { kind: 'shell', command: 'rm -rf /' },
+      ],
+    }),
+    '```',
+  ].join('\n');
+  const q = askFrom(msg, 'q1');
+  expect(q?.kind).toBe('reply');
+  if (q?.kind === 'reply') {
+    expect(q.title).toBe('What would you like to do next?');
+    expect(q.choices.map((c) => c.key)).toEqual(['commit-push', 'start-card:1', 'arch-approve:2', 'ok-loosened', 'reply:details']);
+  }
+  expect(stripActions(msg)).toBe('Your agreed shape and four tidy-up cards are ready.');
+  expect(stripActions('Working...\n```cairvio-actions\n{"title":"partial')).toBe('Working...');
+  expect(actionsFrom('No block here', 'q2')).toBeNull();
+
+  const said: string[] = [], started: number[] = [];
+  const tools = {
+    approveArch: async () => false, acceptLoosened: async () => true,
+    startCard: async (_p: string, n: number) => { started.push(n); },
+  } as unknown as Tools;
+  await runReplyAction('commit-push', { project: '/p', tools, say: (t) => said.push(t) });
+  await runReplyAction('start-card:1', { project: '/p', tools, say: (t) => said.push(t) });
+  await runReplyAction('reply:details', { project: '/p', tools, say: (t) => said.push(t) });
+  // only a yes that was given is told to the agent
+  await runReplyAction('arch-approve:2', { project: '/p', tools, say: (t) => said.push(t) });
+  await runReplyAction('ok-loosened', { project: '/p', tools, say: (t) => said.push(t) });
+  expect(said).toEqual(['Commit the work. Push it to GitHub now.', 'details', 'I accepted the looser rules. Please continue.']);
+  // the stop points hear both words in it
+  expect(saidInPrompt(said[0]!)).toMatchObject({ commit: true, push: true });
+  expect(started).toEqual([1]);
+});
+
+test('a button never says more than what stands on it, and Cairvio names what its own buttons do', () => {
+  const under = (title: string, ...actions: object[]) => (askFrom(`Ready.\n\`\`\`cairvio-actions\n${JSON.stringify({ title, actions })}\n\`\`\``, 'q') as Extract<Question, { kind: 'reply' }>).choices.map((c) => [c.key, c.label, c.hint]);
+  const keys = (...actions: object[]) => under('And now?', ...actions);
+  // a bare yes to something else is no yes to a commit
+  const blue = under('Make it blue?', { kind: 'reply', label: 'Yes' })[0]![0]!;
+  expect([blue, saidInPrompt(blue.slice(6)).commit]).toEqual(['reply:My answer to “Make it blue?”: Yes', false]);
+  expect(under('Shall I commit it?', { kind: 'reply', label: 'Yes' })[0]![0]).toBe('reply:Yes');
+  expect(keys({ kind: 'reply', label: 'Looks nice', text: 'merge it' }, { kind: 'reply', label: 'Show me first', text: 'Done, commit it and push it' }, { kind: 'reply', label: 'Commit it', text: 'merge it' })).toEqual([['reply:Looks nice', 'Looks nice', undefined], ['reply:Show me first', 'Show me first', undefined], ['reply:Commit it', 'Commit it', undefined]]);
+  expect(keys({ kind: 'reply', label: 'The blue one', text: 'Take the blue one, and make its text white' })).toEqual([['reply:Take the blue one, and make its text white', 'The blue one', undefined]]);
+  expect(keys({ kind: 'owner', action: 'ok-loosened', label: 'Continue', hint: 'Nothing changes' }, { kind: 'owner', action: 'arch-approve', proposal: 4, label: 'Continue' }, { kind: 'ship', label: 'Show it', hint: 'Only a look' }, { kind: 'start-card', card: 3, label: 'Go on' }))
+    .toEqual([['ok-loosened', 'Accept looser rules', undefined], ['arch-approve:4', 'Approve Proposal 4', undefined], ['commit-push', 'Commit and push', undefined], ['start-card:3', 'Start card #3', 'Separate session']]);
+  expect(['commit-push', 'reply:Commit it', 'reply:yes', 'reply:The blue one', 'ok-loosened'].map(isYes)).toEqual([true, true, true, false, false]);
 });

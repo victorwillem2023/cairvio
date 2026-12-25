@@ -546,6 +546,12 @@ describe('the question at the end of a turn', () => {
       'Does this look broken on your phone too?', 'Which approval screen do you mean?', 'Who approves a new rider?', '1. Which colour should late rides get?\n2. Shall I go ahead?', 'Shall I build it? Or do you want me to draw it first?',
     ]) expect([ask, keys(ask) ?? []]).toEqual([ask, []]);
   });
+  it('offers buttons to approve an architecture proposal or accept looser rules right in Cairvio', () => {
+    expect(keys('Please run this command in the project folder:\n`cairvio arch --approve 1`\n\nNeeded from you: let me know once you have run that command.')).toEqual(['arch-approve:1']);
+    expect(keys('Needed from you: read Proposal 2 and approve or decline it in your terminal.')).toEqual(['arch-approve:2']);
+    expect(keys('Cairvio asks you to confirm that once in your own terminal:\n`cairvio gate --ok-loosened`\n\nNeeded from you: run that confirmation in your terminal when ready.')).toEqual(['ok-loosened']);
+    expect(keys('Needed from you: tell me whether you would like to commit these architecture updates first, or start working on card #1 (moving the existing files into their new module folders).')).toEqual(['commit-push', 'start-card:1']);
+  });
   it('sends the word a commit or a push waits for, never a bare yes', () => {
     expect(keys('Do you want me to commit this change to the ring?')).toEqual(['done']);
     expect(keys('I haven’t committed anything to the project’s history yet. Want me to commit the coin game to this project?')).toEqual(['done']);
@@ -746,7 +752,7 @@ describe('when it can’t go on by itself', () => {
     s.say('/work 3');
     await until(s, (v) => v.question?.kind === 'trouble');
     const first = s.info.agentId!;
-    await press(s, 'hand');
+    await press(s, 'hand:codex');
     await until(s, (v) => v.question?.kind === 'reply');
     expect(sent).toHaveLength(1);
     expect(s.info).toMatchObject({ agent: 'codex', earlier: [{ agent: 'claude', agentId: first }] });
@@ -766,11 +772,36 @@ describe('when it can’t go on by itself', () => {
     s.say('/work 1');
     expect(s.view().hands).toBeUndefined();
     await until(s, (v) => v.question?.kind === 'reply');
-    expect(s.view().hands).toBe('codex');
+    expect(s.view().hands).toEqual(['codex']);
     s.giveOver();
     await vi.waitFor(() => expect(heard).toHaveLength(1));
     expect(s.info.agent).toBe('codex');
     await until(s, (v) => v.question?.kind === 'reply');
+    s.close();
+  });
+
+  it('offers every other installed agent when handing over, including Antigravity', async () => {
+    const notes = mkdtempSync(join(tmpdir(), 'cairvio-test-'));
+    const heardBy: { agent: string; text: string }[] = [];
+    const makeTools = (agent: 'codex' | 'antigravity'): Tools => ({
+      query: ({ prompt, options }) => practice(0)({ prompt: (async function* () { for await (const m of prompt) { heardBy.push({ agent, text: String(m.message.content) }); yield m; } })(), options: { ...options } }),
+      history: async () => [], signIn: practiceSignIn, changed: () => {}, notes,
+    });
+    const map = { codex: makeTools('codex'), antigravity: makeTools('antigravity') };
+    const { s } = begin({ card: 3 }, {
+      notes,
+      others: () => ['codex', 'antigravity'],
+      other: (want) => { const a = want === 'antigravity' ? 'antigravity' : 'codex'; return { agent: a, tools: map[a], wants: a === 'antigravity' ? 'gemini-4-neon' : 'gpt-y' }; },
+    });
+    s.say('/work 3');
+    await until(s, (v) => v.question?.kind === 'trouble');
+    expect(s.view().hands).toEqual(['codex', 'antigravity']);
+    expect(s.view().question?.choices.map((c) => c.key)).toContain('hand:antigravity');
+    expect(() => s.giveOver('pi')).toThrow(/computer/);
+    await press(s, 'hand:antigravity');
+    await until(s, (v) => v.question?.kind === 'reply');
+    expect(s.info).toMatchObject({ agent: 'antigravity', wants: 'gemini-4-neon' });
+    expect(heardBy).toMatchObject([{ agent: 'antigravity', text: expect.stringContaining('where Claude stopped') }]);
     s.close();
   });
 

@@ -60,8 +60,8 @@ export class Pulls extends Part {
   named(q: Question): Question {
     if (q.kind !== 'reply' || !this.through) return q;
     const label = this.info.pull && this.info.pull.state !== 'merged' && this.info.pull.state !== 'closed' ? 'Done, put it in the pull request' : 'Done, open a pull request';
-    return { ...q, choices: q.choices.map((c) => (c.key === 'done' ? { ...c, label } : c)) };
+    return { ...q, choices: q.choices.map((c) => (c.key === 'done' || c.key === 'commit-push' ? { ...c, label } : c)) };
   }
   /** What that button says. */
-  yes(key: string): string | null { return key === 'done' && this.through ? PULL_IT : null; }
+  yes(key: string): string | null { return (key === 'done' || key === 'commit-push') && this.through ? PULL_IT : null; }
 }

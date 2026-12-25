@@ -8,13 +8,13 @@ import { basename, delimiter, dirname, extname, isAbsolute, join, relative, reso
 import { fileURLToPath } from 'node:url';
 import { getSessionMessages, query as askClaude } from '@anthropic-ai/claude-agent-sdk';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, shell, type IpcMainInvokeEvent } from 'electron';
+import { acceptLoosened } from '../engine/arch';
 import { askAdvice } from '../engine/advice';
 import { ask, askings, before, drawn, extras, who } from '../engine/asking';
 import { lookAtExtra, switchExtra } from '../engine/extras';
 import { advise, listInUse, presetsFor } from '../engine/presets';
 import { giveSteps, hasOwnList, keepList, markReady, ownSetups, pickable, useSetup } from '../engine/roles';
-import { STEPS } from '../shared/agents';
-import { modelName } from '../shared/agents';
+import { AGENTS, isEffort, modelName, STEPS } from '../shared/agents';
 import { alsoIn } from '../engine/also';
 import { buttonSaid } from '../shared/plain';
 import { addressOf, answers, listens, localAddress, serve } from '../engine/live';
@@ -34,8 +34,7 @@ import { folderOf, git, mainOf, nameOf, namesIn, readChanges, readPatch, readWho
 import { listDocs, movedSince, readDoc } from '../engine/docs';
 import { askHealth, rebuildCard, rebuildOf, STARTS, worse } from '../engine/health';
 import { choices } from '../engine/intent';
-import { AGENTS } from '../shared/agents';
-import { isNewer, Locals, newerAgents, seeker } from './agents';
+import { handovers, isNewer, Locals, newerAgents, seeker } from './agents';
 import { arrived, forApp } from '../engine/legs';
 import { groupsOf, linkedRepos, newer } from '../engine/linked';
 import { nearby, rootsHere, samePlace } from '../engine/nearby';
@@ -152,6 +151,7 @@ import { lookAtSwitch, switchOn } from '../engine/switchon';
 import { repair, unlink } from '../engine/unlink';
 import { CONCEPT, declareDrawings, DRAWING, film, photograph, serveDrawings, SHELF, shotsOf, stillOf, photographReel, isFilming, reelFrames } from './easel';
 import { handleAllow } from './allow';
+import { accept, approve } from './looser';
 import { alone, cantStart, mayNotice } from './alone';
 import { handleBackup } from './backup';
 import { handleBin } from './bin';
@@ -439,12 +439,19 @@ const tools: Tools = {
     },
     left: async (project, c) => leftIn(project, c, await folderOf(project, c.topic).catch(() => null)),
     loose: async (project, topic) => { const folder = await folderOf(project, topic); return folder ? looseIn(folder, askCairvio) : null; },
-    // Cairvio takes a yes to looser rules only from someone who types it, so that no agent can give it
-    type: async (project, topic) => { const folder = await folderOf(project, topic); if (!folder) return; if (demo) void askCairvio(folder, ['practice-yes'], 1); else terminalWith(folder, [...inTerminal(), 'gate', '--ok-loosened']); },
+    // Cairvio takes a yes to looser rules only from the owner's click here, never from an agent
+    type: async (project, topic) => { const folder = await folderOf(project, topic); if (!folder) return; if (demo) void askCairvio(folder, ['practice-yes'], 1); else await acceptLoosened(folder, askCairvio); },
     yes: (project, host) => allowShelf.keep(project, { yes: [...new Set([...(allowShelf.get(project).yes ?? []), host])] }),
   },
   shelve: (session, id, src) => shelf.keep(session, id, src),
   around,
+  approveArch: async (project, n) => { const yes = demo || await approve(win, mayChange(project), n); measured.delete(project); return yes; },
+  acceptLoosened: async (project, topic) => demo || accept(win, (topic && await folderOf(project, topic)) || mayChange(project), askCairvio),
+  startCard: async (project, n) => {
+    const list = await cardsOf(project), card = list.ok ? list.cards.find((c) => c.number === n) : undefined;
+    begin(card ? { project, card } : { project, text: `/work ${n}`, title: `Card #${n}` });
+    sendNews();
+  },
   quiet: {
     has: (project, spot) => !worse(spot, store.aside(project, `card in ${spot.part}`)),
     keep: (project, spot) => store.setAside(project, `card in ${spot.part}`, spot),
@@ -497,7 +504,7 @@ function toolsFor(agent: Agent = 'claude'): Tools {
   const known = madeTools.get(agent);
   if (known || !isNewer(agent)) return known ?? tools;
   const made: Tools = {
-    ...codexTools, ...(demo ? {} : others.of(agent)),
+    ...codexTools, ...(demo ? {} : others.of(agent)), ...hand(agent),
     models: { list: () => modelsOf(agent), keep: (all) => store.keepModels(agent, all) },
     hold: () => holdOn(agent),
   };
@@ -508,8 +515,8 @@ function toolsFor(agent: Agent = 'claude'): Tools {
 const holdOn = async (agent: Agent) => demo || (await putStopPoints(ownCairvio, [agent])).length > 0;
 const seek = seeker();
 const locals = new Locals(join(app.getPath('userData'), 'local'), cleanEnv);
-tools.other = () => (agents().here.includes('codex') ? { agent: 'codex', tools: codexTools, wants: store.wants('codex') } : null);
-codexTools.other = () => ({ agent: 'claude', tools, wants: store.wants('claude') });
+const hand = (self: Agent) => handovers(self, () => agents().here, toolsFor, (a) => store.wants(a), (a) => store.effort(a));
+Object.assign(tools, hand('claude')); Object.assign(codexTools, hand('codex'));
 /** The two that every project gets its stop points for. The others only where the person says they use them. */
 const always = () => agents().here.filter((a) => !isNewer(a));
 /** What it offered in its last session, and the models on this computer it knows. */
@@ -518,7 +525,7 @@ const agents = (): Agents => {
   const missing = demo ? [] : seek.missing(Boolean(findCodex()));
   const here = AGENTS.filter((a) => !missing.some((m) => m.agent === a));
   const of = <T>(read: (a: Agent) => T) => Object.fromEntries(here.map((a) => [a, read(a)])) as Partial<Record<Agent, NonNullable<T>>>;
-  return { here, missing, pick: here.includes(store.agent) ? store.agent : 'claude', asks: store.asks, models: of(modelsOf), wants: of((a) => store.wants(a)) };
+  return { here, missing, pick: here.includes(store.agent) ? store.agent : 'claude', asks: store.asks, models: of(modelsOf), wants: of((a) => store.wants(a)), efforts: of((a) => store.effort(a)) };
 };
 
 /** A notice on the desktop when a session needs the person and they are looking at something else. A click opens that session. */
@@ -621,8 +628,8 @@ function add(project: string, title: string, card: Card | null, id: string = ran
     id, project: known(project), title,
     ...(pick === 'claude' ? {} : { agent: pick }), ...(card ? { card: card.number } : {}), ...(beside ? { beside } : {}), state: 'quiet', stages: [], updated: Date.now(),
   };
-  const wants = store.wants(info.agent ?? 'claude');
-  if (wants) info.wants = wants;
+  const wants = store.wants(info.agent ?? 'claude'), effort = store.effort(info.agent ?? 'claude');
+  if (wants) info.wants = wants; if (effort) info.effort = effort;
   store.addSession(info);
   return info;
 }
@@ -780,11 +787,13 @@ handle('hold-agent', async (which: Agent) => {
   return agents();
 });
 handle('use-model', async (id: string, model: string | null) => { const s = sessionOf(id); await s.useModel(model === null ? undefined : String(model)); store.save(); });
+handle('use-effort', async (id: string, effort: string | null) => { const s = sessionOf(id); await s.useEffort(isEffort(effort) ? effort : undefined); store.save(); });
 handle('use-part', (id: string, job: BuildJob, model: string | null) => { sessionOf(id).usePart(job, model === null ? undefined : String(model)); store.save(); });
-handle('hand-over', (id: string) => sessionOf(id).giveOver());
+handle('hand-over', (id: string, agent?: Agent) => sessionOf(id).giveOver(agent));
 handle('local', () => (demo ? practiceLocal.list() : locals.list()));
 handle('local-start', (url: string, start: string) => (demo ? practiceLocal.start() : locals.start(url, start)));
 handle('local-stop', (url: string) => (demo ? practiceLocal.stop() : locals.stop(url)));
+handle('want-effort', (which: Agent, effort: string | null) => { const agent = AGENTS.find((a) => a === which) ?? 'claude'; store.wantEffort(agent, isEffort(effort) ? effort : undefined); return agents(); });
 handle('want-model', (which: Agent, model: string | null) => {
   const agent = AGENTS.find((a) => a === which) ?? 'claude';
   const value = modelsOf(agent).find((m) => m.value === model)?.value;
@@ -876,8 +885,8 @@ handle('review-draw', async (project: string, id: string) => {
 handle('review-start', async (project: string, id: string, other?: boolean): Promise<string | null> => {
   const a = (await reviews(project)).find((r) => r.id === id);
   if (!a) throw Error('This is not up to date anymore. Open “What’s next” again.');
-  // Only the person can change the map, by typing yes in a terminal of their own. The window only opens it.
-  if (a.do === 'decide') { terminalWith(mayChange(project), [...inTerminal(), 'arch', '--approve', String(a.proposal)]); measured.delete(project); return null; }
+  // Only the person can change the map, by clicking here; never an agent.
+  if (a.do === 'decide') { if (!demo && a.proposal !== undefined) await approve(win, mayChange(project), a.proposal); measured.delete(project); return null; }
   const own = begunBy(a, other === true);
   const words = own?.words ?? STARTS[a.do as keyof typeof STARTS];
   const name = a.do === 'review-part' && a.id.includes('/') ? nameOf(a.id, await namesIn(project)) : a.id;
@@ -1432,16 +1441,17 @@ handle('settings-preset', async (project: string, id: string, said?: Plans) => {
   relist();
   return demo ? practiceAnswers.who : who(project, program);
 });
-handle('settings-give', (project: string, step: Job, to: { agent: Agent; id: string } | null) => {
+handle('settings-give', (project: string, step: Job, to: { agent: Agent; id: string; effort?: string | null } | null) => {
   known(project);
   if (!STEPS.some(([s]) => s === step)) throw Error('Cairvio doesn’t know this step.');
   const picked = to && canPick().find((m) => m.agent === to.agent && m.id === to.id);
   if (to && !picked) throw Error('Cairvio doesn’t know this model.');
+  const effort = to?.effort === null ? 'providerDefault' : isEffort(to?.effort) ? to.effort : undefined;
   if (demo) {
     const rest = practiceAnswers.who.filter((w) => w.step !== step);
-    return practiceAnswers.who = picked ? [...rest, { step, model: modelName(picked.id), id: picked.id, agent: picked.agent }] : rest;
+    return practiceAnswers.who = picked ? [...rest, { step, model: modelName(picked.id), id: picked.id, agent: picked.agent, ...(effort && effort !== 'providerDefault' ? { effort } : {}) }] : rest;
   }
-  giveSteps(rolesFile, { [step]: picked ? target(picked) : null }, sessionModel());
+  giveSteps(rolesFile, { [step]: picked ? { ...target(picked), ...(effort ? { effort } : {}) } : null }, sessionModel());
   reviewers.forget();
   relist();
   return who(project, program);

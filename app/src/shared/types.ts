@@ -742,7 +742,7 @@ export interface ToolAsk { what: 'use' | 'skill' | 'code' | 'have'; name: string
 export type SessionState = 'working' | 'needs-you' | 'waiting' | 'quiet';
 
 /** The programs that can do the work. A session keeps the one it started with. */
-export type Agent = 'claude' | 'codex' | 'opencode' | 'antigravity' | 'pi';
+export type Agent = 'claude' | 'codex' | 'opencode' | 'antigravity' | 'pi'; export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 /** What a script does that can't be undone. `unseen`: Cairvio couldn't read what it does. */
 export type Risk = 'deletes' | 'publishes' | 'sends' | 'data' | 'unseen';
@@ -802,6 +802,8 @@ export interface SessionInfo {
   legs?: Leg[];
   /** The model the person picked. Left out: what the agent takes itself. */
   wants?: string;
+  /** How hard it thinks, when the person picked that. */
+  effort?: Effort;
   /** They picked that model for this chat themselves, so the card is built on it too, unless they pick one for this card itself after that. */
   byHand?: true;
   /** The chat went on with the model that builds the card. `from`: what it had picked before, for what comes after the commit. */
@@ -904,7 +906,7 @@ export interface SessionInfo {
   updated: number;
 }
 
-export interface Model { value: string; name: string; about: string; /** The full name it stands for. */ full?: string }
+export interface Model { value: string; name: string; about: string; /** The full name it stands for. */ full?: string; efforts?: Effort[] }
 
 /** What was said last in a session, in short. `you`: only words the person typed themselves; `it`: how its last answer begins. */
 export interface LastWords { you?: string; it?: string }
@@ -992,8 +994,8 @@ export interface SessionView extends Omit<SessionInfo, 'parts'> {
   /** It asks before each step: the person chose that, or the agent gave no auto mode for this account or model. */
   asks?: 'chosen' | 'agent';
   models?: Model[];
-  /** The agent that can take it over now. */
-  hands?: Agent;
+  /** The agents that can take it over now. */
+  hands?: Agent[];
   /** The one that can check this change now. */
   other?: Reviewer;
   /** Work that is handed over and not committed yet. */
@@ -1154,7 +1156,7 @@ export interface Project {
 export interface Nearby { path: string; name: string; at: number }
 
 /** Which agents are on this computer, and the one the person picked last. */
-export interface Agents { here: Agent[]; pick: Agent; /** They ask before each step. */ asks: boolean; /** The models each one offered last, and the one the person picked. */ models: Partial<Record<Agent, Model[]>>; wants: Partial<Record<Agent, string>>; /** What can't be picked, and why: it isn't on this computer, or is too old for Cairvio. */ missing: { agent: Agent; why: 'gone' | 'old' }[] }
+export interface Agents { here: Agent[]; pick: Agent; /** They ask before each step. */ asks: boolean; /** The models each one offered last, and the one the person picked. */ models: Partial<Record<Agent, Model[]>>; wants: Partial<Record<Agent, string>>; efforts?: Partial<Record<Agent, Effort>>; /** What can't be picked, and why: it isn't on this computer, or is too old for Cairvio. */ missing: { agent: Agent; why: 'gone' | 'old' }[] }
 
 /** A model that runs on this computer. `held`: it was started here, so it can be stopped here too. */
 export interface Local {
@@ -1215,13 +1217,13 @@ export interface Api {
   /** The models on this computer, how they are doing, and turning one on or off. `start`: one of its `starts`. */
   local: { list(): Promise<Local[]>; start(url: string, start: string): Promise<Local[]>; stop(url: string): Promise<Local[]> };
   /** The model of an agent, for new work and the open sessions that didn't get one of their own; null is the one it takes itself. */
-  wantModel(agent: Agent, model: string | null): Promise<Agents>;
+  wantModel(agent: Agent, model: string | null): Promise<Agents>; wantEffort(agent: Agent, effort: Effort | null): Promise<Agents>;
   /** The model of one session, from its next step. */
-  useModel(id: string, model: string | null): Promise<void>;
+  useModel(id: string, model: string | null): Promise<void>; useEffort(id: string, effort: Effort | null): Promise<void>;
   /** Another model for one part of this card; null for what is in the list. */
   usePart(id: string, job: BuildJob, model: string | null): Promise<void>;
-  /** The other agent takes a session over, when the one at work rests. */
-  handOver(id: string): Promise<void>;
+  /** Another agent takes a session over, when the one at work rests. */
+  handOver(id: string, agent?: Agent): Promise<void>;
   cards(project: string): Promise<CardList>;
   /** Only on the board on this computer; gives the cards back with the new one. */
   addCard(project: string, card: NewCard): Promise<CardList>;
@@ -1578,7 +1580,7 @@ export interface Api {
     /** What can be picked for a step. */
     pickable(): Promise<Pickable[]>;
     /** Gives a step to a model, in all projects of the person; null is the model of the session. */
-    give(project: string, step: Job, to: { agent: Agent; id: string } | null): Promise<Who[]>;
+    give(project: string, step: Job, to: { agent: Agent; id: string; effort?: Effort | null } | null): Promise<Who[]>;
     /** The lists that fit what the person has. `phase`: when it isn't saved yet. */
     presets(project: string, plans?: Plans, phase?: Phase): Promise<ReadyLists>;
     /** Fills in the list with one of them. */

@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { EFFORT_RANK, effectiveConfig, validate } from '../../../payload/workflow/tools/lib/modelconfig.mjs';
 import { agentOf } from '../../../payload/workflow/tools/lib/modelroute.mjs';
 import { modelName as named } from '../shared/agents';
-import type { Agent, Model, Pickable, ReadyList, Job } from '../shared/types';
+import type { Agent, Effort, Model, Pickable, ReadyList, Job } from '../shared/types';
 import { saveFile } from './save';
 
 // Who plans, designs, builds and reviews. It stands in the person's own settings of Cairvio, for all their projects, where /models writes it too.
@@ -62,7 +62,7 @@ export function pickable(file: string, here: Agent[], offered: (a: Agent) => Mod
   });
 }
 
-interface Target { agent: Agent; id: string; local?: boolean }
+interface Target { agent: Agent; id: string; local?: boolean; effort?: Effort | 'providerDefault' }
 const save = (file: string, doc: Doc) => {
   try { validate(routing(doc)); } catch (e) { throw Error(`Cairvio didn’t take this, so nothing was changed: ${(e as Error).message}`); }
   saveFile(file, `${JSON.stringify({ ...(doc.schemaVersion === undefined ? { schemaVersion: 1 } : {}), ...doc }, null, 2)}\n`);
@@ -137,16 +137,21 @@ export function giveSteps(file: string, picks: Partial<Record<Job, Target | null
   const models = (doc.models ??= {}), assignments = (doc.assignments ??= {}), overrides = (doc.overrides ??= {});
   // the model as this step has it now, or else (and in a ready list) as it thinks hardest: one set to think little was meant for something small
   const rank = (r: Role) => EFFORT_RANK[r.effort === 'providerDefault' || !r.effort ? 'high' : r.effort] ?? 0;
-  const roleFor = ({ agent, id, local }: Target, step: Job) => {
+  const roleFor = ({ agent, id, local, effort: want }: Target, step: Job) => {
     if (!NAME.test(id)) throw Error('Cairvio doesn’t know this model.');
     const has = Object.entries(models).filter(([, r]) => r.available !== false && agentOf(r) === agent && refOf(r) === id).sort(([, a], [, b]) => rank(b) - rank(a));
-    const mine = ready ? undefined : has.find(([role]) => role === assignments[GROUPS[step].tasks.find((t) => assignments[t]) ?? '']);
-    if (mine) return mine[0];
-    if (has[0] && (local || rank(has[0][1]) >= EFFORT_RANK.medium!)) return has[0][0];
+    if (want) {
+      const same = has.find(([, r]) => (r.effort || 'providerDefault') === want);
+      if (same) return same[0];
+    } else {
+      const mine = ready ? undefined : has.find(([role]) => role === assignments[GROUPS[step].tasks.find((t) => assignments[t]) ?? '']);
+      if (mine) return mine[0];
+      if (has[0] && (local || rank(has[0][1]) >= EFFORT_RANK.medium!)) return has[0][0];
+    }
     const free = (n: number): string => { const name = `${id.split('/').at(-1)!.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || agent}${n > 1 ? `-${n}` : ''}`; return Object.hasOwn(models, name) || name === 'opposite' ? free(n + 1) : name; };
     const name = free(1), most = doc.localCoding?.maxEffort;
     if (local && most && agent === 'opencode') throw Error('Your settings limit how hard a model on this computer may think, and Cairvio doesn’t know how OpenCode does that for this one. Pick it under Pi, or let your agent set it up with /models.');
-    const effort = !local || !most ? 'providerDefault' : EFFORT_RANK[most]! < EFFORT_RANK.medium! ? most : 'medium';
+    const effort = want ?? (!local || !most ? 'providerDefault' : EFFORT_RANK[most]! < EFFORT_RANK.medium! ? most : 'medium');
     models[name] = { model: id.split('/').at(-1)!, agent, effort, ...(agent === 'opencode' ? { opencode: id } : agent === 'pi' ? { pi: id } : {}), ...(local ? { local: true } : {}) };
     return name;
   };

@@ -98,7 +98,7 @@ export function advise(said: { health: string; fit: string; proposals: string; d
     });
   }
   for (const [, n, state, title] of own) {
-    if (state === 'waiting') out.push({ id: `proposal ${Number(n)}`, do: 'decide', kind: 'waiting', weight: 1, title: `Decide: ${title}`, facts: ['Changes the map of your app'], why: 'An agent thinks the map is in the way of a card. Only you can change the map, so you answer in your own terminal.', proposal: Number(n) });
+    if (state === 'waiting') out.push({ id: `proposal ${Number(n)}`, do: 'decide', kind: 'waiting', weight: 1, title: `Decide: ${title}`, facts: ['Changes the map of your app'], why: 'An agent thinks the map is in the way of a card. Only you can change the map. Read the proposal first.', proposal: Number(n) });
   }
   const bent = /^the map keeps being bent(?:, most on (.+?))?:/m.exec(said.fit);
   if (bent) {

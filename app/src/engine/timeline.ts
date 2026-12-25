@@ -5,6 +5,7 @@ import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { basename } from 'node:path/posix';
 import type { Changes, Check, Drifted, Effect, Heed, Item, Lap, Picture, Point, Pointed, ReviewRound, Second, Seen, Stage, Step } from '../shared/types';
 import { agreed, asksToBuild, plainYes, withoutAsk } from './ask';
+import { stripActions } from './actions';
 import { readDrift, readHeed } from './health';
 import { checksOf, gatePassed, isRemembered, readReview, UNFINISHED } from './report';
 import { openLine, servedAt } from './live';
@@ -266,7 +267,7 @@ function said(t: Timeline, text: string): Timeline {
   if (url) t = { ...t, app: { url, turn: t.app.turn + 1 } };
   const asks = t.stages.length ? null : asksToBuild(text);
   // a small question doesn't push away the plan that waits
-  if (!asks || (!asks.sure && t.items.some((it) => it.kind === 'plan' && it.state === 'open'))) return add(t, { id: newId('a'), kind: 'say', text });
+  if (!asks || (!asks.sure && t.items.some((it) => it.kind === 'plan' && it.state === 'open'))) return add(t, { id: newId('a'), kind: 'say', text: stripActions(text) });
   const items = t.items.map((it) => (it.kind === 'plan' ? { ...it, state: 'older' as const } : it));
   return add({ ...t, items }, { id: newId('a'), kind: 'plan', text: withoutAsk(text), state: 'open' });
 }

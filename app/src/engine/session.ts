@@ -3,14 +3,15 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync } from 'no
 import { basename, join, resolve } from 'node:path';
 import { saidInPrompt } from '../../../payload/workflow/scripts/owner-words.mjs';
 import type { CanUseTool, Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { Agent, BuildJob, Changes, Choice, Doing, Example, Item, Plugin, Pointed, Question, Remark, SessionInfo, SessionView, Spike, Story, Trouble, TryRun, TryTest, Wanted, ChatCard } from '../shared/types';
+import type { Agent, BuildJob, Changes, Choice, Doing, Effort, Example, Item, Plugin, Pointed, Question, Remark, SessionInfo, SessionView, Spike, Story, Trouble, TryRun, TryTest, Wanted, ChatCard } from '../shared/types';
 import { isOver } from './finished';
 import { Builders } from './builders';
 import { NAMES } from '../shared/agents';
 import { Agreed, alarmsIn, serves } from './rest';
 import { buttonSaid } from '../shared/plain';
 import { NO_OTHERS } from '../shared/starting';
-import { asksPlan, answersTo, askFrom, asksMore, agreed, plainYes } from './ask';
+import { ACTIONS_HINT, asksPlan, answersTo, askFrom, asksMore, agreed, plainYes, runReplyAction, stripActions } from './ask';
+import { isYes } from './actions';
 import { confirming } from './confirming';
 import { goesAlong } from './along';
 import { heldBy, keepPart, keptPart, tooFull, writeNotes } from './onward';
@@ -139,7 +140,7 @@ interface Ask { question: string; multiSelect?: boolean; options: { label: strin
 
 /** The question without the buttons that agree to something the person hasn't seen yet. */
 function unanswered(q: Question): Question {
-  const open = (all: Choice[]) => all.filter((c) => c.key !== 'done' && c.key !== 'push' && c.key !== 'yes');
+  const open = (all: Choice[]) => all.filter((c) => c.key !== 'done' && c.key !== 'push' && c.key !== 'yes' && !isYes(c.key));
   return { ...q, choices: open(q.choices), ...(q.kind === 'reply' && q.each ? { each: q.each.map((e) => ({ ...e, choices: open(e.choices) })) } : {}) } as Question;
 }
 const line1 = (text: string) => text.trim().split('\n')[0]!.slice(0, 200);
@@ -357,7 +358,7 @@ export class Session {
   }
   /** Work with a failed check can't be committed, so repairing it comes first. */
   private mending(q: Question): Question {
-    if (q.kind !== 'reply' || !this.work.planned || !q.choices.some((c) => c.key === 'done' || c.key === 'push') || !this.work.failing.length || this.checking) return q;
+    if (q.kind !== 'reply' || !this.work.planned || !q.choices.some((c) => c.key === 'done' || c.key === 'push' || c.key === 'commit-push') || !this.work.failing.length || this.checking) return q;
     return { ...q, choices: [...q.choices.map(({ main: _main, ...c }) => c), { key: 'repair', label: 'Repair it', main: true }] };
   }
 
@@ -365,7 +366,7 @@ export class Session {
   show() { this.touch(); }
 
   /** What is being written, without the short answer that only judges a picture. */
-  private get live() { return lookingAt(this.t) && judging(this.t.live) ? '' : this.t.live; }
+  private get live() { return lookingAt(this.t) && judging(this.t.live) ? '' : stripActions(this.t.live); }
   view(): SessionView {
     const { spike, parts: _parts, ...info } = this.info, builds = this.builders.shown;
     return {
@@ -374,7 +375,7 @@ export class Session {
       ...((this.info.state === 'working' || this.helped.length) && this.moved ? { doing: this.doing } : {}),
       ...(this.t.app.url || this.t.topics.length ? { app: this.t.app } : {}),
       ...(this.model ? { model: this.model } : {}), ...(builds.length ? { builds } : {}), ...(this.account ? { account: this.account } : {}),
-      ...(this.tools.asks?.() ? { asks: 'chosen' as const } : this.unfree ? { asks: 'agent' as const } : {}), ...(this.tools.models ? { models: this.tools.models.list() } : {}), ...(this.free ? { hands: this.free } : {}),
+      ...(this.tools.asks?.() ? { asks: 'chosen' as const } : this.unfree ? { asks: 'agent' as const } : {}), ...(this.tools.models ? { models: this.tools.models.list() } : {}), ...(this.free.length ? { hands: this.free } : {}),
       ...(this.handover.wasShown ? { wasShown: true as const } : {}), ...(this.looks.other ? { other: this.looks.other } : {}), ...(this.handover.verdict ? { verdict: this.handover.verdict } : {}), ...(this.runs.tests.length ? { trying: { tests: this.runs.tests, ...(this.runs.tryNow ? { now: this.runs.tryNow } : {}) } } : {}),
       ...(this.vows.promised ? { promised: this.vows.promised } : {}), ...(this.runs.replayed ? { replayed: this.runs.replayed } : {}), // one suggestion at a time, and none takes the place of one the person looks at: scripts are only known a while later
       ...(this.playing ? {} : { ...(this.offers.chatCards.length ? { chatCards: this.offers.chatCards } : {}), ...(this.offers.wanted && !this.offers.showing ? { wanted: this.offers.wanted } : {}), ...(this.offers.handy && !this.offers.showing && (!this.offers.wanted || this.offers.wanted.choice) ? { handy: this.offers.handy } : {}) }),
@@ -435,9 +436,9 @@ export class Session {
     if (!agentId && !earlier.length) { this.unsaid(); return; }
     // each agent keeps its own part of the conversation
     const parts = [...earlier, ...(agentId ? [{ agent, agentId }] : [])];
-    const other = this.tools.other?.();
     const read = await Promise.all(parts.map(async (p, i) => {
-      const history = p.agent === agent ? this.tools.history : this.tools.historyOf?.(p.agent) ?? (p.agent === other?.agent ? other.tools.history : undefined);
+      const own = p.agent === agent ? this.tools.history : this.tools.historyOf?.(p.agent), other = own ? null : this.tools.other?.(p.agent);
+      const history = own ?? (other?.agent === p.agent ? other.tools.history : undefined);
       const lines = await this.linesOf(p.agentId, history);
       return lines.length || i >= earlier.length || !this.tools.talks ? lines : keptPart(join(this.tools.talks, this.info.id), i);
     }));
@@ -554,7 +555,11 @@ export class Session {
     if (opens) { this.say(opens); return; }
     // a button that Cairvio added or kept answers nothing the agent asked last, so its words say themselves what they are for
     if (q.kind === 'reply' && (q.id === this.added || q.id === this.restored?.id) && (keys[0] === 'done' || keys[0] === 'push') && q.choices.some((c) => c.key === keys[0])) { this.say(keys[0] === 'done' ? COMMIT_IT : PUSH_IT); return; }
-    if (q.kind === 'reply') { if (q.choices.some((c) => c.key === keys[0])) this.say(keys[0]!); return; }
+    if (q.kind === 'reply') {
+      const k = keys[0];
+      if (k && q.choices.some((c) => c.key === k)) await runReplyAction(k, { project: this.info.project, topic: this.topic, tools: this.tools, say: (t) => this.say(t) });
+      return;
+    }
     const p = this.pending[0];
     if (p) this.settle(p, keys);
   }
@@ -1121,6 +1126,13 @@ export class Session {
     await this.run?.query?.setModel?.(value);
     this.touch();
   }
+  /** Goes on with another thinking level from the next step; without one, with what the agent takes itself. */
+  async useEffort(value?: Effort) {
+    if (value) this.info.effort = value; else delete this.info.effort;
+    const query = this.run?.query;
+    await (query?.setEffort ? query.setEffort(value) : query?.applyFlagSettings?.({ effortLevel: value ?? null }));
+    this.touch();
+  }
 
   private start(): Run {
     const run: Run = { inbox: new Inbox(), abort: new AbortController(), query: null, heard: this.now(), turn: false, aside: [], commands: new Map(), servers: new Map(), mine: {}, planning: false };
@@ -1143,7 +1155,7 @@ export class Session {
       this.offers.game = game === true;
       if (notes) mkdirSync(notes, { recursive: true });
       const briefs = this.offers.briefs;
-      const hint = [(this.tools.listed?.() ?? true) ? CHOSEN : UNPICKED, this.builders.hint(), this.tools.scripts?.hint(this.info.project), notes && this.offers.liked(notes), briefs && briefHint(this.offers.own(BRIEF_FILE)), notes && !this.spiking && decidedHint(this.offers.own(DECIDED_FILE)), own?.hint, toolbox && ready && toolboxHint(ready, toolbox.refused(this.info.project), Boolean(toolbox.draw)), this.offers.cardsFile && this.tools.cards && cardsHint(this.offers.cardsFile, this.tools.cards(this.info.project)), this.offers.game && this.offers.cardsFile && ideaHint(this.tools.ideas!.refused(this.info.project)), this.offers.wantedFile && this.tools.wanted?.hint(this.info.project, this.offers.wantedFile)].filter(Boolean).join('\n\n');
+      const hint = [(this.tools.listed?.() ?? true) ? CHOSEN : UNPICKED, ACTIONS_HINT, this.builders.hint(), this.tools.scripts?.hint(this.info.project), notes && this.offers.liked(notes), briefs && briefHint(this.offers.own(BRIEF_FILE)), notes && !this.spiking && decidedHint(this.offers.own(DECIDED_FILE)), own?.hint, toolbox && ready && toolboxHint(ready, toolbox.refused(this.info.project), Boolean(toolbox.draw)), this.offers.cardsFile && this.tools.cards && cardsHint(this.offers.cardsFile, this.tools.cards(this.info.project)), this.offers.game && this.offers.cardsFile && ideaHint(this.tools.ideas!.refused(this.info.project)), this.offers.wantedFile && this.tools.wanted?.hint(this.info.project, this.offers.wantedFile)].filter(Boolean).join('\n\n');
       const extra = this.tools.extra?.(this.info);
       run.mine = { ...extra?.mcpServers, ...(toolbox && ready ? { toolbox: toolServer((a, signal) => this.askTool(run, toolbox, a, signal), toolbox.draw && ((kind, words) => this.drawFor(run, toolbox, kind, words))) } : {}) };
       run.at = this.cwd;
@@ -1159,7 +1171,7 @@ export class Session {
           onElicitation: confirming((tool, input, signal) => this.mayUse(tool, input, { signal, toolUseID: '' } as Parameters<CanUseTool>[2])),
           permissionMode: this.tools.asks?.() ? this.agreed.mode : 'auto',
           askWhenAutoModeCannotCheck: true,
-          ...(this.info.wants ? { model: this.info.wants } : {}),
+          ...(this.info.wants ? { model: this.info.wants } : {}), ...(this.info.effort ? { effort: this.info.effort } : {}),
           stderr: (d) => { stderr = (stderr + d).slice(-2000); },
           ...(this.info.agentId ? { resume: this.info.agentId } : {}),
           additionalDirectories: [...(notes ? [notes] : []), ...this.agreed.dirs],
@@ -1261,7 +1273,7 @@ export class Session {
         this.model = m.model;
         this.account = m.apiKeySource === 'none' || m.apiKeySource === 'oauth' ? 'plan' : 'key';
         void this.run?.query?.supportedModels?.().then((all) => {
-          this.tools.models?.keep(all.map((x) => ({ value: x.value, name: x.displayName, about: x.description, ...(x.resolvedModel ? { full: x.resolvedModel } : {}) })));
+          this.tools.models?.keep(all.map((x) => ({ value: x.value, name: x.displayName, about: x.description, ...(x.resolvedModel ? { full: x.resolvedModel } : {}), ...(x.supportedEffortLevels?.length ? { efforts: x.supportedEffortLevels } : {}) })));
           this.touch();
         }).catch(() => undefined);
         break;
@@ -1482,20 +1494,21 @@ export class Session {
     this.becomes('needs-you');
   }
 
-  /** The agent that can take the work over now: nothing runs, no step waits for an answer, and there is something to go on with. */
-  private get free(): Agent | undefined {
-    if (this.busy || this.helped.length || this.info.state === 'working' || this.info.state === 'waiting' || this.pending.length || this.looks.checking || !this.tools.notes || !this.t.items.length) return undefined;
-    return this.tools.other?.()?.agent;
+  /** The agents that can take the work over now: nothing runs, no step waits for an answer, and there is something to go on with. */
+  private get free(): Agent[] {
+    if (this.busy || this.helped.length || this.info.state === 'working' || this.info.state === 'waiting' || this.pending.length || this.looks.checking || !this.tools.notes || !this.t.items.length) return [];
+    return this.tools.others ? this.tools.others() : [this.tools.other?.()?.agent].filter((a): a is Agent => Boolean(a));
   }
-  /** The person lets the other agent go on, from the message box. */
-  giveOver() {
-    if (!this.free) throw Error('It is still busy. Stop it first, or wait until it is done.');
-    this.handOver();
+  /** The person lets another agent go on, from the message box. */
+  giveOver(agent?: Agent) {
+    if (!this.free.length) throw Error('It is still busy. Stop it first, or wait until it is done.');
+    if (agent !== undefined && !this.free.includes(agent)) throw Error('That agent isn’t on this computer.');
+    this.handOver(agent);
   }
 
-  /** The other agent takes the work over, in the same session. The first one keeps its own part of the conversation. */
-  private handOver() {
-    const next = this.tools.other?.();
+  /** Another agent takes the work over, in the same session. The first one keeps its own part of the conversation. */
+  private handOver(agent?: Agent) {
+    const next = this.tools.other?.(agent);
     const { notes } = this.tools;
     if (!next || !notes) return;
     const { trouble, unheard, run } = this;
@@ -1509,6 +1522,7 @@ export class Session {
     delete this.info.onward;
     // the model of the first one means nothing to the other
     if (next.wants) this.info.wants = next.wants; else delete this.info.wants;
+    if (next.effort) this.info.effort = next.effort; else delete this.info.effort;
     this.builders.pick(false);
     if (next.agent === 'claude') delete this.info.agent; else this.info.agent = next.agent;
     delete this.model;
@@ -1554,7 +1568,7 @@ export class Session {
   }
 
   private async recover(key: string) {
-    if (key === 'hand') { this.handOver(); return; }
+    if (key === 'hand' || key.startsWith('hand:')) { this.handOver(key.startsWith('hand:') ? key.slice(5) as Agent : undefined); return; }
     if (key === 'cause') { this.say(CAUSE, [], true); return; }
     if (key === 'terminal') { this.tools.terminal?.(this.info); return; }
     if (key === 'hold') {
@@ -1810,9 +1824,8 @@ export class Session {
     const id = `trouble-${t.kind}-${this.asked}`;
     const { short, full } = NAMES[this.info.agent ?? 'claude'];
     const go: Choice = { key: 'go-on', label: 'Go on', main: true };
-    // only where this agent can't go on at all; anywhere else the person finds the other one in the message box
-    const other = this.tools.other?.();
-    const hand: Choice[] = other ? [{ key: 'hand', label: `Go on with ${NAMES[other.agent].short}` }] : [];
+    // only where this agent can't go on at all; anywhere else the person finds the other ones in the message box
+    const hand: Choice[] = (this.tools.others ? this.tools.others() : [this.tools.other?.()?.agent].filter((a): a is Agent => Boolean(a))).map((a) => ({ key: `hand:${a}`, label: `Go on with ${NAMES[a].short}` }));
     switch (t.kind) {
       case 'limit': return {
         kind: 'trouble', id, title: `Your ${short} plan is used up for now`, detail: 'Everything so far is saved.',
@@ -1820,15 +1833,15 @@ export class Session {
       };
       case 'signin': return { kind: 'trouble', id, title: `${short} needs you to sign in`, detail: `You sign in on ${short}’s own page. This program never sees your password.`, choices: [...(NEWER.includes(this.info.agent ?? 'claude') ? [{ key: 'go-on', label: 'Try again' }] : []), ...hand, { key: 'sign-in', label: 'Sign in', main: true }] };
       case 'hooks': return this.info.agent === 'pi' ? {
-        kind: 'trouble', id, title: 'Cairvio’s own part didn’t start in Pi', detail: 'Without it a commit would not wait for your yes, so nothing was started.', choices: [{ ...go, label: 'Try again' }],
+        kind: 'trouble', id, title: 'Cairvio’s own part didn’t start in Pi', detail: 'Without it a commit would not wait for your yes, so nothing was started.', choices: [...hand, { ...go, label: 'Try again' }],
       } : NEWER.includes(this.info.agent ?? 'claude') ? {
         kind: 'trouble', id, title: `${full} has no stop points here yet`,
         detail: `Until it does, a commit would not wait for your yes, so nothing was started. Cairvio can put them in ${full}’s own folder on this computer. They only do something in projects that use Cairvio.${t.tried ? ' That didn’t work just now: its settings there can’t be read, or its hooks are switched off. “Is everything set up right?” under How it goes says which.' : ''}`,
-        choices: [{ key: 'go-on', label: 'Check again' }, { key: 'hold', label: 'Switch them on', main: true }],
+        choices: [...hand, { key: 'go-on', label: 'Check again' }, { key: 'hold', label: 'Switch them on', main: true }],
       } : {
         kind: 'trouble', id, title: `${full} doesn’t follow Cairvio’s stop points here yet`,
         detail: `Until you approve them, a commit would not wait for your yes. Only you can do that: open ${full}, type “/hooks”, press Enter and approve what it lists. Then check again. Nothing to approve there? Then one is missing, and “Is everything set up right?” under How it goes says which.`,
-        choices: [{ key: 'go-on', label: 'Check again' }, { key: 'terminal', label: `Open ${full}`, main: true }],
+        choices: [...hand, { key: 'go-on', label: 'Check again' }, { key: 'terminal', label: `Open ${full}`, main: true }],
       };
       case 'offline': return { kind: 'trouble', id, title: `No connection to ${short}`, detail: `Everything so far is saved.${this.info.agent === 'pi' || this.info.agent === 'opencode' ? ' Does it use a model on this computer? Then turn that on first, under Settings, Agents.' : ''}`, choices: [{ ...go, label: 'Try again' }] };
       case 'stopped': return { kind: 'trouble', id, title: 'It stopped halfway', detail: 'What was finished is still there. It checks that first.', choices: [go] };

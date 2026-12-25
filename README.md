@@ -93,7 +93,7 @@ You need [Claude Code](https://claude.com/claude-code) or [Codex](https://openai
 2. Open the window from the `app` folder. On Windows, double-click `Cairvio.cmd`. On Mac and Linux, run `npm install` and then `npm start`.
 3. Open a project, or start a new one.
 
-Cairvio is mostly used and tested on Windows, so expect rough edges on Mac and Linux. There is no installer to download yet, but you can [make one yourself](docs/WINDOW.md#install-it-on-windows).
+Cairvio is mostly used and tested on Windows, so expect rough edges on Mac and Linux. There is no installer to download yet, but you can make one yourself, for [Windows](docs/WINDOW.md#install-it-on-windows) and for a [Mac](docs/WINDOW.md#install-it-on-a-mac).
 
 <details>
 <summary>What you see after the first setup</summary>

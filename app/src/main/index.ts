@@ -8,6 +8,8 @@ import { basename, delimiter, dirname, extname, isAbsolute, join, relative, reso
 import { fileURLToPath } from 'node:url';
 import { getSessionMessages, query as askClaude } from '@anthropic-ai/claude-agent-sdk';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, shell, type IpcMainInvokeEvent } from 'electron';
+import { askNeeded, inItsPlace } from './mac';
+import { terminalPath, widerPath } from '../engine/mac';
 import { acceptLoosened, holdsProposal } from '../engine/arch';
 import { askAdvice } from '../engine/advice';
 import { ask, askings, before, drawn, extras, who } from '../engine/asking';
@@ -272,8 +274,11 @@ const program = join(...(app.isPackaged ? [process.resourcesPath, 'cairvio'] : [
 // practice has plugins and a board of its own, in a folder that goes away with it
 if (demo) process.env.CAIRVIO_HOME = join(app.getPath('userData'), 'home');
 const leaving = process.argv.includes('--leave'); // asked by the uninstaller
+const mac = process.platform === 'darwin' && app.isPackaged;
+// an app from the Finder of a Mac doesn't get the path of the person's terminal, and so finds no Claude, Node.js or Homebrew
+if (mac) process.env.PATH = widerPath(terminalPath(), process.env.PATH ?? '');
 /** The exe brings the `cairvio` command itself. This stands above everything that keeps a copy of the path. */
-const bin = app.isPackaged && !demo && !leaving ? (() => { try { return putCommand(program); } catch { return null; /* a folder that can't be written doesn't keep the window shut */ } })() : null;
+const bin = app.isPackaged && !demo && !leaving && (!mac || app.isInApplicationsFolder()) ? (() => { try { return putCommand(program); } catch { return null; /* a folder that can't be written doesn't keep the window shut */ } })() : null;
 if (bin) {
   // the review runs `claude` by its name: the person's own goes first, and this program's own stands in when there is none
   try { addToPath(process.env, [dirname(claudeProgram())]); } catch { /* a review then says that it isn't there */ }
@@ -2336,6 +2341,7 @@ async function settleIn() {
   if (bin) void keepOnPath(bin, true);
   const kit = dirname(dirname(program)), npm = npmKit();
   void keepVersion(kit, String(statSync(process.execPath).mtimeMs)).then(() => (npm ? keepVersion(npm) : undefined)).catch(() => undefined);
+  if (mac && win) await askNeeded(win, store.without, (names) => store.goWithout(names));
   const without = missing().filter((n) => !store.without.includes(n.name));
   if (without.length && process.platform === 'win32' && win) {
     const names = without.map((n) => n.name).join(' and ');
@@ -2362,7 +2368,7 @@ async function settleIn() {
 }
 
 if (leaving) void leave(program).finally(() => app.exit());
-else void (demo ? Promise.resolve(true) : alone()).then((mine) => (mine ? run() : app.quit())).catch(cantStart);
+else void (demo ? Promise.resolve(true) : mac ? inItsPlace().then((stays) => stays && alone()) : alone()).then((mine) => (mine ? run() : app.quit())).catch(cantStart);
 
 function run(): Promise<void> {
   app.on('second-instance', () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); });

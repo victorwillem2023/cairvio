@@ -19,6 +19,16 @@ The first start takes a few minutes. Cairvio uses the sign-in that Claude Code o
 
 This also installs the `cairvio` command. It asks before it fetches Git or Node.js.
 
+### Install it on a Mac
+
+You need macOS 13.5 or newer. There is one file for a Mac with an Apple chip (`Cairvio-mac-arm64.dmg`) and one for Intel (`Cairvio-mac-x64.dmg`). Make yours with `npm install` and `npm run dmg` in the `app` folder, on a Mac.
+
+1. Open the file and drag Cairvio to Applications.
+2. Open Cairvio. The Mac stops it, because the file has no paid signature. Close that message.
+3. Go to System Settings, Privacy & Security, and choose **Open Anyway** at the bottom.
+
+This also gives your terminals the `cairvio` command, with three marked lines in their start file (such as `.zshenv`). It asks before it gets Git or Node.js. For a newer Cairvio, drag the new one over the old one.
+
 ## Make something
 
 | You want to make | Go to |

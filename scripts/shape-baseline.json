@@ -255,6 +255,7 @@
     "The wiring and types of two parts that were each inside the limit: the decisions and the map of parts",
     "Choosing between code and Godot adds one step to the start of a project, one bridge call each and the wiring for it; the feature itself stands in ways.ts, otherway.ts, both.ts, Ways.tsx and Both.tsx",
     "Playing two versions beside each other is one closure over its two views; it stands in a file of its own",
-    "Seven parts that were each inside the limit come together here; the split of index.ts, preload and types.ts is the next join"
+    "Seven parts that were each inside the limit come together here; the split of index.ts, preload and types.ts is the next join",
+    "a Mac has no installer, so the app takes the path of the terminal and asks for its place at its own start"
   ]
 }

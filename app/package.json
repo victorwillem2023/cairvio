@@ -17,7 +17,8 @@
     "opens": "node beside/opens.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "exe": "electron-vite build && electron-builder --win"
+    "exe": "electron-vite build && electron-builder --win",
+    "dmg": "electron-vite build && electron-builder --mac --publish never"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.356",

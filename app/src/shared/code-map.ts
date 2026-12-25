@@ -70,6 +70,13 @@ export class CodeAtlas {
     return { uses: list(uses, (to, files) => ({ from: id, to, files })), usedBy: list(usedBy, (from, files) => ({ from, to: id, files })) };
   }
 
+  /** The smallest place that holds all of a folder, or a file itself. Nothing when no code stands there. */
+  holding(repo: number, path: string): number | undefined {
+    const under = path.replace(/\\/g, '/').replace(/^\.?\/+|\/+$/g, '');
+    const [first, ...rest] = this.map.places.filter((p) => p.file && p.repo === repo && (!under || p.path === under || p.path.startsWith(`${under}/`)));
+    return first && this.ways[first.id]!.find((id) => (id !== first.id || first.path === under) && rest.every((p) => this.ways[p.id]!.includes(id)));
+  }
+
   /** Where a place in the code stands, like src/a.ts:12 in a repo. */
   find(repo: number, where = ''): number | undefined {
     const path = where.replace(/:\d+.*$/, '');

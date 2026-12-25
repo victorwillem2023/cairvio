@@ -15,12 +15,16 @@ const count = (n: number, one: string, more = `${one}s`) => `${n.toLocaleString(
 const spelled = (folder: string) => folder.replace(/\\/g, '/').replace(/\/$/, '').toLowerCase();
 const cut = <T,>(all: T[], most: number) => [all.slice(0, most), all.length - most] as const;
 
+/** A folder or file in the code: the folder of its repo, and the path in that ('' for all of it). */
+export interface CodeSpot { folder: string; path: string }
+
 /** Everything the app is made of, from the repos to the lines of code. All of it is counted in the code, and `ideas` only light up a way over it. */
-export function CodeMap({ map, project, ideas, away, asking, ask, onAsk, onIdea, onFile }: {
-  map: CodeAtlas; project: string; ideas: Idea[]; /** One idea stands in front of it. */ away: boolean; /** Said about the ideas, with the button beside it. */ asking?: string; ask?: string; onAsk?: () => void; onIdea: (name: string) => void; onFile: (folder: string, path: string) => Promise<CodeAt>;
+export function CodeMap({ map, project, from, ideas, away, asking, ask, onAsk, onIdea, onFile }: {
+  map: CodeAtlas; project: string; /** Where it opens; left out: with everything together. */ from?: CodeSpot; ideas: Idea[]; /** One idea stands in front of it. */ away: boolean; /** Said about the ideas, with the button beside it. */ asking?: string; ask?: string; onAsk?: () => void; onIdea: (name: string) => void; onFile: (folder: string, path: string) => Promise<CodeAt>;
 }) {
   const alone = map.map.repos.length === 1 && !map.map.repos[0]!.unread;
-  const [at, setAt] = useState<number | null>(alone ? 0 : null);
+  const repoIn = (folder: string) => map.map.repos.findIndex((r) => r.folder && spelled(r.folder) === spelled(folder));
+  const [at, setAt] = useState<number | null>(() => (from && map.holding(repoIn(from.folder), from.path)) ?? (alone ? 0 : null));
   const [picked, setPicked] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
   const [way, setWay] = useState<string | null>(null);
@@ -31,10 +35,10 @@ export function CodeMap({ map, project, ideas, away, asking, ask, onAsk, onIdea,
   const place = at === null ? null : map.place(at);
   const go = (to: number | null, pick: number | null = null) => { setAt(to); setPicked(pick); setOver(null); };
   const into = (id: number) => { const some = Boolean(map.place(id).file || map.inside[id]!.length); if (some) go(id); return some; };
-  const home = map.map.repos.findIndex((r) => r.folder && spelled(r.folder) === spelled(project));
-  // the button that was pressed is gone in the next layer, and the keyboard would start at the top of the page again
+  const home = repoIn(project);
+  // the button that was pressed can be gone after it, and the keyboard would start at the top of the page again
   const first = useRef(true);
-  useEffect(() => { if (first.current) first.current = false; else if (document.activeElement === document.body) box.current!.querySelector<HTMLElement>('.crumb [aria-current]')?.focus({ preventScroll: true }); }, [at]);
+  useEffect(() => { if (first.current) first.current = false; else if (document.activeElement === document.body) box.current!.querySelector<HTMLElement>('.crumb [aria-current]')?.focus({ preventScroll: true }); }, [at, picked, way]);
   const out = () => { if (at === null || (alone && at === 0)) return false; go(place!.up ?? null, at); return true; };
   const idea = ideas.find((i) => i.name === way);
   useEffect(() => {
@@ -85,8 +89,9 @@ function Ground({ map, at, name, seen, picked, idea, home, room, onOver, onPick,
   const root = at === null ? map.map.repos.findIndex((r) => r.root) : -1;
   const loose = root < 0 ? [] : laid.frames.filter((f) => f.id !== root && !laid.links.some((l) => (l.from === f.id && l.to === root) || (l.from === root && l.to === f.id)));
   // the keyboard can reach what lies outside the window
-  const bring = (id: number) => { const t = spots.get(id)!, c = cam.cam; if (c && (c.x + t.x * c.k < 0 || c.y + t.y * c.k < 0 || c.x + (t.x + t.wide) * c.k > cam.size.width || c.y + Math.min(t.y + t.high, t.y + 60) * c.k > cam.size.height)) cam.to(t.x + t.wide / 2, t.y + 30); };
-  const press = (id: number) => ({ onClick: () => onPick(id), onPointerMove: (e: PointerEvent) => { if (seen !== id && (e.movementX || e.movementY)) onOver(id); }, onPointerLeave: () => onOver(null), onFocus: (e: FocusEvent) => { onOver(id); if (e.target.matches(':focus-visible')) bring(id); }, onBlur: () => onOver(null) });
+  const wide = cam.size.width - (picked !== null || idea ? PANEL : 0);
+  const bring = (t: Pick<Tile, 'x' | 'y' | 'wide' | 'high'>) => { const c = cam.cam; if (c && (c.x + t.x * c.k < 0 || c.y + t.y * c.k < 0 || c.x + (t.x + t.wide) * c.k > wide || c.y + Math.min(t.y + t.high, t.y + 60) * c.k > cam.size.height)) cam.to(t.x + t.wide / 2 + (cam.size.width - wide) / 2 / Math.max(.9, c.k), t.y + 30); };
+  const press = (id: number) => ({ onClick: () => onPick(id), onPointerMove: (e: PointerEvent) => { if (seen !== id && (e.movementX || e.movementY)) onOver(id); }, onPointerLeave: () => onOver(null), onFocus: (e: FocusEvent) => { onOver(id); if (e.target.matches(':focus-visible')) bring(spots.get(id)!); }, onBlur: () => onOver(null) });
   const badge = (id: number) => { const n = passes.get(id); return n && here === null && <b className="cm-nr">{n.join(', ')}</b>; };
   return (
     <div className="cm-ground" ref={cam.box} {...cam.hold} onPointerDownCapture={(e) => { down.current = [e.clientX, e.clientY]; }} onClick={(e) => { if (e.target === e.currentTarget && Math.hypot(e.clientX - down.current[0], e.clientY - down.current[1]) < 5) onPick(null); }}>
@@ -107,7 +112,7 @@ function Ground({ map, at, name, seen, picked, idea, home, room, onOver, onPick,
                   <span>{map.place(t.id).name}</span>{badge(t.id)}{t.dots > 0 && <Dots n={t.dots} />}
                 </button>
               ))}
-              {f.rest && <button className="cm-tile rest" style={{ left: f.rest.x - f.x, top: f.rest.y - f.y, width: f.rest.wide, height: f.rest.high }} onClick={() => onIn(f.id)}><span>and {f.more} more</span></button>}
+              {f.rest && <button className="cm-tile rest" style={{ left: f.rest.x - f.x, top: f.rest.y - f.y, width: f.rest.wide, height: f.rest.high }} onFocus={(e) => { if (e.target.matches(':focus-visible')) bring(f.rest!); }} onClick={() => onIn(f.id)}><span>and {f.more} more</span></button>}
             </section>
           );
         })}
@@ -155,6 +160,8 @@ function useBesidePanel(cam: ReturnType<typeof useCamera>, right: number): void 
     }, 320);
     return () => clearTimeout(wait);
   }, [right]);
+  // going into a place closes the panel too, and the layer is found again as it was before
+  useEffect(() => () => { const m = moved.current; if (m && cams.current.cam === m.to) cams.current.go(m.from); }, []);
 }
 
 /** One dot for every file. */
@@ -172,10 +179,10 @@ function About({ map, id, inside, onGo, onIn, onClose }: { map: CodeAtlas; id: n
       <header><h2>{p.name}</h2><button className="tool" aria-label="Close" onClick={onClose}><Icon name="close" size={15} /></button></header>
       {repo?.about && <p className="soft">{repo.about}</p>}
       {repo?.at && <p className="dim">Your app uses {repo.at}. The map shows the code as it is on this computer.</p>}
-      {repo && !repo.folder ? <p className="soft">This repo isn’t on this computer, so there is nothing to look into.</p> : !p.file && <p className="soft">{[map.inside[id]!.filter((i) => !map.place(i).file).length ? count(map.inside[id]!.filter((i) => !map.place(i).file).length, 'part') : '', count(map.files[id]!, 'file')].filter(Boolean).join(', ')}</p>}
+      {repo && !repo.folder ? <p className="soft">This repo isn’t on this computer, so there is nothing to look into.</p> : repo?.unread ? <p className="soft">Cairvio couldn’t read this repo, so what is in it isn’t on the map.</p> : !p.file && <p className="soft">{[map.inside[id]!.filter((i) => !map.place(i).file).length ? count(map.inside[id]!.filter((i) => !map.place(i).file).length, 'part') : '', count(map.files[id]!, 'file')].filter(Boolean).join(', ')}</p>}
       {!inside && (p.file || map.inside[id]!.length > 0) && <button className="button main" onClick={() => onIn(id)}>{p.file ? 'Show its code' : 'Look inside'}</button>}
-      <Ties title="It uses" kind="uses" map={map} links={uses} end="to" none="It uses nothing else here." onGo={onGo} />
-      <Ties title="Uses it" kind="used" map={map} links={usedBy} end="from" none="Nothing else here uses it." onGo={onGo} />
+      {!(repo && (!repo.folder || repo.unread)) && <Ties title="It uses" kind="uses" map={map} links={uses} end="to" none="Cairvio found nothing else on the map that it uses." onGo={onGo} />}
+      <Ties title="Uses it" kind="used" map={map} links={usedBy} end="from" none="Cairvio found nothing else on the map that uses it." onGo={onGo} />
     </aside>
   );
 }

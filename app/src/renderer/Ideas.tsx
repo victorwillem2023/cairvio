@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { CodeAtlas } from '../shared/code-map';
 import type { CodeAt, Idea, IdeaStep, Ideas as All, Project } from '../shared/types';
 import { Choice } from './Choice';
-import { CodeMap } from './CodeMap';
+import { CodeMap, type CodeSpot } from './CodeMap';
 import { Flow, LOOK } from './Flow';
 import { Icon } from './Icon';
 import { still, useZoom } from './zoom';
@@ -37,7 +37,7 @@ function useCodeMap(path: string): CodeAtlas | 'none' | null {
 }
 
 /** How the app works: the map of everything it is made of, and what it does for people as rows of steps. You come closer from one thing it does to one step with its code. */
-export function Ideas({ project, onSession, onPage, onBack }: { project: Project; onBack: () => void; onSession: (id: string) => void; onPage: (path: string) => void }) {
+export function Ideas({ project, from, onSession, onPage, onBack }: { project: Project; /** The part of the code the map opens at. */ from?: CodeSpot; onBack: () => void; onSession: (id: string) => void; onPage: (path: string) => void }) {
   const [all, setAll] = useState<All | null>(null);
   const [spot, setSpot] = useState<Spot | null>(null);
   const ground = useCodeMap(project.path);
@@ -105,7 +105,7 @@ export function Ideas({ project, onSession, onPage, onBack }: { project: Project
         {!idea && !onMap && all?.at && <button className="button quiet" aria-label="Read again" title="Read the code again. Uses a little of your plan." disabled={busy} onClick={read}><Icon name="reload" size={14} /><span className="long">Read again</span></button>}
       </header>
       {map && !ground && !idea && <p className="thinking soft reading"><span className="spin" />Reading how everything hangs together</p>}
-      {ground && ground !== 'none' && <CodeMap map={ground} project={project.path} ideas={ideas} away={!onMap} {...askOf(all, busy, why, read)} onIdea={open} onFile={(folder, path) => cairvio.codeMap.file(project.path, folder, path)} />}
+      {ground && ground !== 'none' && <CodeMap map={ground} project={project.path} {...(from ? { from } : {})} ideas={ideas} away={!onMap} {...askOf(all, busy, why, read)} onIdea={open} onFile={(folder, path) => cairvio.codeMap.file(project.path, folder, path)} />}
       <div className="scroll" ref={room} hidden={onMap}>
         {/* a step comes in front of its idea, so a half-written doubt is still there on the way back */}
         <div className={wide} hidden={near}>{inside}</div>

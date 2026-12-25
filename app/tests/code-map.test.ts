@@ -72,6 +72,14 @@ describe('the map of the code', () => {
     expect(atlas.find(0, 'src/gone.ts:1')).toBeUndefined();
     expect(atlas.find(0)).toBeUndefined();
   });
+  it('opens at the smallest place that holds a folder, however it is written', () => {
+    expect(atlas.holding(0, 'src/plan/')).toBe(id('Plan'));
+    expect(atlas.holding(0, '.\\src\\plan\\deep\\a.ts')).toBe(map.places.find((p) => p.path === 'src/plan/deep/a.ts')!.id);
+    expect(atlas.holding(0, 'src/plan/deep')).toBe(id('Deep'));
+    expect(atlas.holding(1, '')).toBe(1);
+    expect(atlas.holding(0, 'src/pla')).toBeUndefined();
+    expect(atlas.holding(2, '')).toBeUndefined();
+  });
   it('sees work that isn’t committed yet', async () => {
     writeFileSync(join(app, 'src/plan/fresh.ts'), '');
     expect((await codeMapOf([{ name: 'app', path: app, root: true }])).places.some((p) => p.path === 'src/plan/fresh.ts')).toBe(true);
@@ -105,6 +113,14 @@ describe('what it may not get wrong', () => {
     writeFileSync(outside, 'secret');
     symlinkSync(outside, join(path, 'link.ts'));
     await expect(codeAt(path, 'link.ts', ['--cached', '--others'])).rejects.toThrow();
+    writeFileSync(join(path, '.gitignore'), '.env');
+    writeFileSync(join(path, '.env'), 'KEY=1');
+    symlinkSync(join(path, '.env'), join(path, 'near.ts'));
+    await expect(codeAt(path, 'near.ts', ['--cached', '--others', '--exclude-standard'])).rejects.toThrow();
+    const deep = `${'a-long-folder-name/'.repeat(12)}x.ts`;
+    mkdirSync(dirname(join(path, deep)), { recursive: true });
+    writeFileSync(join(path, deep), 'deep');
+    expect((await codeAt(path, deep, ['--others'])).text).toBe('deep');
   });
 });
 

@@ -248,9 +248,9 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
   );
 }
 
-/** One command right before the card it leads to adds a row and no news, so only the card shows. */
+/** One command right before the card it leads to adds a row and no news, so only the card shows. What it did in the app is news: its pictures stand there. */
 const CARDS = new Set<Item['kind']>(['stage', 'checks', 'review', 'pictures', 'changes']);
-const onlyProof = (it: Item, next?: Item) => it.kind === 'work' && next !== undefined && CARDS.has(next.kind) && it.steps.length === 1 && it.steps[0]!.state === 'ok';
+const onlyProof = (it: Item, next?: Item) => it.kind === 'work' && next !== undefined && CARDS.has(next.kind) && it.steps.length === 1 && it.steps[0]!.state === 'ok' && it.steps[0]!.kind !== 'app';
 
 /** Where a test stands in the list of what you get: with the promise it shows, or on its own. */
 const rowOf = (view: SessionView, test: number) => view.promised?.rows.find((r) => view.trying?.tests[test]?.proves?.includes(r.id))?.id ?? `t${test}`;

@@ -97,4 +97,13 @@ describe('what the person pointed at', () => {
     expect(t.items.filter((i) => i.kind === 'pictures').flatMap((i) => i.pictures.map((p) => p.name))).toEqual(['after']);
     expect(t.items[0]).toMatchObject({ steps: [{ label: 'What you pointed at' }, { label: 'w/after.png' }] });
   });
+  it('leaves the picture of a try in the app with that step', () => {
+    const image = { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'aa' } };
+    const lines = [
+      { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: 'u1', name: 'mcp__cairvio__use', input: { steps: [{ do: 'press', on: 'Lamp' }] } }] } },
+      { type: 'user', parent_tool_use_id: null, message: { content: [{ type: 'tool_result', tool_use_id: 'u1', content: [{ type: 'text', text: '[seen 0a1b2c3d] Your own copy' }, image] }] } },
+    ] as Line[], running: Running = new Map();
+    const t = lines.reduce((x, l) => applyLine(x, l, running), empty());
+    expect(t.items.map((i) => i.kind)).toEqual(['work']);
+  });
 });

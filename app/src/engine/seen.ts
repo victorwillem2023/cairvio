@@ -69,6 +69,11 @@ export function apart(a: Uint8Array, b: Uint8Array): number {
   for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i]! - b[i]!) > 28 || Math.abs(a[i + 1]! - b[i + 1]!) > 28 || Math.abs(a[i + 2]! - b[i + 2]!) > 28) n++;
   return n;
 }
+/** Two pictures of one screen can differ a line or two in height, by rounding. Then what both have is compared. `row`: how many bytes a line takes. */
+export const evened = (a: Uint8Array, b: Uint8Array, row: number): [Uint8Array, Uint8Array] => {
+  const least = Math.min(a.length, b.length);
+  return Math.abs(a.length - b.length) > 2 * row ? [a, b] : [a.subarray(0, least), b.subarray(0, least)];
+};
 /** Fewer points than this are the same picture. */
 export const SAME = 24;
 

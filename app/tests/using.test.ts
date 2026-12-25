@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { afterEach, describe, expect, it } from 'vitest';
 import { stepFor } from '../src/engine/steps';
-import { Gate, heldName, mayOpen, mayStream, mayVisit, report, viteWord } from '../src/engine/using';
+import { Gate, heldName, mayOpen, mayStream, mayVisit, ownErrors, report, viteWord } from '../src/engine/using';
 import { Bridge } from '../src/main/bridge';
 import { appTool, markUsed, usedIn, useFault, useSays } from '../src/shared/using';
 
@@ -46,6 +46,12 @@ describe('what the copy of the app may send', () => {
     expect(mayStream('ws://localhost:3000/_next/webpack-hmr', null)).toBe(true);
   });
   it('names what was held back without what stands behind the question mark', () => { expect(heldName('POST', 'http://localhost:3000/save?key=abc')).toBe('POST localhost:3000/save'); });
+});
+
+it('doesn’t blame the app for a request that was held back', () => {
+  const all = ['Failed to load resource: net::ERR_BLOCKED_BY_CLIENT', 'Uncaught (in promise) TypeError: Failed to fetch', 'Upstairs has no floor plan yet'];
+  expect(ownErrors(all, true)).toEqual(['Upstairs has no floor plan yet']);
+  expect(ownErrors(all, false)).toEqual(all);
 });
 
 it('keeps everything that comes out of the app behind the line that says so', () => {

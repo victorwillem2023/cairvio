@@ -13,6 +13,7 @@ import { isSpike } from './spike';
 import { onlyLooks, onlySaves, pathsIn, readCommand, UNSURE, wentTo, stepFor, type Command } from './steps';
 import { repairIn } from './second';
 import { tidiedIn } from './verdict';
+import { usedIn } from '../shared/using';
 
 export interface Timeline {
   /** The card this session is for. */
@@ -309,7 +310,9 @@ function begun(t: Timeline, call: Call): Timeline {
 
 function finished(t: Timeline, call: Call, content: unknown, failed: boolean, running: Running): Timeline {
   // what the person pointed at stands beside their own words already
-  if (!isPointed(call.path)) t = withPictures(t, blocksOf({ content }), call.path);
+  const blocks = blocksOf({ content });
+  // and what it saw or did in the app stands with that step, picture and all
+  if (!isPointed(call.path) && !blocks.some((b) => b.type === 'text' && usedIn(String(b.text)))) t = withPictures(t, blocks, call.path);
   // how it stood before this one; a commit beside it can have ended meanwhile
   const before = { loose: Boolean(t.loose), ran: call.after && Boolean(t.ran) };
   if (call.acts) t = { ...t, ran: true };

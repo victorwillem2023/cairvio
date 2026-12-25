@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { saidInPrompt } from '../../payload/workflow/scripts/owner-words.mjs';
-import { apart, judgedIt, judging, lookAtIt, lookedIn, lookOf, newIn, sheet, startsQuietly, visible, type Shown } from '../src/engine/seen';
+import { apart, evened, judgedIt, judging, lookAtIt, lookedIn, lookOf, newIn, sheet, startsQuietly, visible, type Shown } from '../src/engine/seen';
 import { Session, type AgentQuery, type Tools } from '../src/engine/session';
 import type { Line } from '../src/engine/timeline';
 import type { SessionInfo } from '../src/shared/types';
@@ -272,4 +272,10 @@ describe('a picture after each change', () => {
     expect(s.view().items.filter((it) => it.kind === 'you')).toHaveLength(1);
     s.close();
   });
+});
+
+it('compares two pictures that differ a line in height, and no others', () => {
+  const row = 8, a = new Uint8Array(10 * row), b = new Uint8Array(9 * row);
+  expect(apart(...evened(a, b, row))).toBe(0);
+  expect(apart(...evened(a, new Uint8Array(5 * row), row))).toBe(Infinity);
 });

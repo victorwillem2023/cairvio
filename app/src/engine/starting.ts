@@ -519,6 +519,7 @@ export class Starts {
   /** Makes a project and a first version in it, without asking anything. */
   quick(wanted: string, parent: string, board?: Start['board'], made?: MadeHow, kind?: 'game' | 'app'): string {
     const s: Start = { ...freshStart(wanted, this.heard, { board, made, kind }), quick: { parent, versions: [] } };
+    if (madeWith(s) === 'godot' && !s.made) throw Error('Say first whether Cairvio may add Godot.');
     this.all = [s, ...this.all];
     this.save();
     void this.quickOn(s.id);
@@ -542,7 +543,8 @@ export class Starts {
   private setLook(id: string, more: Partial<QuickLook>) { const { look } = this.get(id).quick!; if (look) this.setQuick(id, { look: { ...look, ...more } }); }
   /** Everything up to the first version. Each part that is done already is left alone, so it also goes on after a stop halfway. */
   async quickOn(id: string) {
-    const quick = this.quickOf(id);
+    const quick = this.quickOf(id), s = this.get(id);
+    if (!s.path && madeWith(s) === 'godot' && !s.made) throw Error('Say first whether Cairvio may add Godot.');
     if (quick.versions.length) return;
     await this.busy(id, 'Making a place for it', async () => {
       if (!this.get(id).path) {

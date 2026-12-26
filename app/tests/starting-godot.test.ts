@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -127,12 +127,27 @@ test('Starts.other refuses to switch a quick version to Godot without MayAdd con
   await expect(all.other(id, session, { with: 'code', add: [] })).rejects.toThrow(/Godot/i);
 });
 
-test('Starts.make directly enforces Godot consent and NewProject startStep handles Unity, Unreal, and Blender', async () => {
+test('Starts.make, Starts.quick, and Starts.quickOn directly enforce Godot consent and NewProject startStep handles Unity, Unreal, and Blender', async () => {
   const { all, dir } = ipc(async () => ({ kind: 'game', says: 'A Godot game', engine: 'Godot', told: {}, skip: ['who', 'offline'], asks: [] }));
   await all.heard.soon('A platformer in Godot');
   const id = all.begin('A platformer in Godot');
   for (const [q, a] of [['where', 'computer'], ['first', 'Jump']] as const) all.answer(id, q, a);
   await expect(all.make(id, 'Fox', dir)).rejects.toThrow(/May|Godot/i);
+  expect(() => all.quick('A platformer in Godot', dir)).toThrow(/May|Godot/i);
+
+  // A persisted unmade quick start lacking made is also refused by quickOn
+  const persisted = join(dir, 'persisted-starts.json');
+  writeFileSync(persisted, JSON.stringify([{
+    id: 'q-unasked', at: 1, name: '', wishes: null, words: 'A platformer in Godot',
+    heard: { kind: 'game', says: 'A Godot game', engine: 'Godot', told: {}, skip: ['who', 'offline'], asks: [] },
+    answers: {}, quick: { parent: dir, versions: [] },
+  }]));
+  const reloaded = new Starts(persisted, {
+    hear: async () => null, think: practiceThinker(0), maker: practiceMaker(),
+    first: { make: async () => ({ session: 's1', folder: dir, topic: 't' }), talked: async () => ({ said: [], told: '' }), busy: () => false, judge: async () => ({} as never), over: () => undefined, packages: async () => undefined },
+    draw: {} as never, place: async () => undefined, made: () => undefined, changed: () => undefined,
+  });
+  await expect(reloaded.quickOn('q-unasked')).rejects.toThrow(/May|Godot/i);
 
   (globalThis as { window?: unknown }).window = { cairvio: {} };
   const { startStep } = await import('../src/renderer/NewProject');

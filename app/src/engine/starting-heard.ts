@@ -25,6 +25,13 @@ export function answered(s: Start, q: About, answer: string | null) {
 }
 
 const cell = (t: string) => t.replace(/\s+/g, ' ').replaceAll('|', '/');
+/** The "What is it?" line for docs/PRODUCT.md so isForGame never misreads the idea quote. */
+export function whatIsItLine(s: Start): string {
+  const what = gameOf(s) ? 'A game' : s.heard?.mixed ? 'An app with parts of a game in it' : 'An app, not a game';
+  const unsureKind = s.answers.kind === UNSURE || (s.heard?.kind === 'unsure' && s.answers.kind !== 'game' && s.answers.kind !== 'app');
+  return `- **What is it?** ${unsureKind ? `Not sure yet; for now: ${what}` : what}`;
+}
+
 /** What was decided at the start, on the page of the product. What the person never said stands there as what it is. */
 export function decidedPart(s: Start): string {
   const lines = [...questionsOf(s), ...QUESTIONS.filter((q) => isSkipped(s, q.id))].filter((q) => q.id !== 'kind').map((q) => {
@@ -34,7 +41,5 @@ export function decidedPart(s: Start): string {
     const now = said({ ...s, answers: { ...s.answers, [q.id]: answerOf(s, q.id) } }, q.id);
     return [q.ask, unsure ? `Not sure yet; for now: ${now}` : isSkipped(s, q.id) ? `Not asked; for now: ${now}` : `${now}${isTold(s, q.id) ? ' (read in the idea)' : ''}`];
   });
-  const what = gameOf(s) ? 'A game' : s.heard?.mixed ? 'An app with parts of a game in it' : 'An app, not a game';
-  const unsureKind = s.answers.kind === UNSURE || (s.heard?.kind === 'unsure' && s.answers.kind !== 'game' && s.answers.kind !== 'app');
-  return [`- **What is it?** ${unsureKind ? `Not sure yet; for now: ${what}` : what}`, ...lines.map(([ask, a]) => `- **${cell(ask!)}** ${a}`)].join('\n');
+  return [whatIsItLine(s), ...lines.map(([ask, a]) => `- **${cell(ask!)}** ${a}`)].join('\n');
 }

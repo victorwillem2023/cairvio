@@ -10,6 +10,7 @@ import { MAKE_FEEL } from '../src/engine/feel-words';
 import { startsAsGame } from '../src/engine/fitting';
 import { isForGame, isGame, projectIsGame } from '../src/engine/menus';
 import { pathFacts } from '../src/engine/path';
+import { firstPage } from '../src/engine/quick';
 import { pagesOf, productPage } from '../src/engine/starting';
 import { handlePartMap } from '../src/main/partmap';
 import type { MapNow } from '../src/shared/partmap';
@@ -228,6 +229,10 @@ describe('what counts as a game', () => {
     const quickGame: Start = { ...gameWithoutWord, quick: { parent: gameDir, versions: [] } };
     const quickGameDir = repo({ 'docs/PRODUCT.md': String(pagesOf(quickGame)['docs/PRODUCT.md']) });
     expect(await projectIsGame(quickGameDir, quickGame)).toBe(true);
+    // settled quick starts write "What is it?" in firstPage so isForGame stays accurate even without a start record
+    const settledLook = { session: 's1', key: 'k', open: true, advice: 'repair' as const, because: '', keeps: [], extras: [], weak: [] };
+    expect(await isForGame(repo({ 'docs/PRODUCT.md': firstPage(quickApp, settledLook, 'v1') }))).toBe(false);
+    expect(await isForGame(repo({ 'docs/PRODUCT.md': firstPage(quickGame, settledLook, 'v1') }))).toBe(true);
     // offline planned starts (no heard, no explicit kind) still write "What is it?" so isForGame never misclassifies them
     const offlineApp: Start = {
       id: 's3', at: 1, name: 'Nights', words: 'An app that tracks board game nights', wishes: [],

@@ -419,7 +419,7 @@ const tools: Tools = {
   guard: demo ? practiceGuard() : async (project, c, list) => { const folder = await folderOf(project, c.topic); if (!folder) throw Error('The session has no folder anymore.'); return guard(project, c, folder, list); },
   scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv()), (project) => [ownersHint(project), choicesHint(project), systemsHint(project), partsHint(home), startHint(project)].filter(Boolean).join('\n\n'), (project, h, file) => worth?.script(project, h, file)),
   // where nobody said yet which board it uses, there is nothing to add to
-  ideas: { game: (folder) => (demo ? Promise.resolve(true) : isGameAt(folder)), refused: (project) => wantedShelf.unwantedIdeas(project) },
+  ideas: { game: (folder, project) => (demo ? Promise.resolve(true) : isGameAt(folder, project)), refused: (project) => wantedShelf.unwantedIdeas(project) },
   cards: (project) => demo || ownBoard(project) || Boolean(boardRepo(project)),
   wanted: ((w) => ({ ...w, hint: (project, file) => [habits?.hint(project), sessionIn(file)?.spike ? '' : compassHint(compassOf(project), join(dirname(file), CARDS_FILE)), decisions.hint(file), becomes?.hint(file), w.hint(project, file)].filter(Boolean).join('\n\n') }) satisfies typeof w)(wantedTools(wantedShelf, home, (project, w) => worth?.suggested(project, w))),
   likes: ((l) => ({ ...l, heard: (info, typed, folder) => { l.heard(info, typed, folder); void habits?.heard(info, typed); } }) satisfies typeof l)(likesTools(likes)),
@@ -933,7 +933,7 @@ handleExported(handle, known);
 /** They go on with this version: it stands for the drawing from now on, and says what they like. */
 const took = (d: Drawing, version: string) => { studio.pick(d.id, version); likes.picked(d, version); };
 const dropping = droppingOf({ studio, starts: () => starts.list(), store: () => store, sessionOf });
-const isGameAt = (p: string) => projectIsGame(p, starts?.list().find((s) => s.path === p));
+const isGameAt = (p: string, project = p) => projectIsGame(p, starts?.list().find((s) => s.path === project));
 const { filesOf } = handleStudio(handle, { studio, models, kept, likes, wantedShelf, notes, win: () => win, live: () => live, wanted: () => wanted, store: () => store, known, family, isGame: isGameAt, start, took, ...dropping,
   say: async (id, words) => { await shutting.get(id); unshut(id); const s = sessionOf(id); await s.load(); s.say(words, [], true); } });
 handleLikes(handle, likes);

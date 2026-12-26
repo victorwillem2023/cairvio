@@ -82,7 +82,7 @@ const api: Api = {
   team: calls<Api['team']>('team', ['get', 'change', 'idea']),
   mapInk: { ...calls<Api['mapInk']>('map-ink', ['get', 'change', 'ask', 'call', 'look', 'stop']), onChange: on('map-ink') },
   paint: calls<Api['paint']>('paint', ['get', 'keep', 'models', 'model', 'save', 'unsave', 'unwrap', 'ununwrap', 'blender']),
-  drawn: calls<Api['drawn']>('drawn', ['get', 'hold', 'save', 'unsave', 'page', 'unpage', 'show']),
+  drawn: calls<Api['drawn']>('drawn', ['get', 'hold', 'save', 'unsave', 'page', 'unpage', 'show', 'blender', 'raise', 'unraise', 'plan', 'watch', 'unbuild']),
   path: { cover: (project, key) => ipcRenderer.invoke('path-cover', project, key), show: (project) => ipcRenderer.invoke('path-show', project), get: (project) => ipcRenderer.invoke('path', project), done: (project, id, print) => ipcRenderer.invoke('path-done', project, id, print), later: (project, id, print) => ipcRenderer.invoke('path-later', project, id, print) },
   compass: { get: (project) => ipcRenderer.invoke('compass', project), guess: (project) => ipcRenderer.invoke('compass-guess', project), save: (project, lines, was) => ipcRenderer.invoke('compass-save', project, lines, was) },
   brand: {

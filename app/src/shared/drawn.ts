@@ -9,7 +9,9 @@ export interface DrawnStep { at: number; look: Look }
 export interface DrawnFiles { svg: string; png: string; step: number }
 /** The page that was made of it: a file in the project, the step it shows, and a mark of what Cairvio wrote there. */
 export interface DrawnPage { file: string; step: number; sum: string }
-export interface Drawn { id: string; name: string; steps: DrawnStep[]; /** The step it is on now. Later ones are kept, until something else is changed. */ now: number; files?: DrawnFiles; page?: DrawnPage }
+/** A 3D model made from a step of this drawing, kept in the project. */
+export interface DrawnModel { file: string; step: number; how: 'raised' | 'built' }
+export interface Drawn { id: string; name: string; steps: DrawnStep[]; /** The step it is on now. Later ones are kept, until something else is changed. */ now: number; files?: DrawnFiles; page?: DrawnPage; models?: DrawnModel[] }
 export interface DrawnApi {
   get(project: string): Promise<Drawn[]>;
   /** Takes over how it looks now, and gives the thing. Without `id`, or with one that is gone, it is a new thing. */
@@ -23,10 +25,25 @@ export interface DrawnApi {
   unpage(project: string, id: string): Promise<void>;
   /** Opens that page in the person's browser. */
   show(project: string, id: string): Promise<void>;
+  /** Whether Blender was found on this computer, and about how many seconds raising takes. */
+  blender(): Promise<{ here: boolean; seconds: number }>;
+  /** Raises the drawing into a flat 3D shape with depth, through Blender without a window. */
+  raise(project: string, id: string): Promise<{ thing: Drawn; file: string }>;
+  /** Takes the last raised 3D file back: puts back what was there before. */
+  unraise(project: string, id: string): Promise<void>;
+  /** Checks Blender and picks a free `drawings/<name>.glb` path before the maker starts building. */
+  plan(project: string, id: string): Promise<{ file: string; step: number }>;
+  /** Watches for a built `.glb` file and adds it to the drawing only once it is really on disk. */
+  watch(project: string, id: string, file: string, step: number, session: string): Promise<void>;
+  /** Stops watching for a background build that was taken back. */
+  unbuild(project: string, id: string, session: string): Promise<void>;
 }
-export const MOST_STEPS = 40, OWN_HUE = '#e5ae52';
+export const MOST_STEPS = 40, MOST_MODELS = 40, OWN_HUE = '#e5ae52';
 /** The folder in the project. */
 export const DRAWINGS = 'drawings';
+
+/** Shifts a saved step index when `over` middle steps were trimmed after the first. */
+export const shiftStep = (n: number, over: number) => (over > 0 && n > 0 ? (n > over ? n - over : -1) : n);
 
 /** The look of something that was drawn, without the place where it lies. */
 export function lookOf({ line, hue, parts }: { line: readonly number[]; hue?: string | undefined; parts?: Part[] | undefined }): Look {
@@ -40,10 +57,10 @@ export function stepped(m: Drawn, look: Look, at: number): Drawn {
   if (m.steps[m.now] && key(m.steps[m.now]!.look) === same) return m;
   const had = m.steps.findLastIndex((s) => key(s.look) === same);
   if (had >= 0) return { ...m, now: had };
-  const all = [...m.steps, { at, look }], over = Math.max(0, all.length - MOST_STEPS), { files, ...bare } = m;
+  const all = [...m.steps, { at, look }], over = Math.max(0, all.length - MOST_STEPS), { files, models, ...bare } = m;
   // the first one is how it began, so the ones after it go first
-  const steps = over ? [all[0]!, ...all.slice(1 + over)] : all, step = files && over && files.step > 0 ? (files.step > over ? files.step - over : -1) : files?.step;
-  return { ...bare, steps, now: steps.length - 1, ...(files ? { files: { ...files, step: step! } } : {}) };
+  const steps = over ? [all[0]!, ...all.slice(1 + over)] : all;
+  return { ...bare, steps, now: steps.length - 1, ...(files ? { files: { ...files, step: shiftStep(files.step, over) } } : {}), ...(models ? { models: models.map((x) => ({ ...x, step: shiftStep(x.step, over) })) } : {}) };
 }
 /** The file in the project shows how it looks now. */
 export const isSaved = (m: Drawn) => m.files?.step === m.now;

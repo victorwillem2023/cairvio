@@ -6,7 +6,7 @@ files:
   - out/{main,preload,renderer}/**
   # Ready-made models for 3D scenes.
   - models/**
-  # Helper scripts run by outside programs such as Blender.
+  # Helper scripts run by outside programs such as Blender (unwrap.py, raise.py).
   - beside/*.py
 # Claude Code is a program of its own, and that can't be started from inside the archive.
 asarUnpack:

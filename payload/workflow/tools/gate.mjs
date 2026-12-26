@@ -814,7 +814,7 @@ const slowLines = () => testTimeLines(suiteSeconds, config.testSeconds, suiteCro
  */
 // what this change itself adds stops where the phase only advises, once the project is built on (lib/newcode.mjs)
 const found = { size: sizes, functions: funcs, nesting: depths, naming, copies, circles: { files: cycles, folders: folderLoops.map((l) => l.folders.join(' <-> ')) } };
-const notHeld = standalone && (!existsSync(baselineFile) || (standalone.engine && !recorded.reads)) && `not recorded yet: ${cmd('gate --update-baseline')}`; // code from before Cairvio, or from before it could read a game
+const notHeld = standalone?.engine && !recorded.reads && `not recorded yet: ${cmd('gate --update-baseline')}`; // a game from before Cairvio could read its code
 const newlyBroken = holder({ found, unrecorded: notHeld, level: (name) => levelOf(levels, name), config, base, tree: () => gateStartTree ?? treeOf('.'), advised: (name) => !levels.own.includes(name) && levelOf(levels, name) === 'advise', matches: matchesAny, isCode, isTest, texts: textFiles, limit: SIZE_LIMIT, aliases: projectAliases(config.apps, readIf) });
 function runSteps(steps) {
   if (levels.problems.length) { console.log(`FAIL levels\n${levels.problems.join('\n')}`); process.exit(1); }

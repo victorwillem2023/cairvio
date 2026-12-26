@@ -15,16 +15,20 @@ export function stormBoard({ shelf, known, changed, page }: With) {
   const dropped = new Map<string, { t: Thought; at: number }[]>();
   /** Each stops what it has under way for a board. */
   const ends: ((project: string) => void)[] = [];
+  /** Whether a project that began here is about a game. Set once the wall knows the starts. */
+  let startPlay: ((project: string) => boolean | undefined) | undefined;
   const now = (project: string): Storm => {
     const { thoughts, spots, off = [], concept, play } = shelf.get(project), busy = making.get(project);
     const made = concept && { of: concept.of, at: concept.at, name: concept.name, say: concept.say, page: page(project, concept.at) };
-    return { thoughts, spots, off, coming: coming.get(project) ?? [], ...(busy ? { concept: busy } : made ? { concept: made } : {}), ...(dropped.get(project)?.length ? { back: true as const } : {}), ...(play === undefined ? {} : { play: play.is }) };
+    const knownPlay = startPlay?.(project) ?? play?.is;
+    return { thoughts, spots, off, coming: coming.get(project) ?? [], ...(busy ? { concept: busy } : made ? { concept: made } : {}), ...(dropped.get(project)?.length ? { back: true as const } : {}), ...(knownPlay === undefined ? {} : { play: knownPlay }) };
   };
   const tell = (project: string) => changed({ project, storm: now(project) });
   const change = (project: string, how: (k: Kept) => Kept) => { shelf.keep(project, how(shelf.get(project))); tell(project); };
   const find = (project: string, id: string) => { const t = shelf.get(project).thoughts.find((x) => x.id === id); if (!t) throw Error(GONE); return t; };
   return {
     known, now, tell, change, find, coming, making, dropped, ends,
+    setPlay: (fn: (project: string) => boolean | undefined) => { startPlay = fn; },
     kept: (project: string) => shelf.get(project),
     one: (project: string, id: string, how: (t: Thought) => Thought) => { find(project, id); change(project, (k) => ({ ...k, thoughts: k.thoughts.map((t) => (t.id === id ? how(t) : t)) })); },
     said: (text: string) => {

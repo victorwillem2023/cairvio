@@ -20,13 +20,19 @@ export function handleStorm(handle: Handle, board: StormBoard, draw: (project: s
     if (!t.asks?.answers.includes(answer)) throw Error('That isn’t one of the answers.');
     return { ...t, asks: { answers: t.asks.answers, ...(t.asks.given === answer ? {} : { given: answer }) } };
   }));
-  handle('storm-say', (project: string, id: string, text: string) => one(known(project), id, (t) => {
-    const words = said(text);
-    if (words === wordsOf(t)) return t;
-    // the box held all its words, so nothing of them is lost; the sketch was of the old ones, and stays in the Studio. What players said was about the old ones too
-    const { more: _more, drawing: _drawing, art, mind: _mind, find: _find, notes: _notes, source: _source, ...rest } = t;
-    return { ...rest, ...(isPhoto(art) ? { art } : {}), text: words, by: 'you' };
-  }));
+  handle('storm-say', (project: string, id: string, text: string) => {
+    const p = known(project), was = find(p, id), words = said(text);
+    if (words === wordsOf(was)) return;
+    change(p, ({ play, ...k }) => ({
+      ...k, ...(play && play.of !== id && !k.thoughts.filter((t) => t.by === 'you' && !t.topic).slice(0, 3).some((t) => t.id === id) ? { play } : {}),
+      thoughts: k.thoughts.map((t) => {
+        if (t.id !== id) return t;
+        // the box held all its words, so nothing of them is lost; the sketch was of the old ones, and stays in the Studio. What players said was about the old ones too
+        const { more: _more, drawing: _drawing, art, mind: _mind, find: _find, notes: _notes, source: _source, ...rest } = t;
+        return { ...rest, ...(isPhoto(art) ? { art } : {}), text: words, by: 'you' };
+      }),
+    }));
+  });
   handle('storm-move', (project: string, id: string, to: Spot) => {
     const spot = placeOf(to);
     if (board.kept(known(project)).thoughts.some((t) => t.id === id)) one(project, id, (t) => ({ ...t, ...spot }));

@@ -20,9 +20,10 @@ const jpgOf = (t: Thought | undefined) => (isPhoto(t?.art) ? new Uint8Array(Buff
 export const isPlay = ({ thoughts, play }: Pick<Kept, 'thoughts' | 'play'>) => play?.is ?? thoughts.some((t) => t.by === 'you' && isGameIdea(t.text));
 /** Reads once whether a board is about a game. A project that began here was read already. */
 async function readPlay(board: StormBoard, project: string, ideas: Pick<Starts, 'list' | 'heard'> | undefined): Promise<boolean> {
-  const k = board.kept(project), start = ideas?.list().find((s) => s.path === project), mine = k.thoughts.filter((t) => t.by === 'you' && !t.topic && t.text).slice(0, 3);
-  if (k.play) return k.play.is;
+  const start = ideas?.list().find((s) => s.path === project);
   if (start) return gameOf(start);
+  const k = board.kept(project), mine = k.thoughts.filter((t) => t.by === 'you' && !t.topic && t.text).slice(0, 3);
+  if (k.play) return k.play.is;
   const heard = mine.length ? await ideas?.heard.soon(mine.map((t) => t.text).join('\n')) : null;
   if (!heard || heard.kind === 'unsure') return isPlay(k);
   const play = heard.kind === 'game';
@@ -74,6 +75,8 @@ function underWay(board: StormBoard) {
 /** The three that think along on the board, and what is found in a picture. Only a press of the person asks them something. */
 export function handleWall(handle: Handle, board: StormBoard, { ideas, think, finds, app, live, games, learn }: With) {
   const { known, kept, change, coming, taken, room, find } = board, way = underWay(board), { waitFor, place, busyWith, halt, halted } = way;
+  const startPlay = (project: string) => { const s = ideas?.()?.list().find((x) => x.path === project); return s ? gameOf(s) : undefined; };
+  board.setPlay(startPlay);
   handlePlayers(handle, board, way, { games, learn });
 
   async function ask(project: string, mind: Mind, how: How, from: Thought[], count: number, words: string) {
@@ -107,7 +110,7 @@ export function handleWall(handle: Handle, board: StormBoard, { ideas, think, fi
     const doubted = late && !stopped() && kept(project).thoughts.some((t) => !before.has(t.id) && t.by === 'claude') && (!from.length || kept(project).thoughts.some((t) => t.id === from[0]!.id));
     if (doubted) await one('doubter');
     if (!failed.length || stopped()) return;
-    const play = isPlay(kept(project)), round = who.filter((m) => m !== 'doubter' || !late || doubted), topic = from.find((t) => t.topic)?.topic, names = failed.map((m) => mindName(m, play, topic));
+    const play = startPlay(project) ?? isPlay(kept(project)), round = who.filter((m) => m !== 'doubter' || !late || doubted), topic = from.find((t) => t.topic)?.topic, names = failed.map((m) => mindName(m, play, topic));
     throw Error(failed.length === round.length ? 'Claude gave no ideas this time. Try it again.' : `${names.join(' and ').replace(' and T', ' and t')} gave no answer this time. ${round.length - failed.length > 1 ? 'The others did' : `${mindName(round.find((m) => !failed.includes(m))!, play, topic)} did`}.`);
   });
   handle('storm-stop', (project: string) => halt(known(project)));

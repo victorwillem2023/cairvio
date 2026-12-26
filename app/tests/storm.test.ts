@@ -294,6 +294,43 @@ describe('what a board is about', () => {
     await b.wild('wild', await b.add('A game about bakeries'));
     expect([asked.every(Boolean), (await b.now()).play]).toEqual([true, undefined]);
   });
+  it('re-reads when an edited thought changes what the board is about', async () => {
+    const asked: boolean[] = [];
+    const minds: Minds = async (a, ...more) => { asked.push(a.play); return practiceMinds(0)(a, ...more); };
+    const b = board(minds, folder(), undefined, undefined, undefined, async (idea) => ({
+      kind: idea.includes('metroidvania') ? 'game' : 'app', says: '', told: {}, skip: [], asks: [],
+    }));
+    const id = await b.add('A recipe book for our house');
+    await b.wild('wild', id);
+    expect((await b.now()).play).toBe(false);
+
+    asked.length = 0;
+    await b.call('storm-say', P, id, 'A metroidvania about a deaf fox');
+    await b.wild('wild', id);
+    expect(asked.every(Boolean)).toBe(true);
+    expect((await b.now()).play).toBe(true);
+  });
+  it('exposes play from a project started in Cairvio and names the failing user mind The player', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const asked: boolean[] = [];
+    const minds: Minds = async (a, ...more) => {
+      asked.push(a.play);
+      if (a.mind === 'user') throw Error('failed');
+      return practiceMinds(0)(a, ...more);
+    };
+    const b = board(minds);
+    b.starts.push({
+      id: 's1', at: 1, path: P, name: 'Fox', words: 'A metroidvania about a deaf fox', wishes: [],
+      heard: { kind: 'game', says: 'A fox metroidvania', told: {}, skip: ['who', 'offline'], asks: [] }, answers: {},
+    });
+    expect((await b.now()).play).toBe(true);
+    const id = await b.add('Drowned rooftops');
+    let err = '';
+    try { await b.wild('wild', id); } catch (e) { err = (e as Error).message; }
+    expect(asked.every(Boolean)).toBe(true);
+    expect(err).toContain('The player');
+    expect((await b.now()).play).toBe(true);
+  });
 });
 describe('what players say about similar games', () => {
   const FISH = { name: 'Fish', link: 'https://store.steampowered.com/app/42/' };

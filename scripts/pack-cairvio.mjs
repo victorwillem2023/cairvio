@@ -39,7 +39,7 @@ export const RELEASE_ALLOWLIST = [
 /** Fails if release docs, app/package.json, or CHANGELOG.md disagree with `ver`. */
 export function checkReleaseDocVersions(root, ver) {
   const mismatches = [];
-  for (const rel of ['README.md', 'docs/CAIRVIO-GUIDE.md']) {
+  for (const rel of ['README.md', 'docs/CAIRVIO-GUIDE.md', 'docs/WINDOW.md']) {
     const abs = join(root, rel);
     if (!existsSync(abs)) continue;
     const text = readFileSync(abs, 'utf8');

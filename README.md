@@ -82,7 +82,15 @@ npm run demo
 
 You need [Claude Code](https://claude.com/claude-code) or [Codex](https://openai.com/codex), signed in. The work counts towards your own plan there. The Studio and the AI that plays your game need Claude Code.
 
-1. Install the `cairvio` command, in the folder of this repository:
+Download the latest release from [GitHub Releases](https://github.com/victorwillem2023/cairvio/releases):
+
+- **Windows:** download and run `Cairvio-Setup-6.11.0.exe` (installs the window and the `cairvio` command; see [Windows](docs/WINDOW.md#install-it-on-windows)).
+- **Mac:** download `Cairvio-mac-arm64.dmg` (Apple chip) or `Cairvio-mac-x64.dmg` (Intel) (see [Mac](docs/WINDOW.md#install-it-on-a-mac)).
+- **CLI only (Windows, Mac or Linux):** download `cairvio-6.11.0.tgz`, then run `npm install --global ./cairvio-6.11.0.tgz` and `cairvio setup`.
+
+Or build from source in the folder of this repository:
+
+1. Install the `cairvio` command:
 
    ```sh
    npm run pack:cairvio
@@ -93,7 +101,7 @@ You need [Claude Code](https://claude.com/claude-code) or [Codex](https://openai
 2. Open the window from the `app` folder. On Windows, double-click `Cairvio.cmd`. On Mac and Linux, run `npm install` and then `npm start`.
 3. Open a project, or start a new one.
 
-Cairvio is mostly used and tested on Windows, so expect rough edges on Mac and Linux. There is no installer to download yet, but you can make one yourself, for [Windows](docs/WINDOW.md#install-it-on-windows) and for a [Mac](docs/WINDOW.md#install-it-on-a-mac).
+Cairvio is mostly used and tested on Windows, so expect rough edges on Mac and Linux. You can also build an installer yourself for [Windows](docs/WINDOW.md#install-it-on-windows) or a [Mac](docs/WINDOW.md#install-it-on-a-mac).
 
 <details>
 <summary>What you see after the first setup</summary>

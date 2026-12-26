@@ -261,7 +261,7 @@ function keep(game, what) {
 }
 /** The table that the game reads, by the names of the lines. What isn't finished has the words of the story, so a player never sees a name. */
 function tableOf(game, lines, langs, from) {
-  const code = (l) => l.replaceAll('_', '-'), godot = existsSync(join(game, 'project.godot')), name = (l) => (godot ? l : `${new Intl.DisplayNames(['en'], { type: 'language' }).of(code(l))}(${code(l)})`);
+  const code = (l) => l.replaceAll('_', '-'), godot = existsSync(join(game, 'project.godot')) || existsSync(join(game, 'game', 'project.godot')), name = (l) => (godot ? l : `${new Intl.DisplayNames(['en'], { type: 'language' }).of(code(l))}(${code(l)})`);
   const strs = langs.map(({ all }) => new Map(all.filter((e) => !e.old).map((e) => [e.ctx, e])));
   return csv([[godot ? 'keys' : 'Key', name(from), ...langs.map((l) => name(l.lang))], ...lines.map((l) => [l.id, l.text, ...strs.map((s) => (stateOf(l, s.get(l.id)) === 'done' ? s.get(l.id).str : l.text))])]);
 }

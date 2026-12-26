@@ -159,6 +159,9 @@ test('makes the one table that the game reads, with the words of the story where
   rmSync(join(dir, 'project.godot'));
   run('give');
   assert.match(text('text/story.csv'), /^Key,English\(en\),Dutch\(nl\)\r\n/);
+  put('game/project.godot', '');
+  run('give');
+  assert.match(text('text/story.csv'), /^keys,en,nl\r\n/);
   assert.match(run('table', '../out.csv', '--from', 'en').stderr, /in the folder of the game/);
   assert.match(run('table', 'a.csv', '--from', 'nl').stderr, /there is a translation into nl too/);
 });

@@ -9,6 +9,7 @@ export const COMMANDS = new Map([
   ['code', { summary: 'Where the code goes and where the cards live: this computer, GitHub, GitLab or another address', usage: 'code [--json] | code --to ADDRESS [--cards cairvio|github] [--commit] | code --here [--commit] | code --work main|pull-request [--approval yes|no] [--commit] | code --services', outsideGit: true, status: 'ready' }],
   ['parts', { summary: 'Parts kept on this computer, to use again in any app', usage: 'parts [--json] | parts take NAME [--to FOLDER] | parts news | parts studio [FOLDER | --off] | parts share NAME', outsideGit: true, status: 'ready' }],
 
+  ['studio', { summary: 'The rules of your studio for everyone in it: nothing on claude.ai, only chosen plugins', usage: 'studio [--json] | studio offline on|off | studio plugins chosen|all | studio allow NAME | studio refuse NAME', outsideGit: true, status: 'ready' }],
   ['turn', { summary: 'Take a turn on this computer, so heavy work and test windows of all projects wait for each other', usage: 'turn [--json] | turn --for "WHAT" [--screen | --all] [--quiet] [--wait MINUTES] -- COMMAND', outsideGit: true, status: 'ready' }],
 
   // Active standalone commands
@@ -137,6 +138,6 @@ export function formatHelp(version) {
   lines.push('  --version                       Print the bundled version');
   lines.push('  help                            Show this help');
   lines.push('', 'Aliases: gate:all, gate:ship, -h, --help, -v, --version');
-  lines.push('Outside Git: help, --version, setup, new, parts');
+  lines.push('Outside Git: help, --version, setup, new, parts, studio');
   return lines.join('\n');
 }

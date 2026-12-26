@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { dropPart, isSeen, newer, readPart, shelfOf } from '../../../src/parts.mjs';
 import { sharePart } from '../../../src/parts-share.mjs';
 import { followStudio, setStudio, studioOf } from '../../../src/studio.mjs';
+import { followRules } from '../../../src/studio-rules.mjs';
 import type { Clips } from '../engine/clips';
 import { clipOf, keepEffectHow, makeEffectHow, methodOf, takeEffectHow, type Filmer } from '../engine/effects';
 import { godotIn } from '../engine/engine';
@@ -43,7 +44,7 @@ export function handleParts(handle: Handle, { home, notes, demo, known, mayChang
   let reached = false;
   const now = async (project: string): Promise<PartsNow> => ({ ...(studioOf(home) ? { studio: { folder: studioOf(home)!, there: reached } } : {}), shelf: await shelfNow(home, demo ? projects().filter((p) => p.path === project) : projects()), laid: laidNow(home, notes, of(project)), ...(godotIn(project) ? { godot: true as const } : {}) });
   /** A drive can take long to say that it isn't there. Then the page goes on with what it has. */
-  const follow = async () => { reached = await Promise.race([followStudio(home).then(Boolean, () => false), new Promise<boolean>((r) => { setTimeout(() => r(false), 4000).unref(); })]); };
+  const follow = async () => { void followRules(home); reached = await Promise.race([followStudio(home).then(Boolean, () => false), new Promise<boolean>((r) => { setTimeout(() => r(false), 4000).unref(); })]); };
   const said = (words: unknown) => String(words ?? '').trim().slice(0, 2000);
 
   handle('parts', async (project: string) => { known(project); if (studioOf(home)) await follow(); return now(project); });

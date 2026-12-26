@@ -24,6 +24,14 @@ declare module '*/studio.mjs' {
   export function followStudio(home: string): Promise<boolean | null>;
 }
 
+declare module '*/studio-rules.mjs' {
+  interface Rules { offline: boolean; plugins: Record<string, string> | null }
+  export const OFFLINE: string;
+  export function studioRules(home: string): Rules;
+  export function followRules(home: string): Promise<boolean | null>;
+  export function setRules(home: string, change: (now: Rules) => Rules): Rules;
+}
+
 declare module '*/parts.mjs' {
   export interface KitPart { name: string; title: string; description: string; version: string; license: string; from: string; files: string[]; needs: string[]; packages: string[]; look: Record<string, string>; picture?: string; kind?: 'script' | 'media' | 'effect' | 'material'; /** Of an effect or a material: the file that is it. */ main?: string; system?: { guide: string; madeFor: string; slots: { title: string; adds: string; example?: string }[] } }
   export interface KeptPart extends KitPart { folder: string; mine?: true; plugin?: string; studio?: true }

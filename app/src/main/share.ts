@@ -17,6 +17,8 @@ interface Needs {
   say: (id: string, words: string) => Promise<void>;
   terminal: (folder: string, command: string[]) => void;
   claude: () => string;
+  /** Stops here when the studio keeps its projects off claude.ai. */
+  rules: { mayShare: () => Promise<void> };
 }
 
 const PRACTICE_PAGE = '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>Loops in Bruges</title><body style="font:16px system-ui;margin:32px"><h1>Loops in Bruges</h1><p>This is a practice page. It never leaves this computer.</p></body></html>';
@@ -57,12 +59,13 @@ export function handleShare(handle: Handle, o: Needs) {
     return look(id);
   };
   handle('share-look', look);
-  handle('share-make', (id: string) => { o.mayChange(o.of(id).project); return ask(id, askFor(file(id))); });
+  handle('share-make', async (id: string) => { o.mayChange(o.of(id).project); await o.rules.mayShare(); return ask(id, askFor(file(id))); });
   handle('share-repair', (id: string) => ask(id, repairFor(file(id), look(id).page?.stops ?? [])));
   handle('share-show', async (id: string) => { await show(o.sharing.show(file(id)), o.window()); return look(id); });
   // only a press on the button that says so gets here, and it is for the page that stood there
-  handle('share-put', (id: string, mark: string, fresh: unknown) => {
+  handle('share-put', async (id: string, mark: string, fresh: unknown) => {
     if (o.demo) throw Error('This is practice, so nothing goes online.');
+    await o.rules.mayShare();
     const { project } = o.of(id), { folder, words } = o.sharing.ready(o.mayChange(project), file(id), String(mark), fresh === true);
     try { o.terminal(folder, [o.claude(), words, '--allowedTools', MAY_WRITE]); } catch (e) { o.sharing.stop(project); throw e; }
     return look(id);

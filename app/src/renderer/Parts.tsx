@@ -6,6 +6,7 @@ import { Film } from './Film';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
 import { PaneView } from './Panes';
+import { StudioRules } from './StudioRules';
 import { Found } from './Worth';
 import './parts.css';
 
@@ -75,7 +76,7 @@ export function Parts({ project, onSession, found, onFound }: { found: FindsNow 
       {now.godot && <MakeEffect onSend={(t) => go(cairvio.parts.effect(project.path, t, true))} />}
       <Found now={found} onNow={onFound} onSession={onSession} />
       <KeepSome project={project} godot={now.godot} go={go} />
-      <Studio now={now} busy={busy} onStudio={(off) => void act(() => cairvio.parts.studio(project.path, off))} />
+      <Studio project={project.path} now={now} busy={busy} onStudio={(off) => void act(() => cairvio.parts.studio(project.path, off))} />
       {inside && <PaneView title={now.shelf.find((p) => p.name === inside)?.title ?? 'Part'} open={() => cairvio.panes.part(inside)} onClose={() => setInside(undefined)} />}
       <section className="shelf">
         <h2>Look into a part of {project.name}</h2>
@@ -137,7 +138,7 @@ function Laid({ l, project, busy, onSession, onKeep, onNo }: { l: LaidPart; proj
 }
 
 /** The folder where a team keeps its parts together. */
-function Studio({ now: { studio, shelf }, busy, onStudio }: { now: PartsNow; busy: boolean; onStudio: (off?: boolean) => void }) {
+function Studio({ project, now: { studio, shelf }, busy, onStudio }: { project: string; now: PartsNow; busy: boolean; onStudio: (off?: boolean) => void }) {
   const n = shelf.filter((p) => p.studio).length;
   return (
     <section className="shelf">
@@ -146,6 +147,7 @@ function Studio({ now: { studio, shelf }, busy, onStudio }: { now: PartsNow; bus
         ? <><p className="soft">{n === 1 ? 'One part comes' : `${n} parts come`} from {studio.folder}. Open one of your own parts to share it there.</p>{!studio.there && <p className="amber"><Icon name="alert" size={14} />That folder can’t be reached now, so you see how it was the last time.</p>}</>
         : <p className="soft">Do you work with others? Choose a folder you can all reach, such as a shared drive. What one of you shares there, everyone can use.</p>}
       <div className="choices">{studio ? <button className="link off" disabled={busy} onClick={() => onStudio(true)}>Stop using it on this computer</button> : <button className="button" disabled={busy} onClick={() => onStudio()}>Choose the folder</button>}</div>
+      {studio && <StudioRules project={project} folder={studio.folder} />}
     </section>
   );
 }

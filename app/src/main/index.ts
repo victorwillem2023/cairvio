@@ -231,6 +231,8 @@ import { heldBy, Sharing } from '../engine/share';
 import { forCmd } from '../engine/terminal';
 import { Apk, handleApk } from './apk';
 import { handleShare } from './share';
+import { handleStudioRules } from './studio-rules';
+import { heldToRules, OFFLINE_ENV, StudioRules } from '../engine/studio-rules';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const demo = process.argv.includes('--demo');
@@ -292,8 +294,10 @@ function lettersOf(project: string): Promise<Fonts> {
   letters.set(project, { at: Date.now(), fonts });
   return fonts;
 }
+/** What counts for everyone in the studio of the person. */
+const rules = new StudioRules(home, askPlugins(program), () => { for (const s of open.values()) s.renew(); win?.webContents.send('pages'); });
 /** Claude for everything in this window. In the exe the SDK looks for its program inside the archive, where it can't be started. */
-const inSession: typeof askClaude = (p) => askClaude(app.isPackaged ? { ...p, options: { pathToClaudeCodeExecutable: claudeProgram(), ...p.options } } : p);
+const inSession: typeof askClaude = heldToRules((p) => askClaude(app.isPackaged ? { ...p, options: { pathToClaudeCodeExecutable: claudeProgram(), ...p.options } } : p), () => rules.offline);
 const account = new Account(demo ? practiceAccount : claudeKnows(claudeProgram, cleanEnv), (now) => win?.webContents.send('account', now), () => { for (const s of open.values()) if ((s.info.agent ?? 'claude') === 'claude') s.signedIn(); });
 /** Claude for everything beside a session. What it refuses because nobody is signed in is said the same everywhere. */
 const query = account.watch(inSession);
@@ -695,7 +699,7 @@ async function openTerminal(id: string) {
 /** A terminal of the person's own, in the project, with a command running in it. */
 function terminalWith(cwd: string, command: string[]) {
   // Windows would take a program of that name in the project before the person's own
-  const at = { cwd, env: { ...cleanEnv(), NoDefaultCurrentDirectoryInExePath: '1' }, detached: true, stdio: 'ignore' as const };
+  const at = { cwd, env: { ...cleanEnv(), ...(rules.offline ? OFFLINE_ENV : {}), NoDefaultCurrentDirectoryInExePath: '1' }, detached: true, stdio: 'ignore' as const };
   // "start" needs its title in quotes
   if (process.platform === 'win32') spawn('cmd.exe', ['/c', 'start', '"Cairvio session"', 'cmd', '/k', ...forCmd(command)], { ...at, windowsVerbatimArguments: true }).unref();
   else if (process.platform === 'darwin') spawn('osascript', ['-e', `tell app "Terminal" to do script "cd ${sh(cwd)} && ${command.map(sh).join(' ')}"`], at).unref();
@@ -1106,7 +1110,7 @@ const seen = handleSeen({
 handle('seen', (id: string, look: string) => (store.sessions.some((s) => s.id === id) ? seen.pictures(id, String(look)) : []));
 const askPlugin = askPlugins(program);
 // a session never waits long for them
-tools.plugins = codexTools.plugins = (folder) => pluginsFor(askPlugins(program, 8000), folder);
+tools.plugins = codexTools.plugins = async (folder) => { await rules.follow(); return pluginsFor(askPlugins(program, 8000), folder); };
 const askQuick = askPlugins(program, 8000);
 tools.toolbox = {
   ready: async (project) => { const [plugins, free] = await Promise.all([listPlugins(askQuick, project), listFree(askQuick, project)]); return { plugins, free, have: demo ? practiceHave.list : worth!.have(project) }; },
@@ -1677,8 +1681,9 @@ async function solve(id: string, found: PointedAt | null, words: string) {
   await say(id, words, [found]);
   return null;
 }
+handleStudioRules(handle, rules, known);
 handleShare(handle, {
-  demo, sharing, window: () => win, notes: (id) => join(notes, id), mayChange, claude: claudeProgram, terminal: terminalWith,
+  demo, rules, sharing, window: () => win, notes: (id) => join(notes, id), mayChange, claude: claudeProgram, terminal: terminalWith,
   of: (id) => { const s = sessionOf(id); return { project: s.info.project, held: heldBy(s.info.state, s.view().question?.kind) }; },
   say: (id, words) => say(id, words, []),
 });

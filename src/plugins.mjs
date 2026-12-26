@@ -10,6 +10,7 @@ import { atomicWriteFile, isAgentEnvironment } from './config.mjs';
 import { freeFolder, freeTools, sayFree } from './free-tools.mjs';
 import { filesOf, LEFT_BEHIND, OURS, PLUGIN_SCHEMA, printOf, reach, readPlugin } from './plugin-format.mjs';
 import { renamed } from './renamed.mjs';
+import { notChosen, studioRules } from './studio-rules.mjs';
 
 const folderOf = home => join(home, 'plugins');
 const copyOf = (home, name) => join(folderOf(home), name);
@@ -94,13 +95,15 @@ function placeOf(said, print, places) {
 }
 
 /** One added plugin with its state in this project. `project`: whether it can be switched on for one. One that can't be read any more is off, and says why. */
-function look(name, context, record = readRecord(context.home), places = placesOf(context)) {
+function look(name, context, record = readRecord(context.home), places = placesOf(context), rules = studioRules(context.home)) {
   const dir = copyOf(context.home, name), said = record[name];
   try {
     tidy(dir);
     const p = readPlugin(dir);
     if (p.name !== name) throw Error(`plugin.json names another plugin, ${p.name}.`);
-    return { ...p, dir, from: said?.from ?? null, state: stateOf(said, p.print, places), ...placeOf(said, p.print, places), everywhere: Boolean(said?.everywhere), project: places.length > 0, reach: reach(p) };
+    // the shelf holds only parts, and nothing in it ever runs
+    const held = name === SHELF ? null : notChosen(rules, { name, print: p.print, free: existsSync(markOf(context.home, name)) });
+    return { ...p, dir, from: said?.from ?? null, state: held ? 'off' : stateOf(said, p.print, places), ...placeOf(said, p.print, places), ...(held ? { why: held } : {}), everywhere: Boolean(said?.everywhere), project: places.length > 0, reach: reach(p) };
   } catch (e) {
     return { name, dir, from: said?.from ?? null, state: 'off', ...placeOf(said, '', places), why: e.message, everywhere: false, project: places.length > 0, version: '', description: '', license: '', skills: [], tools: [], parts: [], unused: [], problems: [], starts: [], print: '', reach: [] };
   }
@@ -109,17 +112,17 @@ function look(name, context, record = readRecord(context.home), places = placesO
 export function listPlugins(context) {
   const all = names(context.home);
   if (!all.length) return [];
-  const record = readRecord(context.home);
-  return all.map(n => look(n, context, record));
+  const record = readRecord(context.home), places = placesOf(context), rules = studioRules(context.home);
+  return all.map(n => look(n, context, record, places, rules));
 }
 
 /** The plugins this project may use now. */
 export function pluginsOn(context) {
   const all = names(context.home);
   if (!all.length) return [];
-  const record = readRecord(context.home), places = placesOf(context);
+  const record = readRecord(context.home), places = placesOf(context), rules = studioRules(context.home);
   // a plugin nobody switched on here is not even opened
-  return all.filter(n => stateOf(record[n], record[n]?.yes, places) === 'on').map(n => look(n, context, record, places)).filter(p => p.state === 'on');
+  return all.filter(n => stateOf(record[n], record[n]?.yes, places) === 'on').map(n => look(n, context, record, places, rules)).filter(p => p.state === 'on');
 }
 
 function added(name, context) {
@@ -176,8 +179,20 @@ export function addPlugin(folder, context, { free = false } = {}) {
   return { ...look(p.name, context), ...(was ? { replaced: { version: was.version, from: was.from, on: was.state === 'on', kept: before } } : {}) };
 }
 
-/** The free tools that come with Cairvio (src/free-tools.mjs), and which of them are added. */
-export const listFree = context => freeTools({ copyOf: name => copyOf(context.home, name), oursOf: name => existsSync(markOf(context.home, name)) });
+/** The free tools that come with Cairvio (src/free-tools.mjs), and which of them are added. A studio that chose its plugins sees only those. */
+export function listFree(context, rules = studioRules(context.home)) {
+  return freeTools({ copyOf: name => copyOf(context.home, name), oursOf: name => existsSync(markOf(context.home, name)) }).filter(t => !notChosen(rules, { ...t, free: true }));
+}
+
+/** What a studio can choose from here: what comes with Cairvio, and the plugins on this computer. `pick`: what the rules would hold for it. */
+export function choices(context) {
+  const all = { offline: false, plugins: null }, free = listFree(context, all), { plugins } = studioRules(context.home);
+  const own = names(context.home).filter(n => n !== SHELF && !existsSync(markOf(context.home, n))).map(n => look(n, context, undefined, undefined, all)).filter(p => p.print && !p.why);
+  const rows = [...free.filter(f => !own.some(p => p.name === f.name)).map(f => ({ name: f.name, title: f.title, pick: 'cairvio' })), ...own.map(p => ({ name: p.name, title: p.name, pick: p.print }))];
+  const known = rows.map(r => ({ ...r, chosen: plugins?.[r.name] === r.pick, ...(plugins && Object.hasOwn(plugins, r.name) && plugins[r.name] !== r.pick ? { other: true } : {}) }));
+  // one that somebody else in the studio has
+  return [...known, ...Object.keys(plugins ?? {}).filter(n => !rows.some(r => r.name === n)).map(n => ({ name: n, title: n, pick: null, chosen: true }))];
+}
 
 /** Adds one of them, like any plugin. One of the person's own with that name is never replaced by it. */
 export function addFree(name, context) {

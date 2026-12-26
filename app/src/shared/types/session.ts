@@ -288,6 +288,9 @@ export interface Plugin {
   /** A page of Cairvio that it switches on. */
   page?: string;
 }
+/** The rules of a studio. `only`: only the plugins that are `chosen` work; `other`: the studio chose another version than the one here. `there`: its folder could be reached. */
+export interface StudioNow { folder: string | null; there: boolean; offline: boolean; only: boolean; plugins: { name: string; title: string; chosen: boolean; other?: true }[] }
+export type StudioRule = { offline: boolean } | { only: boolean } | { plugin: string; on: boolean };
 export interface PluginWhen { says: string; words: string[]; files: string[]; not: string[]; notFiles: string[]; game?: true }
 /** A plugin Cairvio suggests for a project. `session`: the work it came after; `needs`: what isn't on this computer yet; `untried` and `first`: what to know before a yes, and what the first time asks. */
 export interface Fit { id: string; project: string; name: string; title: string; does: string; why: string; reach: string[]; print: string; needs: { name: string; web: string }[]; by?: string; untried?: string; first?: string; session?: string }

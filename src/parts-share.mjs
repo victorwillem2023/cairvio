@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { isName, mark, newer, ownPart, readPart, studioShelf, USAGE } from './parts.mjs';
+import { followRules } from './studio-rules.mjs';
 import { followStudio, giveStudio, setStudio, studioOf } from './studio.mjs';
 
 const say = (s) => console.log(s);
@@ -44,6 +45,7 @@ async function runStudio(rest, context) {
   }
   const folder = studioOf(context.home);
   if (!folder) return say('This computer has no folder of a studio yet. Set it with: cairvio parts studio FOLDER');
+  await followRules(context.home);
   const there = await followStudio(context.home), n = studioShelf(context.home).length;
   say(`${folder}: ${n} part${n === 1 ? '' : 's'}${there ? '' : ". It can't be reached now, so this is how it was the last time"}.`);
   if (there && existsSync(join(folder, '.git'))) say('It is a git repository: pull to get what others shared.');

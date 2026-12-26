@@ -19,7 +19,7 @@ import type { EverywhereApi } from '../everywhere';
 import type { StormApi } from '../storm';
 import type { TaleApi } from '../tale';
 import type { Advised, Agent, AllowPlan, Allowing, BuildJob, CardList, CodeAt, Effort, Exported, Ideas, Linked, Look, MadeBy, Moment, OldOnes, PartCards, Phase, Point, Rule, Tried, Update, Whole } from './core';
-import type { Advice, Agents, Binned, FindsNow, FreeTool, HabitChoice, HabitsNow, LaidPart, Local, Nearby, PartsNow, Picks, Project, Settled, Shipped, SwitchOn, Throwing } from './session';
+import type { Advice, Agents, Binned, FindsNow, FreeTool, HabitChoice, HabitsNow, LaidPart, Local, Nearby, PartsNow, Picks, Project, Settled, Shipped, StudioNow, StudioRule, SwitchOn, Throwing } from './session';
 import type { About, Backup, BothSide, Brief, ChatGiven, Chosen, CodePlace, Doc, Drawing, Feel, Film, Goal, KeptPiece, LikeKind, Likes, LivesIn, MadeHow, NewCard, Note, OwnKind, PageCheck, PieceOpen, Place, QuickWay, Shape, Start } from './studio';
 
 export interface WorkApi {
@@ -364,6 +364,11 @@ export interface WorkApi {
     share(project: string, name: string): Promise<PartsNow>;
     /** Asks for that folder, or stops using it on this computer. */
     studio(project: string, off?: boolean): Promise<PartsNow>;
+  };
+  /** What counts for everyone in their studio. */
+  studioRules: {
+    now(project: string): Promise<StudioNow>;
+    set(project: string, rule: StudioRule): Promise<StudioNow>;
   };
   /** What Cairvio found in the projects that could be of use again. */
   /** Windows on the parts of a project. */

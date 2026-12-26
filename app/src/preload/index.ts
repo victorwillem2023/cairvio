@@ -310,6 +310,10 @@ const api: Api = {
     studio: (project, off) => ipcRenderer.invoke('parts-studio', project, off),
     share: (project, name) => ipcRenderer.invoke('part-share', project, name),
   },
+  studioRules: {
+    now: (project) => ipcRenderer.invoke('studio-rules', project),
+    set: (project, rule) => ipcRenderer.invoke('studio-rule', project, rule),
+  },
   panes: {
     list: (project) => ipcRenderer.invoke('panes', project),
     open: (project, name, change) => ipcRenderer.invoke('pane-open', project, name, change),

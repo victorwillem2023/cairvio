@@ -1,5 +1,5 @@
 // A shelf for a whole studio: a folder everyone on the team can reach, such as a network drive, a synced folder or a git repository.
-//   <folder>/cairvio-studio.json   says that this is it: a drive that isn't there can look like an empty folder
+//   <folder>/cairvio-studio.json   says that this is it: a drive that isn't there can look like an empty folder. Its rules: src/studio-rules.mjs
 //   <folder>/<part>/part.json      a part, as on anyone's own shelf (src/parts.mjs)
 // Every computer keeps a copy in ~/.cairvio/studio, so a drive that is slow or gone never stops anybody. The copy follows the folder
 // each time the parts are looked at. What stands in it is somebody else's, so readPart judges the copy, and nothing in it runs by itself.
@@ -9,7 +9,7 @@ import { copyFile, lstat, mkdir, readdir, readFile, rename, rm, writeFile } from
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { renamed } from './renamed.mjs';
 
-const MARK = 'cairvio-studio.json';
+export const MARK = 'cairvio-studio.json';
 const NAME = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/, FILE = /^(?:[\w-][\w.-]*\/){0,6}[\w-][\w.-]*\.[a-z0-9]+$/i;
 const PICTURES = ['picture.png', 'picture.jpg', 'example.html'];
 const MOST = { parts: 1000, files: 200, file: 10_000_000, page: 200_000 };
@@ -36,6 +36,8 @@ export async function setStudio(home, folder) {
   const next = `${recordOf(home)}.${randomUUID().slice(0, 8)}`;
   await mkdir(home, { recursive: true });
   await writeFile(next, `${JSON.stringify({ schemaVersion: 1, folder: at }, null, 2)}\n`);
+  // the rules of the studio it had before are not those of this one
+  if (studioOf(home) !== at) await rm(join(home, 'studio'), { recursive: true, force: true });
   renamed(next, recordOf(home));
   return at;
 }

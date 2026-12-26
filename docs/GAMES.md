@@ -77,8 +77,9 @@ Add **Story** under Settings, Plugins. Your project then has a Story page.
 2. Make scenes as cards and drag them around. Lines show where a choice splits the story.
 3. Stuck? Press "Three directions". Your agent gives three, and nothing changes until you take one.
 4. Write who your characters are and how they talk in the story book. Your agent reads it before it writes.
-5. Press "Read it" to go through the story as a player, and "Check the story" to find dead ends.
-6. Press "Add to What's next" to have a scene built.
+5. Does the story get long? Give a scene another chapter. Each chapter is a file of its own, so two writers don't get in each other's way.
+6. Press "Read it" to go through the story as a player, and "Check the story" to find dead ends.
+7. Press "Add to What's next" to have a scene built.
 
 The story stands in your project, in `story/` and `characters/`. When you leave the page, Cairvio commits those files and nothing else, if your project folder is on main. A scene written by hand with more in it than a card can show stays exactly as it is.
 

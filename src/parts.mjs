@@ -15,6 +15,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, re
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { wrongWith } from '../templates/plugins/godot/skills/godot/data.mjs';
 import { renamed } from './renamed.mjs';
+import { followRules } from './studio-rules.mjs';
 import { followStudio, studioOf, studioParts } from './studio.mjs';
 
 const NAME = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/, VERSION = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;
@@ -278,6 +279,7 @@ export const USAGE = 'Usage: cairvio parts [--json] | parts take NAME [--to FOLD
 export async function runPartsCli(args, context) {
   const [what, ...rest] = args, say = (s) => console.log(s);
   // what the others shared since the last time
+  await followRules(context.home);
   if ((await followStudio(context.home)) === false) console.error("The folder of your studio can't be reached now, so its parts are as they were the last time.");
   if (!what || (what === '--json' && !rest.length)) {
     const all = shelfOf(context.home);

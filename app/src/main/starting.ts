@@ -4,6 +4,7 @@ import { app, dialog, type BrowserWindow } from 'electron';
 import { COVERS } from '../engine/covered';
 import { withShelf } from '../engine/pointed';
 import { firstCardWords } from '../engine/quick';
+import { firstCardStackHint } from '../engine/stack-page';
 import type { Starts } from '../engine/starting';
 import type { Store } from '../engine/store';
 import { isSettled } from '../shared/quick';
@@ -75,6 +76,7 @@ function registerStartingFlow(handle: Handle, n: Needs, newIn: () => string): vo
     if (s.path && s.quick?.end) void fitting()?.look(s.path, 'start', s.words);
   });
   handle('starting-answer', (id: string, q: About, answer: string | null) => starts().answer(id, q, answer));
+  handle('starting-stack', async (id: string, picked?: unknown) => starts().stack(id, picked === null ? null : (await made(picked)) ?? null));
   handle('starting-say', (id: string, text: string) => starts().say(id, text));
   handle('starting-redo', (id: string) => starts().redo(id));
   handle('starting-looks', (id: string, why?: string) => starts().looks(id, String(why ?? '')));
@@ -120,7 +122,7 @@ export function handleStarting(handle: Handle, n: Needs): void {
     const twice = n.starts().get(id).cards?.[card]?.session;
     if (twice && n.store().sessions.some((x) => x.id === twice)) return twice;
     const { end, versions = [] } = s.quick ?? {}, example = versions.find((v) => v.session === end?.session);
-    const words = end && example ? firstCardWords(c.title, end.way, example) : `/work Build “${c.title.replace(/[“”\s]+/g, ' ').trim()}”, one of the “First cards” in docs/PRODUCT.md of this new project. It has no number on the board. ${COVERS} The screen I picked is docs/design/first-screen.html, ${NO_OTHERS} The project isn’t on GitHub yet, so show me the plan here.`;
+    const words = end && example ? firstCardWords(c.title, end.way, example) : `/work Build “${c.title.replace(/[“”\s]+/g, ' ').trim()}”, one of the “First cards” in docs/PRODUCT.md of this new project. It has no number on the board. ${COVERS} ${firstCardStackHint(s)} The screen I picked is docs/design/first-screen.html, ${NO_OTHERS} The project isn’t on GitHub yet, so show me the plan here.`;
     const session = n.start(s.path, words, null, c.title, bring ? (of) => withShelf(words, bring(of)) : undefined);
     n.starts().started(id, card, session);
     return session;

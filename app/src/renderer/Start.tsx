@@ -27,6 +27,7 @@ import { feelSaid } from '../shared/feel';
 import { SignInButton, SignInFirst, Trouble, useAccount } from './SignIn';
 import { Easel, said, Sheet } from './Studio';
 import { MayAdd } from './Ways';
+import { StackMoment } from './StackAdvice';
 
 const { cairvio } = window;
 
@@ -165,6 +166,7 @@ export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /*
           {s.again && s.again.found.length > 0 && <Moment icon="collection" title={s.again.settled ? 'What it builds on' : 'You already have this'} side={s.path ? 'Kept in your docs' : s.again.settled ? 'From your other projects' : 'Untick what you don’t want here'}><AgainList s={s} off={off} onOff={(k) => setOff((l) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]))} onOpen={s.path || s.doing ? undefined : () => run(cairvio.starting.again(s.id, null))} onSession={onSession} /></Moment>}
           {!s.path && !s.doing && <LookBack s={s} onLook={() => run(cairvio.starting.lookBack(s.id))} />}
           {pieces.length > 0 && <Moment icon="shape" title="How it fits together" side={s.path ? 'Kept in your docs' : 'Grows with every answer'}><div className="frame"><Fits s={s} /></div></Moment>}
+          {pieces.length > 0 && <StackMoment s={s} onStack={(m) => { run(cairvio.starting.stack(s.id, m)); }} />}
           {s.weighed && !weighing && !asked && <Moment icon="fork" title="Big choices" side={s.path ? 'Kept in your docs' : 'Only what is hard to undo later'}><BigGiven s={s} onChange={(c) => run(cairvio.starting.choose(s.id, c, null))} /></Moment>}
           {s.feel && <Moment icon="studio" title="The design you want" side={s.path ? '' : s.feel.ideas ? 'Your design starts from this' : 'Your three looks start from this'}><ul className="given"><li><strong>{feelSaid(s.feel)}</strong>{!s.path && <button className="link" disabled={!!s.doing} aria-label="Change: the design you want" onClick={() => run(cairvio.starting.feel(s.id, null))}>Change</button>}</li></ul></Moment>}
           {s.path && story.map((b) => {

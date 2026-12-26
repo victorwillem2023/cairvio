@@ -7,7 +7,7 @@ import { SignInFirst } from './SignIn';
 import { said } from './Studio';
 import { Storm } from './Storm';
 import { Art } from './WallCard';
-import { HowItStarts, MayAdd, wayNow, type Picked } from './Ways';
+import { HowItStarts, madeNow, MayAdd, wayNow, type Picked } from './Ways';
 import { sameIdea, Understood, useHeard, type Kind } from './Understood';
 import type { Heard, MadeHow } from '../shared/types';
 
@@ -48,7 +48,7 @@ function Begin({ given, onWall, onBegun }: { given: Given | null; onWall: (key: 
     // a plan asks this as its first question; a version in one go has no other moment for it
     if (way === 'quick' && !given?.start && heard?.kind === 'unsure' && !k) setNeeds(way);
     else if (now === 'godot' || now === 'blender') setAsking(way);
-    else if (now !== 'unity' && now !== 'unreal') await go(way, now === 'code' ? { with: 'code', add: [] } : undefined, k);
+    else if (now !== 'unity' && now !== 'unreal') await go(way, madeNow(pick), k);
   };
   const onKind = (k: Kind) => { setKind({ kind: k, of: words }); if (needs) void press(needs, k); };
   const go = (way: 'quick' | 'begin', made?: MadeHow, k = kind) => run(async () => {

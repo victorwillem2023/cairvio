@@ -20,6 +20,8 @@ const LIST: [Picked, string, string, string][] = [
 const PROGRAM = { unity: 'Unity', unreal: 'Unreal' };
 /** What it becomes now: their pick, what their words name, or a draft from code. Null for an app, where there is nothing to pick. */
 export const wayNow = (idea: IdeaNow, pick: Picked | null): Picked | null => pick ?? engineOf(idea)?.key ?? (gameOf(idea) ? 'code' : null);
+/** What is fixed before starting without asking about adding anything: only an explicit choice of code. */
+export const madeNow = (pick: Picked | null): MadeHow | undefined => (pick === 'code' ? { with: 'code', add: [] } : undefined);
 
 /** One line under the idea: how it starts, and the way to a program they know. */
 export function HowItStarts({ idea, pick, onPick }: { idea: IdeaNow; pick: Picked | null; onPick: (p: Picked | null) => void }) {

@@ -2,16 +2,22 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, expect, test, vi } from 'vitest';
 import { isForGame } from '../src/engine/menus';
+import { practiceMaker, practiceThinker } from '../src/engine/practice-start';
 import { linesIn, firstRules } from '../src/engine/quick';
-import { productPage } from '../src/engine/starting';
+import { productPage, Starts } from '../src/engine/starting';
 import { startOther } from '../src/engine/otherway';
-import { askOther, canCompare, madeWith, namedIn, pairOf, wayOf } from '../src/shared/ways';
-import type { Quick, Start } from '../src/shared/types';
+import { GivenAnswers } from '../src/renderer/GivenAnswers';
+import { askOther, canCompare, engineOf, madeWith, namedIn, notStarted, pairOf, wayOf } from '../src/shared/ways';
+import type { Heard, Quick, Start } from '../src/shared/types';
 
 vi.mock('electron', () => ({ session: {}, WebContentsView: class {} , nativeImage: {}, shell: {} }));
+(globalThis as { window?: unknown }).window = { cairvio: {} };
 const { ours, pressOf } = await import('../src/main/both'), { handleWays, madeOf } = await import('../src/main/ways');
+const { madeNow } = await import('../src/renderer/Ways');
 
 const dir = mkdtempSync(join(tmpdir(), 'ways-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -43,6 +49,30 @@ test('beside a version stands the newest one of the other way, in the order they
 test('what the window says is picked can only name what Cairvio brings', () => {
   expect(madeOf({ with: 'godot', add: [{ name: 'godot', print: 'x' }, { name: '../evil', print: 'x' }, { name: 'blender' }, null] })).toEqual({ with: 'godot', add: [{ name: 'godot', print: 'x' }] });
   expect([madeOf({ with: 'unity' }), madeOf(null), madeOf({ with: 'code', add: 'x' })]).toEqual([undefined, undefined, { with: 'code', add: [] }]);
+});
+
+test('starting a game without an explicit engine pick leaves made unset so unsupported engines show and Godot can be added later', async () => {
+  expect([madeNow(null), madeNow('code')]).toEqual([undefined, { with: 'code', add: [] }]);
+  const desk = (hear: (idea: string) => Promise<Heard | null>) => new Starts(join(mkdtempSync(join(dir, 'made-')), 'starts.json'), {
+    hear, think: practiceThinker(0), maker: practiceMaker(),
+    first: {} as never, draw: {} as never, place: async () => undefined, made: () => undefined, changed: () => undefined,
+  });
+
+  const gm: Heard = { kind: 'game', says: 'A GameMaker platformer', engine: 'GameMaker', told: {}, skip: ['who', 'offline'], asks: [] };
+  const a = desk(async () => gm);
+  await a.heard.soon('A platformer in GameMaker');
+  const s = a.get(a.begin('A platformer in GameMaker', undefined, madeNow(null)));
+  expect(notStarted(s)).toContain('GameMaker');
+  expect(renderToStaticMarkup(createElement(GivenAnswers, { s, onAnswer: () => undefined }))).toContain('GameMaker');
+
+  const b = desk(async (w) => ({
+    kind: 'game', says: 'A fox metroidvania', ...(w.includes('Godot') ? { engine: 'Godot' } : {}), told: {}, skip: ['who', 'offline'], asks: [],
+  }));
+  await b.heard.soon('A metroidvania about a deaf fox');
+  const id = b.begin('A metroidvania about a deaf fox', undefined, madeNow(null));
+  await b.say(id, 'Make it in Godot');
+  await vi.waitFor(() => expect(engineOf(b.get(id))?.key).toBe('godot'));
+  expect(madeWith(b.get(id))).toBe('godot');
 });
 
 test('starting-made-with ignores the word "game" when docs/PRODUCT.md says it is an app', async () => {

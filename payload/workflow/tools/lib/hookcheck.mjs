@@ -7,8 +7,12 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { inMode, standalone } from './standalone.mjs';
 
-const firstWhy = (r) => String(r.stderr || r.stdout || r.error?.message || 'no output').split('\n').map((l) => l.trim()).find((l) => /Error|Cannot|not found|Missing|Cairvio:/i.test(l))
-  ?? String(r.stderr || '').trim().split('\n')[0] ?? '';
+/** First informative failure line from a spawnSync result, falling back to stdout/error text before 'no output'. */
+export function firstWhy(r) {
+  const text = String(r.stderr?.trim() || r.stdout?.trim() || r.error?.message || 'no output');
+  return text.split('\n').map((l) => l.trim()).find((l) => /Error|Cannot|not found|Missing|Cairvio:/i.test(l))
+    ?? (text.trim().split('\n')[0] || 'no output');
+}
 
 /** null when the stop points start (or the project has none), else the loud line to print. */
 export function hookProblem(dir) {

@@ -99,15 +99,22 @@ function branchExists(cwd, name) {
   }
 }
 
-function sessionCommand(cwd) {
+/** Resolves how to invoke the session worktree creator (legacy session.mjs, runtime bin/cairvio.mjs, or cairvio on PATH). */
+export function sessionCommand(cwd, {
+  cliBin = standalone?.cliBin,
+  runtimeRoot = process.env.CAIRVIO_RUNTIME_ROOT,
+  fallbackBin = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../bin/cairvio.mjs'),
+  win = WIN,
+} = {}) {
   const sessionScript = join(cwd, 'workflow/scripts/session.mjs');
   if (existsSync(sessionScript)) return { bin: process.execPath, args: [sessionScript] };
   if (!existsSync(join(cwd, 'cairvio.json'))) return null;
-  const rtBin = standalone?.cliBin
-    ?? (process.env.CAIRVIO_RUNTIME_ROOT ? join(process.env.CAIRVIO_RUNTIME_ROOT, 'bin/cairvio.mjs') : null)
-    ?? resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../bin/cairvio.mjs');
-  if (rtBin && existsSync(rtBin)) return { bin: process.execPath, args: [rtBin, 'session'] };
-  return { bin: WIN ? 'cairvio.cmd' : 'cairvio', args: ['session'] };
+  const rtBin = [cliBin, runtimeRoot ? join(runtimeRoot, 'bin/cairvio.mjs') : null, fallbackBin]
+    .find((p) => p && existsSync(p));
+  if (rtBin) return { bin: process.execPath, args: [rtBin, 'session'] };
+  return win
+    ? { bin: 'cmd.exe', args: ['/d', '/s', '/c', 'cairvio', 'session'] }
+    : { bin: 'cairvio', args: ['session'] };
 }
 
 /**

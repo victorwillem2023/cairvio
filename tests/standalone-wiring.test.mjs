@@ -16,6 +16,7 @@ import { archLine, proposalText } from '../payload/workflow/tools/lib/proposals.
 import { shortLine } from '../payload/workflow/tools/lib/updates.mjs';
 import { linkedRepos, siblingStatus } from '../payload/workflow/tools/lib/workspace.mjs';
 import { editVerdict } from '../payload/workflow/scripts/stop-points.mjs';
+import { firstWhy } from '../payload/workflow/tools/lib/hookcheck.mjs';
 
 const bin = join(runtimeRoot, 'bin/cairvio.mjs');
 
@@ -348,4 +349,36 @@ test('bogus cairvio notes command is removed and spec/SKILL.md re-links spec/whe
   assert.match(renderedWhen, /Who may do it/);
   assert.match(renderedWhen, /four states/);
   assert.match(renderedWhen, /Work packages/);
+});
+
+test('ui-loop-launch sessionCommand falls through stale CAIRVIO_RUNTIME_ROOT and uses cmd.exe on Windows PATH fallback; hookcheck firstWhy handles empty stderr', t => {
+  const { repo, env } = makeRepo(t, { modules: ['ui'] });
+  const loaderUrl = pathToFileURL(join(runtimeRoot, 'src/module-loader.mjs')).href;
+  const launchUrl = pathToFileURL(join(runtimeRoot, 'modules/ui/payload/workflow/scripts/ui-loop-launch.mjs')).href;
+  const probe = `
+    import { sessionCommand } from ${JSON.stringify(launchUrl)};
+    const repo = process.argv[1];
+    const stale = sessionCommand(repo, { cliBin: '/no/such/cli.mjs', runtimeRoot: '/no/such/runtime' });
+    const winFallback = sessionCommand(repo, { cliBin: '/no/such/cli.mjs', runtimeRoot: '/no/such/runtime', fallbackBin: '/no/such/fallback.mjs', win: true });
+    const posixFallback = sessionCommand(repo, { cliBin: '/no/such/cli.mjs', runtimeRoot: '/no/such/runtime', fallbackBin: '/no/such/fallback.mjs', win: false });
+    console.log(JSON.stringify({ stale, winFallback, posixFallback }));
+  `;
+  const r = spawnSync(process.execPath, ['--import', loaderUrl, '--input-type=module', '-e', probe, repo], {
+    cwd: repo,
+    env,
+    encoding: 'utf8',
+    windowsHide: true,
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const { stale, winFallback, posixFallback } = JSON.parse(r.stdout.trim());
+  assert.equal(stale.bin, process.execPath);
+  assert.equal(stale.args[0], bin);
+  assert.equal(stale.args[1], 'session');
+  assert.deepEqual(winFallback, { bin: 'cmd.exe', args: ['/d', '/s', '/c', 'cairvio', 'session'] });
+  assert.deepEqual(posixFallback, { bin: 'cairvio', args: ['session'] });
+
+  assert.equal(firstWhy({ stderr: '', stdout: '', error: { message: 'ETIMEDOUT' } }), 'ETIMEDOUT');
+  assert.equal(firstWhy({ stderr: '   \n', stdout: 'hook timed out\nsecond line' }), 'hook timed out');
+  assert.equal(firstWhy({ stderr: '', stdout: '' }), 'no output');
+  assert.equal(firstWhy({ stderr: 'note\nError: cannot load' }), 'Error: cannot load');
 });

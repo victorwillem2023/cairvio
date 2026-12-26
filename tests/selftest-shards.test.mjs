@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { ALL_SELFTEST_PHASES, parseSelftestArgs, SELFTEST_GROUPS } from '../scripts/selftest-kit.mjs';
+import { ALL_SELFTEST_PHASES, kitMinTests, parseSelftestArgs, SELFTEST_GROUPS } from '../scripts/selftest-kit.mjs';
 
 const kit = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const selftest = join(kit, 'scripts', 'selftest.mjs');
@@ -40,6 +40,17 @@ describe('selftest phase groups and shard parsing', () => {
       ['--bogus'],
     ]) {
       assert.throws(() => parseSelftestArgs(bad), `expected error for: ${bad.join(' ')}`);
+    }
+  });
+
+  it('preserves the combined kit minimum test floor across shards (expectedMin * totalShards >= minTests)', () => {
+    assert.equal(kitMinTests(500, null), 500);
+    assert.equal(kitMinTests(500, '1/1'), 500);
+    assert.equal(kitMinTests(500, '1/2'), 250);
+    for (const total of [1, 2, 3, 4, 8, 16]) {
+      const expectedMin = kitMinTests(500, `1/${total}`);
+      assert.ok(expectedMin >= 1, `total=${total}: expectedMin >= 1`);
+      assert.ok(expectedMin * total >= 500, `total=${total}: ${expectedMin} * ${total} must be >= 500`);
     }
   });
 

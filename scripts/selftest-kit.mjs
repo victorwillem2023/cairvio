@@ -90,11 +90,16 @@ export function parseSelftestArgs(argv) {
   return { only, shard, phases: only ? [...SELFTEST_GROUPS[only]] : [...ALL_SELFTEST_PHASES] };
 }
 
+/** Minimum passing tests required for a kit suite run (preserves `expectedMin * totalShards >= minTests`). */
+export function kitMinTests(minTests = 500, shard = null) {
+  const totalShards = shard ? Number(shard.split('/')[1]) : 1;
+  return totalShards > 1 ? Math.max(1, Math.ceil(minTests / totalShards)) : minTests;
+}
+
 /** Runs the distribution's own kit + module test suites directly and asserts a nonzero expected test count. */
 export function runKitSuite(kit, opts = {}) {
   const { minTests = 500, shard = null } = typeof opts === 'number' ? { minTests: opts } : opts;
-  const totalShards = shard ? Number(shard.split('/')[1]) : 1;
-  const expectedMin = shard && totalShards > 1 ? Math.max(1, Math.floor(minTests / (totalShards * 2))) : minTests;
+  const expectedMin = kitMinTests(minTests, shard);
   const args = ['--import', './scripts/kit-test-loader.mjs', '--test'];
   if (shard) args.push(`--test-shard=${shard}`);
   args.push('tests/kit/*.test.ts', 'tests/modules/*/*.test.ts');

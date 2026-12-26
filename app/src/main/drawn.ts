@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, lstatSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { markOf as lineOf } from '../engine/ink';
 import { readKept, saveFile } from '../engine/save';
 import { isHue, partsIn } from '../shared/colours';
-import { DRAWINGS, MOST_STEPS, lookOf, stepped, svgOf, type Look, type Drawn, type DrawnFiles, type DrawnStep } from '../shared/drawn';
+import { DRAWINGS, MOST_STEPS, lookOf, stepped, svgOf, type Look, type Drawn, type DrawnFiles, type DrawnPage, type DrawnStep } from '../shared/drawn';
 import type { MapMark } from '../shared/mapink';
+import { bytes, fileNameOf, putBack, type Wrote } from './drawn-files';
+import { handleDrawnPage } from './drawn-page';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
 type Loose = Record<string, unknown>;
@@ -20,23 +22,21 @@ function lookIn(v: unknown): Look | null {
 }
 const FILE = new RegExp(`^${DRAWINGS}/[^/\\\\:]+\\.(?:svg|png)$`);
 const filesIn = (v: unknown): DrawnFiles | null => (isObject(v) && typeof v.svg === 'string' && FILE.test(v.svg) && typeof v.png === 'string' && FILE.test(v.png) && Number.isInteger(v.step) ? { svg: v.svg, png: v.png, step: v.step as number } : null);
+const PAGE = new RegExp(`^${DRAWINGS}/[^/\\\\:]+\\.html$`);
+const pageIn = (v: unknown): DrawnPage | null => (isObject(v) && typeof v.file === 'string' && PAGE.test(v.file) && Number.isInteger(v.step) && typeof v.sum === 'string' && /^[0-9a-f]{64}$/.test(v.sum) ? { file: v.file, step: v.step as number, sum: v.sum } : null);
 /** Only what has the right shape comes through, so a damaged file never breaks the window. */
 function drawnIn(v: unknown): Drawn | null {
   if (!isObject(v)) return null;
-  const steps = (Array.isArray(v.steps) ? v.steps : []).slice(0, MOST_STEPS).flatMap((s: unknown): DrawnStep[] => { const look = isObject(s) ? lookIn(s.look) : null; return look ? [{ at: Number((s as Loose).at) || 0, look }] : []; }), id = text(v.id, 60), files = filesIn(v.files);
+  const steps = (Array.isArray(v.steps) ? v.steps : []).slice(0, MOST_STEPS).flatMap((s: unknown): DrawnStep[] => { const look = isObject(s) ? lookIn(s.look) : null; return look ? [{ at: Number((s as Loose).at) || 0, look }] : []; }), id = text(v.id, 60), files = filesIn(v.files), page = pageIn(v.page);
   if (!id || !steps.length) return null;
-  return { id, name: text(v.name, 60) || 'drawing', steps, now: Number.isInteger(v.now) && steps[v.now as number] ? v.now as number : steps.length - 1, ...(files ? { files } : {}) };
+  return { id, name: text(v.name, 60) || 'drawing', steps, now: Number.isInteger(v.now) && steps[v.now as number] ? v.now as number : steps.length - 1, ...(files ? { files } : {}), ...(page ? { page } : {}) };
 }
 
-const bytes = (file: string) => { try { return readFileSync(file); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; } };
-/** A name that works on every computer: Windows keeps some for itself. */
-export const fileNameOf = (name: string) => { const n = name.replace(/[^\p{L}\p{N} -]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 50).trim() || 'drawing'; return /^(?:con|prn|aux|nul|com\d|lpt\d)$/i.test(n) ? `${n} drawing` : n; };
 
-interface Wrote { file: string; was: Buffer | null; is: Buffer }
-interface Needs { file: string; known: (project: string) => string; mayChange: (project: string) => string }
+interface Needs { file: string; known: (project: string) => string; mayChange: (project: string) => string; /** Opens a file with the program the person has for it. Gives why it couldn't, or nothing. */ open: (file: string) => Promise<string> }
 
 /** What was made in each project, with its steps. The steps are Cairvio's own; only what the person saves stands in the project. */
-export function handleDrawn(handle: Handle, { file, known, mayChange }: Needs) {
+export function handleDrawn(handle: Handle, { file, known, mayChange, open }: Needs) {
   const all = (): Loose => {
     const kept = readKept(file);
     if (kept === null) return {};
@@ -51,6 +51,7 @@ export function handleDrawn(handle: Handle, { file, known, mayChange }: Needs) {
   const wrote = new Map<string, { files: Wrote[]; before: DrawnFiles | undefined }>();
   /** What Cairvio wrote itself, so it never writes over what somebody else changed. */
   const ours = (project: string, m: Drawn) => { const step = m.files && m.steps[m.files.step]; return Boolean(m.files && step && bytes(join(project, m.files.svg))?.toString('utf8') === svgOf(m.name, step.look)); };
+  const folderFor = (p: string) => { const folder = join(p, DRAWINGS); if (existsSync(folder) && !lstatSync(folder).isDirectory()) throw Error(`“${DRAWINGS}” in this project isn’t a plain folder, so nothing was saved there.`); };
   const free = (project: string, name: string) => { const base = fileNameOf(name); for (let n = 1; ; n++) { const at = `${DRAWINGS}/${base}${n > 1 ? ` ${n}` : ''}`; if (!existsSync(join(project, `${at}.svg`)) && !existsSync(join(project, `${at}.png`))) return { svg: `${at}.svg`, png: `${at}.png` }; } };
 
   handle('drawn-get', (project: string) => of(known(project)));
@@ -64,8 +65,7 @@ export function handleDrawn(handle: Handle, { file, known, mayChange }: Needs) {
   handle('drawn-save', (project: string, id: string, png: Uint8Array): Drawn => {
     const p = mayChange(project), m = one(p, id), picture = Buffer.from(png);
     if (picture.length > MOST_BYTES || !picture.subarray(0, 8).equals(PNG)) throw Error('That picture couldn’t be made. Try it again.');
-    const folder = join(p, DRAWINGS);
-    if (existsSync(folder) && !lstatSync(folder).isDirectory()) throw Error(`“${DRAWINGS}” in this project isn’t a plain folder, so nothing was saved there.`);
+    folderFor(p);
     const to = ours(p, m) ? { svg: m.files!.svg, png: m.files!.png } : free(p, m.name), did: Wrote[] = [];
     try {
       for (const [at, is] of [[to.svg, Buffer.from(svgOf(m.name, m.steps[m.now]!.look))], [to.png, picture]] as const) { const f = join(p, at), was = bytes(f); saveFile(f, is); did.push({ file: f, was, is }); }
@@ -81,6 +81,7 @@ export function handleDrawn(handle: Handle, { file, known, mayChange }: Needs) {
     wrote.delete(id);
     keep(p, { ...m, ...(last.before ? { files: last.before } : {}) });
   });
+  handleDrawnPage(handle, { known, mayChange, open, one, keep, folderFor });
   return {
     /** A drawing on the map was changed there. When it is a thing with steps, this is its next one. */
     laid(project: string, m: MapMark) {
@@ -92,4 +93,3 @@ export function handleDrawn(handle: Handle, { file, known, mayChange }: Needs) {
     forget(project: string) { const { [project]: gone, ...rest } = all(); if (gone !== undefined) saveFile(file, JSON.stringify(rest)); },
   };
 }
-function putBack(all: Wrote[]) { for (const w of all) if (w.was) saveFile(w.file, w.was); else rmSync(w.file, { force: true }); }

@@ -17,7 +17,7 @@ interface Needs {
   handle: Parameters<typeof handlePath>[0];
   /** The folder where Cairvio keeps its own data. */
   data: string; known: (project: string) => string; mayChange: (project: string) => string;
-  show: (file: string) => void; think: PartFinder; /** Who answers on the map, and where the window hears of it. */ helpers: MapHelpers; tellInk: (now: { project: string; ink: MapInk }) => void; game: (project: string) => Promise<boolean>;
+  show: (file: string) => void; /** Opens a file with the person's own program for it. */ open: (file: string) => Promise<string>; think: PartFinder; /** Who answers on the map, and where the window hears of it. */ helpers: MapHelpers; tellInk: (now: { project: string; ink: MapInk }) => void; game: (project: string) => Promise<boolean>;
   /** The project with the repos it is built on. */
   family: Parameters<typeof handleCodeMap>[1];
   /** Writes the three lines about the project when somebody asks. */
@@ -28,14 +28,14 @@ interface Needs {
 }
 
 /** All that the page of a project asks: its parts, the code they are made of, and what could help now. */
-export function handleProjectPage(handle: Needs['handle'], { data, known, mayChange, show, think, game, start, about, family, guess, plugins, helpers, tellInk }: Omit<Needs, 'handle'>) {
+export function handleProjectPage(handle: Needs['handle'], { data, known, mayChange, show, open, think, game, start, about, family, guess, plugins, helpers, tellInk }: Omit<Needs, 'handle'>) {
   const pages = async (project: string) => (await plugins(project)).flatMap((p) => (p.state === 'on' && p.page) || []);
   handle('pages', (project: string) => pages(known(project)));
   handleCodeMap(handle, family);
   handleCompass(handle, { guess, known, mayChange });
   const map = handlePartMap(handle, { family, file: join(data, 'map.json'), written: join(data, 'parts-written.json'), known, mayChange, think, game, words: (project) => start(project)?.words });
   const team = handleTeam(handle, { known, mayChange, idea: helpers.idea, game });
-  const drawn = handleDrawn(handle, { file: join(data, 'drawn.json'), known, mayChange });
+  const drawn = handleDrawn(handle, { file: join(data, 'drawn.json'), known, mayChange, open });
   const ink = handleMapInk(handle, { laid: drawn.laid, team: team.of, file: join(data, 'map-ink.json'), known, kinds: map.kinds, helpers, tell: tellInk });
   const path = handlePath(handle, { file: join(data, 'path.json'), known, show, about: async (project) => ({ ...about(project), pages: await pages(project).catch(() => []), start: start(project) }) });
   return { /** The project is gone from Cairvio. */ forget(project: string) { try { map.forget(project); } finally { try { ink.forget(project); drawn.forget(project); team.forget(project); } finally { path.forget(project); } } } };

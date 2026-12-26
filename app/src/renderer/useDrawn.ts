@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isSaved, lookOf, sheetOf, type Look, type Drawn } from '../shared/drawn';
+import { isPaged, isSaved, lookOf, sheetOf, type Look, type Drawn } from '../shared/drawn';
 import type { MapMark } from '../shared/mapink';
 import type { Done } from './hands';
 import type { MapInkNow } from './useMapInk';
@@ -28,6 +28,11 @@ export async function saveDrawn(project: string, m: MapMark, change: Change): Pr
   const { thing, look } = await held(project, m, change), png = new Uint8Array(await (await pngOf(look)).arrayBuffer()), now = await cairvio.drawn.save(project, thing.id, png);
   return { say: `Saved in your project, as ${now.files!.svg} and a png beside it`, made: `mark ${m.id}`, undo: () => cairvio.drawn.unsave(project, thing.id) };
 }
+/** Makes one page of it in the project, with every step it had. It is only a file there, until the person shares it. */
+export async function pageDrawn(project: string, m: MapMark, change: Change): Promise<Done> {
+  const { thing } = await held(project, m, change), now = await cairvio.drawn.page(project, thing.id);
+  return { say: `Made a page of it, ${now.page!.file} in your project. Nobody else sees it until you share that file`, made: `mark ${m.id}`, undo: () => cairvio.drawn.unpage(project, thing.id) };
+}
 /** Lays it beside the words of the prompt, as a picture. */
 export async function promptDrawn(project: string, m: MapMark, change: Change): Promise<Done> {
   const { thing, look } = await held(project, m, change), into = { project }, had = new Set((await cairvio.scan.list(into)).map((p) => p.id));
@@ -50,5 +55,5 @@ export function useDrawn(project: string, m: MapMark) {
   const [thing, setThing] = useState<Drawn | null>(null), nth = useRef(0);
   const read = useCallback(async () => { const mine = ++nth.current, all = await cairvio.drawn.get(project).catch(() => []); if (mine === nth.current) setThing(all.find((x) => x.id === m.of) ?? null); }, [project, m]);
   useEffect(() => { void read(); return () => { nth.current += 1; }; }, [read]);
-  return { thing, saved: thing ? isSaved(thing) : false, read };
+  return { thing, saved: thing ? isSaved(thing) : false, paged: thing ? isPaged(thing) : false, read };
 }

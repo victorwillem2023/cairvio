@@ -2,8 +2,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { fileNameOf, handleDrawn } from '../src/main/drawn';
-import { isSaved, lookOf, MOST_STEPS, sheetOf, stepped, svgOf, type Drawn, type Look } from '../src/shared/drawn';
+import { handleDrawn } from '../src/main/drawn';
+import { fileNameOf } from '../src/main/drawn-files';
+import { isPaged, isSaved, lookOf, MOST_STEPS, pageOf, sheetOf, stepped, svgOf, type Drawn, type Look } from '../src/shared/drawn';
 import { markSays, type MapMark } from '../src/shared/mapink';
 
 let dir = '', kept = '';
@@ -13,9 +14,10 @@ afterEach(() => { for (const d of [dir, kept]) rmSync(d, { recursive: true, forc
 const HOUSE = [100, 200, 200, 200, 200, 120, 150, 60, 100, 120, 100, 200], look = (hue?: string, line = HOUSE): Look => lookOf({ line, hue });
 const png = (n: number) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, n]);
 const mark = (more: Partial<MapMark>): MapMark => ({ id: 'm', on: [], layer: '', at: [0, 0], near: [], said: [], no: [], line: HOUSE, ...more });
+const opened: string[] = [];
 function open() {
   const all = new Map<string, (...a: unknown[]) => unknown>();
-  const back = handleDrawn((name, run) => { all.set(name, run as (...a: unknown[]) => unknown); }, { file: join(kept, 'drawn.json'), known: (p) => p, mayChange: (p) => p });
+  const back = handleDrawn((name, run) => { all.set(name, run as (...a: unknown[]) => unknown); }, { file: join(kept, 'drawn.json'), known: (p) => p, mayChange: (p) => p, open: async (f) => { opened.push(f); return ''; } });
   return { ...back, call: <T = Drawn>(name: string, ...a: unknown[]) => all.get(`drawn-${name}`)!(dir, ...a) as T };
 }
 const read = (at: string) => readFileSync(join(dir, at), 'utf8');
@@ -74,6 +76,40 @@ describe('a drawing as a file', () => {
     expect(read('drawings/house.svg')).toBe('mine');
   });
   it('refuses what is no picture', () => { const { call } = open(), m = call('hold', undefined, 'house', look()); expect(() => call('save', m.id, new Uint8Array([1, 2]))).toThrow(/couldn’t be made/); expect(existsSync(join(dir, 'drawings'))).toBe(false); });
+});
+
+describe('a page of a drawing', () => {
+  it('stands on its own: every step, no script, nothing from the internet, and a safe name', () => {
+    const m: Drawn = { id: 'a', name: '<b>house', steps: [{ at: 1, look: look() }, { at: 2, look: look('#5fae62') }], now: 1 }, page = pageOf(m);
+    expect(page).toContain('<title>&#60;b&#62;house</title>');
+    expect(page.match(/<li/g)).toHaveLength(2);
+    expect(page).toContain('aria-current="true">');
+    expect(page).not.toMatch(/<script|https?:|url\(|@import|<b>/i);
+    expect(pageOf({ ...m, steps: [m.steps[0]!], now: 0 })).not.toContain('<ol>');
+  });
+  it('is one file in the project, made again in the same place, opened, and taken back', async () => {
+    const { call } = open(), m = call('hold', undefined, 'house', look()), first = call('page', m.id);
+    expect(first.page).toMatchObject({ file: 'drawings/house.html', step: 0 });
+    expect(isPaged(first)).toBe(true);
+    await call<Promise<void>>('show', m.id);
+    expect(opened.at(-1)).toBe(join(dir, 'drawings/house.html'));
+    expect(isPaged(call('hold', m.id, 'x', look('#5fae62')))).toBe(false);
+    expect(call('page', m.id).page!.file).toBe('drawings/house.html');
+    expect(read('drawings/house.html')).toContain('#5fae62');
+    call('unpage', m.id);
+    expect(read('drawings/house.html')).not.toContain('#5fae62');
+    expect(call<Drawn[]>('get')[0]!.page!.step).toBe(0);
+  });
+  it('never writes over a page somebody changed, and says when it is gone', async () => {
+    const { call } = open(), m = call('hold', undefined, 'house', look());
+    call('page', m.id);
+    writeFileSync(join(dir, 'drawings/house.html'), 'mine');
+    expect(() => call('unpage', m.id)).toThrow(/changed since/);
+    expect(call('page', m.id).page!.file).toBe('drawings/house 2.html');
+    expect(read('drawings/house.html')).toBe('mine');
+    rmSync(join(dir, 'drawings/house 2.html'));
+    await expect(call<Promise<void>>('show', m.id)).rejects.toThrow(/Make it again/);
+  });
 });
 
 describe('a drawing on the map', () => {

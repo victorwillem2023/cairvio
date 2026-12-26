@@ -9,7 +9,8 @@ description: Writes, changes, mixes and exports music in FL Studio. Use it when 
 
 ## The first time
 1. FL Studio has to be installed, unlocked and opened once by the person, and then closed.
-2. Say what the connection puts on their computer: a script in FL Studio's own folder, the MIDI input that starts it, and loopMIDI, a small free helper by Tobias Erichsen. Only after their yes, run `uvx --exclude-newer 2026-12-26 --from git+https://github.com/geezoria/FLStudioMCP@b5b31c7a7e622130e8ed2efbbec019845a03f7f9 flmcp install --no-clients --install-loopmidi`. Never leave out `--no-clients`: Cairvio starts the server itself.
+2. Say what the connection puts on their computer: a script in FL Studio's own folder, the MIDI input that starts it, and a loop port, through which the two wake each other. Only after their yes, run `uvx --exclude-newer 2026-12-26 --from git+https://github.com/geezoria/FLStudioMCP@b5b31c7a7e622130e8ed2efbbec019845a03f7f9 flmcp install --no-clients --port "<name of the loop port>"`. Never leave out `--no-clients`: Cairvio starts the server itself.
+   The port: Windows' own `Default Basic App Loopback` when Windows lists it. loopMIDI does the same, but its maker allows only private, non-commercial use, so it is not for somebody who sells games. Without a port only saved projects can be made and exported, and an open song can't be changed. Then set `FLMCP_MIDI_PORT` to the same name.
 3. Ask them to open FL Studio. The same command with `doctor` in place of `install ...` says what is still wrong.
 
 ## Working together

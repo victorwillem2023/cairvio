@@ -81,11 +81,18 @@ export function heldStep(dir, env = process.env) {
   const on = run(dir, ['config', '--get', `branch.${me}.kitOn`]).trim(), mine = oneAtATime(dir, changedIn(dir, on));
   if (!mine.length) return false;
   return ['held', () => {
-    const out = [], shared = mine.filter((m) => m.shared).map((m) => m.file);
+    const out = [], shared = mine.filter((m) => m.shared).map((m) => m.file), files = mine.map((m) => m.file);
+    const all = running(mainOf(dir)), file = noteOf(dir);
     if (me !== MAIN) {
-      const all = running(mainOf(dir)), file = noteOf(dir), { now, taken } = settle(readNote(file), me, mine.map((m) => m.file), all, stackOf(me, all));
+      const { now, taken } = settle(readNote(file), me, files, all, stackOf(me, all));
       writeFileSync(file, `${JSON.stringify(now, null, 2)}\n`);
       for (const t of taken) out.push(`${t.file}: session "${t.topic}" is changing it too, and had it first`);
+    } else {
+      const held = settle(readNote(file), '', [], all).now;
+      for (const f of files) {
+        const by = held[f] ?? all.find((s) => s.changed.has(f))?.topic;
+        if (by) out.push(`${f}: session "${by}" is changing it too, and had it first`);
+      }
     }
     const locks = shared.length ? locksOf(dir, env) : null;
     if (locks) for (const f of shared) {

@@ -58,6 +58,17 @@ test('cairvio held reports a scene changed in a running session even before gate
   assert.doesNotMatch(out, /player\.gd/);
 });
 
+test('gate on main refuses editing a scene already held by a running session', t => {
+  const { put, run, work, root } = place(t), one = work('jump');
+  put({ 'main.tscn': '[gd_scene]\njump\n' }, one);
+  assert.match(run(['gate'], one).stdout, /^ok   held/m);
+
+  put({ 'main.tscn': '[gd_scene]\nmain edit\n' }, root);
+  const onMain = run(['gate'], root);
+  assert.notEqual(onMain.status, 0, onMain.all);
+  assert.match(onMain.all, /main\.tscn: session "jump" is changing it too, and had it first/);
+});
+
 test('the first keeps it, a session that stopped changing it lets go, and one it is built on may share it', () => {
   const at = (topic, ...files) => ({ topic, changed: new Set(files) });
   assert.deepEqual(settle({ 'a.png': 'x' }, 'y', ['a.png'], [at('x', 'a.png'), at('y', 'a.png')]).taken, [{ file: 'a.png', topic: 'x' }]);

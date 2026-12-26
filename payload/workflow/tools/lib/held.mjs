@@ -67,8 +67,11 @@ const running = (main) => sessionClaims(main).map((s) => ({ topic: s.topic, on: 
 
 /** Everything that somebody has now: `{ here: { file: topic }, locks }`. */
 export function whoHas(dir) {
-  const main = mainOf(dir);
-  return { here: settle(readNote(noteOf(dir)), '', [], running(main)).now, locks: locksOf(dir) };
+  const main = mainOf(dir), all = running(main);
+  const here = settle(readNote(noteOf(dir)), '', [], all).now;
+  const one = new Set(oneAtATime(main, [...new Set(all.flatMap((s) => [...s.changed]))]).map((m) => m.file));
+  for (const s of all) for (const f of s.changed) if (one.has(f) && !here[f]) here[f] = s.topic;
+  return { here, locks: locksOf(dir) };
 }
 
 /** The gate's step. Not there when this change has no such file. */

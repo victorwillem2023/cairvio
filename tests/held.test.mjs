@@ -48,6 +48,16 @@ test('the second session on one scene or picture is stopped, until the first is 
   assert.match(run(['gate'], two).stdout, /^ok   held/m);
 });
 
+test('cairvio held reports a scene changed in a running session even before gate has run', t => {
+  const { put, git, run, work } = place(t), one = work('jump');
+  put({ 'main.tscn': '[gd_scene]\njump\n', 'player.gd': 'extends Node\n# jump\n' }, one);
+  git(['add', 'main.tscn', 'player.gd'], one);
+  git(['commit', '-qm', 'change main scene'], one);
+  const out = run(['held']).stdout;
+  assert.match(out, /main\.tscn: session "jump"/);
+  assert.doesNotMatch(out, /player\.gd/);
+});
+
 test('the first keeps it, a session that stopped changing it lets go, and one it is built on may share it', () => {
   const at = (topic, ...files) => ({ topic, changed: new Set(files) });
   assert.deepEqual(settle({ 'a.png': 'x' }, 'y', ['a.png'], [at('x', 'a.png'), at('y', 'a.png')]).taken, [{ file: 'a.png', topic: 'x' }]);

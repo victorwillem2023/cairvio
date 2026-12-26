@@ -11,6 +11,8 @@ export interface Job<A, T> {
   schema: Record<string, unknown>;
   /** What of that answer counts. Null: nothing of it does. */
   check: (said: Record<string, unknown>[], about: A) => T | null;
+  /** Which one reads it. Without it the cheapest. */
+  model?: 'haiku' | 'sonnet';
   /** After so long the page goes on without it. */
   seconds: number;
 }
@@ -19,7 +21,7 @@ export type Small = <A, T>(job: Job<A, T>, about: A) => Promise<T | null>;
 
 export const small = (query: OneShot, cwd: string, env?: Record<string, string | undefined>): Small => async (job, about) => {
   try {
-    return job.check(rows(await readOnce(query, cwd, job.prompt(about), job.schema, { model: 'haiku', maxTurns: 4, tools: [], ...(env ? { env } : {}) }, job.seconds / 60)), about);
+    return job.check(rows(await readOnce(query, cwd, job.prompt(about), job.schema, { model: job.model ?? 'haiku', maxTurns: 4, tools: [], ...(env ? { env } : {}) }, job.seconds / 60)), about);
   } catch (e) {
     console.warn('Cairvio goes on without a small reading:', e instanceof Error ? e.message : e);
     return null;

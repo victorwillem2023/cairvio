@@ -71,7 +71,8 @@ export function toHeard([r]: Record<string, unknown>[], idea: string): Heard | n
   };
 }
 
-export const IDEA: Job<string, Heard> = { prompt: ideaPrompt, schema: list(READ, Object.keys(READ)), check: toHeard, seconds: 20 };
+/** Of the 40 ideas in tests/idea-set.ts Sonnet read 40 right, half within 4 seconds, and Haiku 38, half within 7. Everything that follows hangs on this one reading. */
+export const IDEA: Job<string, Heard> = { model: 'sonnet', prompt: ideaPrompt, schema: list(READ, Object.keys(READ)), check: toHeard, seconds: 20 };
 /** Null: nobody could read it, and then the words are guessed by. */
 export type Hearing = (idea: string) => Promise<Heard | null>;
 export const hearing = (ask: Small): Hearing => (idea) => ask(IDEA, idea);

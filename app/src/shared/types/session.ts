@@ -151,6 +151,8 @@ export interface SessionInfo {
   glancing?: true;
   /** The app is open beside it from the start: the folder that app runs from, and its branch. */
   beside?: { folder: string; topic: string };
+  /** Explicitly marked to keep its preview dev server running when Cairvio quits. */
+  keepRunning?: true;
   /** It makes a first version of an app in one go: the start it belongs to, and which version it is, from 1. */
   first?: { start: string; nth: number; /** How it is made, and whether it is a game. */ made?: MadeWith; by?: StartIn; game?: true; /** The person built on one of them, so from here this is a talk like any other. */ over?: true };
   updated: number;
@@ -399,5 +401,9 @@ export interface TurnNow { id: string; what: string; where: string; screen: bool
 export interface OpenQuestion { id: string; title: string; where: string; question: Question | null; holds: string[]; since: number }
 /** A small choice an agent made without asking. `to`: what the person wants instead. */
 export interface Decided { id: string; about: string; chose: string; instead: string[]; why?: string; to?: string; /** When they said that. */ toAt?: number }
+/** What discarding a session would permanently remove, checked before deletion. */
+export interface DiscardLook { folder: string | null; topic: string | null; loose: string[]; unmerged: string[]; hasChanges: boolean }
+/** Outcome of discarding a session: deleted, or paused for owner confirmation with what would be lost. */
+export type DiscardResult = { discarded: true } | ({ discarded: false } & DiscardLook);
 /** What the person decided in a talk, read from that talk. `was`: what it was before. `made`: its work is saved; `left`: that talk was closed before it was. `moved`: the files of that work changed on main since. `by`: somebody of the team decided it, and it was read from the project. */
 export interface Settled { about: string; chose: string; was?: string; at: number; session: string; talk: string; state: 'made' | 'busy' | 'left'; moved?: true; by?: string }

@@ -222,6 +222,7 @@ import { handleWanted, WantedShelf, wantedTools } from './wanted';
 import { kindOf as likeKind, LikesShelf } from '../engine/likes';
 import { handleLikes, likesTools } from './likes';
 import { handleBeside, UNNAMED } from './beside';
+import { handleDiscard, quitServed } from './discard';
 import { handleSeen } from './seen';
 import { closeUnseen, tryUnseen } from './shoot';
 import { handleUsing } from './using';
@@ -767,7 +768,7 @@ const thrownAway = handleBin(handle, {
     try { worthShelf.forget(project); } catch { /* the list can't be written now; it says nothing without its project */ }
     // the keys of its Android apps stay: without them an app that people have can never get a new version
     const data = app.getPath('userData');
-    await Promise.all([...['ideas', 'brand', 'storm', 'allow', 'scripts'].map((f) => join(data, f, `${markOf(project)}.json`)), ...sessions.filter((id) => /^[\w-]+$/.test(id)).flatMap((id) => [join(data, 'collection', id), join(data, 'talks', id)])].map((f) => rm(f, { recursive: true, force: true }).catch(() => undefined)));
+    await Promise.all([...['ideas', 'brand', 'storm', 'allow', 'scripts'].map((f) => join(data, f, `${markOf(project)}.json`)), ...sessions.filter((id) => /^[\w-]+$/.test(id)).flatMap((id) => [join(data, 'collection', id), join(data, 'talks', id), join(data, 'seen', id), join(data, 'used', id), join(notes, id)])].map((f) => rm(f, { recursive: true, force: true }).catch(() => undefined)));
     sendNews();
   },
 });
@@ -1034,6 +1035,11 @@ handle('shut', (id: string, sure?: boolean) => {
   void shutNow(id, true).catch(() => undefined);
   return true;
 });
+handleDiscard(handle, {
+  sessions: () => store.sessions, topicOf: (info) => open.get(info.id)?.topic ?? topics.get(info.id), data: app.getPath('userData'), temp: app.getPath('temp'),
+  stop: async (id, info, topic) => { if (wanted === id) await closeApp(); await shutNow(id, false); shop.stop(id); if (!demo && topic && !info.beside) await askCairvio(info.project, ['session', '--rest', topic, '--force'], 30).catch(() => undefined); },
+  remove: (id) => { open.delete(id); topics.delete(id); notices.get(id)?.close(); notices.delete(id); store.removeSession(id); if (shownNow === id) shownNow = null; win?.webContents.send('sessions', store.sessions); },
+});
 /** The sessions that are being closed. Opening one waits for that, so two programs never write in one talk. */
 const shutting = new Map<string, Promise<void>>();
 /** The folder each closed one worked in: its talk, that says so, is only read back when it opens. */
@@ -1293,10 +1299,10 @@ function letRest() {
 const napping = new Set<string>();
 const shownAt = (port: number) => { const at = live?.at; return Boolean(at && Number(new URL(at).port) === port); };
 const served = new Served({
-  works: () => store.sessions.flatMap((s) => { const topic = open.get(s.id)?.topic ?? topics.get(s.id) ?? s.changes?.at(-1)?.topic; return s.beside || !topic ? [] : [{ id: s.id, project: s.project, topic }]; }),
+  works: () => store.sessions.flatMap((s) => { const topic = open.get(s.id)?.topic ?? topics.get(s.id) ?? s.changes?.at(-1)?.topic; return s.beside || !topic ? [] : [{ id: s.id, project: s.project, topic, ...(s.keepRunning ? { keepRunning: true } : {}) }]; }),
   needed: (id, port) => id === wanted || shownAt(port) || Boolean(open.get(id)?.busy),
   connected, listens: portListens, gone: (id) => napping.add(id),
-  rest: (project, topic) => { mayChange(project); return askCairvio(project, ['session', '--rest', topic], 60); },
+  rest: (project, topic, force) => { mayChange(project); return askCairvio(project, ['session', '--rest', topic, ...(force ? ['--force'] : [])], 60); },
 });
 const ownApps = new Unwatched(HANDED);
 /** The localhost apps of work that nobody looks at: those Cairvio started for the agent, and those that Claude keeps running itself. */
@@ -1425,13 +1431,14 @@ async function openApp(id: string, nth: number, page: string | null, started?: s
   }
   if (at && still()) {
     if (page && at !== page && (found.other || found.unknown)) at = pageOn(at, page);
-    const kept = live!.shows(at, join(notes, id)) && openedIn === folder && await live!.page!.takesIn();
+    const ownSession = folder !== project ? id : undefined;
+    const kept = live!.shows(at, join(notes, id), ownSession) && openedIn === folder && await live!.page!.takesIn();
     if (!still()) return { ok: false, start: false };
     surely = sure;
     phone.follow(at);
     openedIn = folder;
     // a page that takes in changes by itself is up to date: a model that was turned, or a form that was half filled in, stays as it is
-    if (!kept || !live!.shows(at, join(notes, id))) void live!.open(at, project, join(notes, id));
+    if (!kept || !live!.shows(at, join(notes, id), ownSession)) void live!.open(at, project, join(notes, id), false, ownSession);
     beside.opened(id);
     void untilGone(id);
     // the app of the project itself stays: nothing has to let go of that folder
@@ -1785,6 +1792,7 @@ else void (demo ? Promise.resolve(true) : mac ? inItsPlace().then((stays) => sta
 function run(): Promise<void> {
   app.on('second-instance', () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); });
   // what runs for this window ends with it, whichever way the program closes
+  quitServed(app, served, demo);
   app.on('will-quit', () => { ears.stop(); store?.saveNow(); gate?.shut(); stopScripts(); endApps(); stopRounds(); shots.stop(); stopGuards(); apk.stopNow(); account.close(); });
   app.on('window-all-closed', () => { stopScripts(); endApps(); if (sendSoon) { clearTimeout(sendSoon); sendNews(); } store?.saveNow(); app.quit(); });
   void leftover.clear();
@@ -1812,7 +1820,7 @@ function run(): Promise<void> {
         talked: async (id) => { const s = sessionOf(id); await s.load(); return s.talked; },
         // also one that waits for a yes on the way, or until the plan opens again
         busy: (id) => store.sessions.some((s) => s.id === id && (s.state === 'working' || Boolean(s.wakeAt))) || Boolean(open.get(id)?.busy),
-        over: (all) => { for (const s of store.sessions) if (all.includes(s.id)) { if (s.first) s.first.over = true; void shutNow(s.id).catch(() => undefined); } store.save(); },
+        over: async (all) => { await Promise.all(store.sessions.filter((s) => all.includes(s.id)).map(async (s) => { if (s.first) s.first.over = true; shop.stop(s.id); await shutNow(s.id).catch(() => undefined); })); store.save(); },
         packages: async (path) => { if (!demo && existsSync(join(path, 'package.json'))) await ownPackages(path); }, ...(demo ? { by: PRACTICE_NAME } : {}),
       },
       changed: (all) => { win?.webContents.send('starting', all); looseWall.settle(); },

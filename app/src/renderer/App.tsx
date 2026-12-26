@@ -4,7 +4,7 @@ import type { Linked, Project, SessionInfo, SessionView, Start as Started, Binne
 import logo from './brand/logo.svg';
 import { Allow } from './Allow';
 import { Bin, Thrown, ThrowAway } from './Bin';
-import { Closed, StopFirst } from './Closing';
+import { Closed, StopFirst, useDiscard } from './Closing';
 import { Boundary } from './Boundary';
 import { Cards } from './Cards';
 import { Collection } from './Collection';
@@ -218,6 +218,7 @@ export function App() {
     setStopping(null); setOpenId((now) => (now === id ? null : now)); setShut(id);
   };
   const asked = sessions.find((s) => s.id === stopping), gone = sessions.find((s) => s.id === shut && s.closed);
+  const discarding = useDiscard(sessions, setOpenId);
 
   const [ownWhy, setOwnWhy] = useState(''), [unsaved, setUnsaved] = useState('');
   useEffect(() => cairvio.onUnsaved(setUnsaved), []);
@@ -273,7 +274,7 @@ export function App() {
         projects={projects.map(named)} project={named(project)} unmade={waiting} start={open} onStart={(id) => { setOpenId(null); setUnmade(id ?? 'new'); setPlace('start'); }} linked={family} under={under} whole={all} onWhole={() => { if (top) go(top, undefined, true); }} onLinked={openLinked} sessions={sessions} openId={openId}
         onProject={go} onAdd={() => setOpening(true)} onThrow={() => setAsking('throw')} binned={bin.length} onBin={() => setAsking('bin')} onOpen={(id) => { if (id) show(id); else { // back from a session in one part, to the board of all of them
           if (whole && top && path !== top) go(top); setOpenId(null); setPlace('board'); setVisit((n) => n + 1); } }}
-        onPage={openPage} onShut={(id) => void close(id)} place={place} onPlace={visitPlace} onFind={() => setFinding(true)}
+        onPage={openPage} onShut={(id) => void close(id)} onDiscard={discarding.discard} place={place} onPlace={visitPlace} onFind={() => setFinding(true)}
       />
       <Opened ready={sessions.length > 0} onTalk={show} />
       {!ownWhy && unsaved && <p className="notice over" role="alert"><span>Cairvio can’t save your list of projects and sessions. Another program, the folder protection of Windows or a full disk is in the way of this file: {unsaved}. Keep Cairvio open until that is over, or what is new in the list is lost.</span><button className="tool" aria-label="Close" onClick={() => setUnsaved('')}><Icon name="close" size={14} /></button></p>}
@@ -282,6 +283,7 @@ export function App() {
       <Voice project={project} onPlace={visitPlace} places={[...placesIn(project, open, pages), 'storm']} goes={goes} sessions={here} onSession={show} />
       {bins}
       {asked && <StopFirst s={asked} onYes={() => void close(asked.id, true)} onClose={() => setStopping(null)} />}
+      {discarding.box}
       {gone && !asking && !thrown && <Closed key={gone.id} s={gone} onBack={() => { setShut(null); void cairvio.unshut(gone.id); }} onClose={() => setShut(null)} />}
       {asking === 'throw' && project.path && <ThrowAway project={named(project)} onDone={threw} onClose={() => setAsking(null)} />}
       {opening && <Opening onOpen={addProject} onClose={() => setOpening(false)} />}

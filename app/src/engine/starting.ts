@@ -27,6 +27,7 @@ import { firstPage, lookKey, nameFrom, repairCards, saveVersion, takeData, takeV
 import { coloursOf } from './taste';
 import { besideIn } from './engine';
 import { git, treeOf } from './changes';
+import { dropRejectedVersions } from './otherway';
 import { putStopPoints } from './computer';
 import type { OneShot } from './reader';
 import { moveHeld, readKept, saveFile } from './save';
@@ -331,7 +332,7 @@ export interface First {
   busy(session: string): boolean;
   judge: Judge;
   /** These versions are done with: their apps stop and their talks leave the list. */
-  over(sessions: string[]): void;
+  over(sessions: string[]): void | Promise<void>;
   /** Fetches the packages the version brought into the project. */
   packages(path: string): Promise<unknown>;
   /** Who git says it is from, when that isn't the person themselves. */
@@ -675,7 +676,7 @@ export class Starts {
       this.set(id, { doing: 'Planning the first cards' });
       const cards = way === 'repair' ? repairCards(look) : await this.tools.think.cards(page).catch(() => []);
       this.set(id, { ...(one.made ? { made: { add: [], ...s.made, with: one.made } } : {}), cards: cards.length ? cards : [{ title: 'Build the first screen again', what: 'It works like your first version.', size: 'Medium' }], quick: { parent: s.quick!.parent, versions, look, end: { session: one.session, way } } });
-      first.over(versions.map((v) => v.session));
+      await first.over(versions.map((v) => v.session)); await dropRejectedVersions(s.path!, versions, one.session);
     });
   }
 

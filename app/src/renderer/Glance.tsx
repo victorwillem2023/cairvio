@@ -14,10 +14,10 @@ const WIDTH = 420, NARROW = 280, EDGE = 10;
 /** So many pages stand on the card. The session holds the others. */
 const READS = 3;
 
-interface On { onOpen: () => void; onPage: (project: string, path: string) => void }
+interface On { onOpen: () => void; onPage: (project: string, path: string) => void; onDiscard?: (() => void) | undefined }
 
 /** A closed session in the list, with a card beside it while the person points at it or comes to it with the keys. `off`: it is on the screen already. */
-export function Glanced({ s, off, onOpen, onPage, children }: On & { s: SessionInfo; off: boolean; children: ReactNode }) {
+export function Glanced({ s, off, onOpen, onPage, onDiscard, children }: On & { s: SessionInfo; off: boolean; children: ReactNode }) {
   const [box, setBox] = useState<DOMRect | null>(null);
   const row = useRef<HTMLDivElement>(null), timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** The keys went back from the card to its row, and that opens nothing again. */
@@ -42,7 +42,7 @@ export function Glanced({ s, off, onOpen, onPage, children }: On & { s: SessionI
       onFocus={(e) => { if (!off && !box && !back.current && e.target.matches(':focus-visible')) soon(true); }}
       onClick={(e) => { if (!(e.target as Element).closest('.glance')) shut(); }}>
       {children}
-      {box && !off && <Card s={s} box={box} onOpen={() => { shut(); onOpen(); }} onPage={(project, path) => { shut(); onPage(project, path); }} />}
+      {box && !off && <Card s={s} box={box} onOpen={() => { shut(); onOpen(); }} onPage={(project, path) => { shut(); onPage(project, path); }} {...(onDiscard ? { onDiscard: () => { shut(); onDiscard(); } } : {})} />}
     </div>
   );
 }
@@ -61,7 +61,7 @@ function useShots(s: SessionInfo) {
   return shots.map((shot, i) => ({ ...shot, src: src[i]! })).filter((x) => x.src !== '');
 }
 
-function Card({ s, box, onOpen, onPage }: On & { s: SessionInfo; box: DOMRect }) {
+function Card({ s, box, onOpen, onPage, onDiscard }: On & { s: SessionInfo; box: DOMRect }) {
   const shots = useShots(s);
   const [picked, setPicked] = useState<string | null>(null);
   const [words, setWords] = useState<LastWords | null>(null);
@@ -110,6 +110,7 @@ function Card({ s, box, onOpen, onPage }: On & { s: SessionInfo; box: DOMRect })
       <footer>
         {reads.slice(0, READS).map((m) => <button key={m.id} className="button quiet small" title={m.name} aria-pressed={m.kind === 'plan' ? plan !== null : undefined} onClick={() => read(m)}><Icon name={m.kind === 'plan' ? 'read' : m.kind === 'page' ? 'docs' : 'web'} size={14} /><span>{m.kind === 'plan' ? 'The plan' : m.name}</span></button>)}
         {more > 0 && <small>and {more} more</small>}
+        {onDiscard && <button className="button quiet small" onClick={onDiscard}>Discard</button>}
         <button className="button main small" onClick={onOpen}>Go on</button>
       </footer>
     </div>

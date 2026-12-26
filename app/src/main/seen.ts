@@ -113,12 +113,12 @@ export function handleSeen(w: With) {
   const files = async (session: string, look: string) => { const at = place(session, look); return at ? (await readdir(at).catch(() => [])).filter((f) => /^\d+\.jpg$/.test(f)).sort((a, b) => parseInt(a) - parseInt(b)).map((f) => join(at, f)) : []; };
 
   /** One look at the app, kept. Null when it didn't answer or gave no picture. */
-  async function take(info: SessionInfo, url: string, stop: AbortSignal, known: string[] = []) {
+  async function take(info: SessionInfo, url: string, stop: AbortSignal, known: string[] = [], sessionId?: string) {
     const at = w.live(info.id)?.at, way = ways.get(info.id);
     // this window has the person's sign-in, and nobody presses anything: an address that could do something by being opened stays shut
     const theirs = at && new URL(at).origin === new URL(url).origin ? at : null, from = new URL(theirs ?? (mayVisit(url) ? url : '/'), url), page = way?.page || `${from.pathname}${from.search}${from.hash}`;
     if (!mayOpen(new URL(page, url).href)) return null;
-    const got = await unseen(info.project, url, { page, clip: true, signal: stop, size: SIZE[way?.screen ?? 'browser'] });
+    const got = await unseen(info.project, url, { page, clip: true, signal: stop, size: SIZE[way?.screen ?? 'browser'], sessionId });
     if (got.away || !got.shot || stop.aborted) return null;
     const name = `${page}${way?.screen === 'phone' ? ' (phone)' : ''}`;
     const of = (info.seen ?? []).filter((l) => l.page === name);
@@ -157,7 +157,7 @@ export function handleSeen(w: With) {
         await w.waking(info.id);
         const url = await address(info, topic, n.folder, handed, false);
         if (!url) return;
-        const shot = await take(info, url, AbortSignal.timeout(12_000));
+        const shot = await take(info, url, AbortSignal.timeout(12_000), [], n.folder !== info.project ? info.id : undefined);
         // the agent was faster
         if (!shot || (await now(info, topic))?.look.key !== n.look.key) return;
         starts.set(`${info.id} ${shot.name}`, shot.same && shot.last ? shot.last : await keep(info, [shot.got.shot!]));
@@ -178,7 +178,7 @@ export function handleSeen(w: With) {
         const url = await address(info, topic, n.folder, handed, is === 'yes');
         const key = keyOf(info, n.folder), ours = url === w.shop.url(key);
         if (!url || late.aborted || !(await current(info, n.folder, n.look.served)) || late.aborted) return null;
-        return take(info, (ours && w.shop.url(key)) || url, late, known);
+        return take(info, (ours && w.shop.url(key)) || url, late, known, n.folder !== info.project ? info.id : undefined);
       };
       const shot = await Promise.race([look(), new Promise<null>((r) => { if (late.aborted) r(null); late.addEventListener('abort', () => r(null)); })]);
       if (stop.aborted) return null;

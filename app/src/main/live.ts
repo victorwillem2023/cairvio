@@ -26,8 +26,12 @@ export const OVERLAY = `(document.querySelector('vite-error-overlay')?.shadowRoo
 /** What an app may have without asking, and nothing else. */
 export const asksFew = (own: Electron.Session) => own.setPermissionRequestHandler((_w, permission, allow) => allow(permission === 'geolocation' || permission === 'fullscreen' || permission === 'clipboard-sanitized-write'));
 
-/** Where an app of this project keeps its sign-in and what it saved. */
-export const placeOf = (project: string) => `persist:app-${createHash('sha256').update(project).digest('hex').slice(0, 16)}`;
+/** Where an app of this project (or one session's isolated preview) keeps its sign-in and cookies. */
+export const placeOf = (project: string, sessionId?: string) => {
+  const hash = createHash('sha256').update(project).digest('hex').slice(0, 16);
+  const safe = sessionId ? sessionId.replace(/[^a-zA-Z0-9_-]/g, '') : '';
+  return safe ? `persist:app-${hash}-${safe}` : `persist:app-${hash}`;
+};
 
 /** The part of the picture around what was clicked, wide enough to recognise the place. */
 function around(box: Record<string, number>, zoom: number, size: { width: number; height: number }): Electron.Rectangle {
@@ -71,6 +75,8 @@ export class LiveApp {
   private place: Place | null = null;
   private covered = false;
   private notes = '';
+  /** The session whose isolated partition is open; undefined when showing the main project. */
+  private sessionId: string | undefined;
   /** The page didn't come in, or it stopped. */
   private broken = false;
   /** It is open without anything of the person in it, for something that plays. */
@@ -90,12 +96,13 @@ export class LiveApp {
   constructor(private readonly win: BrowserWindow, private readonly tell: (s: AppState) => void, private readonly door?: string, private readonly heard?: () => (text: string, note: PointedAt | null) => void) {}
 
   /** `notes`: the session's own folder for what the person points at. `fresh`: without anything the app saved or knows of the person, and nothing of it stays. */
-  async open(url: string, project: string, notes: string, fresh = false) {
+  async open(url: string, project: string, notes: string, fresh = false, sessionId?: string) {
     this.close();
     this.notes = notes;
+    this.sessionId = sessionId;
     this.broken = false;
     this.fresh = fresh;
-    const partition = fresh ? `play-${randomUUID()}` : placeOf(project);
+    const partition = fresh ? `play-${randomUUID()}` : placeOf(project, sessionId);
     const own = session.fromPartition(partition);
     asksFew(own);
     const view = new WebContentsView({ webPreferences: { ...(this.door ? { preload: this.door } : {}), partition, sandbox: true, contextIsolation: true, nodeIntegration: false } });
@@ -185,8 +192,8 @@ export class LiveApp {
     };
   }
 
-  /** This very page is open already, for the same talk, and nothing is wrong on it. Opening it again would only lose where the person is in it. */
-  shows(url: string, notes: string): boolean { return this.view !== null && !this.fresh && !this.broken && !this.errors.length && !this.driving && this.notes === notes && this.url === url && onPage(this.view.webContents.getURL(), url); }
+  /** This very page is open already, for the same talk and partition, and nothing is wrong on it. Opening it again would only lose where the person is in it. */
+  shows(url: string, notes: string, sessionId?: string): boolean { return this.view !== null && !this.fresh && !this.broken && !this.errors.length && !this.driving && this.notes === notes && this.sessionId === sessionId && this.url === url && onPage(this.view.webContents.getURL(), url); }
 
   private fault(text: string) {
     const line = text.slice(0, 1000);
@@ -385,11 +392,11 @@ export class LiveApp {
 
   /** Opens the app without what it remembers of the person, in the light, for as long as `work` takes. Then their own app is back where it was. */
   async clean<T>(project: string, signal: AbortSignal, work: () => Promise<T>): Promise<T | null> {
-    const { url, notes, at } = this;
+    const { url, notes, at, sessionId } = this;
     if (!this.view) return null;
     // a page that never comes in holds nobody up, and neither does one after a stop
     const soon = (what: Promise<unknown>) => new Promise<void>((done) => { const t = setTimeout(done, 20_000), end = () => { clearTimeout(t); signal.removeEventListener('abort', end); done(); }; signal.addEventListener('abort', end); if (signal.aborted) end(); void what.then(end, end); });
-    const opening = this.open(url, project, notes, true), page = this.web;
+    const opening = this.open(url, project, notes, true, sessionId), page = this.web;
     await soon(opening);
     try {
       if (!page || this.web !== page || signal.aborted) return null;
@@ -398,7 +405,7 @@ export class LiveApp {
       return await work();
     } catch { return null; } finally {
       // the person can have closed it, or gone to another app, meanwhile
-      if (page && this.web === page) { await soon(this.open(at && localAddress(at) ? at : url, project, notes)); this.url = url; }
+      if (page && this.web === page) { await soon(this.open(at && localAddress(at) ? at : url, project, notes, false, sessionId)); this.url = url; }
     }
   }
 

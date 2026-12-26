@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getSessionMessages, query as askClaude } from '@anthropic-ai/claude-agent-sdk';
+import { getSessionMessages, query as askClaude, startup as startClaude } from '@anthropic-ai/claude-agent-sdk';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, shell, type IpcMainInvokeEvent } from 'electron';
 import { askNeeded, inItsPlace } from './mac';
 import { terminalPath, widerPath } from '../engine/mac';
@@ -155,6 +155,8 @@ import { handleOpened } from './opened';
 import { handleBackup } from './backup';
 import { handleEverywhere } from './everywhere';
 import { handleHear } from './hear';
+import { quick, type WarmUp } from '../engine/warm';
+import { RULES } from '../shared/meaning';
 import { lineDrawer, practiceDraws } from '../engine/spoken-draw';
 import { handleBin } from './bin';
 import { handleBrand, photoOf } from './brand';
@@ -852,7 +854,9 @@ handleMoves(handle, {
 });
 /** Made-up projects, and real agents that answer about them: to try talking with them without touching your own work. */
 const madeUp = demo && process.env.CAIRVIO_REAL_AGENTS !== '1';
-const ears = handleHear(handle, { win: () => win, names: () => store.projects.map((p) => p.name), known, draws: madeUp ? practiceDraws() : lineDrawer(query, cleanEnv()) });
+/** A Claude that waits for one question. Who isn't signed in hears it in the same words as everywhere. */
+const warmClaude: WarmUp = async (options) => { const w = await startClaude({ options: { ...(app.isPackaged ? { pathToClaudeCodeExecutable: claudeProgram() } : {}), ...options } }); return { query: account.watch((prompt: string) => w.query(prompt)), close: () => { w.close(); } }; };
+const ears = handleHear(handle, { reader: madeUp ? null : quick(warmClaude, { rules: RULES, model: 'sonnet', cwd: app.getPath('temp'), env: cleanEnv() }), win: () => win, names: () => store.projects.map((p) => p.name), known, draws: madeUp ? practiceDraws() : lineDrawer(query, cleanEnv()) });
 const sounds = handleSounds(handle, { folder: join(dirname(dirname(program)), 'templates', 'plugins', 'music', 'skills', 'music'), maker: (rules) => (demo ? practiceSounds() : soundMaker(query, rules, cleanEnv())), known, mayChange });
 handleTale(handle, { sounds: sounds.leave, writer: demo ? practiceWriter() : writer(query, cleanEnv()), known, mayChange, put: onBoard });
 const stopRounds = handleBalance(handle, { rounds: demo ? practiceRounds() : gameRounds(godotScript('play.mjs'), cleanEnv), known, mayChange, start: (project, words, title) => start(project, words, null, title), tell: (now) => win?.webContents.send('balance-round', now) });

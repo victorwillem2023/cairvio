@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { drawnAt, type MapMark, type NewMark } from '../shared/mapink';
-import { arrowLine, boxOf, freeSpot, middleOf, scaled, shifted, type Box } from '../shared/maproom';
+import { arrowLine, boxOf, freeSpot, middleOf, over, scaled, shifted, type Box } from '../shared/maproom';
 import { kindName, type Spot } from '../shared/partmap';
 import type { Piece } from '../shared/rounds';
 import { helperName, rolesNow, type Helper } from '../shared/roles';
@@ -9,6 +9,7 @@ import type { Named } from '../shared/sounds-like';
 import type { Way } from '../shared/spoken';
 import { drawItself, useHands, type Done } from './hands';
 import { mineOf } from './MapInk';
+import { sightOf } from './map-sight';
 import { areaOf, CARD } from './partlayout';
 import type { useCamera } from './useCamera';
 import type { PartMapNow } from './usePartMap';
@@ -24,27 +25,36 @@ const STEP: Record<Way, Spot> = { left: [-1, 0], right: [1, 0], up: [0, -1], dow
 /** What was drawn, by the word it was asked for with. A drawing that was made by hand has no name but “drawing”. */
 const words = new Map<string, string>();
 const GROUP = 'group ', MARK = 'mark ';
+const pointsBox = (line: readonly number[]): Box => boxOf(Array.from({ length: line.length / 2 }, (_, i) => ({ x: line[i * 2]!, y: line[i * 2 + 1]! })))!;
+const joined = (all: Box[]): Box => ({ left: Math.min(...all.map((b) => b.left)), top: Math.min(...all.map((b) => b.top)), right: Math.max(...all.map((b) => b.right)), bottom: Math.max(...all.map((b) => b.bottom)) });
 
 /** What can be said out loud on the map. Everything goes the way it goes by hand. */
 export function useMapHands({ map, here, spots, layer, picked, camera, onPick, onOpen, onPage, onLayer, onUp, onNest }: Use) {
   const { ink } = map, now = useRef({ spots, marks: ink.ink.marks });
   now.current = { spots, marks: ink.ink.marks };
   const lies = new Set(here.map((p) => p.key)), groups = map.kinds.map(([id, name]) => ({ id, name: kindName(id, map.kinds) || name, keys: here.filter((p) => p.kind === id).map((p) => p.key) })).filter((g) => g.keys.length);
-  const onThis = (m: MapMark) => Boolean(m.line ?? m.ring) && (m.on.length ? m.on.some((k) => lies.has(k)) : m.layer === layer), wordOf = (m: MapMark) => words.get(m.id) ?? (m.ring ? 'circle' : 'drawing');
+  const onThis = (m: MapMark) => (m.on.length ? m.on.some((k) => lies.has(k)) : m.layer === layer), /** What it is, in one word, whoever made it. */
+  kindOf = (m: MapMark) => (m.ring ? 'circle' : words.get(m.id) === 'arrow' || (!m.line && m.on.length === 2) ? 'arrow' : m.line ? 'drawing' : 'note'), wordOf = (m: MapMark) => words.get(m.id) ?? kindOf(m);
   /** With two boats, the last one is the new boat. */
   const which = (m: MapMark) => { const same = now.current.marks.filter((x) => onThis(x) && wordOf(x) === wordOf(m)); return same.length > 1 && same.at(-1) === m ? `new ${wordOf(m)}` : wordOf(m); };
   const partName = (key: string) => map.looked.of.get(key)?.name ?? '';
-  const marks: Named[] = ink.ink.marks.filter(onThis).map((m) => { const word = wordOf(m), on = m.on.map(partName).filter(Boolean); return { id: MARK + m.id, name: word, sort: 'mark', show: `The ${word}${on.length ? ` ${m.ring ? 'around' : 'on'} “${on.join('” and “')}”` : ''}` }; });
+  const short = (t: string) => (t.length > 60 ? `${t.slice(0, 57).trimEnd()}…` : t), maker = (m: MapMark) => m.by ?? m.said[0]?.by ?? 'you';
+  /** How a mark is told from another one: whose it is, what it is, where it lies and what it says. */
+  const shown = (m: MapMark) => { const by = maker(m), kind = kindOf(m), on = m.on.map(partName).filter(Boolean), text = kind === 'note' ? m.said[0]?.text : ''; return `${kind !== 'note' ? 'the' : by === 'you' ? 'your' : `${helperName(by, map.game, map.team)}’s`} ${wordOf(m)}${on.length ? ` ${m.ring ? 'around' : kind === 'arrow' && on.length > 1 ? 'between' : 'on'} “${on.join('” and “')}”` : ''}${text ? `: “${short(text)}”` : ''}`; };
+  const marks: Named[] = ink.ink.marks.filter(onThis).map((m) => {
+    const kind = kindOf(m), by = maker(m), on = m.on.map(partName).filter(Boolean), told = m.said.map((w) => w.text).join(' / ');
+    return { id: MARK + m.id, name: kind === 'note' ? short(told || 'Empty note') : wordOf(m), sort: 'mark', kind, show: shown(m), about: [`by ${by === 'you' ? 'you' : helperName(by, map.game, map.team)}`, on.length ? `on ${on.join(' and ')}` : m.whole ? 'about the whole map' : 'loose on the map', ...(kind !== 'note' && told ? [`says “${short(told)}”`] : []), ...(m.offer ? [`suggests “${m.offer.name}”`] : [])].join(', ') };
+  });
 
   const keys = (id: string) => (id.startsWith(GROUP) ? groups.find((g) => GROUP + g.id === id)?.keys ?? [] : [id]), flat = (ids: string[]) => [...new Set(ids.flatMap(keys))];
   const markAt = (id: string) => { const m = now.current.marks.find((x) => MARK + x.id === id); if (!m) throw Error('That drawing isn’t there anymore.'); return m; };
-  const name = (id: string) => (id.startsWith(MARK) ? `the ${which(markAt(id))}` : `“${id.startsWith(GROUP) ? groups.find((g) => GROUP + g.id === id)?.name : partName(id)}”`), names = (ids: string[]) => ids.map(name).join(' and ');
+  const name = (id: string) => (id.startsWith(MARK) ? kindOf(markAt(id)) === 'note' ? shown(markAt(id)) : `the ${which(markAt(id))}` : `“${id.startsWith(GROUP) ? groups.find((g) => GROUP + g.id === id)?.name : partName(id)}”`), names = (ids: string[]) => ids.map(name).join(' and ');
   const card = (key: string) => { const e = camera.box.current?.querySelector<HTMLElement>(`[data-part="${CSS.escape(key)}"]`); return { wide: e?.offsetWidth || CARD.wide, tall: e?.offsetHeight || CARD.high }; };
   const cards = (ids: string[]): Box | null => areaOf(ids.flatMap((k) => (now.current.spots[k] ? [now.current.spots[k]!] : [])));
-  const boxOfMark = (m: MapMark) => (m.line ? boxOf(drawnAt(m, now.current.spots)) : cards(m.on));
+  const boxOfMark = (m: MapMark): Box => (m.line ? boxOf(drawnAt(m, now.current.spots)) : cards(m.on)) ?? { left: m.at[0] - 20, top: m.at[1] - 34, right: m.at[0] + 34, bottom: m.at[1] + 20 };
   /** Where something lies: a part, a group with its frame, or a drawing. */
   const lying = (id: string): Box => {
-    if (id.startsWith(MARK)) return boxOfMark(markAt(id))!;
+    if (id.startsWith(MARK)) return boxOfMark(markAt(id));
     const a = cards(keys(id));
     if (!a) throw Error('That lies somewhere else.');
     return id.startsWith(GROUP) ? { left: a.left - 22, top: a.top - 48, right: a.right + 22, bottom: a.bottom + 22 } : a;
@@ -52,41 +62,41 @@ export function useMapHands({ map, here, spots, layer, picked, camera, onPick, o
   /** The page says itself why something didn't work. */
   const sure = <T,>(v: T | undefined): T => { if (v === undefined || v === '') throw Error('That didn’t work.'); return v; };
   const put = async (m: Partial<NewMark>, says: string, word?: string): Promise<Done & { id: string }> => {
-    const id = sure(await ink.change({ put: { on: [], layer, at: [0, 0], near: [], ...m } }));
+    const mark = { on: [], layer, at: [0, 0] as Spot, near: [], ...m }, id = sure(await ink.change({ put: mark }));
+    show(boxOfMark({ ...mark, id, said: [], no: [] }));
     if (word) words.set(id, word);
     onOpen('' /* or an open answer hides the pencil */);
-    // a plain note has no line, so it can't be moved or named
-    return { id, say: says, ...(m.line || m.ring ? { made: MARK + id } : {}), undo: () => ink.change({ drop: id }) };
+    return { id, say: says, made: MARK + id, undo: () => ink.change({ drop: id }) };
   };
   /** A line that lies on the map itself, not on one part. */
-  const loose = (line: number[], says: string, word: string) => { const b = boxOf(Array.from({ length: line.length / 2 }, (_, i) => ({ x: line[i * 2]!, y: line[i * 2 + 1]! })))!; return put({ at: middleOf(b).map(Math.round) as unknown as Spot, line: drawItself(line) }, says, word); };
-  const sight = (): Box | null => { const { cam, size } = camera; return cam && { left: (20 - cam.x) / cam.k, top: (20 - cam.y) / cam.k, right: (size.width - 230 - cam.x) / cam.k, bottom: (size.height - 190 - cam.y) / cam.k }; };
+  const loose = (line: number[], says: string, word: string) => { const b = pointsBox(line); return put({ at: middleOf(b).map(Math.round) as unknown as Spot, line: drawItself(line) }, says, word); };
+  const { sight, show } = sightOf(camera);
   const middle = (): Spot => { const s = sight(); return s ? middleOf(s) : [0, 0]; };
-  const free = (near: Spot) => freeSpot(SIZE, near, [...groups.map((g) => lying(GROUP + g.id)), ...now.current.marks.filter(onThis).flatMap((m) => boxOfMark(m) ?? [])], sight());
-  /** The same mark with another line. It gets a new place in the list, so what the person said on it goes along. */
+  /** Everything that lies on this layer. `not`: the mark that is looking for a place itself. */
+  const taken = (not?: MapMark): Box[] => [...groups.map((g) => lying(GROUP + g.id)), ...now.current.marks.filter((m) => m !== not && onThis(m) && !m.whole).map(boxOfMark)];
+  const free = (near: Spot, size = SIZE, not?: MapMark) => freeSpot(size, near, taken(not), sight());
+  /** The same mark with another line, or on another spot. What was said on it stays. */
   const redraw = async (m: MapMark, line: number[], says: string): Promise<Done> => {
-    if (!m.line) throw Error('A circle goes round its part by itself, so it keeps its size and its place.');
-    if (m.offer || m.made || m.said.some((w) => w.by !== 'you')) throw Error('Somebody answered on that drawing, so it stays as it is.');
-    const again = async (from: string, to: number[]) => {
-      const { on, layer: on2, at, near, ring, whole, said } = m, id = sure(await ink.change({ put: { on, layer: on2, at: on.length ? at : middleOf(boxOf(Array.from({ length: to.length / 2 }, (_, i) => ({ x: to[i * 2]!, y: to[i * 2 + 1]! })))!).map(Math.round) as unknown as Spot, near, line: to, ...(ring ? { ring } : {}), ...(whole ? { whole } : {}) } }));
-      for (const w of said) await ink.change({ say: w.text, on: id });
-      const word = words.get(from); if (word) words.set(id, word);
-      await ink.change({ drop: from });
-      return id;
-    };
-    const was = m.line, id = await again(m.id, line);
-    return { say: says, made: MARK + id, undo: () => again(id, was) };
+    if (!m.line) throw Error(`${name(MARK + m.id).replace(/^./, (c) => c.toUpperCase())} goes along with its part, so it keeps its size and its place.`);
+    sure(await ink.change({ lay: { ...m, line, ...(m.on.length ? {} : { at: middleOf(pointsBox(line)).map(Math.round) as unknown as Spot }) } }));
+    return { say: says, made: MARK + m.id, undo: () => ink.change({ lay: m }) };
   };
   const place = (to: Record<string, Spot>, says: string): Done => { const was = Object.fromEntries(Object.keys(to).map((k) => [k, now.current.spots[k]!])); map.place(to); return { say: says, undo: () => map.place(was) }; };
-  const shift = (id: string, dx: number, dy: number) => { const says = `Moved ${name(id)}`; if (id.startsWith(MARK)) { const m = markAt(id); return redraw(m, shifted(m.line ?? [], dx, dy), says); } return place(Object.fromEntries(keys(id).map((k) => { const s = now.current.spots[k]!; return [k, [Math.round(s[0] + dx), Math.round(s[1] + dy)] as Spot]; })), says); };
+  const shift = (id: string, dx: number, dy: number) => { const says = `Moved ${name(id)}`; if (id.startsWith(MARK)) { const m = markAt(id); if (!m.line && !m.on.length && !m.whole) return ink.change({ lay: { ...m, at: [Math.round(m.at[0] + dx), Math.round(m.at[1] + dy)] } }).then((): Done => ({ say: says, made: id, undo: () => ink.change({ lay: m }) })); return redraw(m, shifted(m.line ?? [], dx, dy), says); } return place(Object.fromEntries(keys(id).map((k) => { const s = now.current.spots[k]!; return [k, [Math.round(s[0] + dx), Math.round(s[1] + dy)] as Spot]; })), says); };
   const only = (id: string) => { if (id.startsWith(GROUP)) throw Error(`${name(id)} is a group. Name one part in it.`); return id; };
 
   useHands(!map.now ? null : {
     things: [...here.map((p) => ({ id: p.key, name: p.name })), ...groups.map((g): Named => ({ id: GROUP + g.id, name: g.name, also: [`${g.name} ${g.keys.length}`], sort: 'group' })), ...marks],
+    show: (ids) => { const all = ids.flatMap((id) => { try { return [lying(id)]; } catch { return []; /* it lies on another layer */ } }); if (all.length) show(joined(all)); },
     picked: picked ? [picked] : [], kinds: map.kinds.map(([id, n]) => ({ id, name: n, also: [id] })), roles: rolesNow(map.game, map.team),
     can: {
       ring: (d) => put({ on: flat(d.on), ring: true }, `Circled ${names(d.on)}`),
-      tie: (d) => (lies.has(d.a) && lies.has(d.b) ? put({ on: [d.a, d.b] }, `Drew an arrow from ${name(d.a)} to ${name(d.b)}`) : loose(arrowLine(lying(d.a), lying(d.b)), `Drew an arrow from ${name(d.a)} to ${name(d.b)}`, 'arrow')),
+      tie: (d) => {
+        const [a, b] = [d.a, d.b], inside = [[a, b], [b, a]].find(([x, y]) => y!.startsWith(GROUP) && lies.has(x!) && keys(y!).includes(x!));
+        if (inside) throw Error(`${name(inside[0]!)} is in ${name(inside[1]!)} already. What else should it be connected with?`);
+        const says = `Drew an arrow from ${name(a)} to ${name(b)}`;
+        return lies.has(a) && lies.has(b) ? put({ on: [a, b] }, says) : loose(arrowLine(lying(a), lying(b), here.filter((p) => !keys(a).includes(p.key) && !keys(b).includes(p.key)).flatMap((p) => cards([p.key]) ?? [])), says, 'arrow');
+      },
       sign: (d) => { const says = `Drew a ${d.sign} on ${name(d.on)}`; if (lies.has(d.on)) return put({ on: [d.on], line: drawItself(signLine(d.sign, card(d.on))) }, says, d.sign); const b = lying(d.on); return loose(shifted(signLine(d.sign, { wide: b.right - b.left, tall: b.bottom - b.top }), b.left, b.top), says, d.sign); },
       note: async (d) => { const n = await put({ on: keys(d.on) }, `Your note is on ${name(d.on)}`); await ink.change({ say: d.text, on: n.id }); return n; },
       idea: async (d) => { const [x, y] = free(middle()), n = await put({ at: [x + SIZE / 2, y + SIZE / 2] }, 'Your idea is on the map, as a note'); await ink.change({ say: d.text, on: n.id }); return n; },
@@ -97,14 +107,16 @@ export function useMapHands({ map, here, spots, layer, picked, camera, onPick, o
         const by = d.by ?? d.on, [x, y] = free(by ? middleOf(lying(by)) : middle());
         return loose(fitted(line, x, y, SIZE), `Drew a ${word} ${by ? `next to ${name(by)}` : 'on the map'}`, word);
       },
-      size: (d) => { const m = markAt(d.on); return redraw(m, scaled(m.line ?? [], d.to === 'bigger' ? 1.4 : 1 / 1.4), `Made ${name(d.on)} ${d.to}`); },
+      size: async (d) => {
+        const m = markAt(d.on), line = scaled(m.line ?? [], d.to === 'bigger' ? 1.4 : 1 / 1.4), says = `Made ${name(d.on)} ${d.to}`;
+        if (!m.line) return redraw(m, line, says);
+        // on a part it belongs there; loose on the map it looks for room when it grows over something
+        const b = pointsBox(line), high = b.bottom - b.top, big = Math.max(b.right - b.left, high), [x, y] = !m.on.length && taken(m).some((t) => over(t, b) > 0) ? free(middleOf(b), big, m) : [b.left, b.top], done = await redraw(m, shifted(line, x - b.left, y - b.top), says);
+        show({ left: x, top: y, right: x + b.right - b.left, bottom: y + high });
+        return done;
+      },
       drop: async (d) => {
-        if (d.on.startsWith(MARK)) {
-          const m = markAt(d.on), says = `Took ${name(d.on)} away`, word = words.get(m.id);
-          if (m.offer || m.made || m.said.some((w) => w.by !== 'you')) throw Error('Somebody answered on that drawing. Open it to throw it away.');
-          await ink.change({ drop: m.id });
-          return { say: says, undo: async () => { const { on, layer: l, at, near, line, ring, whole } = m, id = sure(await ink.change({ put: { on, layer: l, at, near, ...(line ? { line } : {}), ...(ring ? { ring } : {}), ...(whole ? { whole } : {}) } })); if (word) words.set(id, word); for (const w of m.said) await ink.change({ say: w.text, on: id }); } };
-        }
+        if (d.on.startsWith(MARK)) { const m = markAt(d.on), says = `Took ${name(d.on)} away`; await ink.change({ drop: m.id }); return { say: says, undo: () => ink.change({ lay: m }) }; }
         const p = map.looked.of.get(only(d.on))!, says = `Threw ${name(d.on)} away`; if (!await map.remove(p)) throw Error('That didn’t work.'); return { say: says, undo: () => map.back(p.key).then(() => map.hush()) };
       },
       move: (d) => {

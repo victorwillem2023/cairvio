@@ -455,7 +455,7 @@ const api: Api = {
     onGone: on('app-gone'),
   },
   hear: {
-    ...calls<Omit<Api['hear'], 'state' | 'onState' | 'onWords' | 'onSentence' | 'onShut'>>('hear', ['fetch', 'more', 'open', 'names', 'close', 'draw']),
+    ...calls<Omit<Api['hear'], 'state' | 'onState' | 'onWords' | 'onSentence' | 'onShut'>>('hear', ['fetch', 'more', 'open', 'names', 'close', 'draw', 'reads', 'mean']),
     state: () => ipcRenderer.invoke('hear'), onState: on('hearing'), onWords: on('heard'), onSentence: on('sentence'), onShut: on('hearing-shut'),
   },
   phoneTalk: { ...calls<Omit<Api['phoneTalk'], 'onTalk'>>('phone-talk', ['open', 'leave', 'stop', 'names', 'show', 'listen', 'to']), onTalk: on('phone-talk') },

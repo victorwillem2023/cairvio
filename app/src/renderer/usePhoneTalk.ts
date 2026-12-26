@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PhoneSays } from '../shared/phone-talk';
 import { setTo, useTo } from './callin';
-import type { Shown, useOrders } from './useOrders';
+import type { Shown } from './spoken-answers';
+import type { useOrders } from './useOrders';
 
 type AllOrders = ReturnType<typeof useOrders>;
 function saysOf(shown: Shown, { choices, question }: AllOrders): PhoneSays {
-  const { heard, says, tone } = shown, words = [says, question(shown)].filter(Boolean).join(' ');
+  const { heard, says, left, alone, tone } = shown, words = [says, left, alone, question(shown)].filter(Boolean).join(' ');
   return { heard, ...(words ? { says: words } : {}), ...(tone ? { tone } : {}), press: choices(shown).map(({ id, label, main }) => ({ id, label, ...(main ? { main } : {}) })) };
 }
 

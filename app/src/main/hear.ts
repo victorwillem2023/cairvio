@@ -4,15 +4,16 @@ import { app, utilityProcess, type BrowserWindow, type UtilityProcess } from 'el
 import { fetchModel, hasModel, hints } from '../engine/hear';
 import type { Ears } from '../engine/talkdesk';
 import type { Draws } from '../engine/spoken-draw';
+import type { Quick } from '../engine/warm';
 import type { Hearing } from '../shared/hear';
 import type { FromHearing, ToHearing } from './hearing';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
-interface Needs { win: () => BrowserWindow | null; names: () => string[]; known: (project: string) => string; draws: Draws }
+interface Needs { win: () => BrowserWindow | null; names: () => string[]; known: (project: string) => string; draws: Draws; /** Who says what is meant. Missing in practice. */ reader: Quick | null }
 /** It holds a lot of memory, so it leaves when nobody has spoken for a while. */
-const IDLE = 5 * 60_000;
+const IDLE = 5 * 60_000, MOST_READ = 60_000;
 
-export function handleHear(handle: Handle, { win, names, known, draws }: Needs): { stop: () => void; /** For a phone that is the microphone. `words`: what is heard while it talks. */ phone: (words: (text: string) => void, sentence: (text: string) => void) => Ears & { ready: () => boolean; names: (names: string[]) => void; /** A phone is here, or on its way: the first sentence shouldn’t wait for the model. */ near: (yes: boolean) => void } } {
+export function handleHear(handle: Handle, { win, names, known, draws, reader }: Needs): { stop: () => void; /** For a phone that is the microphone. `words`: what is heard while it talks. */ phone: (words: (text: string) => void, sentence: (text: string) => void) => Ears & { ready: () => boolean; names: (names: string[]) => void; /** A phone is here, or on its way: the first sentence shouldn’t wait for the model. */ near: (yes: boolean) => void } } {
   const folder = process.env.CAIRVIO_SPEECH || join(app.getPath('appData'), 'cairvio-speech');
   let ears: UtilityProcess | null = null, idle: NodeJS.Timeout | undefined, coming: number | null = null;
   let waits: { done: (text: string) => void; fail: (e: Error) => void } | null = null;
@@ -59,11 +60,13 @@ export function handleHear(handle: Handle, { win, names, known, draws }: Needs):
     try { await fetchModel(folder, (part) => { coming = part; if (part === 1 || part - told > 0.01) { told = part; tell(); } }); } finally { coming = null; tell(); }
   });
   handle('hear-more', (sound: Float32Array) => { if (ears && sound instanceof Float32Array) send({ do: 'more', sound }); });
-  handle('hear-open', (names: string[]) => { if (far) throw Error('Your phone is the microphone now. Stop it there first.'); if (waits) throw Error('It is still listening to something else.'); send({ do: 'open', hints: hints(Array.isArray(names) ? names.map(String) : []) }); open = true; });
+  handle('hear-open', (names: string[]) => { if (far) throw Error('Your phone is the microphone now. Stop it there first.'); if (waits) throw Error('It is still listening to something else.'); send({ do: 'open', hints: hints(Array.isArray(names) ? names.map(String) : []) }); open = true; reader?.warm(); });
   handle('hear-names', (names: string[]) => { if (open) send({ do: 'names', hints: hints(Array.isArray(names) ? names.map(String) : []) }); });
   /** Gives back what was said last, when no silence came after it. */
   handle('hear-close', () => { const was = open; open = false; return was && ears && !far ? answer({ do: 'end' }) : ''; });
   handle('hear-draw', (project: string, what: string) => { const words = String(what).trim().slice(0, 300); if (!words) throw Error('Say what to draw.'); return draws(known(project), words); });
+  handle('hear-reads', () => reader !== null);
+  handle('hear-mean', (prompt: string) => { if (!reader) throw Error('Practice has no Claude.'); const words = String(prompt); if (words.length > MOST_READ) throw Error('There is too much on the screen to read.'); return reader.ask(words); });
   const phone = (words: (text: string) => void, sentence: (text: string) => void) => {
     let known: string[] = [];
     return ({
@@ -74,11 +77,11 @@ export function handleHear(handle: Handle, { win, names, known, draws }: Needs):
       if (waits) throw Error('One moment, the last sentence is still being read.');
       // one listens at a time, and the phone in the hand goes first
       shut(true);
-      send({ do: 'open', hints: hints(known) }); far = { words, sentence };
+      send({ do: 'open', hints: hints(known) }); far = { words, sentence }; reader?.warm();
     },
     more: (sound: Float32Array) => { if (ears) send({ do: 'more', sound }); },
     end: () => answer({ do: 'end' }).finally(() => { far = null; }),
     });
   };
-  return { stop, phone };
+  return { stop: () => { stop(); reader?.close(); }, phone };
 }

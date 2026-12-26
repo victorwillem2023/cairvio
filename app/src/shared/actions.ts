@@ -1,0 +1,69 @@
+import type { Named } from './sounds-like';
+import { SIGNS, type Do, type Scene } from './spoken';
+
+// The one list of what can be asked of Cairvio. Whoever reads a sentence picks from it, a script checks what was picked, and nothing else can come out.
+// Every order has to stand here, or say why it doesn't: TypeScript refuses a new one that is left out.
+
+type Takes = 'things' | 'thing' | 'text' | 'place' | 'role' | 'button' | 'setting' | 'value' | 'kind' | readonly string[];
+export interface Action { does: string; /** A question mark at the end: it can be left out. */ takes: Record<string, Takes> }
+export const ACTIONS: Record<Do['do'], Action | null> = {
+  ring: { does: 'draw a circle around things', takes: { on: 'things' } },
+  tie: { does: 'draw an arrow from a to b (connect, link)', takes: { a: 'thing', b: 'thing' } },
+  sign: { does: 'draw a sign on a thing (cross = cross out, line under = underline)', takes: { sign: SIGNS, on: 'thing' } },
+  draw: { does: 'draw a picture of something that is not in the sign list, on a free spot. "on" only when it must be on top of a thing, "by" when it must be beside one', takes: { text: 'text', 'on?': 'thing', 'by?': 'thing' } },
+  size: { does: 'make a drawing bigger or smaller (not parts)', takes: { on: 'thing', to: ['bigger', 'smaller'] } },
+  move: { does: 'move a thing: one way, or beside another thing', takes: { on: 'thing', 'way?': ['left', 'right', 'up', 'down'], 'by?': 'thing' } },
+  drop: { does: 'remove one thing. Use it once for each thing', takes: { on: 'thing' } },
+  note: { does: 'leave a note with a text on a thing', takes: { on: 'thing', text: 'text' } },
+  idea: { does: 'keep a loose idea', takes: { text: 'text' } },
+  part: { does: 'make a new part of the project (item, element, screen). It needs a name', takes: { text: 'text', 'kind?': 'kind' } },
+  card: { does: 'make a card (task, ticket) on the work board', takes: { text: 'text' } },
+  type: { does: 'add words to the prompt that waits to be sent (queue, my prompt, message box)', takes: { text: 'text' } },
+  clear: { does: 'empty the prompt', takes: {} },
+  send: { does: 'send the prompt', takes: {} },
+  call: { does: 'ask an agent for something, by its role. "text" is what is asked, "on" what it is about', takes: { role: 'role', text: 'text', 'on?': 'things' } },
+  look: { does: 'let the maker look over the whole map by itself', takes: {} },
+  think: { does: 'let an agent think along about things', takes: { on: 'things' } },
+  keep: { does: 'keep an idea', takes: { on: 'thing' } },
+  into: { does: 'put one part inside another', takes: { on: 'thing', to: 'thing' } },
+  uses: { does: 'say that part a uses part b (only when they say "uses" or "needs")', takes: { a: 'thing', b: 'thing' } },
+  mine: { does: 'the person will make this part themselves, so agents leave it alone', takes: { on: 'thing' } },
+  pick: { does: 'show or select a thing on this page', takes: { on: 'things' } },
+  open: { does: 'open the page of a part', takes: { on: 'thing' } },
+  enter: { does: 'go inside a part', takes: { on: 'thing' } },
+  leave: { does: 'go one layer up', takes: {} },
+  zoom: { does: 'zoom the page', takes: { to: ['in', 'out', 'all'] } },
+  go: { does: 'go to a page, a session, a project or a page of the settings', takes: { to: 'place' } },
+  set: { does: 'change a setting', takes: { what: 'setting', to: 'value' } },
+  press: { does: 'press a button that is on the screen, when no other action does it', takes: { on: 'button' } },
+  undo: { does: 'take back the last thing that was done', takes: {} },
+  off: { does: 'stop listening', takes: {} },
+  help: { does: 'show what can be said', takes: {} },
+  // answers to a question of the script itself, which never go past a model
+  yes: null, no: null,
+};
+
+type Raw = Record<string, unknown>;
+/** What came of an earlier step in the same answer: `$1` is what the first one made. */
+export const MADE = /^\$([1-9])$/;
+/** An order that really can be done with what is here, or why it can't. Nothing a model makes up gets further than this. */
+export function taken(raw: unknown, s: Scene, step: number): Do | { why: string } {
+  const r = { ...(raw ?? {}) as Raw }, name = String(r.do) as Do['do'], action = Object.hasOwn(ACTIONS, name) ? ACTIONS[name] : null;
+  if (!action) return { why: 'That isn’t something Cairvio can do' };
+  const has = (all: Named[] | undefined, id: unknown) => typeof id === 'string' && Boolean(all?.some((x) => x.id === id));
+  const thing = (id: unknown) => has(s.things, id) || (typeof id === 'string' && Number(MADE.exec(id)?.[1] ?? 99) < step);
+  const out: Raw = { do: name };
+  for (const [key, takes] of Object.entries(action.takes)) {
+    const field = key.replace('?', ''), maybe = key.endsWith('?'), given = r[field], one = takes !== 'things' && Array.isArray(given) && given.length === 1 ? given[0] as unknown : given;
+    // an agent is as often given by its name
+    const v = takes === 'role' ? s.roles.find((x) => x.id === one || x.name.toLowerCase() === String(one).toLowerCase())?.id ?? one : one;
+    if (v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)) { if (maybe) { if (takes === 'things') out[field] = []; continue; } return { why: `It isn’t clear ${takes === 'text' ? 'which words' : 'what'} that is about` }; }
+    const ok = takes === 'things' ? (Array.isArray(v) ? v : [v]).every(thing) : takes === 'thing' ? thing(v) : takes === 'text' ? typeof v === 'string' && v.trim().length > 0 : takes === 'place' ? has(s.places, v) : takes === 'role' ? has(s.roles, v) : takes === 'button' ? has(s.buttons, v) : takes === 'setting' ? has(s.settings, v) : takes === 'kind' ? has(s.kinds, v) : takes === 'value' ? has(s.settings?.find((x) => x.id === r.what)?.options, v) : takes.includes(v as string);
+    if (!ok) { if (maybe) { if (takes === 'things') out[field] = []; continue; } return { why: 'I couldn’t find what that is about' }; }
+    out[field] = takes === 'things' ? [...new Set(Array.isArray(v) ? v : [v])] : takes === 'text' ? (v as string).trim().slice(0, 2000) : v;
+  }
+  if (name === 'move') { const { on, way, by } = out; return way || by ? { do: 'move', on: on as string, to: by ? { by: by as string } : { way: way as 'left' } } : { why: 'It isn’t clear where that should go' }; }
+  if (name === 'part') out.kind ??= '';
+  if ((name === 'tie' || name === 'uses') && out.a === out.b) return { why: 'A thing can’t be connected with itself' };
+  return out as Do;
+}

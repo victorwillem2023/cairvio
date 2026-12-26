@@ -19,4 +19,8 @@
 /* a prompt nobody began takes no room */
 .dock:has(.talkbar) .parked:not([data-open='true']):not(:has(.points)):has(textarea:placeholder-shown):not(:has(.clears)):not(:has(> .notice)) { display: none; }
 @container dock (max-width: 760px) { .bartool { font-size: 0; } }
-.shell:has(.whopanel) .voicesays { right: 224px; } .shell:has(.whopanel.small) .voicesays { right: 88px; } .shell:has(.pm-picked) .voicesays { right: 394px; }
+/* what Cairvio says back, above the bar: it takes its own room, so nothing on the page lies under it */
+.barsays { display: grid; justify-items: center; gap: 6px; max-height: 42vh; padding: 4px 8px; overflow-y: auto; } .barsays > p { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; overflow-wrap: anywhere; } .barsays .voicepicks { justify-content: center; } .barsays .voicehelp { width: min(760px, 100%); } .barsays .link { margin: 0; }
+.voicegot .voiceheard { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barline { position: relative; } .whoreads { position: absolute; right: 14px; top: 6px; font-size: 12px; } .barline:has(.markmenu) .whoreads { display: none; }
+@container dock (max-width: 760px) { .barline { flex-direction: column; align-items: center; } .whoreads { position: static; } }

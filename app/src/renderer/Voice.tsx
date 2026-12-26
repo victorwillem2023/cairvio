@@ -10,7 +10,8 @@ import { NeedsModel } from './NeedsModel';
 import { PhoneMic } from './PhoneMic';
 import { Into, Slot, useSlot } from './slots';
 import { useHearing, useListening } from './talk';
-import { useOrders, type Orders, type Shown } from './useOrders';
+import type { Shown } from './spoken-answers';
+import { useOrders, type Orders } from './useOrders';
 import { usePhoneTalk } from './usePhoneTalk';
 import { ON_OFF, useSettings } from './useSettings';
 import './voice.css';
@@ -75,19 +76,23 @@ export function Voice(own: Omit<Orders, 'off' | 'settings'>) {
     <button type="button" className="talkbutton" aria-pressed={on} style={{ '--loud': mic === 'pc' ? near.loud : on ? .4 : 0 } as CSSProperties} onClick={turn} title={`${on ? 'Stop listening' : 'Talk to Cairvio'} (Ctrl Space)`}><Icon name={mic === 'phone' ? 'phone' : 'mic'} size={18} />{on ? 'Listening' : 'Talk'}</button>
     <Menu label="Which microphone" className="mics" value={mic} items={[{ value: 'pc', label: 'This computer', mark: <Icon name="mic" size={16} /> }, far.phone ? { value: 'phone', label: `Your ${far.phone}`, mark: <Icon name="phone" size={16} /> } : { value: 'code', label: 'Your phone', hint: 'Scan a code, and talk into your phone', mark: <Icon name="phone" size={16} />, act: true }, ...(far.phone ? [{ value: 'code', label: 'Another phone, or disconnect', act: true, apart: true }] : [])]} onPick={(v) => { if (v === 'code') { if (ready()) setCode(true); } else talk.pick(v as Mic); }}><Icon name="down" size={14} /></Menu>
   </span>;
-  const live = talk.words, still = on && !live && !shown;
+  const live = talk.words, still = on && !live && !shown, faint = near.faint && mic === 'pc' && !live;
+  /** Everything Cairvio says back. It stands above the bar, where it covers nothing. */
+  const says = (live || shown || near.why || asksModel || helps || talk.says || still || faint) && <>
+    {helps && <div className="voicehelp"><header><strong>You can say</strong><button className="tool" aria-label="Close" onClick={() => setHelps(false)}><Icon name="close" size={14} /></button></header>{orders.claude && <p className="soft">Say it in your own words. These are only examples.</p>}<ul>{allTips(now, can).map((s) => <li key={s}>{s}</li>)}</ul>{quiet && <button className="link" onClick={() => tipsOn(true)}>Show tips again</button>}</div>}
+    {asksModel && <NeedsModel onReady={() => setAsksModel(false)} />}
+    {near.why && <p className="red">{near.why}</p>}
+    {talk.says && <p className="soft">{talk.says}</p>}
+    {faint && <p className="amber">You’re hard to hear. Come closer to the microphone, or use your phone as one.{!far.phone && <button className="link" onClick={() => { if (ready()) setCode(true); }}>Use my phone</button>}</p>}
+    {live ? <p className="voiceheard now">{live}</p> : shown ? <Understood shown={shown} orders={orders} /> : still && <p className="soft">{mic === 'phone' ? 'Your phone is listening. Pause, and it’s done.' : 'I’m listening. Pause, and it’s done.'}</p>}
+  </>;
   return (
     <aside className="voice" aria-label="Talk to Cairvio">
-      {(live || shown || near.why || asksModel || helps || talk.says || still) && <div className="voicesays" role="status">
-        {helps && <div className="voicehelp"><header><strong>You can say</strong><button className="tool" aria-label="Close" onClick={() => setHelps(false)}><Icon name="close" size={14} /></button></header><ul>{allTips(now, can).map((s) => <li key={s}>{s}</li>)}</ul>{quiet && <button className="link" onClick={() => tipsOn(true)}>Show tips again</button>}</div>}
-        {asksModel && <NeedsModel onReady={() => setAsksModel(false)} />}
-        {near.why && <p className="red">{near.why}</p>}
-        {talk.says && <p className="soft">{talk.says}</p>}
-        {live ? <p className="voiceheard now">{live}</p> : shown ? <Understood shown={shown} orders={orders} /> : still && <p className="soft">{mic === 'phone' ? 'Your phone is listening. Pause, and it’s done.' : 'I’m listening. Pause, and it’s done.'}</p>}
-      </div>}
+      {!bar && says && <div className="voicesays" role="status">{says}</div>}
       {!bar && <div className="voicerow">{theBox() && prompt && <span className="talkto">To your message</span>}{button}</div>}
       <Into name="bar">
-        <div className="barline"><Slot name="line" />{tip && <p className="trysay">Try <button onClick={() => tryIt(tip)}>“{tip}”</button><button type="button" className="tool" aria-label="Hide tips" title="Hide tips. Say “Turn on tips” to get them back" onClick={() => tipsOn(false)}><Icon name="close" size={12} /></button></p>}</div>
+        {bar && says && <div className="barsays" role="status">{says}</div>}
+        <div className="barline"><Slot name="line" />{tip && !says && <p className="trysay">Try <button onClick={() => tryIt(tip)}>“{tip}”</button><button type="button" className="tool" aria-label="Hide tips" title="Hide tips. Say “Turn on tips” to get them back" onClick={() => tipsOn(false)}><Icon name="close" size={12} /></button></p>}<small className="whoreads" title={orders.claude ? 'This computer turns your voice into words. Those words, and the names on this page, go to Claude with your own sign-in. It uses a little of your plan each time. Your voice itself stays on this computer.' : 'Practice has no Claude, so only short, simple orders work here.'}>{orders.claude ? 'Claude reads what you say here' : 'Practice, without Claude'}</small></div>
         <form className="talkbar" onSubmit={(e) => { e.preventDefault(); send(); }}>
           {button}
           <input ref={field} value={text} aria-label="Say or type what you want" placeholder={prompt ? 'Say or type more for your prompt' : 'Say or type what you want'} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && text) { e.stopPropagation(); setText(''); } }} />
@@ -106,11 +111,11 @@ function Understood({ shown, orders: { go, setHelps, choices, question } }: { sh
   const { asks, heard } = shown, all = choices(shown), rows = Boolean(asks);
   return (
     <>
-      <p className="voiceheard">“{heard}”</p>
-      {shown.tone === 'busy' && <p><span className="spin" />On it</p>}
-      {shown.says && <p className={shown.tone === 'no' ? 'amber' : ''}>{shown.says}{!rows && all.map((c) => <button key={c.id} className="link" onClick={() => void go(c.to, c.id === 'clear' ? 'Clear all' : c.label)}>{c.label}</button>)}</p>}
-      {asks && <><p>{question(shown)}</p><div className="voicepicks">{all.map((c, i) => <button key={c.id} className={c.id === 'no' ? 'link' : `button ${c.main ? 'main-one' : ''}`} onClick={() => void go(c.to, heard)}>{asks.ask === 'which' && c.id.startsWith('pick') && <b>{i + 1}</b>}{c.label}</button>)}{asks.ask === 'free' && <button className="link" onClick={() => setHelps(true)}>What can I say?</button>}</div>
-        {asks.ask === 'sure' && asks.hard && <p className="soft">Or say “Yes, {asks.all.some((d) => d.do === 'drop') ? 'delete' : 'send'} it”.</p>}</>}
+      <p className="voicegot"><span className="voiceheard" title={heard}>“{heard}”</span>{shown.tone === 'busy' && <><span className="spin" />One moment</>}
+        {shown.says && <span className={shown.tone === 'no' ? 'amber' : ''}>{shown.says}</span>}{shown.left && <span className="amber">{shown.left}</span>}{(shown.says || shown.left) && !rows && all.map((c) => <button key={c.id} className="link" onClick={() => void go(c.to, c.id === 'clear' ? 'Clear all' : c.label)}>{c.label}</button>)}</p>
+      {shown.alone && <p className="soft">{shown.alone.replace(/[.!]*$/, '.')} Until Claude reads along again, only short, simple orders work.</p>}
+      {asks && <><div className="voicepicks"><span>{question(shown)}</span>{all.map((c, i) => <button key={c.id} className={c.id === 'no' ? 'link' : `button ${c.main ? 'main-one' : ''}`} onClick={() => void go(c.to, heard)}>{asks.ask === 'which' && c.id.startsWith('pick') && <b>{i + 1}</b>}{c.label}</button>)}{asks.ask === 'free' && <button className="link" onClick={() => setHelps(true)}>What can I say?</button>}</div>
+        {asks.ask === 'sure' && asks.hard && <p className="soft">Or say “Yes, {asks.all.some((d) => d.do === 'drop') ? 'remove' : 'send'} it”.</p>}</>}
     </>
   );
 }

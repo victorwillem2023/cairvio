@@ -61,14 +61,16 @@ function inkOf(file: string, tell: Needs['tell']) {
     shelf.save(project, [...had, ...fresh]);
     return fresh[0]?.id ?? '';
   };
+  const lay = (project: string, m: MapMark) => { const had = shelf.of(project); if (had.some((x) => x.id === m.id)) edit(project, m.id, () => m); else { if (had.length >= MOST_INK) throw Error(`There are ${had.length} marks on this map. Take some away first.`); shelf.save(project, [...had, m]); } return m.id; };
   const halt = (project: string) => { const n = open.get(project); if (!n) return; n.stop.abort(); Object.assign(n, { stop: new AbortController(), turns: [], running: 0, busy: {}, looking: false }); };
-  return { shelf, open, now, ink, say, without, edit, add, halt };
+  return { shelf, open, now, ink, say, without, edit, add, lay, halt };
 }
 
 /** One thing the person did on the map. Gives the id of a new mark. */
-function changed({ add, edit, now, without }: ReturnType<typeof inkOf>, project: string, c: InkChange): string {
+function changed({ add, lay, edit, now, without }: ReturnType<typeof inkOf>, project: string, c: InkChange): string {
   let id = '';
   if ('put' in c) { const { on, layer, at, near, line, ring, whole } = c.put as NewMark; id = add(project, [{ on, layer, at, near, said: [], ...(whole ? { whole } : {}), ...(line ? { line } : {}), ...(ring ? { ring } : {}) }]); }
+  else if ('lay' in c) { const m = markOf(c.lay); if (!m) throw Error('That mark can’t be put back.'); id = lay(project, m); }
   else if ('drop' in c) { edit(project, c.drop, () => null); const n = now(project); n.failed = without(n.failed, c.drop); }
   else if ('say' in c) {
     const words = text(c.say, MOST_WORDS);

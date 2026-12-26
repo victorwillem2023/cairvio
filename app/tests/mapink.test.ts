@@ -116,6 +116,20 @@ describe('the marks of a project', () => {
     const call = <T>(name: string, ...a: unknown[]) => run.get(`map-ink-${name}`)!(dir, ...a) as T;
     return { shelf, told, call, now: () => call<MapInk>('get') };
   }
+  it('puts a mark back as it was, with everything that was said on it, and changes one where it lies', () => {
+    const a = open(), id = a.call<string>('change', { put: PUT });
+    a.call('change', { say: 'too big', on: id });
+    const marks = () => a.now().marks;
+    const was = { ...marks()[0]!, said: [...marks()[0]!.said, { by: 'maker' as const, text: 'Shall I?' }] };
+    a.call('change', { drop: id });
+    expect(marks()).toEqual([]);
+    expect(a.call('change', { lay: was })).toBe(id);
+    expect(marks()).toEqual([was]);
+    a.call('change', { lay: { ...was, line: [0, 0, 50, 50] } });
+    expect(marks()).toHaveLength(1);
+    expect(marks()[0]).toMatchObject({ id, line: [0, 0, 50, 50] });
+    expect(() => a.call('change', { lay: { id } as never })).toThrow('put back');
+  });
   it('stay after a restart, and go with the project', async () => {
     const a = open(), id = a.call<string>('change', { put: PUT });
     a.call('change', { say: ' Calmer ', on: id });

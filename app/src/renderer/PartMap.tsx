@@ -6,6 +6,7 @@ import { isMine, type MapMark } from '../shared/mapink';
 import type { Look } from '../shared/cast';
 import type { SessionInfo } from '../shared/types';
 import { Icon } from './Icon';
+import { useLit } from './lights';
 import { isOnlySaid } from './PartBlocks';
 import { PartFace, StepDot, workOn } from './PartFace';
 import { mineOf, useInkOnMap } from './MapInk';
@@ -60,6 +61,7 @@ export function PartMap({ first, onFirst, map, name, sessions, looks, lies: { la
   useEffect(() => { const s = spots[on]; if (!on || !cam || wanted.current === `${layer} ${on}`) return; wanted.current = `${layer} ${on}`; if (s && (s[0] * cam.k + cam.x < 0 || s[1] * cam.k + cam.y < 0 || (s[0] + CARD.wide) * cam.k + cam.x > size.width || (s[1] + CARD.high) * cam.k + cam.y > size.height - 130)) camera.to(s[0] + CARD.wide / 2, s[1] + CARD.high / 2); }, [on, layer, !cam]);
   useEffect(() => { if (first) onFirst?.(); }, []);
   const ink = useInkOnMap({ first, map, here, spots, layer, cam, size, box: camera.box, onTake: () => setLinking(false), picked: looked.on(on, layer) ? on : '' });
+  const lit = useLit();
   useMapHands({ map, here, spots, layer, picked: looked.on(on, layer) ? on : '', camera, onPick: (key) => onLies({ layer, on: key }), onOpen: ink.show, onPage: onOpen, onLayer: go, onUp: leave, onNest: (key, into) => nest(map, key, into) });
   const q = find.trim().toLowerCase(), hits = (p: Piece): boolean => p.name.toLowerCase().includes(q) || looked.in(p.key).some(hits);
   const pick = looked.of.get(on), says = busyLine(map.ink.ink, map.game, map.team, (k) => looked.of.get(k)?.name);
@@ -75,7 +77,7 @@ export function PartMap({ first, onFirst, map, name, sessions, looks, lies: { la
         <Zones here={here} spots={spots} kinds={kinds} hold={hold} />
         <Lines here={here} spots={spots} looked={looked} pieces={pieces} layer={layer} on={on || near} />
         {shown.map((p) => (
-          <PartCard key={p.key} p={p} spot={spots[p.key]!} mark={`${p.key === on ? 'on' : ''} ${pick && p.key !== on && (usesOf(pick).includes(p.key) || usesOf(p).includes(on)) ? 'beside' : ''} ${steps && !chosen.has(p.key) ? 'waits' : ''} ${q && !hits(p) ? 'miss' : ''} ${over === p.key ? 'into' : ''} ${drag?.keys.includes(p.key) ? 'up' : ''}`} old={isOld(pieces, p)} work={workOn(p.key, kept, sessions)} look={looks[p.key]} kids={looked.in(p.key)} open={folds.includes(p.key)} hold={hold}
+          <PartCard key={p.key} p={p} spot={spots[p.key]!} mark={`${p.key === on ? 'on' : ''} ${pick && p.key !== on && (usesOf(pick).includes(p.key) || usesOf(p).includes(on)) ? 'beside' : ''} ${steps && !chosen.has(p.key) ? 'waits' : ''} ${q && !hits(p) ? 'miss' : ''} ${over === p.key ? 'into' : ''} ${drag?.keys.includes(p.key) ? 'up' : ''} ${lit.ids.has(p.key) ? lit.how : ''}`} old={isOld(pieces, p)} work={workOn(p.key, kept, sessions)} look={looks[p.key]} kids={looked.in(p.key)} open={folds.includes(p.key)} hold={hold}
             onPress={press} onFold={(k) => setFolds((f) => (f.includes(k) ? f.filter((x) => x !== k) : [...f, k]))} onOpen={onOpen} onAdd={(within, text) => void map.make({ kind: p.kind === 'character' ? 'other' : p.kind, name: text, within })} />
         ))}
         {ink.drawing}

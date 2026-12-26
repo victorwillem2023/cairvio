@@ -38,7 +38,7 @@ export interface MapInk {
 }
 export const NO_INK: MapInk = { marks: [], busy: {}, failed: {}, looking: false };
 export type InkChange =
-  | { put: NewMark } | { drop: string } | { say: string; on: string }
+  | { put: NewMark } | /** A whole mark as it was, or changed: it keeps its id, and what was said on it. */ { lay: MapMark } | { drop: string } | { say: string; on: string }
   /** The suggested part is refused, or it became this part, or that was taken back. */
   | { refuse: string } | { kept: string; as: string } | { again: string; offer: Suggested };
 export interface Called { role: Helper; words: string; on: string[]; /** Where the person is now. */ layer?: string }

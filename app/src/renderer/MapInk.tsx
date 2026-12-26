@@ -3,10 +3,13 @@ import { pathOf, type Lying } from '../shared/ink';
 import { drawnAt, isMine, isWaiting, markOf, marksOn, markSays, type Busy, type MapMark, type NewMark, type Suggested } from '../shared/mapink';
 import { kindName, type Spot } from '../shared/partmap';
 import { askedFirst, calledIn, here, helperDoes, helperIn, helperName, rolesNow, type Helper, type Team } from '../shared/roles';
+import { boxOf } from '../shared/maproom';
 import type { Piece } from '../shared/rounds';
 import { drawsItself } from './hands';
 import { Icon } from './Icon';
-import { MarkMenu, underMark, useFresh } from './MarkMenu';
+import { MarkMenu, useFresh } from './MarkMenu';
+import { Into } from './slots';
+import { useLit } from './lights';
 import { arrowTo, circleRound } from './map-lines';
 import { mapPicture } from './map-picture';
 import { DrawnLine, Pencil } from './Pencil';
@@ -55,7 +58,7 @@ function usePen({ map, spots, layer, cam, box, onTake }: Use, onPut: (id: string
 export function useInkOnMap(use: Use) {
   const { map, here, spots, layer, cam, size, picked } = use;
   const { ink, change, ask } = map.ink, { looked, game, kinds, team } = map;
-  const [open, setOpen] = useState(use.first ?? ''), then = useRef(''), was = useRef(layer), seen = useSeenInk(map.ink), pen = usePen(use, setOpen, seen.add), [fresh, setFresh] = useFresh(map.ink);
+  const [open, setOpen] = useState(use.first ?? ''), then = useRef(''), was = useRef(layer), seen = useSeenInk(map.ink), { fresh, setFresh, byHand } = useFresh(map.ink), pen = usePen(use, setOpen, (id) => { seen.add(id); byHand(id); });
   const name = (k: string) => looked.of.get(k)?.name;
   const marks = useMemo(() => marksOn(ink.marks, looked, layer), [ink.marks, looked, layer]), chosen = marks.find((m) => m.id === open);
   useEffect(() => { if (was.current === layer) return; was.current = layer; setOpen(then.current); then.current = ''; pen.line.stop(); }, [layer]);
@@ -65,12 +68,13 @@ export function useInkOnMap(use: Use) {
     const all = marks.filter((m) => m.offer), at = all.length ? placed([...here, ...all.map((m) => ({ key: `~${m.id}`, kind: m.offer!.kind }))], spots, kinds.map(([k]) => k)) : null;
     return all.flatMap((m) => { const spot = m.on.length || m.whole ? at?.[`~${m.id}`] : m.at; return spot ? [{ m, offer: m.offer!, spot }] : []; });
   }, [marks, here, spots, kinds]);
-  /** Where its pin stands: on the corner of its first part, and more of them beside each other. */
+  /** Where its pin stands: inside the top corner of its first part, where no name stands, and more of them beside each other. A loose drawing has it on its corner. */
   const pinAt = (m: MapMark): Spot | null => {
     if (!cam) return null;
     if (m.whole) { const n = marks.filter((x) => x.whole).indexOf(m); return [(size.width / 2 + n * 34 - cam.x) / cam.k, (84 - cam.y) / cam.k]; }
-    const s = m.on[0] ? spots[m.on[0]] : m.at;
-    return s ? (m.on[0] ? [s[0] + 4 + marks.filter((x) => x.on[0] === m.on[0]).indexOf(m) * 32 / Math.min(1, cam.k), s[1] - 6] : s) : null;
+    if (!m.on[0]) { const b = m.line && boxOf(drawnAt(m, spots)); return b ? [b.right, b.top] : m.at; }
+    const s = spots[m.on[0]];
+    return s ? [s[0] + CARD.wide - (marks.filter((x) => x.on[0] === m.on[0]).indexOf(m) + 1) * 32 / cam.k, s[1] + 34 / cam.k] : null;
   };
   /** Who answers on a mark when nobody is called: the one that looks after that part. */
   const first = (id: string) => askedFirst(marks.find((m) => m.id === id)?.on ?? [], team);
@@ -103,13 +107,13 @@ export function useInkOnMap(use: Use) {
 
   const waiting = marks.filter((m) => isWaiting(m, ink.busy)), marked = open ? undefined : waiting.find((m) => m.id === fresh);
   const askAll = (ids: string[]) => { setOpen(''); setFresh(''); for (const by of new Set(ids.map(first))) send(ids.filter((id) => first(id) === by), by); };
-  const menu = cam && marked && (marked.line || marked.ring || marked.on.length === 2) && <MarkMenu at={underMark(marked, marks, spots, cam, size)} first={helperIn(first(marked.id), game, team)} others={waiting.length - 1} looking={ink.looking} name={markSays(marked, name)} onAsk={(all) => askAll(all ? waiting.map((m) => m.id) : [marked.id])} onLook={() => { setFresh(''); void map.ink.look(); }} onRemove={() => void change({ drop: marked.id })} />;
+  const menu = marked && (marked.line || marked.ring || marked.on.length === 2) && <MarkMenu first={helperIn(first(marked.id), game, team)} others={waiting.length - 1} looking={ink.looking} name={markSays(marked, name)} onAsk={(all) => askAll(all ? waiting.map((m) => m.id) : [marked.id])} onLook={() => { setFresh(''); void map.ink.look(); }} onRemove={() => void change({ drop: marked.id })} />;
 
   return {
     /** The buttons beside a mark go away. */ rest: () => setFresh(''),
     /** The pen is put away. */ away: pen.off, look: pen.look, hold: pen.hold, drawing, over, bar: <>
       {pen.on && <div className="inkbar" data-still><p>Circle parts, draw a line between two, or press one to leave a note.</p>{pen.last && <button className="button" onClick={() => void change({ drop: pen.last! })}><Icon name="undo" size={14} />Take back</button>}</div>}
-      {menu}
+      <Into name="line">{menu}</Into>
     </>, pen: { on: pen.on, turn: pen.turn },
     note: (key: string) => void pen.note(key), show: setOpen, /** Opens it on the layer that the map goes to now. */ showThen: (id: string) => { then.current = id; },
     /** True: Escape was for this. */
@@ -121,14 +125,15 @@ export function useInkOnMap(use: Use) {
 function lineOf(m: MapMark, all: Record<string, Spot>, here: ReadonlySet<string>): string {
   // a part that lies on another layer has a place there, not here
   const spots = Object.fromEntries(Object.entries(all).filter(([k]) => here.has(k))), [a, b] = m.on.map((k) => spots[k]);
-  return m.line ? pathOf(drawnAt(m, spots)) : m.ring ? m.on.flatMap((k) => (spots[k] ? [circleRound(spots[k])] : [])).join('') : a && b && m.on.length === 2 ? arrowTo(a, b) : '';
+  return m.line ? pathOf(drawnAt(m, spots)) : m.ring ? m.on.flatMap((k) => (spots[k] ? [circleRound(spots[k])] : [])).join('') : a && b && m.on.length === 2 ? arrowTo(a, b, Object.entries(spots).filter(([k]) => !m.on.includes(k)).map(([, s]) => s)) : '';
 }
 /** Everything that is drawn on this layer. What comes in while the person looks, and wasn't drawn by their own hand, draws itself. */
 function InkLines({ team, marks, spots, zoom, here, open, drawing, writing, seen }: { team: Team; /** Those that lay there already, or were drawn by the person's own hand. */ seen: { has: (id: string) => boolean; add: (id: string) => void }; /** The parts that lie on this layer. */ here: ReadonlySet<string>; /** Where an agent is answering now. */ writing: { id: string; by: Helper; at: Spot }[]; marks: MapMark[]; spots: Record<string, Spot>; zoom: number; open: string; drawing: { x: number; y: number }[] }) {
+  const lit = useLit();
   return (
     <svg className="inklines" aria-hidden="true">
       {marks.map((m) => {
-        const d = lineOf(m, spots, here), hue = hueOf(m.by ?? 'you', team), look = m.id === open ? 'on' : undefined;
+        const d = lineOf(m, spots, here), hue = hueOf(m.by ?? 'you', team), look = lit.ids.has(`mark ${m.id}`) ? lit.how : m.id === open ? 'on' : undefined;
         return d && (seen.has(m.id) || (m.line && !drawsItself(m.line)) ? <path key={m.id} className={look} style={{ stroke: hue }} d={d} /> : <DrawnLine key={m.id} className={look} hue={hue} zoom={zoom} d={d} onDone={() => seen.add(m.id)} />);
       })}
       {writing.map(({ id, by, at: [x, y] }) => <Pencil key={id} at={{ x: x + 26 / zoom, y: y - 8 / zoom }} hue={hueOf(by, team)} zoom={zoom} />)}
@@ -139,8 +144,8 @@ function InkLines({ team, marks, spots, zoom, here, open, drawing, writing, seen
 
 /** One mark, in the colour of who spoke last. */
 function Pin({ team, m, busy, says, game, open, at, onPress }: { team: Team; m: MapMark; busy: Busy | undefined; says: string; game: boolean; open: boolean; at: CSSProperties; onPress: () => void }) {
-  const last = m.said.at(-1)?.by ?? 'you', who = busy ? `${helperName(busy.by, game, team)} answers` : last === 'you' ? 'Your mark' : helperName(last, game, team);
-  return <button data-still className={`inkpin ${busy ? 'busy' : ''}`} aria-expanded={open} aria-label={`${says}. ${who}`} title={who} style={{ ...at, ...hue(busy?.by ?? last, team) }} onClick={onPress}><Icon name={m.made ? 'ok' : busy ? 'more' : 'talk'} size={13} /></button>;
+  const last = m.said.at(-1)?.by ?? 'you', lit = useLit(), who = busy ? `${helperName(busy.by, game, team)} answers` : last === 'you' ? 'Your mark' : helperName(last, game, team);
+  return <button data-still className={`inkpin ${busy ? 'busy' : !m.said.length && !m.offer && !m.made && (m.line || m.ring || m.on.length === 2) ? 'bare' : ''} ${lit.ids.has(`mark ${m.id}`) ? lit.how : ''}`} aria-expanded={open} aria-label={`${says}. ${who}`} title={who} style={{ ...at, ...hue(busy?.by ?? last, team) }} onClick={onPress}><Icon name={m.made ? 'ok' : busy ? 'more' : 'talk'} size={13} /></button>;
 }
 
 /** What was said on one spot, and what can be done there. */

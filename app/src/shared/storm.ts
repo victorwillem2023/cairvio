@@ -4,18 +4,23 @@ import { FIND_KINDS, type FindKind, type Shown } from './finds';
 /** The three that think along on the wall, each with a voice of its own. */
 export const MINDS = ['dreamer', 'user', 'doubter'] as const;
 export type Mind = (typeof MINDS)[number];
+/** Somebody of the person's own team, who joins a board when the person asks. */
+export type Own = `own-${string}`;
+export type Voice = Mind | Own;
+export interface Guest { id: Own; name: string; does: string; hue: string; /** It thinks along on this board. */ on?: true; /** It can't be asked now: paused, or taken out of the team. What it said stays. */ away?: true }
+export const isMind = (v: unknown): v is Mind => (MINDS as readonly unknown[]).includes(v);
 /** What a thought is about, when that asks for other people at the table: `look` is how it looks and moves. */
 export type Topic = 'look';
 const AT_LOOK: Record<Mind, string> = { dreamer: 'The art director', user: 'The daily user', doubter: 'The animator' };
 /** `play`: it is about a game. */
-export const mindName = (m: Mind, play = false, topic?: Topic) => (topic ? AT_LOOK : { dreamer: 'The dreamer', user: play ? 'The player' : 'The user', doubter: 'The doubter' })[m];
+export const mindName = (m: Voice, play = false, topic?: Topic, guests: readonly Guest[] = []) => (!isMind(m) ? guests.find((g) => g.id === m)?.name ?? 'Somebody who left' : (topic ? AT_LOOK : { dreamer: 'The dreamer', user: play ? 'The player' : 'The user', doubter: 'The doubter' })[m]);
 export const MIND_DOES: Record<Mind, string> = { dreamer: 'Takes it somewhere new', user: 'Thinks as someone using it', doubter: 'Finds what goes wrong, and a way out' };
 export const FIND_NAMES: Record<FindKind, string> = { colours: 'Colours', light: 'Light', mood: 'Mood', movement: 'Movement', made: 'How it’s made', idea: 'The idea in it' };
 export const isFindKind = (v: unknown): v is FindKind => FIND_KINDS.some((k) => k === v);
 /** A note on an idea: from one of the three, or from the person to them. */
-export interface Remark { by: Mind | 'you'; text: string }
+export interface Remark { by: Voice | 'you'; text: string }
 export const MOST_NOTES = 5, NOTE_WORDS = 300;
-export const noteFrom = (by: Remark['by'], play = false, topic?: Topic) => (by === 'you' ? 'You' : mindName(by, play, topic));
+export const noteFrom = (by: Remark['by'], play = false, topic?: Topic, guests: readonly Guest[] = []) => (by === 'you' ? 'You' : mindName(by, play, topic, guests));
 
 /** Where a card comes from: what players say about a game. `said`: in so many of the `of` reviews that were read. */
 export interface Source { name: string; link: string; side: 'praise' | 'complaint'; said: number; of: number }
@@ -30,7 +35,7 @@ export interface Thought {
   by: 'you' | 'claude';
   from: string[];
   /** Which of the three it came from. */
-  mind?: Mind;
+  mind?: Voice;
   /** The person wants to go on with it. */
   kept?: true;
   notes?: Remark[];
@@ -57,15 +62,17 @@ export type Goes = 'try' | 'real' | 'keep';
 export type How = 'wild' | 'wilder' | 'more' | 'mix' | 'change' | 'answer';
 export interface Spot { x: number; y: number }
 /** Asked for, and not here yet. Without `from` it starts from the app itself. */
-export interface Coming { key: string; how: How; from: string[]; spots: Spot[]; /** Missing: it looks for ideas in a picture, or in what players say. */ mind?: Mind; about?: 'players' }
+export interface Coming { key: string; how: How; from: string[]; spots: Spot[]; /** Missing: it looks for ideas in a picture, or in what players say. */ mind?: Voice; about?: 'players' }
 /** What came in so far of what is on its way, also halfway a sketch. */
 export interface Part { text: string; more: string; art?: string }
 export interface Live { project: string; key: string; parts: Part[] }
 /** One small thing to try, made out of what was kept. `of`: the thoughts it came from; `page`: where it stands, once it is made. */
 export interface Concept { of: string[]; at: number; name: string; say: string; page?: string; /** So many lines are written. */ lines?: number }
 /** `spots`: where the person put an idea that was tried and has no thought here, by its session or its page. */
-export interface Storm { thoughts: Thought[]; spots: Record<string, Spot>; coming: Coming[]; /** These don't think along now. */ off: Mind[]; concept?: Concept; /** The thought that was dropped last can come back. */ back?: true; /** What the person drew on it. */ marks?: Mark[]; /** What the person connected. */ ties?: [string, string][] }
+export interface Storm { thoughts: Thought[]; spots: Record<string, Spot>; coming: Coming[]; /** These don't think along now. */ off: Mind[]; /** Those of the person's own team, also who left but said something here. */ guests?: Guest[]; concept?: Concept; /** The thought that was dropped last can come back. */ back?: true; /** What the person drew on it. */ marks?: Mark[]; /** What the person connected. */ ties?: [string, string][] }
 
+/** Somebody thinks along on it. */
+export const isAwake = (b: Pick<Storm, 'off' | 'guests'>) => b.off.length < MINDS.length || !!b.guests?.some((g) => g.on);
 export interface StormApi {
   get(project: string): Promise<Storm>;
   add(project: string, text: string, at: Spot, topic?: Topic): Promise<string>;
@@ -90,7 +97,7 @@ export interface StormApi {
   stop(project: string): Promise<void>;
   keep(project: string, id: string, on: boolean): Promise<void>;
   /** Lets one of the three think along, or not. */
-  mind(project: string, mind: Mind, on: boolean): Promise<void>;
+  mind(project: string, mind: Voice, on: boolean): Promise<void>;
   /** A picture the person brings along. `small`: how it stands on the board. What makes it work comes beside it. */
   picture(project: string, shown: Shown, small: string, name: string, at: Spot): Promise<string>;
   /** Looks again in a picture that is on the board. */

@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getSessionMessages, query as askClaude } from '@anthropic-ai/claude-agent-sdk';
+import { getSessionMessages, query as askClaude, startup as startClaude } from '@anthropic-ai/claude-agent-sdk';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, shell, type IpcMainInvokeEvent } from 'electron';
 import { askNeeded, inItsPlace } from './mac';
 import { terminalPath, widerPath } from '../engine/mac';
@@ -128,6 +128,7 @@ import { barCard } from '../engine/barcards';
 import { planner } from '../engine/atop';
 import { stepAside } from './aside';
 import { handleAtop } from './atop';
+import { readTeam } from '../engine/team';
 import { handlePrograms } from './programs';
 import { godotEngine, hasGodot } from '../engine/engine';
 import { nameGodot } from '../engine/getting';
@@ -157,7 +158,9 @@ import { handleOpened } from './opened';
 import { handleBackup } from './backup';
 import { handleEverywhere } from './everywhere';
 import { handleHear } from './hear';
-import { lineDrawer, practiceDraws } from '../engine/spoken-draw';
+import { quick, type WarmUp } from '../engine/warm';
+import { RULES } from '../shared/meaning';
+import { DRAW_RULES, lineDrawer, practiceDraws } from '../engine/spoken-draw';
 import { handleBin } from './bin';
 import { handleBrand, photoOf } from './brand';
 import { handleProjectPage, partFinder, practicePartFinder, mapHelpers, practiceMapHelpers } from './projectpage';
@@ -222,8 +225,10 @@ import { closeUnseen, tryUnseen } from './shoot';
 import { handleUsing } from './using';
 import { Door } from './door';
 import { LiveApp, type PointedAt } from './live';
+import { handlePhoneTalk } from './phone-talk';
 import { handleScans } from './scan';
 import { ScanWay } from '../engine/scanway';
+import { lanAddress } from '../engine/phone';
 import { peekAt } from './peek';
 import { handleExamples } from './examples';
 import type { MadeWith, Agent, Agents, Begin, Card, CardList, Changes, Drawing, Nearby, NewCard, Opened, Place, PlanNote, Promised, QuickVersion, Start, SessionInfo, SessionState, Story, TryRun, TryTest } from '../shared/types';
@@ -852,7 +857,9 @@ handleMoves(handle, {
 });
 /** Made-up projects, and real agents that answer about them: to try talking with them without touching your own work. */
 const madeUp = demo && process.env.CAIRVIO_REAL_AGENTS !== '1';
-const ears = handleHear(handle, { win: () => win, names: () => store.projects.map((p) => p.name), known, draws: madeUp ? practiceDraws() : lineDrawer(query, cleanEnv()) });
+/** A Claude that waits for one question. Who isn't signed in hears it in the same words as everywhere. */
+const warmClaude: WarmUp = async (options) => { const w = await startClaude({ options: { ...(app.isPackaged ? { pathToClaudeCodeExecutable: claudeProgram() } : {}), ...options } }); return { query: account.watch((prompt: string) => w.query(prompt)), close: () => { w.close(); } }; };
+const ears = handleHear(handle, { reader: madeUp ? null : quick(warmClaude, { rules: RULES, model: 'sonnet', cwd: app.getPath('temp'), env: cleanEnv() }), win: () => win, names: () => store.projects.map((p) => p.name), draws: madeUp ? practiceDraws() : lineDrawer(quick(warmClaude, { rules: DRAW_RULES, model: 'sonnet', cwd: app.getPath('temp'), env: cleanEnv(), most: 40_000 })), times: join(demo ? app.getAppPath() : app.getPath('userData'), 'talk-times.csv'), wishes: join(demo ? app.getAppPath() : app.getPath('userData'), 'wishes-for-cairvio.txt') });
 const sounds = handleSounds(handle, { folder: join(dirname(dirname(program)), 'templates', 'plugins', 'music', 'skills', 'music'), maker: (rules) => (demo ? practiceSounds() : soundMaker(query, rules, cleanEnv())), known, mayChange });
 handleTale(handle, { sounds: sounds.leave, writer: demo ? practiceWriter() : writer(query, cleanEnv()), known, mayChange, put: onBoard });
 const stopRounds = handleBalance(handle, { rounds: demo ? practiceRounds() : gameRounds(godotScript('play.mjs'), cleanEnv), known, mayChange, start: (project, words, title) => start(project, words, null, title), tell: (now) => win?.webContents.send('balance-round', now) });
@@ -870,12 +877,12 @@ handleBrand(handle, {
   }),
 });
 const projectPage = handleProjectPage(handle, {
-  data: app.getPath('userData'), known, mayChange, game: isForGame, show: (file) => shell.showItemInFolder(file), start: (project) => starts.list().find((s) => s.path === project), family: async (project) => { const all = await family(project); return all.length ? all : [{ name: basename(known(project)), path: known(project), root: true }]; }, think: demo ? practicePartFinder : partFinder(query, cleanEnv()), helpers: madeUp ? practiceMapHelpers() : mapHelpers(query, cleanEnv()), tellInk: (now) => win?.webContents.send('map-ink', now),
+  data: app.getPath('userData'), known, mayChange, game: isForGame, show: (file) => shell.showItemInFolder(file), open: (file) => shell.openPath(file), start: (project) => starts.list().find((s) => s.path === project), family: async (project) => { const all = await family(project); return all.length ? all : [{ name: basename(known(project)), path: known(project), root: true }]; }, think: demo ? practicePartFinder : partFinder(query, cleanEnv()), helpers: madeUp ? practiceMapHelpers() : mapHelpers(query, cleanEnv()), tellInk: (now) => win?.webContents.send('map-ink', now),
   plugins: (project) => listPlugins(askQuick, project), plays: (project) => visits.list(project), about: (project) => ({ cairvio: projectAt(project).cairvio, ideas: stormShelf.get(project).thoughts.length, sessions: store.sessions, drawings: studio.list(project), played: visits.list(project).length }), guess: demo ? practiceGuesser : guesser(query, cleanEnv()) });
 const stormFolder = join(app.getPath('userData'), 'storm'), stormShelf = new StormShelf(stormFolder), looseBoards = new LooseBoards(stormFolder, stormShelf);
 const board = stormBoard({
   shelf: stormShelf, known: (project) => { if (!isLoose(project)) return known(project); if (!looseBoards.has(project)) throw Error('This board isn’t there anymore.'); return project; },
-  changed: (now) => { win?.webContents.send('storm', now); if (isLoose(now.project)) looseWall.settle(); }, page: (project, at) => `${DRAWING}://${CONCEPT}/${encodeURIComponent(Buffer.from(project).toString('base64url'))}?at=${at}`,
+  changed: (now) => { win?.webContents.send('storm', now); if (isLoose(now.project)) looseWall.settle(); }, team: readTeam, page: (project, at) => `${DRAWING}://${CONCEPT}/${encodeURIComponent(Buffer.from(project).toString('base64url'))}?at=${at}`,
 });
 const conceptAt = (path: string) => { const project = Buffer.from(decodeURIComponent(path.slice(1)), 'base64url').toString(); return conceptPage(stormShelf.get(project).concept?.html); };
 const appNow = async (project: string) => {
@@ -1609,6 +1616,7 @@ const atop = handleAtop(handle, {
   },
   work: (id) => sessionOf(id).atWork, halt: (id) => { void sessionOf(id).stop(); }, arrived: (id, say, pictures) => sessionOf(id).arrived(say, pictures),
   cardIn: (id, away) => barCard(sessionOf(id).info, store.sessions, (s) => sessionOf(s).question?.kind === 'plan', away), ask: (id, card) => sessionOf(id).askCard(card), title: (id) => sessionOf(id).info.title,
+  team: (id) => { try { return readTeam(sessionOf(id).info.project); } catch { return []; /* it can't be read, and then nobody is named who may not be there */ } },
   aside: (where) => stepAside(win, where),
   back: (id) => {
     if (win?.isMinimized()) win.restore();
@@ -1695,8 +1703,9 @@ handleApk(handle, apk, {
   node: async () => demo || fetchNeeded(missing().find((n) => n.program === 'node')!),
 });
 /** Tried out with a phone in practice: its address on this computer's network. A live copy never opens a port. */
-const tryAt = demo && !door ? process.env.CAIRVIO_PHONE_ADDRESS : undefined;
+const tryAt = demo && !door ? (process.env.CAIRVIO_PHONE_ADDRESS === 'own' ? lanAddress() ?? undefined : process.env.CAIRVIO_PHONE_ADDRESS) : undefined;
 const scanWay = new ScanWay((shut) => win?.webContents.send('scan', shut ? 'shut' : null), tryAt ? () => tryAt : undefined);
+const phoneTalk = handlePhoneTalk(handle, { win: () => win, hearing: ears.phone, folder: app.getPath('userData'), ...(tryAt ? { address: () => tryAt } : {}), may: !door });
 const scans = handleScans(handle, {
   folder: join(app.getPath('userData'), 'scans'), forWindow: (p) => forWindow(p)!, tell: () => win?.webContents.send('scan', null), 
   left: () => void scanWay.leave(),
@@ -1704,7 +1713,7 @@ const scans = handleScans(handle, {
   session: (id) => sessionOf(id).info.title, project: (path) => store.projects.find((p) => p.path === known(path))!.name,
 });
 
-const opensAgain = handleOpened(handle, { left: () => { const was = shownNow; shownNow = null; return was; }, damaged: () => store.damaged, version: () => { try { return readFileSync(join(dirname(dirname(program)), 'VERSION'), 'utf8').trim(); } catch { return app.getVersion(); } }, lets: () => { void closeApp(); void scanWay.close(); } });
+const opensAgain = handleOpened(handle, { left: () => { const was = shownNow; shownNow = null; return was; }, damaged: () => store.damaged, version: () => { try { return readFileSync(join(dirname(dirname(program)), 'VERSION'), 'utf8').trim(); } catch { return app.getVersion(); } }, lets: () => { void closeApp(); void scanWay.close(); void phoneTalk.close(); } });
 function createWindow() {
   win = new BrowserWindow({
     width: 1360, height: 880, minWidth: 820, minHeight: 560, backgroundColor: '#0e0e10', title: 'Cairvio', show: false,

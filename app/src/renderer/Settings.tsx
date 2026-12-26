@@ -6,6 +6,7 @@ import { differences } from './settings/changed';
 import { Checks } from './settings/Checks';
 import { Computers } from './settings/Computers';
 import { Extras } from './settings/Extras';
+import { PAGES, type Page } from './settings/pages';
 import { Plugins } from './settings/Plugins';
 import { AsksFirst, General } from './settings/General';
 import { later } from './settings/rows';
@@ -14,14 +15,8 @@ import { Places } from './Places';
 import { SwitchOn } from './SwitchOn';
 
 const { cairvio } = window;
-/** `rules`: only there when the project uses Cairvio. `saves`: what is changed on it is saved with one button. */
-const PAGES = [
-  { id: 'general', name: 'General', saves: true }, { id: 'agents', name: 'Agents' }, { id: 'steps', name: 'Steps', rules: true, saves: true },
-  { id: 'checks', name: 'Checks', rules: true, saves: true }, { id: 'places', name: 'Code and cards', rules: true }, { id: 'extras', name: 'Extras', rules: true }, { id: 'plugins', name: 'Plugins' }, { id: 'computers', name: 'Other computers' }, { id: 'backup', name: 'Backup' },
-] as const satisfies { id: string; name: string; rules?: true; saves?: true }[];
 /** What was changed and not saved yet, by project. It stays while the person looks at another page. */
 const unsaved = new Map<string, { stamp: Read['stamp']; rules: Rules }>();
-export type Page = (typeof PAGES)[number]['id'];
 
 export function Settings({ project, first = 'general', onSession, onSwitched }: { project: Project; /** The page it opens on. */ first?: Page; onSession: (id: string) => void; onSwitched: () => void }) {
   const [page, setPage] = useState<Page>(first);
@@ -37,6 +32,9 @@ export function Settings({ project, first = 'general', onSession, onSwitched }: 
     cairvio.settings.read(project.path).then((s) => { if (here) { const kept = unsaved.get(project.path); setRead(s); setRules(s && kept?.stamp === s.stamp ? kept.rules : s?.rules ?? {}); } }, (e: Error) => { if (here) { setRead(null); setWhy(e.message); } });
     return () => { here = false; };
   }, [project.path]);
+
+  // somebody said it out loud while this page is open
+  useEffect(() => { const again = () => void cairvio.agents().then(setAgents); window.addEventListener('settings-said', again); return () => window.removeEventListener('settings-said', again); }, []);
 
   const changed = read ? differences(read, rules) : [];
   useEffect(() => { if (read) { if (changed.length) unsaved.set(project.path, { stamp: read.stamp, rules }); else unsaved.delete(project.path); } }, [read, rules]);
@@ -57,7 +55,7 @@ export function Settings({ project, first = 'general', onSession, onSwitched }: 
       <header className="top"><h1>Settings</h1></header>
       <div className="scroll"><div className="column wide asks">
         <nav aria-label="Settings">{pages.map((p) => <button key={p.id} className="row" aria-current={p.id === page} onClick={() => setPage(p.id)}><span className="name">{p.name}</span></button>)}</nav>
-        <article>
+        <article {...(page === 'checks' || page === 'steps' ? { 'data-by-hand': true } : {})} {...('saves' in at ? { 'data-then': 'It counts once you save it' } : {})}>
           <h2 className="title">{at.name}</h2>
           {read?.why && 'saves' in at && <p className="notice">{read.why}</p>}
           {page === 'agents' ? agents && <Agents project={project} agents={agents} onAgents={setAgents} uses={Boolean(read)} />

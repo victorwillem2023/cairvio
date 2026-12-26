@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { copyFileSync } from 'node:fs';
 import { markOf as lineOf } from '../engine/ink';
+import { isHue, partsIn } from '../shared/colours';
 import type { MapHelpers } from '../engine/mapink';
 import { readPieces } from '../engine/rounds';
 import { isPhoto } from '../engine/storm';
@@ -21,8 +22,8 @@ function markOf(v: unknown): MapMark | null {
   if (!isObject(v)) return null;
   const at = Array.isArray(v.at) && v.at.length === 2 && v.at.every((n) => typeof n === 'number' && Math.abs(n) < 1e6) ? [Math.round(v.at[0] as number), Math.round(v.at[1] as number)] as [number, number] : null;
   if (!at) return null;
-  const line = lineOf({ line: v.line })?.line, offer = offerOf(v.offer), made = text(v.made, 60);
-  return { id: text(v.id, 60) || randomUUID(), ...(isHelper(v.by) ? { by: v.by } : {}), on: texts(v.on, 60), layer: text(v.layer, 60), at, near: texts(v.near, 4), ...(line ? { line } : {}), ...(v.ring === true ? { ring: true as const } : {}), ...(v.whole === true ? { whole: true as const } : {}), said: (Array.isArray(v.said) ? v.said : []).flatMap(wordOf).slice(-40), ...(offer ? { offer } : {}), no: texts(v.no, 20), ...(made ? { made } : {}) };
+  const line = lineOf({ line: v.line })?.line, offer = offerOf(v.offer), made = text(v.made, 60), name = text(v.name, 60), of = text(v.of, 60), parts = partsIn(v.parts, (line?.length ?? 0) / 2);
+  return { id: text(v.id, 60) || randomUUID(), ...(isHelper(v.by) ? { by: v.by } : {}), on: texts(v.on, 60), layer: text(v.layer, 60), at, near: texts(v.near, 4), ...(line ? { line } : {}), ...(name ? { name } : {}), ...(isHue(v.hue) ? { hue: v.hue } : {}), ...(parts.length ? { parts } : {}), ...(v.ring === true ? { ring: true as const } : {}), ...(v.whole === true ? { whole: true as const } : {}), said: (Array.isArray(v.said) ? v.said : []).flatMap(wordOf).slice(-40), ...(offer ? { offer } : {}), no: texts(v.no, 20), ...(made ? { made } : {}), ...(of ? { of } : {}) };
 }
 
 /** What was marked on the map of each project. It is Cairvio's own: nothing of it stands in the project until a part is kept. */
@@ -43,7 +44,7 @@ class InkShelf {
 /** Somebody who was called, and the drawing they get to see. */
 interface Turn { id: string; by: Helper; seen: unknown }
 interface Now { /** Who still has to come, the first one first. */ turns: Turn[]; running: number; busy: Record<string, Busy>; failed: Record<string, string>; looking: boolean; stop: AbortController }
-interface Needs { file: string; known: (project: string) => string; kinds: (project: string) => Promise<{ game: boolean; kinds: [string, string][] }>; helpers: MapHelpers; /** Who can be called here. */ team: (project: string) => Team; tell: (now: { project: string; ink: MapInk }) => void }
+interface Needs { file: string; known: (project: string) => string; kinds: (project: string) => Promise<{ game: boolean; kinds: [string, string][] }>; helpers: MapHelpers; /** Who can be called here. */ team: (project: string) => Team; /** A drawing was changed on the map. */ laid?: (project: string, m: MapMark) => void; tell: (now: { project: string; ink: MapInk }) => void }
 /** So many answer at the same time; the others wait. */
 const AT_ONCE = 3;
 
@@ -61,14 +62,16 @@ function inkOf(file: string, tell: Needs['tell']) {
     shelf.save(project, [...had, ...fresh]);
     return fresh[0]?.id ?? '';
   };
+  const lay = (project: string, m: MapMark) => { const had = shelf.of(project); if (had.some((x) => x.id === m.id)) edit(project, m.id, () => m); else { if (had.length >= MOST_INK) throw Error(`There are ${had.length} marks on this map. Take some away first.`); shelf.save(project, [...had, m]); } return m.id; };
   const halt = (project: string) => { const n = open.get(project); if (!n) return; n.stop.abort(); Object.assign(n, { stop: new AbortController(), turns: [], running: 0, busy: {}, looking: false }); };
-  return { shelf, open, now, ink, say, without, edit, add, halt };
+  return { shelf, open, now, ink, say, without, edit, add, lay, halt };
 }
 
 /** One thing the person did on the map. Gives the id of a new mark. */
-function changed({ add, edit, now, without }: ReturnType<typeof inkOf>, project: string, c: InkChange): string {
+function changed({ add, lay, edit, now, without }: ReturnType<typeof inkOf>, project: string, c: InkChange): string {
   let id = '';
-  if ('put' in c) { const { on, layer, at, near, line, ring, whole } = c.put as NewMark; id = add(project, [{ on, layer, at, near, said: [], ...(whole ? { whole } : {}), ...(line ? { line } : {}), ...(ring ? { ring } : {}) }]); }
+  if ('put' in c) { const { on, layer, at, near, line, ring, whole, name, hue, parts } = c.put as NewMark; id = add(project, [{ on, layer, at, near, said: [], ...(name ? { name } : {}), ...(hue ? { hue } : {}), ...(parts ? { parts } : {}), ...(whole ? { whole } : {}), ...(line ? { line } : {}), ...(ring ? { ring } : {}) }]); }
+  else if ('lay' in c) { const m = markOf(c.lay); if (!m) throw Error('That mark can’t be put back.'); id = lay(project, m); }
   else if ('drop' in c) { edit(project, c.drop, () => null); const n = now(project); n.failed = without(n.failed, c.drop); }
   else if ('say' in c) {
     const words = text(c.say, MOST_WORDS);
@@ -80,7 +83,7 @@ function changed({ add, edit, now, without }: ReturnType<typeof inkOf>, project:
   return id;
 }
 
-const sure = (team: Team, by: unknown) => { if (!here(team).some((m) => m.id === by)) throw Error('Nobody in your team has that name.'); };
+const sure = (team: Team, by: unknown) => { const m = here(team).find((x) => x.id === by); if (!m) throw Error('Nobody in your team has that name.'); if (m.paused) throw Error('That agent is paused. Wake it on the Team tab first.'); };
 /** What somebody is called for: some parts, or the whole map. */
 function calledMark(project: string, { words, on, layer = '' }: Called): Omit<MapMark, 'id' | 'no'> {
   const { pieces } = readPieces(project), parts = texts(on, 12).filter((k) => pieces.some((p) => p.key === k)), said = text(words, MOST_WORDS);
@@ -127,13 +130,14 @@ function askingOf({ shelf, now, say, without, edit }: ReturnType<typeof inkOf>, 
 }
 
 /** The marks on the map, and the agents that answer on them. Only a press of the person asks them something. */
-export function handleMapInk(handle: Handle, { file, known, kinds, helpers, team, tell }: Needs) {
+export function handleMapInk(handle: Handle, { file, known, kinds, helpers, team, laid, tell }: Needs) {
   const all = inkOf(file, tell), { shelf, open, now, ink, say, add, halt } = all, ask = askingOf(all, { kinds, helpers, team });
 
   handle('map-ink-get', (project: string) => ink(known(project)));
   handle('map-ink-change', (project: string, c: InkChange): string => {
     known(project);
-    const id = changed(all, project, c);
+    const id = changed(all, project, c), m = 'lay' in c && shelf.of(project).find((x) => x.id === id);
+    if (m) laid?.(project, m);
     say(project);
     return id;
   });

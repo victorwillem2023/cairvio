@@ -33,13 +33,13 @@ export function Extras({ project }: { project: Project }) {
     <ul className="lines">{all.map((x) => {
       const now = asked?.x.id === x.id ? asked : null;
       return [
-        <Line key={x.id} name={x.name} about={x.about}><Toggle label={x.name} on={now ? !x.on : x.on} onChange={() => { if (busy) return; if (now) setAsked(null); else look(x); }} /></Line>,
+        <Line key={x.id} name={x.name} about={x.about}><span data-then="Look at what it changes, and press the button under it"><Toggle label={x.name} on={now ? !x.on : x.on} onChange={() => { if (busy) return; if (now) setAsked(null); else look(x); }} /></span></Line>,
         now && (
           <li key={`${x.id} asks`} className="missing">
             {!now.look ? <span className="thinking soft"><span className="spin" />Looking at what this changes</span> : now.look.why ? <span className="amber">{now.look.why}</span>
               : <><span>It changes {now.look.files.length === 1 ? 'one file' : `${now.look.files.length} files`} in {project.name}, in one commit. Nothing is pushed.{x.on && ' What you made with it stays.'}</span><ul>{now.look.files.map((f) => <li key={f}><code>{f}</code></li>)}</ul></>}
             {why && <p className="red" role="alert">{why}</p>}
-            <div className="choices"><button className="button" disabled={busy} onClick={() => setAsked(null)}>Not now</button>{now.look && !now.look.why && <button className="button main" disabled={busy} onClick={() => void go(x)}>{busy && <span className="spin" />}Switch {x.on ? 'off' : 'on'} and commit</button>}</div>
+            <div className="choices"><button className="button" disabled={busy} onClick={() => setAsked(null)}>Not now</button>{now.look && !now.look.why && <button className="button main" {...(x.on ? { 'data-by-hand': true } : {})} disabled={busy} onClick={() => void go(x)}>{busy && <span className="spin" />}Switch {x.on ? 'off' : 'on'} and commit</button>}</div>
           </li>
         ),
       ];

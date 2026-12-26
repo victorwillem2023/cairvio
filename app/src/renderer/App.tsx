@@ -15,8 +15,10 @@ import { Opened } from './Opened';
 import { ProjectPage } from './ProjectPage';
 import { Scripts } from './Scripts';
 import { Session } from './Session';
-import type { Page } from './Settings';
+import type { Page } from './settings/pages';
+import { goesTo } from './goes-to';
 import { inSight } from './sight';
+import { Slot } from './slots';
 import { placesIn, Sidebar, type Where } from './Sidebar';
 import { opensOn, wasOn } from './where';
 import { Along, Say } from './Say';
@@ -262,6 +264,8 @@ export function App() {
   const openPage = (at: string, p: string) => { const to = (all = projects) => { arrive(at, all); visitPlace('docs'); setOf(at); setPage(p); }; if (projects.some((x) => x.path === at)) to(); else void cairvio.projects().then((l) => { setProjects(l); to(l); }); };
   const toProject = () => visitPlace('project');
   const toPlugins = () => { visitPlace('settings'); setSettingsAt('plugins'); };
+  const toSettings = (at: typeof settingsAt) => { visitPlace('settings'); setSettingsAt(at); };
+  const goes = goesTo({ project, projects: projects.map(named), sessions, onSettings: toSettings, onSession: show, onProject: go });
   const toAgents = () => { visitPlace('settings'); setSettingsAt('agents'); };
   return (
     <div className="shell">
@@ -275,7 +279,7 @@ export function App() {
       {!ownWhy && unsaved && <p className="notice over" role="alert"><span>Cairvio can’t save your list of projects and sessions. Another program, the folder protection of Windows or a full disk is in the way of this file: {unsaved}. Keep Cairvio open until that is over, or what is new in the list is lost.</span><button className="tool" aria-label="Close" onClick={() => setUnsaved('')}><Icon name="close" size={14} /></button></p>}
       {ownWhy && <p className="notice over" role="alert">{ownWhy}<button className="tool" aria-label="Close" onClick={() => setOwnWhy('')}><Icon name="close" size={14} /></button></p>}
       <SignInOver hide={!!openId} />
-      <Voice project={project} onPlace={visitPlace} places={[...placesIn(project, open, pages), 'storm']} />
+      <Voice project={project} onPlace={visitPlace} places={[...placesIn(project, open, pages), 'storm']} goes={goes} sessions={here} onSession={show} />
       {bins}
       {asked && <StopFirst s={asked} onYes={() => void close(asked.id, true)} onClose={() => setStopping(null)} />}
       {gone && !asking && !thrown && <Closed key={gone.id} s={gone} onBack={() => { setShut(null); void cairvio.unshut(gone.id); }} onClose={() => setShut(null)} />}
@@ -283,6 +287,7 @@ export function App() {
       {opening && <Opening onOpen={addProject} onClose={() => setOpening(false)} />}
       {finding && <Find pages={pages} project={project} projects={projects.map(named)} linked={family} sessions={sessions} onClose={() => setFinding(false)} onSession={show} onPlace={visitPlace} onProject={go} onPage={(p) => { visitPlace('docs'); setPage(p); }} />}
       <div className={says ? 'place' : 'place bare'}>
+      <div className="pagehere">
       <Boundary at={`${openId} ${unmade} ${project.path} ${place} ${visit}`} onBack={() => visitPlace('board')}>
         <Suspense fallback={null}>
         {openId ? (view && <Session key={view.id} view={view} start={starts.find((s) => s.id === view.first?.start)} onStart={() => visitPlace('start')} onThrow={() => setAsking('throw')} appOpen={withApp === view.id} sessions={sessions} linked={family} onSession={show} home={projects.find((p) => p.path === view.project)?.name ?? 'your project'} onHome={toProject} onBoard={() => visitPlace('board')} onShut={() => void close(view.id)} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); setDrawnIn(view.id); }} onStudio={(k) => { visitPlace('studio'); setKind(k); }} onChecks={() => { visitPlace('settings'); setSettingsAt('checks'); }} onAgents={toAgents} uses={projects.some((p) => p.path === view.project && p.cairvio)} />)
@@ -307,7 +312,9 @@ export function App() {
           : <Cards pages={placesIn(project, open, pages)} onPlace={visitPlace} onAgents={toAgents} key={`${project.path} ${visit}`} project={project} linked={!project.path || looked === project.path || family.length ? family : null} whole={all} start={start} sessions={family.length ? inSight(sessions, project.path, family) : here} onSwitched={switched} onOpen={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} onIdeas={() => visitPlace('storm')} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} />}
         </Suspense>
       </Boundary>
-      {says && <footer className="dock"><div className="column">{open && !isSettled(open) ? <Along key={open.id} s={open} onSaid={() => visitPlace('start')} /> : <Say key={project.path} project={project} onOpen={setOpenId} onAgents={toAgents} />}</div></footer>}
+      </div>
+      {!says && <footer className="dock talks"><div className="column"><Slot name="bar" /></div></footer>}
+      {says && <footer className="dock"><div className="column">{open && !isSettled(open) ? <Along key={open.id} s={open} onSaid={() => visitPlace('start')} /> : <Say key={project.path} project={project} onOpen={setOpenId} onAgents={toAgents} />}<Slot name="bar" /></div></footer>}
       </div>
     </div>
   );

@@ -321,7 +321,8 @@ function Tracks({ reel, waves, at, place, only, notes, files, strip, onPlace, on
               <div className="lane" onPointerDown={(e) => down(e, t.id, 'mark', null)} {...pulls}>
                 {t.clips.map((c) => (
                   <button key={c.id} className="clip" aria-pressed={place?.clip === c.id} aria-label={`${c.name}, ${spanOf(c)}`} style={{ left: share(c.from), width: `max(3px, calc(${share(c.to - c.from)} - 2px))` }}
-                    onPointerDown={(e) => down(e, t.id, 'mark', c)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPlace({ track: t.id, from: c.from, to: c.to, clip: c.id }); } }}>
+                    onPointerDown={(e) => down(e, t.id, 'mark', c)} aria-keyshortcuts="ArrowLeft ArrowRight"
+                    onKeyDown={(e) => { const here = { track: t.id, from: c.from, to: c.to, clip: c.id }, by = e.key === 'ArrowLeft' ? -.5 : e.key === 'ArrowRight' ? .5 : 0; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPlace(here); } else if (by) { e.preventDefault(); act({ do: 'shift', at: here, by }); } }}>
                     <Face clip={c} reel={reel} waves={waves?.[t.id]} files={files} strip={strip} />
                     {place?.clip === c.id && <><i className="end start" onPointerDown={(e) => down(e, t.id, 'start', c)} /><i className="end" onPointerDown={(e) => down(e, t.id, 'end', c)} /></>}
                   </button>

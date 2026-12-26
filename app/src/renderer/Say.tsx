@@ -3,6 +3,7 @@ import type { Pointed, Project, Start } from '../shared/types';
 import { becomesOf } from '../shared/becomes';
 import { ask, SKILLS } from '../shared/skills';
 import { BECOMES_ITEMS } from './Becomes';
+import { useTo } from './callin';
 import { Composer } from './Composer';
 import { PlanFirst } from './PlanFirst';
 import { Menu, type Item } from './Menu';
@@ -25,7 +26,7 @@ export function Say({ project, onOpen, onAgents }: { project: Project; onOpen: (
   /** What the phone sent for the words. */
   const [scans, setScans] = useState<Pointed[]>([]);
   useScans({ project: project.path }, setScans);
-  const [why, setWhy] = useState('');
+  const [why, setWhy] = useState(''), open = useTo() === 'prompt';
   const into = { project: project.path };
   const { add, adding } = useAdd(into, setWhy);
   const becomes = becomesOf(box);
@@ -36,12 +37,13 @@ export function Say({ project, onOpen, onAgents }: { project: Project; onOpen: (
     try { onOpen(await cairvio.begin({ project: project.path, ...(box === WAYS ? { text, ways: true as const } : becomes ? { text, becomes: becomes.kind } : box ? ask(box, text) : { text, typed: true }), ...(canPlan && planFirst ? { plan: true as const } : {}) }, scans.map((p) => p.id))); } catch (e) { setWhy(said(e)); throw e; }
   };
   return (
-    <>
+    <div className="parked" data-open={open}>
       {why && <Trouble why={why} />}
-      <Composer keep={`project ${project.path}`} placeholder={becomes?.needs ?? (box === WAYS ? 'What do you want to feel? Like “how the boat steers”' : undefined) ?? SKILLS.find((s) => s.name === box)?.needs ?? 'Say what you want to make'} pointed={scans} onDrop={(id) => void cairvio.scan.drop(id)} onFiles={add} adding={adding}
+      <small className="soft">Your prompt, not sent yet</small>
+      <Composer clearable keep={`project ${project.path}`} placeholder={becomes?.needs ?? (box === WAYS ? 'What do you want to feel? Like “how the boat steers”' : undefined) ?? SKILLS.find((s) => s.name === box)?.needs ?? 'Say what you want to make'} pointed={scans} onDrop={(id) => void cairvio.scan.drop(id)} onFiles={add} adding={adding}
         before={<AddButton into={into} got={scans.length} onFiles={add} />}
         under={<>{project.cairvio && <Menu label="What to do with it" items={WITH_WORDS} value={box} onPick={setBox} className="quiet" />}{canPlan && <PlanFirst on={planFirst} onSet={setPlanFirst} />}<ModelNext project={project.path} uses={Boolean(project.cairvio)} onSettings={onAgents} onWhy={setWhy} /></>} onSend={send} />
-    </>
+    </div>
   );
 }
 

@@ -1,4 +1,5 @@
 import type { Spot } from '../shared/partmap';
+import { arrowLine, type Box } from '../shared/maproom';
 import { CARD } from './partlayout';
 
 // Lines on the map that nobody drew by hand: a script draws them round or between the cards, a little loose, as a hand would.
@@ -13,12 +14,9 @@ export function circleRound(spot: Spot): string {
     return `${i ? 'L' : 'M'}${n(x + Math.cos(a) * wide * off)} ${n(y + Math.sin(a) * high * off)}`;
   }).join('');
 }
-/** An arrow from the edge of one card to the edge of another, with a light bend. */
-export function arrowTo(from: Spot, to: Spot): string {
-  const a = middle(from), b = middle(to), dx = b.x - a.x, dy = b.y - a.y, long = Math.hypot(dx, dy) || 1;
-  /** So much of the way lies on the card itself. */
-  const over = Math.min(.45, Math.min(CARD.wide / 2 / (Math.abs(dx) || 1e-6), CARD.high / 2 / (Math.abs(dy) || 1e-6)) + 8 / long);
-  const p = { x: a.x + dx * over, y: a.y + dy * over }, q = { x: b.x - dx * over, y: b.y - dy * over }, bend = Math.min(30, long * .1), c = { x: (p.x + q.x) / 2 - dy / long * bend, y: (p.y + q.y) / 2 + dx / long * bend };
-  const way = Math.atan2(q.y - c.y, q.x - c.x), head = (turn: number) => `${n(q.x - Math.cos(way + turn) * 18)} ${n(q.y - Math.sin(way + turn) * 18)}`;
-  return `M${n(p.x)} ${n(p.y)}Q${n(c.x)} ${n(c.y)} ${n(q.x)} ${n(q.y)}M${head(.5)}L${n(q.x)} ${n(q.y)}L${head(-.5)}`;
+const card = ([x, y]: Spot): Box => ({ left: x, top: y, right: x + CARD.wide, bottom: y + CARD.high });
+/** An arrow from the edge of one card to the edge of another, with a light bend, or a larger one when other cards lie between them. */
+export function arrowTo(from: Spot, to: Spot, others: readonly Spot[] = []): string {
+  const line = arrowLine(card(from), card(to), others.map(card));
+  return Array.from({ length: line.length / 2 }, (_, i) => `${i ? 'L' : 'M'}${line[i * 2]} ${line[i * 2 + 1]}`).join('');
 }

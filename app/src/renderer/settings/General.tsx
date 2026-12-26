@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Agents, Phase, Project, Rules } from '../../shared/types';
 import { ask } from '../../shared/skills';
 import { Icon } from '../Icon';
+import { PACES, pacePicked, setPace } from '../sketch';
 import { later, Line, nameOfPhase, PHASES, Pick, Toggle, type Edit } from './rows';
 
 const { cairvio } = window;
@@ -12,6 +13,13 @@ export const AsksFirst = ({ agents, onAgents }: { agents: Agents; onAgents: (a: 
   </Line>
 );
 
+/** Belongs to the person, not to the project, so it counts at once. */
+function Drawing() {
+  const [pace, set] = useState(pacePicked);
+  useEffect(() => { const read = () => set(pacePicked()); window.addEventListener('settings-said', read); return () => window.removeEventListener('settings-said', read); }, []);
+  return <Line name="Show me the drawing" about="How fast the pencil draws what you ask for. It never makes you wait: your next order finishes it."><span className="switch" role="group" aria-label="Show me the drawing">{PACES.map((p) => <button key={p.id} aria-pressed={p.id === pace} onClick={() => setPace(p.id)}>{p.name}</button>)}</span></Line>;
+}
+
 /** `grew`: the later phase that was just saved. */
 export function General({ project, read, rules, onRules, agents, onAgents, grew, onSession }: Edit & { agents: Agents | null; onAgents: (a: Agents) => void; grew: Phase | null; onSession: (id: string) => void }) {
   const phase = rules.phase ?? 'production';
@@ -20,12 +28,13 @@ export function General({ project, read, rules, onRules, agents, onAgents, grew,
     <>
       <ul className="lines">
         <Line name="How many people rely on it?" about={PHASES.find(([p]) => p === phase)![2]}>
-          <span className="switch" role="group" aria-label="How many people rely on it?">{PHASES.map(([p, name]) => <button key={p} aria-pressed={p === phase} onClick={() => onRules({ ...rules, phase: p })}>{name}</button>)}</span>
+          <span className="switch" data-by-hand role="group" aria-label="How many people rely on it?">{PHASES.map(([p, name]) => <button key={p} aria-pressed={p === phase} onClick={() => onRules({ ...rules, phase: p })}>{name}</button>)}</span>
         </Line>
         {further && <Missing key={phase} project={project} phase={phase} />}
         {!further && grew === phase && <Now project={project} phase={phase} onSession={onSession} />}
         <Pick name="How it talks to you" value={rules.replies} normal="Everyday words" options={[['technical', 'With some technical words'], ['detailed', 'With every detail']]}
           onPick={(v) => { const { replies: _was, ...rest } = rules; onRules({ ...rest, ...(v ? { replies: v } : {}) } as Rules); }} />
+        <Drawing />
         {agents && <AsksFirst agents={agents} onAgents={onAgents} />}
       </ul>
     </>

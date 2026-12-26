@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { basename, join } from 'node:path';
 import type { Readable } from 'node:stream';
 import type { PhoneWay } from '../shared/types';
+import { LOOK_RULES, phoneNote } from './phone-look';
 import { keepScan, Refused, type Kept } from './scan';
 import { scanPage } from './scanpage';
 
@@ -78,12 +79,12 @@ export class ScanDesk {
     const { into } = this;
     const [at, query] = path.replace(/^\//, '').split('?', 2);
     if (at === '' && req.method === 'GET') {
-      if (!into) return say(200, 'Press “Scan with your phone” in Cairvio first, and open this page again.');
+      if (!into) return say(200, phoneNote('Not open right now', 'Press “Scan with your phone” in Cairvio first, and open this page again.'), { 'Content-Type': 'text/html; charset=utf-8' });
       this.heard();
       const nonce = randomBytes(16).toString('base64');
       return say(200, scanPage(nonce, into.name, markOf(into)), {
         'Content-Type': 'text/html; charset=utf-8', 'X-Frame-Options': 'DENY',
-        'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+        'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; ${LOOK_RULES}; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
       });
     }
     if (!['send', 'here', 'bye'].includes(at!) || req.method !== 'POST') return no(404, 'There is nothing here.');

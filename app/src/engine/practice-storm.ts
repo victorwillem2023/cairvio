@@ -1,4 +1,4 @@
-import type { How, Mind, Part } from '../shared/storm';
+import { isMind, mindName, type How, type Mind, type Part } from '../shared/storm';
 import type { Concepts } from './concept';
 import type { Minds } from './minds';
 import { LOOK_TAKES } from './practice-look';
@@ -53,22 +53,24 @@ async function sketched(parts: Part[], lasts: number, onPart: (parts: Part[]) =>
 }
 
 /** For the practice window and the tests. The ideas are examples: nobody reads what was thrown in. */
-export const practiceMinds = (pace = 2200): Minds => async ({ mind, how, count, there, topic, asks }, onPart, signal) => {
+export const practiceMinds = (pace = 2200): Minds => async ({ mind: who, guests, how, count, there, topic, asks }, onPart, signal) => {
+  // an agent of the person has no ideas in practice, so it says so
+  const mind: Mind = isMind(who) ? who : 'dreamer', own = isMind(who) ? '' : mindName(who, false, undefined, guests), mine = (p: Part, i: number): Part => (own ? { ...p, text: `Practice idea ${there.length + i + 1} of ${own}`, more: 'With your own Claude, this is a real idea of this agent.' } : p);
   const had = new Set(there.map((t) => t.text)), takes = LOOK_TAKES[mind], [ask, ...answers] = takes.asks;
   if (topic === 'look') {
-    const left = takes.ideas.filter(([name]) => !had.has(name)), parts = (left.length ? left : takes.ideas.map(([name, ...more]): typeof takes.ideas[number] => [`${name}, ${AGAIN[how][there.length % 3]}`, ...more])).slice(0, count).map(([text, more, art]): Part => ({ text, more, art }));
+    const left = takes.ideas.filter(([name]) => !had.has(name)), parts = (left.length ? left : takes.ideas.map(([name, ...more]): typeof takes.ideas[number] => [`${name}, ${AGAIN[how][there.length % 3]}`, ...more])).slice(0, count).map(([text, more, art]): Part => ({ text, more, art })).map(mine);
     await wait(pace * 0.4, signal);
     await sketched(parts, pace * 0.6, onPart, signal);
     return { parts, on: 'ME', says: '', ...(asks ? { question: { text: ask, asks: { answers } } } : {}) };
   }
   const all = TAKES[mind], free = all.filter(([name]) => !had.has(name));
   const twists = all.flatMap(([name, what, sketch]) => AGAIN[how].map((a): (typeof all)[number] => [`${name}, ${a}`, what, sketch])).filter(([name]) => !had.has(name));
-  const parts = [...(how === 'wild' ? free : []), ...twists, ...all].slice(0, count).map(([text, more, sketch]): Part => ({ text, more, art: SKETCHES[sketch] }));
+  const parts = [...(how === 'wild' ? free : []), ...twists, ...all].slice(0, count).map(([text, more, sketch]): Part => ({ text, more, art: SKETCHES[sketch] })).map(mine);
   await wait(pace * 0.4, signal);
   onPart(parts.map(({ text, more }) => ({ text, more })));
   await sketched(parts, pace * 0.6, onPart, signal);
   const other = there.filter((t) => t.by === 'claude' && !TAKES[mind].some(([name]) => t.text.startsWith(name))).at(-1);
-  return { parts, on: other?.text ?? 'ME', says: NOTES[mind][there.length % 2]! };
+  return { parts, on: other?.text ?? 'ME', says: own ? `A practice note of ${own}.` : NOTES[mind][there.length % 2]! };
 };
 
 /** One page for every board. It says itself that it is an example. */

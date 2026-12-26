@@ -32,6 +32,6 @@ export function Divider() {
     if (e.key === 'Home') back(); else if (by) keep(put(talk().width + by)); else return;
     e.preventDefault();
   };
-  return <div ref={line} className="divider" role="separator" aria-orientation="vertical" aria-label="How wide the talk is" title="Drag to make the talk or the app wider. Double-click puts it back." tabIndex={0}
+  return <div ref={line} className="divider" role="separator" aria-orientation="vertical" aria-label="How wide the talk is" title="Drag to make the talk or the app wider. Double-click puts it back." tabIndex={0} aria-keyshortcuts="ArrowLeft ArrowRight"
     onPointerDown={down} onPointerMove={move} onPointerUp={up} onLostPointerCapture={up} onDoubleClick={back} onKeyDown={key} />;
 }

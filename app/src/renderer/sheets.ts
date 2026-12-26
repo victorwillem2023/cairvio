@@ -67,5 +67,7 @@ import './online.css';
 import './planfirst.css';
 import './talk.css';
 import './team.css';
+import './whoishere.css';
+import './whopanel.css';
 import './voice.css';
 import './styles.css';

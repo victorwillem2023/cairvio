@@ -1,6 +1,6 @@
 import { tmpdir } from 'node:os';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
-import { MINDS, mindName, type How, type Mind, type Part, type Asks, type Thought, type Topic } from '../shared/storm';
+import { isMind, MINDS, mindName, type Guest, type How, type Mind, type Voice, type Part, type Asks, type Thought, type Topic } from '../shared/storm';
 import { drawingsOf } from './drawings';
 import { besidePicture, LOOK } from './picture';
 import { DATA, fence, words, type OneShot } from './reader';
@@ -11,7 +11,7 @@ import type { AppNow } from './storm';
  * They answer in plain lines instead of in data, so a sketch can be seen while it is drawn.
  */
 export interface Asked {
-  mind: Mind; how: How; count: number;
+  mind: Voice; /** What one of the person's own agents reads about its role. */ role?: string; guests?: Guest[]; how: How; count: number;
   from: Pick<Thought, 'text' | 'more' | 'art'>[];
   /** What should be different, in the person's words. */
   words?: string;
@@ -68,7 +68,7 @@ const drawing = ({ from, how }: Pick<Asked, 'from' | 'how'>) => { const art = fr
 const said = (t: Pick<Thought, 'text' | 'more'>) => [t.text, t.more].filter(Boolean).join(': ');
 const about = (app: AppNow) => [app.about, app.does.length ? `What it does now:\n${app.does.map((d) => `- ${d.name}: ${d.idea}`).join('\n')}` : '', app.cards.length ? `Planned already:\n${app.cards.map((c) => `- ${c}`).join('\n')}` : ''].filter(Boolean).join('\n\n') || 'Nothing is written about it yet.';
 
-export const mindPrompt = ({ mind, how, count, from, words: change, there, gone, app, play, jpg, topic, asks, ties, drawn }: Asked) => { const doing = topic ? LOOKS : play ? PLAY : ROLE; return `You brainstorm with two others and one person who has an idea for an app or a game. On this board you are ${mindName(mind, play, topic).toLowerCase()}. ${doing[mind]}${topic ? `\n${LOOK_RULES}` : ''}
+export const mindPrompt = ({ mind, how, count, from, words: change, there, gone, app, play, jpg, topic, asks, ties, drawn, role, guests }: Asked) => { const doing = topic ? LOOKS : play ? PLAY : ROLE, name = mindName(mind, play, topic, guests); return `You brainstorm with ${guests?.some((g) => g.on) || role ? 'a few' : 'two'} others and one person who has an idea for an app or a game. On this board you are ${isMind(mind) ? `${name.toLowerCase()}. ${doing[mind]}` : `${name}. ${role ?? ''} Come with ideas that only somebody with your eye would have, also when they are about something around the app or game instead of in it.`}${topic ? `\n${LOOK_RULES}` : ''}
 This is play: nothing is built yet, so don't be careful. ${DATA}${drawn ? ` ${DRAWN}` : jpg ? ` It is about a picture the person brought along. ${LOOK}` : ' Everything you need stands here: open no files.'}
 Write in the language the person uses, in plain words, without jargon. No name of a technique, no "smart", "AI" or "platform".
 
@@ -79,7 +79,7 @@ ${[
   drawing({ from, how }),
   change ? fence(how === 'answer' ? 'note' : 'change', change) : '',
   app ? fence('app', about(app)) : '',
-  fence('board', there.map((t) => `- ${said(t)}${t.kept ? ' (the person keeps this)' : t.by === 'you' ? ' (from the person)' : ''}${t.asks ? ` (a question, the person ${t.asks.given ? `answered: ${t.asks.given}` : 'has not answered'})` : ''}${(t.notes ?? []).map((n) => ` [${n.by === 'you' ? 'The person' : mindName(n.by, play, topic)}: ${n.text}]`).join('')}`).join('\n') || 'Empty.'),
+  fence('board', there.map((t) => `- ${said(t)}${t.kept ? ' (the person keeps this)' : t.by === 'you' ? ' (from the person)' : ''}${t.asks ? ` (a question, the person ${t.asks.given ? `answered: ${t.asks.given}` : 'has not answered'})` : ''}${(t.notes ?? []).map((n) => ` [${n.by === 'you' ? 'The person' : mindName(n.by, play, topic, guests)}: ${n.text}]`).join('')}`).join('\n') || 'Empty.'),
   ties?.length ? fence('connected', ties.map(([a, b]) => `- ${a} + ${b}`).join('\n')) : '',
   gone.length ? fence('dropped', gone.map((g) => `- ${g}`).join('\n')) : '',
 ].filter(Boolean).join('\n\n')}
@@ -150,10 +150,10 @@ export const minds = (query: OneShot, env?: Record<string, string | undefined>):
 };
 
 /** Who answers: all that think along, or for one idea the one it came from. Two that are mixed go to the third. */
-export function whoFor(how: How, from: Pick<Thought, 'mind'>[], off: Mind[]): Mind[] {
-  const on = MINDS.filter((m) => !off.includes(m));
+export function whoFor(how: How, from: Pick<Thought, 'mind'>[], off: Mind[], guests: readonly Guest[] = []): Voice[] {
+  const on: Voice[] = [...MINDS.filter((m) => !off.includes(m)), ...guests.filter((g) => g.on).map((g) => g.id)], first = from[0]?.mind;
   if (!on.length) return [];
   if (how === 'wild' || (how === 'more' && from.length > 1)) return on;
   if (how === 'mix') return [on.find((m) => !from.some((t) => t.mind === m)) ?? on[0]!];
-  return [from[0]?.mind ?? on[0]!];
+  return [first && (isMind(first) || guests.some((g) => g.id === first && !g.away)) ? first : on[0]!];
 }

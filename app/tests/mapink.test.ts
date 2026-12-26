@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { practiceThinks } from '../src/engine/agent-idea';
 import { lookPrompt, mapAnswer, mapPrompt, practiceMapHelpers, type MapHelpers } from '../src/engine/mapink';
 import { editPart, makePart, partBack } from '../src/engine/partpages';
 import { readPieces } from '../src/engine/rounds';
@@ -116,6 +117,20 @@ describe('the marks of a project', () => {
     const call = <T>(name: string, ...a: unknown[]) => run.get(`map-ink-${name}`)!(dir, ...a) as T;
     return { shelf, told, call, now: () => call<MapInk>('get') };
   }
+  it('puts a mark back as it was, with everything that was said on it, and changes one where it lies', () => {
+    const a = open(), id = a.call<string>('change', { put: PUT });
+    a.call('change', { say: 'too big', on: id });
+    const marks = () => a.now().marks;
+    const was = { ...marks()[0]!, said: [...marks()[0]!.said, { by: 'maker' as const, text: 'Shall I?' }] };
+    a.call('change', { drop: id });
+    expect(marks()).toEqual([]);
+    expect(a.call('change', { lay: was })).toBe(id);
+    expect(marks()).toEqual([was]);
+    a.call('change', { lay: { ...was, line: [0, 0, 50, 50] } });
+    expect(marks()).toHaveLength(1);
+    expect(marks()[0]).toMatchObject({ id, line: [0, 0, 50, 50] });
+    expect(() => a.call('change', { lay: { id } as never })).toThrow('put back');
+  });
   it('stay after a restart, and go with the project', async () => {
     const a = open(), id = a.call<string>('change', { put: PUT });
     a.call('change', { say: ' Calmer ', on: id });
@@ -126,7 +141,7 @@ describe('the marks of a project', () => {
   it('get an answer on their own spot, and what the person says meanwhile still waits', async () => {
     makePart(dir, { kind: 'mechanic', name: 'Swim' });
     let answer = (_: Awaited<ReturnType<MapHelpers['answer']>>) => {};
-    const a = open({ answer: () => new Promise((r) => { answer = r; }), look: () => Promise.resolve([]) }), id = a.call<string>('change', { put: PUT });
+    const a = open({ answer: () => new Promise((r) => { answer = r; }), look: () => Promise.resolve([]), idea: practiceThinks }), id = a.call<string>('change', { put: PUT });
     a.call('ask', [id, 'nobody'], 'maker');
     await vi.waitFor(() => expect(a.now().busy[id]).toEqual({ by: 'maker', runs: true }));
     a.call('change', { say: 'Wait', on: id });
@@ -139,7 +154,7 @@ describe('the marks of a project', () => {
     expect(a.now().marks[0]!.offer).toBeUndefined();
   });
   it('say why no answer came, and stop when the person says so', async () => {
-    const a = open({ answer: () => Promise.reject(Error('Not now.')), look: () => Promise.resolve([]) }), id = a.call<string>('change', { put: PUT });
+    const a = open({ answer: () => Promise.reject(Error('Not now.')), look: () => Promise.resolve([]), idea: practiceThinks }), id = a.call<string>('change', { put: PUT });
     a.call('ask', [id], 'user');
     await vi.waitFor(() => expect(a.now().failed).toEqual({ [id]: 'Not now.' }));
     await expect(a.call<Promise<void>>('look')).rejects.toThrow(/nothing to add/);
@@ -161,7 +176,7 @@ describe('the marks of a project', () => {
   });
   it('hear everybody who was called, one after the other', async () => {
     const heard: string[] = [];
-    const a = open({ answer: async ({ by, mark: m }) => { heard.push(`${by} ${m.said.length}`); await new Promise((r) => setTimeout(r, 5)); return { said: [{ by, text: 'x' }] }; }, look: () => Promise.resolve([]) }), id = a.call<string>('change', { put: PUT });
+    const a = open({ answer: async ({ by, mark: m }) => { heard.push(`${by} ${m.said.length}`); await new Promise((r) => setTimeout(r, 5)); return { said: [{ by, text: 'x' }] }; }, look: () => Promise.resolve([]), idea: practiceThinks }), id = a.call<string>('change', { put: PUT });
     a.call('ask', [id], 'maker'); a.call('ask', [id], 'doubter'); a.call('ask', [id], 'doubter');
     await vi.waitFor(() => expect(a.now().marks[0]!.said.map((w) => w.by)).toEqual(['maker', 'doubter']));
     expect(heard).toEqual(['maker 0', 'doubter 1']);
@@ -169,7 +184,7 @@ describe('the marks of a project', () => {
   });
   it('are at most three at the same time', async () => {
     let most = 0, busy = 0;
-    const a = open({ answer: async () => { most = Math.max(most, ++busy); await new Promise((r) => setTimeout(r, 5)); busy--; return { said: [{ by: 'maker', text: 'x' }] }; }, look: () => Promise.resolve([]) });
+    const a = open({ answer: async () => { most = Math.max(most, ++busy); await new Promise((r) => setTimeout(r, 5)); busy--; return { said: [{ by: 'maker', text: 'x' }] }; }, look: () => Promise.resolve([]), idea: practiceThinks });
     const ids = Array.from({ length: 6 }, () => a.call<string>('change', { put: PUT }));
     a.call('ask', ids.slice(0, 2), 'maker'); a.call('ask', ids.slice(2, 4), 'maker'); a.call('ask', ids.slice(4), 'maker');
     await vi.waitFor(() => expect(a.now().marks.every((m) => m.said.length === 1)).toBe(true));

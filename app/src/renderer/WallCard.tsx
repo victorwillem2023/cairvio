@@ -1,5 +1,6 @@
+import { boardHue, HUES } from '../shared/hues';
 import { useEffect, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react';
-import { FIND_NAMES, mindName, noteFrom, sourceName, WIDE, type Mind, type Part, type Remark, type Spot, type Thought, type Topic } from '../shared/storm';
+import { FIND_NAMES, mindName, noteFrom, sourceName, WIDE, type Guest, type Voice, type Part, type Remark, type Spot, type Thought, type Topic } from '../shared/storm';
 import type { Drawing } from '../shared/types';
 import { Icon, type IconName } from './Icon';
 import { Sketching } from './Sketching';
@@ -7,9 +8,9 @@ import { Sheet } from './Studio';
 import { SketchPencil } from './SketchPencil';
 import { faceOf } from '../shared/face';
 
-/** Your own thoughts, and the three that think along. */
-export const HUES: Record<Mind | 'you' | 'found', string> = { you: '#e5ae52', dreamer: '#b9a0f2', user: '#58c3c0', doubter: '#ea9270', found: '#92929c' };
-export const hueOf = (t: Pick<Thought, 'by' | 'mind'>) => (t.by === 'you' ? HUES.you : HUES[t.mind ?? 'found']);
+export { HUES };
+/** Your own thoughts, and those of who thinks along. */
+export const hueOf = (t: Pick<Thought, 'by' | 'mind'>, guests?: Guest[]) => boardHue(t.by === 'you' ? 'you' : t.mind, guests);
 
 const closed = new Map<string, string>();
 /** A sketch as a picture, where nothing in it runs. One that is still being drawn is closed first. */
@@ -30,18 +31,18 @@ export const Art = ({ art }: { art: string }) => <img className="art" src={pictu
 const Dots = () => <span className="art thinks" aria-hidden="true"><i /><i /><i /></span>;
 
 /** What the others stuck on it. */
-const Notes = ({ notes, play, topic, low }: { notes: Remark[]; play: boolean; topic: Topic | undefined; low: boolean }) => (
-  <ul className={low ? 'stickers low' : 'stickers'}>{notes.map((n, i) => <li key={`${n.by} ${n.text}`} style={{ '--hue': HUES[n.by], rotate: `${[1.6, -1.4, 1][i % 3]}deg` } as CSSProperties}><b>{noteFrom(n.by, play, topic)}</b>{n.text}</li>)}</ul>
+const Notes = ({ notes, play, topic, low, guests }: { guests: Guest[] | undefined; notes: Remark[]; play: boolean; topic: Topic | undefined; low: boolean }) => (
+  <ul className={low ? 'stickers low' : 'stickers'}>{notes.map((n, i) => <li key={`${n.by} ${n.text}`} style={{ '--hue': boardHue(n.by, guests), rotate: `${[1.6, -1.4, 1][i % 3]}deg` } as CSSProperties}><b>{noteFrom(n.by, play, topic, guests)}</b>{n.text}</li>)}</ul>
 );
 
 export interface Went { tone: string; icon: IconName; says: string; answer?: string | undefined }
-interface Props { t: Thought; play: boolean; drawing: Drawing | undefined; went: Went | null; state: string; pressed: boolean; fresh: boolean; style: CSSProperties; onKeys: (e: KeyboardEvent) => void; onFocus: (e: FocusEvent<HTMLElement>) => void; onKeep: (on: boolean) => void; onAnswer: (answer: string) => void; onSession: (id: string) => void }
+interface Props { t: Thought; guests: Guest[] | undefined; play: boolean; drawing: Drawing | undefined; went: Went | null; state: string; pressed: boolean; fresh: boolean; style: CSSProperties; onKeys: (e: KeyboardEvent) => void; onFocus: (e: FocusEvent<HTMLElement>) => void; onKeep: (on: boolean) => void; onAnswer: (answer: string) => void; onSession: (id: string) => void }
 /** One thought on the wall, on a pin in the colour of who it is from. */
-export function WallCard({ t, play, drawing: d, went, state, pressed, fresh, style, onKeys, onFocus, onKeep, onAnswer, onSession }: Props) {
+export function WallCard({ t, guests, play, drawing: d, went, state, pressed, fresh, style, onKeys, onFocus, onKeep, onAnswer, onSession }: Props) {
   const v = d && faceOf(d), notes = t.notes ?? [];
-  const from = t.find ? FIND_NAMES[t.find] : t.mind ? `${mindName(t.mind, play, t.topic)}${t.asks ? ' asks' : ''}` : t.source ? sourceName(t.source) : '';
+  const from = t.find ? FIND_NAMES[t.find] : t.mind ? `${mindName(t.mind, play, t.topic, guests)}${t.asks ? ' asks' : ''}` : t.source ? sourceName(t.source) : '';
   return (
-    <div data-id={t.id} role="button" tabIndex={0} aria-pressed={pressed} aria-label={[from, [t.text, t.more].filter(Boolean).join(': '), t.kept && 'You keep this', ...notes.map((n) => `${noteFrom(n.by, play, t.topic)} ${n.by === 'you' ? 'wrote' : 'says'}: ${n.text}`), went?.says].filter(Boolean).join('. ')} className={`thought ${t.by === 'you' ? 'own' : ''} ${t.find ? 'found' : ''} ${t.kept ? 'kept' : ''} ${t.asks ? 'asking' : ''} ${state}`} style={style} onKeyDown={onKeys} onFocus={onFocus}>
+    <div data-id={t.id} role="button" tabIndex={0} aria-pressed={pressed} aria-label={[from, [t.text, t.more].filter(Boolean).join(': '), t.kept && 'You keep this', ...notes.map((n) => `${noteFrom(n.by, play, t.topic, guests)} ${n.by === 'you' ? 'wrote' : 'says'}: ${n.text}`), went?.says].filter(Boolean).join('. ')} className={`thought ${t.by === 'you' ? 'own' : ''} ${t.find ? 'found' : ''} ${t.kept ? 'kept' : ''} ${t.asks ? 'asking' : ''} ${state}`} style={style} onKeyDown={onKeys} onFocus={onFocus}>
       <span className="pin" />
       <div className={fresh ? 'in born' : 'in'}>
         {d ? <span className="sketch">{v ? <Sheet d={d} v={v} /> : d.state === 'drawing' ? <><Sketching /><small>{d.doing ?? 'Drawing it'}</small></> : <small className="amber">The sketch stopped. Try it again.</small>}</span> : t.art && <Art art={t.art} />}
@@ -57,19 +58,19 @@ export function WallCard({ t, play, drawing: d, went, state, pressed, fresh, sty
         </div>
       </div>
       {(t.by === 'claude' || t.kept) && !t.asks && <button className="heart" aria-pressed={!!t.kept} aria-label={t.kept ? `Don’t keep ${t.text}` : `Keep ${t.text}`} title={t.kept ? 'You keep this' : 'Keep this'} onClick={() => onKeep(!t.kept)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S4 15 4 9.200A4.200 4.200 0 0 1 12 7a4.200 4.200 0 0 1 8 2.200C20 15 12 20 12 20Z" /></svg></button>}
-      {notes.length > 0 && <Notes notes={notes} play={play} topic={t.topic} low={!d && !t.art} />}
+      {notes.length > 0 && <Notes notes={notes} guests={guests} play={play} topic={t.topic} low={!d && !t.art} />}
     </div>
   );
 }
 
 /** One that is on its way, with what there is of it so far. */
-export function ComingCard({ mind, about, part, draws, play, topic, zoom, style }: { /** This is the one that is being drawn now. */ draws: boolean; /** How far the board is zoomed. */ zoom: number; topic: Topic | undefined; mind: Mind | undefined; about?: 'players' | undefined; part: Part | undefined; play: boolean; style: CSSProperties }) {
-  const name = mind ? mindName(mind, play, topic) : '';
+export function ComingCard({ mind, guests, about, part, draws, play, topic, zoom, style }: { /** This is the one that is being drawn now. */ draws: boolean; /** How far the board is zoomed. */ zoom: number; topic: Topic | undefined; mind: Voice | undefined; guests: Guest[] | undefined; about?: 'players' | undefined; part: Part | undefined; play: boolean; style: CSSProperties }) {
+  const name = mind ? mindName(mind, play, topic, guests) : '';
   return (
-    <div className="thought coming" style={{ ...style, '--hue': mind ? HUES[mind] : HUES.found } as CSSProperties}>
+    <div className="thought coming" style={{ ...style, '--hue': boardHue(mind, guests) } as CSSProperties}>
       <span className="pin" />
       <div className="in">{part?.art ? <Art art={part.art} /> : <Dots />}<div className="says"><small>{mind ? `${name} is ${part ? 'sketching' : 'thinking'}` : about ? 'Reading what players say' : 'Looking at your picture'}</small>{part && <><strong>{part.text}</strong>{part.more && <p>{part.more}</p>}</>}</div></div>
-      {mind && draws && part?.art && <SketchPencil art={part.art} hue={HUES[mind]} zoom={zoom * WIDE / 320} />}
+      {mind && draws && part?.art && <SketchPencil art={part.art} hue={boardHue(mind, guests)} zoom={zoom * WIDE / 320} />}
     </div>
   );
 }

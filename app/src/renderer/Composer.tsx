@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Pointed } from '../shared/types';
 import { Icon } from './Icon';
-import { useSpoken } from './Spoken';
 
 interface Props {
   placeholder: string;
@@ -29,6 +28,8 @@ interface Props {
   keep?: string;
   /** The words as they stand now, for a page that sends them with buttons of its own. Then Enter only makes a new line. */
   onWords?: (text: string) => void;
+  /** All of it can be cleared with one press, for words that were spoken. */
+  clearable?: boolean;
   /** It is what the page is for, so typing can start right away. */
   focus?: boolean;
 }
@@ -44,7 +45,7 @@ export const hasUnsent = (name: string) => unsent.has(name);
 /** The box that stands there now under a name, for words that come back after the page changed. */
 const boxes = new Map<string, (back: string) => void>();
 
-export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, onFiles, adding = false, before, under, first = '', draft, onDraft, keep, focus, onWords }: Props) {
+export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, onFiles, adding = false, before, under, first = '', draft, onDraft, keep, focus, clearable, onWords }: Props) {
   const [text, setText] = useState(() => first || (keep && unsent.get(keep)) || '');
   const back = (was: string) => setText((now) => (now.trim() ? `${was}\n${now}` : was));
   useEffect(() => { if (!keep) return; boxes.set(keep, back); return () => { if (boxes.get(keep) === back) boxes.delete(keep); }; });
@@ -57,14 +58,13 @@ export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, on
   }, [keep, text]);
   useEffect(() => { onWords?.(text); }, [text]);
   const field = useRef<HTMLTextAreaElement>(null);
-  const spoken = useSpoken(text, setText, field);
-  const send = async () => {
-    if (spoken.last || adding) return;
-    // Enter while talking waits for the last words, and sends them along
-    const all = spoken.on ? await spoken.end() : text;
-    if (!all?.trim()) return;
+  /** Clearing asks first, and what went can come back. */
+  const [clears, setClears] = useState(false), [gone, setGone] = useState('');
+  const send = () => {
+    const all = text;
+    if (adding || !all.trim()) return;
     const going = onSend(all);
-    setText('');
+    setText(''); setClears(false); setGone('');
     if (going instanceof Promise) going.catch(() => { const box = here.current ? back : keep && boxes.get(keep); if (box) box(all); else if (keep) keepUnsent(keep, [all, unsent.get(keep)].filter(Boolean).join('\n')); });
   };
   useEffect(() => { if (pointed.length) field.current?.focus(); }, [pointed.length]);
@@ -82,7 +82,7 @@ export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, on
     window.addEventListener('dragover', on); window.addEventListener('dragleave', off); window.addEventListener('drop', drop);
     return () => { window.removeEventListener('dragover', on); window.removeEventListener('dragleave', off); window.removeEventListener('drop', drop); };
   }, [takes]);
-  const hint = over ? 'Drop it here' : spoken.on ? 'Say it' : pointed.length ? (pointed.every((p) => p.scan) ? 'Say what to do with it' : 'Say what should change about it') : placeholder;
+  const hint = over ? 'Drop it here' : pointed.length ? (pointed.every((p) => p.scan) ? 'Say what to do with it' : 'Say what should change about it') : placeholder;
   return (<>
     <div className={over ? 'composer over' : 'composer'}>
       {(pointed.length > 0 || adding) && (
@@ -95,15 +95,16 @@ export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, on
       )}
       {before}
       <textarea
-        ref={field} autoFocus={focus} rows={1} value={text} readOnly={spoken.on} placeholder={hint} aria-label={hint} onChange={(e) => setText(e.target.value)}
+        ref={field} autoFocus={focus} rows={1} value={text} placeholder={hint} aria-label={hint} onChange={(e) => { setText(e.target.value); setClears(false); setGone(''); }}
         // words copied from a document come with a picture of them: then the words are meant
         onPaste={(e) => { const all = [...e.clipboardData.files]; if (onFiles && all.length && !e.clipboardData.types.includes('text/plain')) { e.preventDefault(); onFiles(all); } }}
-        onKeyDown={(e) => { if (spoken.keys(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !onWords) { e.preventDefault(); void send(); } }}
+        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !onWords) { e.preventDefault(); send(); } }}
       />
-      {spoken.button}
-      {onStop && <button className={text.trim() ? 'round second' : 'round'} onClick={() => { void send(); onStop(); }} aria-label="Stop" title={text.trim() ? 'Stop it, and let it hear this first' : 'Stop'}><Icon name="stop" /></button>}
-      {!onWords && (!onStop || text.trim()) && <button className="round" onClick={() => void send()} disabled={!text.trim() || adding || spoken.last} aria-label="Send" title="Send"><Icon name="up" /></button>}
-      {spoken.says}
+      {clearable && text.trim() && !clears && <button className="button small quiet" onClick={() => setClears(true)}>Clear</button>}
+      {onStop && <button className={text.trim() ? 'round second' : 'round'} onClick={() => { send(); onStop(); }} aria-label="Stop" title={text.trim() ? 'Stop it, and let it hear this first' : 'Stop'}><Icon name="stop" /></button>}
+      {!onWords && (!onStop || text.trim()) && <button className="round" onClick={() => send()} disabled={!text.trim() || adding} aria-label="Send" title="Send"><Icon name="up" /></button>}
+      {clears && text.trim() ? <div className="clears" role="status"><span>Clear the text?</span><button className="button small main" onClick={() => { setGone(text); setText(''); setClears(false); field.current?.focus(); }}>Yes, clear it</button><button className="button small" onClick={() => setClears(false)}>No</button></div>
+        : gone && !text && <div className="clears soft" role="status">Cleared the text.<button className="link" onClick={() => { setText(gone); setGone(''); }}>Bring it back</button></div>}
     </div>
     {under && <div className="boxline">{under}</div>}
   </>);

@@ -144,7 +144,7 @@ function Board({ tale, sel, loose, change, onOpen, onFirst }: { tale: All; sel: 
       <div className="t-room" ref={roomy}><div style={{ width: wide * k, height: high * k }}><div className="t-sheet" style={{ width: wide, height: high, transform: `scale(${k})` }}>
         <svg width={wide} height={high} aria-hidden="true"><defs><marker id="tale-end" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9a9aa6" /></marker></defs>{wires.map((w) => <path key={w.key} d={w.d} className={w.label ? 'choice' : ''} markerEnd="url(#tale-end)" />)}</svg>
         {scenes.map((s) => (
-          <button key={s.key} className={`t-scene ${loose.includes(s.key) ? 'loose' : ''} ${held?.key === s.key ? 'held' : ''}`} aria-pressed={sel === s.key} title="Drag it, or move it with the arrow keys" style={{ left: s.x, top: s.y }}
+          <button key={s.key} className={`t-scene ${loose.includes(s.key) ? 'loose' : ''} ${held?.key === s.key ? 'held' : ''}`} aria-pressed={sel === s.key} title="Drag it, or move it with the arrow keys" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown" style={{ left: s.x, top: s.y }}
             onPointerDown={(e) => down(e, s)} onPointerMove={(e) => move(e, s)} onPointerUp={let_} onPointerCancel={() => { grip.current = null; setHeld(null); }} onKeyDown={(e) => keys(e, s)}
             onClick={() => { const moved = grip.current?.moved; grip.current = null; if (!moved) onOpen(s.key); }}>
             <Face s={s} />{(s.card || endsAt(s)) && <span className={`t-mark ${s.card ? 'green' : ''}`}>{s.card ? 'In What’s next' : 'Ending'}</span>}<span className="t-words"><strong>{s.title}</strong><em>{s.text || s.say[0]?.line}</em></span>

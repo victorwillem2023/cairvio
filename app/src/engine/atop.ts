@@ -9,7 +9,7 @@ import type { Options, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-a
 // Cairvio's bar on top of a real program, so far the editor of Godot. Everything here works without a window.
 
 /** What the program tells about itself. The numbers are real pixels of the screen. */
-export interface Now { pid: number; x: number; y: number; width: number; height: number; min: boolean; /** It fills its screen. */ full?: boolean; /** The window is being moved or made another size. */ moving?: boolean; front: boolean; level: string; selected: string[]; unsaved: boolean | null; /** What Godot itself saved lately, and when in seconds. */ saved?: Record<string, number>; /** Which of the changes from here were taken back there, by their ids. */ undone?: string[] }
+export interface Now { pid: number; x: number; y: number; width: number; height: number; min: boolean; /** It fills its screen. */ full?: boolean; /** The window is being moved or made another size. */ moving?: boolean; front: boolean; level: string; /** A level is open, also one without a file yet. */ open?: boolean; selected: string[]; unsaved: boolean | null; /** What Godot itself saved lately, and when in seconds. */ saved?: Record<string, number>; /** Which of the changes from here were taken back there, by their ids. */ undone?: string[] }
 export interface Level { level: string; parts: Record<string, unknown>[]; selected: string[]; cut: boolean; mark?: Record<string, unknown> }
 export interface Change { do: 'copy' | 'add' | 'set' | 'remove'; node: string; type?: string; name?: string; set?: Record<string, unknown> }
 export interface Said { say: string; changes: Change[]; chat?: boolean; /** Too big for this level: a card of its own. */ card?: { title?: unknown; make?: unknown } }
@@ -247,7 +247,7 @@ ${CHANGES}
 export interface Before { words: string; say: string; changes: Change[] }
 /** For the agent, about something the person undid in the program, or did again. */
 export const undidIt = (words: string, again: boolean) => { const what = `what was put in the open level in Godot for “${words.replace(/["“”]/g, '’').replace(/\s+/g, ' ').slice(0, 200)}”`; return again ? `The person took back ${what}, and then put it in again. It stands there now.` : `The person took back ${what}. They did that on purpose, so nothing got lost there: leave it out, also when you finish the work, unless they ask for it again.`; };
-export type Planner = (w: { level: Level; words: string; before: Before[]; picture?: Buffer; wrong?: { why: string; changes: Change[] } }, signal: AbortSignal) => Promise<Said>;
+export type Planner = (w: { level: Level; words: string; /** They called somebody of their team: its name, and what it does. */ as?: { name: string; does: string }; before: Before[]; picture?: Buffer; wrong?: { why: string; changes: Change[] } }, signal: AbortSignal) => Promise<Said>;
 
 type Asks = (p: { prompt: AsyncIterable<SDKUserMessage>; options?: Options }) => AsyncIterable<SDKMessage>;
 /** Asks once what should change, as data. This agent has no tools at all, so words in a level can't make it do anything else. */
@@ -255,7 +255,7 @@ export const planner = (query: Asks, cwd: string, env?: Record<string, string | 
   const abortController = new AbortController(), stop = () => abortController.abort();
   if (signal.aborted) stop(); else signal.addEventListener('abort', stop);
   const late = setTimeout(stop, 2 * 60_000);
-  const text = [`The open level: ${JSON.stringify(w.level)}`, w.before.length ? `What you did for them just before: ${JSON.stringify(w.before)}` : '', `The person says: ${w.words}`, w.wrong ? `You answered ${JSON.stringify(w.wrong.changes)}. Nothing changed, because: ${w.wrong.why} Give the whole list again.` : ''].filter(Boolean).join('\n\n');
+  const text = [`The open level: ${JSON.stringify(w.level)}`, w.before.length ? `What you did for them just before: ${JSON.stringify(w.before)}` : '', w.as ? `They called ${w.as.name} of their team, and that is you now. ${w.as.does} Look at the level that way, and answer in "say" with what you see, in at most three short sentences and with the names they use. Leave "changes" empty unless they ask you to change something.` : '', `The person says: ${w.words}`, w.wrong ? `You answered ${JSON.stringify(w.wrong.changes)}. Nothing changed, because: ${w.wrong.why} Give the whole list again.` : ''].filter(Boolean).join('\n\n');
   const content = [...(w.picture ? [{ type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: w.picture.toString('base64') } }] : []), { type: 'text' as const, text }];
   let why = '';
   try {
@@ -309,7 +309,7 @@ export async function putReady(line: Pick<Line, 'ask'>, r: Ready, w: { level: st
 export const picturesIn = (root: string, changes: Change[]): string[] => [...new Set(changes.flatMap((c) => Object.values(c.set ?? {})).filter((v): v is string => typeof v === 'string' && /^res:\/\/[^"]*\.(?:png|jpe?g|webp)$/i.test(v) && !v.includes('..')))].slice(0, 6).map((v) => join(root, v.slice(6)));
 
 /** Has a change made in the open level: looks, asks, does it as one step, and asks once more when the program can't do it like that. */
-export async function carryOut(line: Pick<Line, 'ask'>, plan: Planner, { id, ...w }: { words: string; before: Before[]; mark?: Level['mark']; picture?: Buffer; id?: string }, signal: AbortSignal): Promise<Said & { level: string }> {
+export async function carryOut(line: Pick<Line, 'ask'>, plan: Planner, { id, ...w }: { words: string; as?: { name: string; does: string }; before: Before[]; mark?: Level['mark']; picture?: Buffer; id?: string }, signal: AbortSignal): Promise<Said & { level: string }> {
   const level = await line.ask<Level>('look');
   if (level.wrong) throw Error(level.wrong);
   const work = { ...w, level: { ...level, ...(w.mark ? { mark: w.mark } : {}) } };

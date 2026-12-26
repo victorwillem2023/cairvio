@@ -1,0 +1,9 @@
+/* who works on what lies here, at the right of the map. The rows look as in the list above the bar (whoishere.css) */
+.whopanel { position: absolute; top: 14px; right: 16px; z-index: 5; display: grid; grid-template-rows: auto minmax(0, 1fr); width: 194px; max-height: calc(100% - 190px); border: 1px solid var(--edge); border-radius: 13px; background: #16161a; }
+.whopanel header { display: flex; align-items: center; justify-content: space-between; padding: 7px 7px 2px 14px; } .whopanel h2 { color: var(--soft); font-size: 12px; font-weight: 500; }
+.whopanel ul { display: grid; align-content: start; gap: 1px; padding: 0 5px 7px; overflow-y: auto; } .whopanel li { min-width: 0; }
+.whopanel.small { width: 58px; } .whopanel.small :is(h2, li span) { display: none; } .whopanel.small header { justify-content: center; padding: 6px 0 2px; }
+/* what else opens on the right goes first: then only the faces show, beside it */
+.pmap:has(.pm-picked) .whopanel { right: 324px; } .lookat:has(.proposed) .pmap:not(:has(.pm-picked)) .whopanel { right: 400px; }
+:is(.pmap:has(.pm-picked), .lookat:has(.proposed)) .whopanel { width: 58px; } :is(.pmap:has(.pm-picked), .lookat:has(.proposed)) .whopanel :is(header, li span) { display: none; } :is(.pmap:has(.pm-picked), .lookat:has(.proposed)) .whopanel ul { padding-top: 7px; }
+@media (max-width: 980px) { .whopanel { top: 108px; width: 58px; max-height: calc(100% - 300px); } .whopanel :is(header, li span) { display: none; } .whopanel ul { padding-top: 7px; } .pmap:has(.pm-picked) .whopanel { display: none; } }

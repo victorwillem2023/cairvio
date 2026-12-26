@@ -63,7 +63,7 @@ pre, code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; fon
 .spin { display: inline-block; flex: none; width: 14px; height: 14px; vertical-align: -2px; border-radius: 50%; background: conic-gradient(rgb(69 211 191 / 12%) 8%, var(--teal) 48%, var(--sage) 70%, var(--sand) 97%, transparent); mask: radial-gradient(closest-side, transparent calc(100% - 2.6px), #000 calc(100% - 2px)); animation: spin 900ms linear infinite; }
 
 /* A page with the box under it; without the box it is as if this isn't there. */
-.place { flex: 1; min-width: 0; display: flex; flex-direction: column; } .place > main.main { min-height: 0; } .place.bare { display: contents; }
+.place { flex: 1; min-width: 0; display: flex; flex-direction: column; } .place > main.main, .pagehere > main.main { min-height: 0; } .pagehere { display: contents; } .place.bare { min-height: 0; } .place.bare > .pagehere { display: flex; flex: 1; min-width: 0; min-height: 0; }
 main.main { flex: 1; min-width: 0; display: flex; flex-direction: column; animation: come 160ms ease-out; }
 .top { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 8px 20px; border-bottom: 1px solid var(--line); }
 .top h1 { min-width: 0; margin-right: auto; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

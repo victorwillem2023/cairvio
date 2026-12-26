@@ -57,7 +57,7 @@ test('what is missing is asked for', () => {
   expect(say('Put a note on the lantern saying')).toMatchObject({ is: 'more' });
   expect(say('Make a card')).toMatchObject({ is: 'more' });
 });
-test('a name that isn’t there does nothing', () => expect(say('Delete the kitchen')).toEqual({ is: 'none', name: 'the kitchen' }));
+test('a name that isn’t there does nothing', () => expect(say('Delete the kitchen')).toMatchObject({ is: 'none', name: 'the kitchen' }));
 test('a name that was heard wrong is offered, not done', () => expect(say('Circle the lander')).toMatchObject({ is: 'which', unsure: true, of: [{ id: 'lantern' }] }));
 test.each([['And do that', { do: 'undo' }], ['And a card for a bigger map', { do: 'card', text: 'A bigger map' }], ['Raw a star on the lantern', { do: 'sign', sign: 'star', on: 'lantern' }], ['But a note on the lantern saying louder', { do: 'note', on: 'lantern', text: 'Louder' }]])('misheard at the start: %s', (t, means) => expect(say(t)).toEqual(means));
 test.each(['I was thinking about dinner tonight', 'Yeah and then he said it was fine', 'The market was closed yesterday', 'Maybe we should delete some of these later', 'No I don’t think that is right', 'So the creator of that game is really good', 'It keeps raining here'])('just talking does nothing: %s', (t) => expect(understand(t, scene).is).not.toBe('do'));

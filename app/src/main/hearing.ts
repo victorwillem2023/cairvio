@@ -2,10 +2,10 @@
 import sherpa from 'sherpa-onnx-node';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
-import { modelIn, pausesIn, RATE, stillest } from '../engine/hear';
+import { modelIn, pausesIn, RATE } from '../engine/hear';
 
-export type ToHearing = { do: 'load'; folder: string; hints: string } | { do: 'begin' } | { do: 'more'; sound: Float32Array } | { do: 'end' } | { do: 'open' | 'names'; hints: string } | { do: 'close' };
-export type FromHearing = { is: 'words'; text: string } | { is: 'done'; text: string } | { is: 'sentence'; text: string } | { is: 'trouble'; why: string };
+export type ToHearing = { do: 'load'; folder: string; hints: string } | { do: 'more'; sound: Float32Array } | { do: 'open' | 'names'; hints: string } | { do: 'end' } | /** These words are enough: the sentence ends here, unless somebody talks on. */ { do: 'take'; n: number };
+export type FromHearing = { is: 'words'; text: string } | { is: 'done'; text: string } | /** `quiet`: since the last word, and `took`: reading the sound, both in ms. */ { is: 'sentence'; text: string; quiet: number; took: number } | /** Most likely the whole sentence, before it is sure that nothing comes behind it. */ { is: 'early'; text: string; n: number } | { is: 'trouble'; why: string };
 
 const port = process.parentPort;
 const tell = (m: FromHearing) => port.postMessage(m);
@@ -30,83 +30,66 @@ function hear(samples: Float32Array): string {
   return ears.getResult(s).text.trim();
 }
 
-/** What was said so far. Only the last stretch is heard again as it grows; what lies before a still spot stands. */
-let sound = new Float32Array(RATE * 60), size = 0, said = '', fresh = false, asked = false;
-/** The last look: what it heard, and up to where. */
-let seen = { at: 0, text: '' };
-const LONG = 15 * RATE;
-const join2 = (a: string, b: string) => [a, b].filter(Boolean).join(' ');
-function add(more: Float32Array) {
-  if (size + more.length > sound.length) { const wider = new Float32Array((size + more.length) * 2); wider.set(sound.subarray(0, size)); sound = wider; }
-  sound.set(more, size); size += more.length; fresh = true;
-}
-function settle() {
-  while (size > LONG) {
-    const cut = stillest(sound, 5 * RATE, Math.min(size, LONG) - RATE);
-    said = join2(said, hear(sound.slice(0, cut)));
-    sound.copyWithin(0, cut, size); size -= cut; seen = { at: 0, text: '' };
-  }
-}
-const loud = (from: number, to: number) => { let sum = 0; for (let i = from; i < to; i++) sum += sound[i]! ** 2; return to > from ? Math.sqrt(sum / (to - from)) : 0; };
-const quiet = () => Math.max(0.004, loud(0, size) * 0.12);
-/** Hears the last stretch, unless nothing but silence came since the last look. */
-function look(): string {
-  settle();
-  const still = seen.at > RATE && loud(seen.at - RATE * 0.3, size) < quiet();
-  if (!still) seen = { at: size, text: hear(sound.slice(0, size)) };
-  // after a real pause this stretch is done, so the next look has less to hear
-  if (size > 6 * RATE && loud(size - RATE * 1.2, size) < quiet()) { said = join2(said, seen.text); size = 0; seen = { at: 0, text: '' }; return said; }
-  return join2(said, seen.text);
-}
-const empty = () => { size = 0; said = ''; fresh = false; seen = { at: 0, text: '' }; };
-/** After the messages that wait, so a slow computer skips a look instead of falling behind. */
-function soon() {
-  if (asked) return;
-  asked = true;
-  setTimeout(() => {
-    asked = false;
-    if (!fresh) return;
-    fresh = false;
-    try { tell({ is: 'words', text: look() }); } catch (e) { trouble(e); }
-  }, 350);
-}
 const trouble = (e: unknown) => tell({ is: 'trouble', why: e instanceof Error ? e.message : String(e) });
 
 /** Sentence by sentence: one is over after a short silence. Silence itself is never read, so it costs nothing and nothing is made up in it. */
-let vad: InstanceType<typeof sherpa.Vad> | null = null, rest = new Float32Array(0), saying: Float32Array[] = [], long = 0, next = 0;
-function open() {
-  vad = new sherpa.Vad({ sileroVad: { model: pauses, threshold: 0.5, minSpeechDuration: 0.15, minSilenceDuration: 0.65, windowSize: 512, maxSpeechDuration: 25 }, sampleRate: RATE, numThreads: 1, provider: 'cpu', debug: 0 }, 60);
-  rest = new Float32Array(0); saying = []; long = 0; next = 0;
+type Vad = InstanceType<typeof sherpa.Vad>;
+let vad: Vad | null = null, quick: Vad | null = null, rest = new Float32Array(0), saying: Float32Array[] = [], long = 0, next = 0;
+/** What was read at the first short silence. As long as nobody talks on, the sentence is that. */
+let early: { n: number; text: string; took: number; at: number } | null = null, count = 0;
+/** So long it is quiet before a sentence is over, and before it is read ahead. */
+const OVER = 0.65, AHEAD = 0.25;
+const listens = (quiet: number) => new sherpa.Vad({ sileroVad: { model: pauses, threshold: 0.5, minSpeechDuration: 0.15, minSilenceDuration: quiet, windowSize: 512, maxSpeechDuration: 25 }, sampleRate: RATE, numThreads: 1, provider: 'cpu', debug: 0 }, 60);
+const none = () => { saying = []; long = 0; next = 0; early = null; };
+function open() { vad = listens(OVER); quick = listens(AHEAD); rest = new Float32Array(0); none(); }
+const timed = () => { const from = performance.now(), text = hear(whole()); return { text, took: Math.round(performance.now() - from) }; };
+/** The sentence is over. What was read ahead isn't read twice. */
+function over() {
+  const e = early, { text, took } = e ?? timed(), quiet = Math.round(e ? AHEAD * 1000 + performance.now() - e.at : OVER * 1000 + took);
+  none();
+  if (text) tell({ is: 'sentence', text, quiet, took });
 }
 function follow(more: Float32Array) {
   const v = vad!, all = new Float32Array(rest.length + more.length);
   all.set(rest); all.set(more, rest.length);
   let i = 0;
-  for (; i + 512 <= all.length; i += 512) v.acceptWaveform(all.slice(i, i + 512));
+  for (; i + 512 <= all.length; i += 512) { const piece = all.slice(i, i + 512); v.acceptWaveform(piece); quick!.acceptWaveform(piece); }
   rest = all.slice(i);
   // what came just before counts too, or the first sound of a word is lost
   saying.push(more); long += more.length;
   while (!v.isEmpty()) {
     v.front(false); v.pop();
-    const text = hear(whole());
-    saying = []; long = 0; next = 0;
-    if (text) tell({ is: 'sentence', text });
+    // it was taken already
+    if (long) over();
+    while (!quick!.isEmpty()) quick!.pop();
+  }
+  if (quick!.isDetected()) early = null;
+  if (!quick!.isEmpty()) {
+    while (!quick!.isEmpty()) quick!.pop();
+    if (v.isDetected() && long && !quick!.isDetected()) { const at = performance.now(); early = { n: ++count, at, ...timed() }; if (early.text) tell({ is: 'early', text: early.text, n: early.n }); }
   }
   // only after that: a sentence that just ended is still needed whole
   if (!v.isDetected()) while (saying.length > 1 && long - saying[0]!.length > RATE * 0.5) long -= saying.shift()!.length;
   // the words can be read along while they are spoken
-  if (v.isDetected() && long < 12 * RATE && long > next) { next = long + RATE * 0.6; const text = hear(whole()); if (text) tell({ is: 'words', text }); }
+  if (quick!.isDetected() && long < 12 * RATE && long > next) { next = long + RATE * 0.6; const text = hear(whole()); if (text) tell({ is: 'words', text }); }
+}
+/** Whoever stops right behind their last word has no silence there: what still lies there is a sentence too. */
+function last(): string {
+  const v = vad;
+  if (!v) return '';
+  const spoke = v.isDetected() && long > 0, text = spoke ? early?.text ?? hear(whole()) : '';
+  vad = quick = null; none();
+  return text;
 }
 const whole = () => { const s = new Float32Array(long); let at = 0; for (const p of saying) { s.set(p, at); at += p.length; } return s; };
 
 port.on('message', ({ data }: { data: ToHearing }) => {
   try {
     if (data.do === 'load') load(data.folder, data.hints);
-    else if (data.do === 'begin') { vad = null; empty(); }
     else if (data.do === 'open') { names = data.hints; open(); }
     else if (data.do === 'names') names = data.hints;
-    else if (data.do === 'close') vad = null;
-    else if (data.do === 'more') { if (vad) follow(data.sound); else { add(data.sound); soon(); } }
-    else if (data.do === 'end') { tell({ is: 'done', text: look() }); empty(); }
+    else if (data.do === 'more') { if (vad) follow(data.sound); }
+    else if (data.do === 'take') { if (vad && early?.n === data.n) { over(); vad = listens(OVER); quick = listens(AHEAD); } }
+    else if (data.do === 'end') tell({ is: 'done', text: last() });
   } catch (e) { trouble(e); }
 });

@@ -1,3 +1,4 @@
+import { escaped, icon, phonePage } from './phone-look';
 import { ACCEPTS, AS_IS } from './scan';
 
 export type Corner = [number, number];
@@ -211,21 +212,18 @@ $('files').onchange = (e) => {
 `;
 
 const STYLE = `
-*{box-sizing:border-box}html{color-scheme:dark}body{margin:0;padding:22px 18px calc(28px + env(safe-area-inset-bottom));background:#0e0e10;color:#ececee;font:17px/1.45 system-ui,-apple-system,sans-serif}
-h1{margin:0 0 4px;font-size:22px}p{margin:0 0 16px;color:#b0b0b8}.big{display:flex;align-items:center;justify-content:center;width:100%;min-height:58px;margin:0 0 12px;padding:12px;border:1px solid #3b3b42;border-radius:13px;background:#18181b;color:inherit;font:600 17px system-ui,sans-serif;text-align:center}
-.main{background:#7ab0ff;border-color:#7ab0ff;color:#0b1220}input{position:absolute;opacity:0;pointer-events:none}input:focus-visible+*{outline:3px solid #fff}label{display:block;position:relative}
-ul{list-style:none;margin:18px 0 0;padding:0}li{display:flex;justify-content:space-between;gap:12px;padding:12px 2px;border-top:1px solid #29292e}li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}b{flex:none;font-weight:500;color:#b0b0b8}.good b{color:#4fc28c}.bad b{color:#f27f76;text-decoration:underline}#why{color:#f27f76;margin:0}
-#edit{display:none}.editing #edit{display:block}.editing #pick{display:none}canvas{display:block;max-width:100%;max-height:58vh;margin:0 auto 16px;touch-action:none;border-radius:8px}.two{display:flex;gap:10px}
+input{position:absolute;opacity:0;pointer-events:none}input:focus-visible+*{outline:2px solid var(--blue);outline-offset:3px}label{display:block;position:relative}
+ul{list-style:none;margin:10px 0 0;padding:0 16px;border:1px solid var(--line);border-radius:13px;background:var(--card)}ul:empty{display:none}li{display:flex;justify-content:space-between;gap:12px;padding:13px 0;border-top:1px solid var(--line)}li:last-child{border-bottom:0}li:first-child{border-top:0}li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}li b{flex:none;font-weight:500;color:var(--soft)}.good b{color:var(--green)}.bad b{color:var(--red);text-decoration:underline}
+#why{color:var(--red);margin:0}#why:not(:empty){margin:4px 0 10px}#edit{display:none}.editing #edit{display:flex}.editing #pick{display:none}canvas{display:block;max-width:100%;max-height:56vh;margin:0 auto 18px;touch-action:none;border-radius:11px}.two{display:flex;gap:10px}
 `;
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
 /** The page on the phone. Without https a phone gives a page no live camera, so the button opens the phone's own camera. */
-export const scanPage = (nonce: string, into: string, to = '') => `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Scan into Cairvio</title><style nonce="${nonce}">${STYLE}</style></head>
-<body><section id="pick"><h1>Scan into Cairvio</h1><p>It goes to “${esc(into)}”.</p>
-<label><input id="camera" type="file" accept="image/*" capture="environment"><span class="big main">Scan a paper</span></label>
-<label><input id="files" type="file" accept="${ACCEPTS}" multiple><span class="big">Choose photos or files</span></label>
+export const scanPage = (nonce: string, into: string, to = '') => phonePage({
+  title: 'Scan into Cairvio', beside: 'Connected', nonce, style: STYLE,
+  body: `<section id="pick"><h1>Scan into Cairvio</h1><p>It goes to “${escaped(into)}”.</p>
+<label><input id="camera" type="file" accept="image/*" capture="environment"><span class="big main">${icon('scan')}Scan a paper</span></label>
+<label><input id="files" type="file" accept="${ACCEPTS}" multiple><span class="big">${icon('files')}Choose photos or files</span></label>
 <p id="why" role="alert"></p><ul id="sent" aria-live="polite"></ul></section>
-<section id="edit"><p id="found"></p><canvas id="photo"></canvas><button id="use" class="big main">Send the paper</button><div class="two"><button id="whole" class="big">Whole photo</button><button id="no" class="big">Back</button></div></section>
-<script nonce="${nonce}">const TO = ${JSON.stringify(to)};\nconst AS_IS = ${AS_IS};\nconst findPaper = ${findPaper.toString()};\nconst flatten = ${flatten.toString()};\n${RUN}</script></body></html>`;
+<section id="edit"><p id="found"></p><canvas id="photo"></canvas><button id="use" class="big main">Send the paper</button><div class="two"><button id="whole" class="big">Whole photo</button><button id="no" class="big">Back</button></div></section>`,
+  script: `const TO = ${JSON.stringify(to)};\nconst AS_IS = ${AS_IS};\nconst findPaper = ${findPaper.toString()};\nconst flatten = ${flatten.toString()};\n${RUN}`,
+});

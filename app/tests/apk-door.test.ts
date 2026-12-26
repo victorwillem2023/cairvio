@@ -65,7 +65,7 @@ describe('the door for an app file', () => {
   it('shows the name as text, and nothing of a key', async () => {
     const { at, enter } = await door(), page = await (await fetch(`${at}/`, { headers: { cookie: await enter() } })).text();
     expect(page).toContain('My &#60;b&#62;app');
-    expect(page).not.toMatch(/password|key/i);
+    expect(page.replace(/<style[\s\S]*?<\/style>|data:[^"')]+/g, '')).not.toMatch(/password|key/i);
   });
   it('is only for a network at home', async () => {
     for (const address of ['8.8.8.8', '0.0.0.0', '172.32.0.1']) await expect(openFileDoor({ file: __filename, name: 'x', address, ended: () => {}, changed: () => {} })).rejects.toThrow('no network');

@@ -1,9 +1,11 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { PhoneWay } from '../shared/types';
 import { lanAddress, openDoor, type Door } from './phone';
 import { qrOf } from './qr';
-import type { ScanDesk } from './scandesk';
 
-const PLACE = '/scan/';
+/** What stands behind such a way: it answers the phones that are let in. `path`: what comes after the place of its pages. */
+export interface Desk { answer: (req: IncomingMessage, res: ServerResponse, path: string) => unknown; /** Nothing came for long. */ readonly quiet: boolean; /** Every page on a phone was closed. */ readonly empty: boolean }
+export interface WayOptions { /** Where its pages are. */ place?: string; /** For a page that needs https, such as one with a microphone. */ safe?: (address: string) => Promise<{ key: string; cert: string }>; every?: number }
 
 /** A code as a picture of its own: the window shows it in an image. */
 function pictureOf(url: string): string {
@@ -12,7 +14,7 @@ function pictureOf(url: string): string {
 }
 
 /**
- * The way from the person's phone to the desk that takes in scans. It is a door like the one to their app, with a code that works once, but
+ * The way from the person's phone to a desk of Cairvio, such as the one that takes in scans. It is a door like the one to their app, with a code that works once, but
  * it leads to the desk only, so it needs no app that is open. It opens when the person asks for it, and shuts when nothing comes for long.
  */
 export class ScanWay {
@@ -26,10 +28,12 @@ export class ScanWay {
   private sight = false;
 
   /** `changed`: a phone came in, so there is another code, or it shut by itself. `address`: where this computer is on the network. */
-  constructor(private readonly changed: (shut: boolean) => void, private readonly address: () => string | null = lanAddress, private readonly every = 5_000) {}
+  constructor(private readonly changed: (shut: boolean) => void, private readonly address: () => string | null = lanAddress, private readonly o: WayOptions = {}) {}
+
+  get on() { return !!this.up; }
 
   /** Opens it, or says how the phone gets in now. */
-  async open(desk: ScanDesk): Promise<PhoneWay> {
+  async open(desk: Desk): Promise<PhoneWay> {
     this.asked++;
     this.sight = true;
     const at = this.address();
@@ -46,19 +50,20 @@ export class ScanWay {
     return { url, qr: pictureOf(url), ...(phone?.live ? { phone: phone.device } : {}) };
   }
 
-  private async start(desk: ScanDesk, address: string): Promise<Door> {
+  private async start(desk: Desk, address: string): Promise<Door> {
+    const { place = '/scan/', safe, every = 5_000 } = this.o;
     const door = await openDoor({
-      target: `http://127.0.0.1${PLACE}`, address,
+      target: `http://127.0.0.1${place}`, address, ...(safe ? { safe: await safe(address) } : {}),
       pages: (req, res) => {
         const at = req.url!;
-        if (at.startsWith(PLACE)) return void desk.answer(req, res, at.slice(PLACE.length));
+        if (at.startsWith(place)) return void desk.answer(req, res, at.slice(place.length));
         req.resume();
         res.writeHead(404).end();
       },
       changed: (s) => { if (this.seen && s.url !== this.seen) { this.seen = s.url; this.changed(false); } },
     });
     clearInterval(this.looks);
-    this.looks = setInterval(() => { if (desk.quiet || (!this.sight && desk.empty)) { void this.close(); this.changed(true); } }, this.every);
+    this.looks = setInterval(() => { if (desk.quiet || (!this.sight && desk.empty)) { void this.close(); this.changed(true); } }, every);
     this.looks.unref();
     return door;
   }

@@ -1,5 +1,5 @@
 /** Something on the screen that can be named out loud. `also`: other words people use for it. */
-export interface Named { id: string; name: string; also?: string[] }
+export interface Named { id: string; name: string; also?: string[]; /** How it is shown when its name alone doesn’t tell which one it is. */ show?: string; /** A group of things, or something that was drawn. */ sort?: 'group' | 'mark'; /** What kind of thing it is, in one word. */ kind?: string; /** What it belongs to, and who made it. */ about?: string }
 
 export const plainWords = (t: string) => t.toLowerCase().replace(/[’']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean);
 const EMPTY = new Set(['the', 'a', 'an', 'idea', 'card', 'thought', 'one', 'note', 'about', 'with', 'of', 'that', 'this', 'my', 'our', 'page', 'where', 'which', 'is', 'to', 'in', 'on', 'your', 'you', 'it', 'and', 'for']);

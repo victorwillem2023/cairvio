@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh';
 import { ageOf, amountOf, POINT, type Painted, type PaintMaterial, type Stroke } from '../shared/paint';
 import { Masks, pointsTo, surfaceOf, type Surface } from '../shared/paint-mask';
+import { bakePaintedGlb, checkModelUvs } from './paint-bake';
 import { paintedMaterial, type PaintUniforms } from './paint-shader';
 
 /** The materials were written for something about this big, so their grain is counted from it. */
@@ -19,9 +20,10 @@ interface Hears { /** A stroke is finished. */ stroke: (s: Stroke) => void; /** 
 export class PaintStage {
   private readonly draw: WebGLRenderer; private readonly scene = new Scene(); private readonly eye = new PerspectiveCamera(30, 1, .01, 500); private readonly turn: OrbitControls;
   private readonly uni: PaintUniforms; private readonly ray = new Raycaster(); private readonly sun = new DirectionalLight('#fff0d8', 2.4);
-  private model: Object3D | null = null; private masks: Masks | null = null; private attrs: { s: Surface; a: BufferAttribute; b: BufferAttribute }[] = [];
+  private model: Object3D | null = null; private masks: Masks | null = null; private attrs: { s: Surface; a: BufferAttribute; b: BufferAttribute }[] = []; private originals = new Map<Mesh, MeshStandardMaterial>();
   private on: Stroke | null = null; private loop = 0; private gone = false; private frames = 0; private since = 0;
   /** How big the model is, in its own measure. */ size = 1;
+  /** Whether every mesh of the loaded model has a UV layout for baking. */ hasUv = false;
   brush: Brush = { material: '', size: .028, power: 1 };
   constructor(readonly canvas: HTMLCanvasElement, private readonly paints: PaintMaterial[], private readonly hears: Hears) {
     this.draw = new WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -44,7 +46,7 @@ export class PaintStage {
     const points = meshes.reduce((n, m) => n + m.geometry.attributes.position!.count, 0), area = 2 * (across.x * across.y + across.y * across.z + across.x * across.z);
     if (Math.sqrt(points / Math.max(area, 1e-9)) * size < FINE) throw Error(`This model has too few points to paint on: ${points.toLocaleString('en')}. A brush colours the points of a model, so it needs a finer one. Blender can subdivide it.`);
     this.clear();
-    this.size = size; this.uni.uGrain.value = WRITTEN_FOR / size;
+    this.size = size; this.uni.uGrain.value = WRITTEN_FOR / size; this.hasUv = checkModelUvs(g.scene).hasUv;
     const surfaces = meshes.map((m) => this.wear(m));
     this.masks = new Masks(surfaces, size * .016);
     this.model = g.scene; this.scene.add(g.scene);
@@ -58,7 +60,9 @@ export class PaintStage {
     const s = surfaceOf(pos, nor), a = new BufferAttribute(s.a, 4, true), b = new BufferAttribute(s.b, 4, true);
     a.setUsage(DynamicDrawUsage); b.setUsage(DynamicDrawUsage); geo.setAttribute('aPaintA', a); geo.setAttribute('aPaintB', b);
     geo.boundsTree = new MeshBVH(geo); m.raycast = acceleratedRaycast;
-    m.material = paintedMaterial((Array.isArray(m.material) ? m.material[0] : m.material) as MeshStandardMaterial, this.paints, this.uni);
+    const base = (Array.isArray(m.material) ? m.material[0] : m.material) as MeshStandardMaterial;
+    this.originals.set(m, base);
+    m.material = paintedMaterial(base, this.paints, this.uni);
     m.castShadow = m.receiveShadow = true;
     this.attrs.push({ s, a, b });
     return s;
@@ -119,9 +123,14 @@ export class PaintStage {
     };
     cancelAnimationFrame(this.loop); this.loop = requestAnimationFrame(tick);
   }
+  /** Bakes the painted materials into UV textures and returns a `.glb` for Blender and Godot. */
+  bake(size?: number): Promise<Uint8Array> {
+    if (!this.model) return Promise.reject(Error('There is no model open to bake yet.'));
+    return bakePaintedGlb(this.draw, this.model, this.originals, this.paints, this.uni, this.size, size);
+  }
   private clear() {
     for (const o of [this.model, this.scene.getObjectByName('floor')]) if (o) { this.scene.remove(o); o.traverse((x) => { const m = x as Mesh; if (m.isMesh) { (m.geometry as BufferGeometry & { boundsTree?: unknown }).boundsTree = undefined; m.geometry.dispose(); for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat.dispose(); } }); }
-    this.model = null; this.masks = null; this.attrs = [];
+    this.model = null; this.masks = null; this.attrs = []; this.originals.clear(); this.hasUv = false;
   }
   dispose() {
     this.gone = true; cancelAnimationFrame(this.loop); this.clear(); this.turn.dispose(); this.scene.environment?.dispose(); this.draw.dispose();

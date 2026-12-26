@@ -1,3 +1,5 @@
+import type { PaintSaved } from './painted';
+
 // Painting a material on a 3D model: every stroke is kept as what the hand did, so it can be hidden, taken back or done again.
 
 /** One stroke. `at`: for each point where it touched the model and how the surface faced there (x, y, z, nx, ny, nz), and how hard, from 0 to 1. */
@@ -17,6 +19,16 @@ export interface PaintApi {
   models(project: string): Promise<string[]>;
   /** What is in one of them. */
   model(project: string, model: string): Promise<Uint8Array>;
+  /** Writes `<model name> painted.glb` beside the model, never over somebody else's file. */
+  save(project: string, model: string, glb: Uint8Array): Promise<PaintSaved>;
+  /** Takes the last saved painted model back. */
+  unsave(project: string, model: string): Promise<void>;
+  /** Makes a copy of the model with a UV layout beside it, using Blender without a window. */
+  unwrap(project: string, model: string): Promise<PaintSaved>;
+  /** Takes the unwrapped copy back. */
+  ununwrap(project: string, model: string): Promise<void>;
+  /** Whether Blender is on this computer. */
+  blender(): Promise<boolean>;
 }
 export const NO_PAINT: Painted = { strokes: [], amount: {}, age: {} };
 /** So many numbers a point has. */

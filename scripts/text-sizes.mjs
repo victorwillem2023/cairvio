@@ -15,7 +15,7 @@ const kit = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const FILE = 'scripts/text-sizes.json';
 const walk = (dir) => (existsSync(dir) ? readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? walk(p) : [p]; }) : []);
 
-/** The texts agents read, as paths from the kit's folder: the skills, the starting rules, the tools README, the guides. */
+/** The texts agents read, as paths from Cairvio's folder: the skills, the starting rules, the tools README, the guides. */
 export function textsOf(root = kit) {
   const rel = (f) => f.slice(root.length + 1).replace(/\\/g, '/');
   const all = [join(root, 'payload'), join(root, 'starter'), join(root, 'modules')].flatMap(walk).map(rel);

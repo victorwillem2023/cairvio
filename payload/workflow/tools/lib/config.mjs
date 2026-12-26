@@ -1,5 +1,5 @@
 // The project's settings: the files in workflow/config/, one per question the owner asks (what the project is, where its code
-// lives, the code rules, the gate, security, the board, the sessions), over the kit's defaults (config-defaults.json, next to
+// lives, the code rules, the gate, security, the board, the sessions), over Cairvio's defaults (config-defaults.json, next to
 // this file). A project file holds only what differs from a default; `null` turns a default off. Every script reads the settings
 // through readConfig and writes them through writeConfig, so none of them needs to know which file a key lives in.
 // A project still on one workflow/config.json (before kit 4.75) is read as it is, with no defaults: `install --update` splits it.
@@ -47,7 +47,7 @@ export const isConfigFile = (path) => path === LEGACY || (path.startsWith(`${CON
 /** Every path that may hold settings: the legacy file and the folder's files. */
 export const CONFIG_PATHS = [LEGACY, ...NAMES.map((n) => `${CONFIG_DIR}/${n}.json`)];
 
-/** The kit's defaults (config-defaults.json, shipped with the kit and replaced by each update). */
+/** Cairvio's defaults (config-defaults.json, shipped with Cairvio and replaced by each update). */
 const { $comment: _about, ...kitDefaults } = structuredClone(rawDefaults);
 export const DEFAULTS = kitDefaults;
 
@@ -209,7 +209,7 @@ export function splitLegacy(root, { replace = false } = {}) {
   const split = splitOwn(own);
   return NAMES.map((n) => {
     const keys = Object.keys(split[n]);
-    return `${CONFIG_DIR}/${n}.json: ${keys.length ? keys.join(', ') : 'the kit\'s defaults only'}`;
+    return `${CONFIG_DIR}/${n}.json: ${keys.length ? keys.join(', ') : 'Cairvio\'s defaults only'}`;
   });
 }
 

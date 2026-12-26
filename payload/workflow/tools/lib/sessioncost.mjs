@@ -1,7 +1,7 @@
 // What the AI sessions on this project used (no I/O here; workflow/tools/sessioncost.mjs reads Claude Code's own records): the
 // tokens of every answer, by day, by model and by command (the skill that answered), instead of asking an agent to guess.
 // Money only from prices the project wrote down (`session.prices` in workflow/config/sessions.json, per million tokens, with the date
-// they were checked): prices change, so the kit never holds them.
+// they were checked): prices change, so Cairvio never holds them.
 
 import { inMode } from './standalone.mjs';
 

@@ -4,7 +4,7 @@
 //   npm run measure -- --last <folder>              the two newest runs under that folder (tests/stress/results/)
 //   --same   exit 1 when anything moved: a refactor that should change nothing proves it with this
 // The script itself is the project's (its cases, its services; run by hand, never by npm test or the gate); it writes its run
-// as results.json in the shape lib/measure.mjs describes. The kit compares.
+// as results.json in the shape lib/measure.mjs describes. Cairvio compares.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { cmd, inMode } from './lib/standalone.mjs';
 import { basename, dirname, join } from 'node:path';

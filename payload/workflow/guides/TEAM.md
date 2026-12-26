@@ -1,6 +1,6 @@
 # More than one person: who decides, who builds, who checks
 
-The kit starts with one owner who decides and an AI that builds. A second person changes three things: who says yes to a plan,
+Cairvio starts with one owner who decides and an AI that builds. A second person changes three things: who says yes to a plan,
 how two people's sessions share one board, and who looks at a change before it lands. This page is the working flow for that;
 access (who has which account) is `docs/company/ACCESS.md`. `/setup` reads it when the project is for a team
 (`project.audience: team`), `/work` and `/ship` when a card has someone else on it. Read by the section.

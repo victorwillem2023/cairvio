@@ -130,7 +130,7 @@ const what = (h) => (h.c || h.f ? counted(h.c, h.f) : h.p ? 'planned, not built'
  *   most     the most boxes in a picture
  */
 export function changePicture({ files = [], imports = new Map(), changed = [], fresh = [], links = [], wrong = [], seam = null, hot = [], names: own = {}, most = 10, others = [], gone = [], flow = null, planned = null } = {}) {
-  // a change that touches no part of the app (a test, a doc, the kit's own tools) has no picture: one sentence says so
+  // a change that touches no part of the app (a test, a doc, Cairvio's own tools) has no picture: one sentence says so
   const nameOf = (part) => partName(part, own);
   // in a sentence: "the screens", "the app's rules"; a project's own name as it wrote it
   const said = (part) => own[part] ?? (PLAIN[folderOf(part)] ? 'the ' + PLAIN[folderOf(part)].replace(/^The /, '').replace(/^\w/, (c) => (c === c.toUpperCase() && PLAIN[folderOf(part)].startsWith('The ') ? c : c.toLowerCase())) : 'the ' + folderOf(part) + ' folder');

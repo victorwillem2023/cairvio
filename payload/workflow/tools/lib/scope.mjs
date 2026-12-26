@@ -31,8 +31,8 @@ export function ownTestFiles(outside, paths, { imports, importedBy }, isTest) {
   return [...tests, ...helpers].sort();
 }
 
-/** True when a spec says it changes "the kit's files" (a kit update): then every file the kit wrote counts as named. */
+/** True when a spec says it changes "Cairvio's files" (a kit update): then every file Cairvio wrote counts as named. */
 export const namesKitFiles = (spec) => /\bthe kit['’]?s (?:own )?files\b/i.test(String(spec ?? ''));
 
-/** The files the kit wrote, from workflow/record's `sha <hash> <file>` lines. */
+/** The files Cairvio wrote, from workflow/record's `sha <hash> <file>` lines. */
 export const kitFilesIn = (record) => [...String(record ?? '').matchAll(/^sha \S+ (.+)$/gm)].map((m) => m[1].trim());

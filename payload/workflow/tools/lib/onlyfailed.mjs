@@ -68,7 +68,7 @@ function tap(lines) {
     return [{ where: first ?? where ?? '', name: n[2], why: shortMessage(why.join('\n')), via: first ? other : undefined }];
   });
 }
-/** The short reporter of the kit (quiet-reporter.mjs), which says it this way already. */
+/** The short reporter of Cairvio (quiet-reporter.mjs), which says it this way already. */
 function quiet(lines) {
   return lines.flatMap((l, i) => {
     const n = /^FAIL (.+) \((\S+?(?::\d+)?)\)(?: \(exit code \d+\))?$/.exec(l);

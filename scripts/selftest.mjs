@@ -33,7 +33,7 @@ async function main() {
   runCheck('Cairvio & tooling tests (tests/)', ['--test', 'tests/*.test.mjs']);
   runCheck('slow skill tests (tests/slow/)', ['--test', 'tests/slow/*.test.mjs']);
   const suite = runKitSuite(kit);
-  console.log(`${suite.ok ? 'ok  ' : 'FAIL'} the kit and module tests (${suite.passed} passed)${suite.ok ? '' : `\n${suite.tail}`}`);
+  console.log(`${suite.ok ? 'ok  ' : 'FAIL'} Cairvio and module tests (${suite.passed} passed)${suite.ok ? '' : `\n${suite.tail}`}`);
   if (!suite.ok) process.exit(1);
 
   const kitScripts = [

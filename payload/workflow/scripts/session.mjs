@@ -83,7 +83,7 @@ async function make(topic, card, on, start, anyway, approved = false, security =
     // the new session would not have it. It is saved here as a checkpoint on the base's own branch: nothing reaches main, so it is not the owner's stop
     // point (the agent never runs git commit for it), and --finish later squashes it under the subject the owner approves.
     if (existsSync(folderOf(on)) && looseWork(folderOf(on))) {
-      // (the session's node_modules link stays out: the kit's .gitignore says "node_modules", which matches a link as well as a
+      // (the session's node_modules link stays out: Cairvio's .gitignore says "node_modules", which matches a link as well as a
       // folder; an older project's "node_modules/" matched only the folder, so on Linux and macOS the link went into this commit)
       git(folderOf(on), 'add', '-A');
       git(folderOf(on), 'commit', '-q', '-m', `${CHECKPOINT} ${on}: built, waiting for the owner's check`);
@@ -95,7 +95,7 @@ async function make(topic, card, on, start, anyway, approved = false, security =
   }
   catchUp(mainState(false));
   ensurePackages('before the new session');
-  // with an orchestrator the folder is its own (its place, its terminal, its sidebar); when it cannot, or there is none, the kit's
+  // with an orchestrator the folder is its own (its place, its terminal, its sidebar); when it cannot, or there is none, Cairvio's
   const theirs = orcaCreate(topic, from);
   if (theirs) dir = theirs;
   else git(main, 'worktree', 'add', '-b', topic, dir, from);

@@ -1,6 +1,6 @@
 # Frontends: which React framework, the shape of a web app, and content from a CMS
 
-The kit's advice for the screens: which framework fits which app, what each one asks of hosting and security, and how to
+Cairvio's advice for the screens: which framework fits which app, what each one asks of hosting and security, and how to
 take content from a headless CMS such as Storyblok. `/setup` reads it with `stack.md` part 2; the choice goes in
 `docs/STACK.md` with why. Read by the section.
 
@@ -56,7 +56,7 @@ content through an API; the app renders it.
 | Strapi, Directus | open source, its own server | an admin panel over your own database | you host, secure and update it |
 | Markdown or MDX in the repository | no CMS | developers editing, every change reviewed | editors need git |
 
-How the kit wants it wired:
+How Cairvio wants it wired:
 - **The content model is code**: component and field definitions live in the repository (Storyblok's CLI pulls and pushes the
   schema and generates TypeScript types; Payload and Sanity are code already), changed in the same commit as the components.
 - **Fetched on the server, cached, refreshed by a webhook**: pages are built or cached from the CMS, and the CMS calls a signed

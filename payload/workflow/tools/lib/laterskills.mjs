@@ -1,6 +1,6 @@
 // The skills an agent sees in every chat only from a phase on. Before it, the installer writes the stop line into the skill's
 // SKILL.md (Claude Code's disable-model-invocation): the owner can still type it, and its description stays out of every turn,
-// which every chat pays for. The kit's update takes the line out once the project is in that phase (workflow/levels.json), and
+// which every chat pays for. Cairvio's update takes the line out once the project is in that phase (workflow/levels.json), and
 // `npm run phase` says so; an install with --with <skill> keeps one in every chat (the record's awake=). The stage commands (/launch, /market, /advise, /arch,
 // /secops, /setup) carry the line in every phase and are not here.
 import { existsSync, readFileSync } from 'node:fs';
@@ -25,7 +25,7 @@ export function withStop(text) {
 /** The SKILL.md text without the stop line the installer wrote. */
 export const withoutStop = (text) => text.replace(/\r?\ndisable-model-invocation: true(?=\r?\n)/, '');
 
-/** The skills whose phase has come but that still carry the stop line: the kit's update brings them in (it keeps the record's hashes). */
+/** The skills whose phase has come but that still carry the stop line: Cairvio's update brings them in (it keeps the record's hashes). */
 export function dueIn(root, phase) {
   return Object.keys(LATER).filter((skill) => {
     const file = join(root, '.claude', 'skills', skill, 'SKILL.md');

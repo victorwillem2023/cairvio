@@ -10,7 +10,7 @@ import { CONTROL, functionsIn } from './funclen.mjs';
 import { importsOf, isNodeModule, lazyImportsOf, resolveGo, resolveImport, resolvePython, resolveRust, rustUses, typeImportsOf } from './graph.mjs';
 import { allowanceUsed, byKind, limitOf, lineCount, measureOf, readsFile, workLineCount } from './size.mjs';
 
-/** What reads the files: when one of these changes, by an update of the kit, what was kept no longer counts. */
+/** What reads the files: when one of these changes, by an update of Cairvio, what was kept no longer counts. */
 const READERS = ['gatecache.mjs', 'funclen.mjs', 'graph.mjs', 'size.mjs'];
 const MAX_ENTRIES = 20_000;
 const NON_JS = /\.(?:rs|py|go|gd|cs)$/;

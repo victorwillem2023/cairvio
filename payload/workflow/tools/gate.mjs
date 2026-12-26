@@ -5,7 +5,7 @@
 //   node workflow/tools/gate.mjs --all      the same, with the whole test suite
 //   node workflow/tools/gate.mjs --ship     what /ship runs: the whole suite in the pilot and production phases, the tests the
 //                                           change reaches in a prototype (workflow/levels.json; npm run phase)
-//   --kit                     also the kit's own tests (workflow/tests/**), which otherwise run only when the machinery changed
+//   --kit                     also Cairvio's own tests (workflow/tests/**), which otherwise run only when the machinery changed
 //   node workflow/tools/gate.mjs --list     only print which tests the change reaches
 //   --fresh       run the picked tests even when they passed before with the same code (lib/testcache.mjs: skipped otherwise)
 //   node workflow/tools/gate.mjs --update-baseline   accept today's exceptions (rules and sizes) as the baseline
@@ -218,7 +218,7 @@ const depths = config.functions?.maxDepth ? deepFunctionsFromCache([...files.key
 // files that import each other in a circle: one line per circle
 const cycles = importCycles(graph.imports).map((g) => g.join(' <-> '));
 // folders side by side that import each other in a circle through their files, with no file circle to show it
-// (only in the source the size check reads, tests left out: the kit's own workflow/ folders are not the project's)
+// (only in the source the size check reads, tests left out: Cairvio's own workflow/ folders are not the project's)
 const inSource = (f) => matchesAny(f, config.width?.include ?? config.size?.include ?? ['src/**']) && !isTest(f); // a test beside the code links no folders
 const folderLoops = folderCycles(new Map([...graph.imports].filter(([f]) => inSource(f)).map(([f, tos]) => [f, tos.filter(inSource)])));
 const known = (list, k) => (list ?? []).some((b) => groupKey(b) === groupKey(k)); // a baseline line in another order, after a move, is the same
@@ -251,9 +251,9 @@ const docFiles = repoFiles
 const docTexts = new Map(docFiles.map((f) => [f, readFileSync(f, 'utf8')]));
 const npmScripts = existsSync('package.json') ? Object.keys(parsePackage(readFileSync('package.json', 'utf8')).scripts ?? {}) : [];
 // a path from the roots, or a short one (`core/geo.ts`) no file of the repo ends with
-// the kit's own guides (workflow/) name example paths (`src/core`) a project may not have: their size is held, their paths are not
+// Cairvio's own guides (workflow/) name example paths (`src/core`) a project may not have: their size is held, their paths are not
 const staleRefs = findStaleRefs(new Map([...docTexts].filter(([f]) => !f.startsWith('workflow/'))), (p) => existsSync(p), npmScripts, { roots: config.roots ?? [], tracked: repoFiles });
-// comments in the code that name a path that is gone (the kit's own workflow/ files left out): kept by the same docs baseline;
+// comments in the code that name a path that is gone (Cairvio's own workflow/ files left out): kept by the same docs baseline;
 // a path is looked for from the repository's root and, in a monorepo, from the root of the app the file is in
 const appRoots = (config.apps ?? []).map((a) => a.root).filter(Boolean);
 // the rules table's rows past docs.ruleCellMax (lib/rulerows.mjs): a ratchet, the baseline keeps the long rows from before
@@ -273,7 +273,7 @@ const freshComments = () => {
 
 // rules files over their size budget (`budget`: path or glob -> bytes): [file, budget, size]
 // (the size as committed: \r\n counts as \n, so a Windows checkout with core.autocrlf=true measures the same as Linux and CI;
-// the generated lines are left out: facts the kit writes, which a project cannot shorten)
+// the generated lines are left out: facts Cairvio writes, which a project cannot shorten)
 const overBudget = config.budget ? docFiles.map((f) => [f, Object.entries(config.budget).find(([g]) => matchesAny(f, [g]))?.[1], Buffer.byteLength(bare(readFileSync(f, 'utf8').replace(/\r\n/g, '\n')))]).filter(([, max, size]) => max && size > max) : [];
 
 const notHeld = standalone?.engine && !recorded.reads && `not recorded yet: ${cmd('gate --update-baseline')}`; // a game from before Cairvio could read its code
@@ -427,7 +427,7 @@ function adviceLines() {
   return [...securityAdvice(diff, fresh, config.security), ...hostileAdvice(diff, fresh, config.security), ...dataAdvice(diff, fresh, config), ...notRead(changedFiles().filter((f) => existsSync(f))).advice, ...testLines()];
 }
 // the tests the change adds (lib/testadvice.mjs): one that reads the source as text, a small new file beside its feature's, and
-// in a prototype an assert on a whole sentence. The project's own tests only: the kit's are the kit's
+// in a prototype an assert on a whole sentence. The project's own tests only: Cairvio's are Cairvio's
 function testLines() {
   const own = (f) => isTest(f) && !matchesAny(f, config.kitTests ?? KIT_TESTS) && existsSync(f);
   const added = new Map([...addedRanges(gitOk('diff', '-U0', '--diff-filter=d', '--src-prefix=a/', '--dst-prefix=b/', '--no-color', base) ?? '')].filter(([f]) => own(f)));
@@ -474,7 +474,7 @@ if (flag('--advice')) adviceOnly();
 
 const changed = changedFiles();
 // the settings (workflow/config/, lib/config.mjs) changed only in the gate's own (lib/testplan.mjs GATE_SETTINGS): the checks read
-// the new values, and no test is picked for it (neither the kit's tests nor, for a file no test names, the whole suite)
+// the new values, and no test is picked for it (neither Cairvio's tests nor, for a file no test names, the whole suite)
 const settingsBefore = () => { try { const was = configFrom((p) => gitOk('show', `${base}:${p}`)); return Object.keys(was).length ? JSON.stringify(was) : null; } catch { return null; } };
 const gateSettings = changed.some(isConfigFile) ? gateOnlySettings(settingsBefore(), JSON.stringify(config)) : null;
 // what the app does can only change with one of its own files, a deleted one too (`changed` has none of those)
@@ -492,7 +492,7 @@ const reach = affectedTests(graph, [...forTests, ...namesGone], { isTest, ignore
 if (config.testPicking === false && (allTests || !flag('--list') || !standalone?.langSupportsPicking)) { reach.all = deleted == null || [...forTests, ...gone].some((f) => !matchesAny(f, config.ignoreChanged)); reach.tests = []; }
 // only files went away: which tests used one can't be read from files that are gone, so all of them
 else if (gone.some((f) => !matchesAny(f, config.ignoreChanged)) && forTests.every((f) => matchesAny(f, config.ignoreChanged))) { reach.all = true; reach.tests = []; }
-// which tests run (lib/testplan.mjs): the kit's own only when the machinery changed (on GitHub too), with --kit or WORKFLOW_KIT_TESTS
+// which tests run (lib/testplan.mjs): Cairvio's own only when the machinery changed (on GitHub too), with --kit or WORKFLOW_KIT_TESTS
 const plan = testPlan({ whole: wholeSuite, unknown: reach.all, reached: reach.tests, allTests: [...graph.files.keys()].filter(isTest), changed: forTests,
   forced: Boolean(process.env.WORKFLOW_KIT_TESTS && process.env.WORKFLOW_KIT_TESTS !== '0') || flag('--kit'), matches: matchesAny,
   kitTests: config.kitTests, kitMachinery: config.kitMachinery, skipKit: !!standalone || process.env.WORKFLOW_KIT_TESTS === '0', suite: config.testPicking === false });
@@ -511,7 +511,7 @@ if (flag('--list')) {
   process.exit(0);
 }
 
-let suiteSeconds = 0; // the project's own suite, the kit's tests left out (lib/testrun.mjs)
+let suiteSeconds = 0; // the project's own suite, Cairvio's tests left out (lib/testrun.mjs)
 let suiteCrowded = 0; // other gates that ran tests at the same time: then the time is not the suite's own
 /** What uses the whole processor waits for the other heavy work on this computer, five minutes at most (lib/turns.mjs). */
 const heavy = (what, fn) => (process.env.CI ? fn() : inTurn({ lanes: ['work'], what, waitMs: 300_000 }, fn));
@@ -767,8 +767,8 @@ const steps = [
     return r;
   }],
   // a test line this change adds that waits a fixed time holds on an idle computer and fails on a busy one (lib/waits.mjs); the
-  // old waits of a touched test are not this change's (they are a card of their own), a new test file is all new; the kit's own
-  // tests (a fresh install adds them all) are the kit's to fix, not the project's
+  // old waits of a touched test are not this change's (they are a card of their own), a new test file is all new; Cairvio's own
+  // tests (a fresh install adds them all) are Cairvio's to fix, not the project's
   ['waits', () => {
     const tests = changed.filter((f) => isTest(f) && !matchesAny(f, config.kitTests ?? KIT_TESTS) && existsSync(f));
     if (!tests.length) return { ok: true };

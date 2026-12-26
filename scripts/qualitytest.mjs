@@ -3,14 +3,14 @@
 // is good. Each plants a small project with a known flaw (scripts/quality/fixtures.mjs, never installed into a project), runs
 // the skill headless and grades the answer against points written beforehand: by a script where a script can tell (it names
 // both copies of the list), by a second model only where it cannot (the end state gives the kind a home of its own), each
-// point a yes or no, never "is this good?". What the agent said to the owner gets a plain language score beside it (quality/plain.mjs). Blind by design: a scenario fails when the kit's installed text names its answer.
+// point a yes or no, never "is this good?". What the agent said to the owner gets a plain language score beside it (quality/plain.mjs). Blind by design: a scenario fails when Cairvio's installed text names its answer.
 // One run is one sample, so a scenario runs three times and passes when most runs do. It costs real money (an /anatomy run
 // reads a whole flow), so it never runs in the self-test: by hand before a release, after a change to one of these skills, or
 // from the qualitytest workflow (.github/workflows/qualitytest.yml, started by hand). Each real run adds a line to scripts/quality-scores.jsonl, so a drop shows.
 //   node scripts/qualitytest.mjs [<scenario>...] [--runs 3] [--keep] [--no-record]   --list   say what each checks
 //   node scripts/qualitytest.mjs --local <file.json>   a real project at a commit (the file says where; it stays on your computer)
 //   --agent <command> / --judge <command>: other CLIs that take -p (tests/slow/qualitytest.test.mjs uses stand-ins)
-//   --bare: the same scenarios with the kit's text cut away (the project's CLAUDE.md empty, each skill only its front matter), so a
+//   --bare: the same scenarios with Cairvio's text cut away (the project's CLAUDE.md empty, each skill only its front matter), so a
 //   score that holds says the text did not earn its tokens; run it when a new model ships, beside a normal run (the scores are kept
 //   apart). --without <path> (again for more): only that text cut, to ask whether one skill or rule still pays for itself.
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -41,8 +41,8 @@ function plant(dir, files) {
 }
 
 /**
- * Every text file of the kit's own parts in a project (.claude/ and workflow/, not the specs), for the blind check: the project's
- * own code and docs may name the answer (that is where the flaw is), the kit's text may not.
+ * Every text file of Cairvio's own parts in a project (.claude/ and workflow/, not the specs), for the blind check: the project's
+ * own code and docs may name the answer (that is where the flaw is), Cairvio's text may not.
  */
 function kitText(dir, planted) {
   const out = [];
@@ -53,7 +53,7 @@ function kitText(dir, planted) {
     else if (/\.(md|mjs|json|ts|txt)$/.test(e) && !planted.has(relative(dir, p).replace(/\\/g, '/'))) out.push([relative(dir, p), read(p)]);
   } };
   walk(join(dir, '.claude')); walk(join(dir, 'workflow'));
-  // the project holds pointers; the texts themselves come out of the kit (`cairvio skill show`)
+  // the project holds pointers; the texts themselves come out of Cairvio (`cairvio skill show`)
   return [...out, ...textsOf(kit).map((f) => [f, read(join(kit, f))])];
 }
 
@@ -64,7 +64,7 @@ function answerOf(dir, result, files = []) {
 }
 
 /**
- * Cuts the kit's text in a project for a bare run, and commits it as the project's state: a SKILL.md keeps its front matter (the
+ * Cuts Cairvio's text in a project for a bare run, and commits it as the project's state: a SKILL.md keeps its front matter (the
  * command still exists, with nothing to follow), any other text is emptied. `paths`: from the project's folder; 'bare' is
  * CLAUDE.md and every skill's text. Returns the paths it cut.
  */
@@ -82,7 +82,7 @@ export function strip(dir, paths) {
     const text = read(join(dir, f));
     writeFileSync(join(dir, f), f.endsWith('SKILL.md') ? (/^---\n[\s\S]*?\n---\n/.exec(text.replace(/\r\n/g, '\n'))?.[0] ?? '') : '');
   }
-  if (cut.length) { git(dir, 'add', '-A'); git(dir, '-c', 'user.name=Quality test', '-c', 'user.email=quality@example.invalid', 'commit', '-q', '-m', 'The kit\'s text cut for a bare run'); }
+  if (cut.length) { git(dir, 'add', '-A'); git(dir, '-c', 'user.name=Quality test', '-c', 'user.email=quality@example.invalid', 'commit', '-q', '-m', 'Cairvio\'s text cut for a bare run'); }
   return cut;
 }
 
@@ -286,7 +286,7 @@ export function runOnce(name, s, { agent = 'claude', judgeCmd = 'claude', deps =
     // a run that never reached the skill (not installed) or was cut short says so: an empty answer would read like a worse skill
     if (!r.ok) return { ok: false, points: {}, why: {}, cost: r.cost, problems: r.problems, answer };
     if (r.stop && r.stop !== 'success') return { ok: false, points: {}, why: {}, cost: r.cost, problems: [`the run stopped early (${r.stop}): raise its maxTurns, or look at what it was doing (--keep)`], answer };
-    if (leaked.length) return { ok: false, points: {}, why: {}, cost: r.cost, problems: [`not blind: the kit's text names the answer (${leaked.slice(0, 5).join('; ')})`], answer };
+    if (leaked.length) return { ok: false, points: {}, why: {}, cost: r.cost, problems: [`not blind: Cairvio's text names the answer (${leaked.slice(0, 5).join('; ')})`], answer };
     const scripted = Object.fromEntries(s.points.filter((p) => p.test).map((p) => [p.id, !!p.test(answer)]));
     const toJudge = s.points.filter((p) => p.judge);
     const j = judge(toJudge, answer, { judgeCmd });
@@ -357,7 +357,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   }
   if (spawnSync(agent[0], [...agent.slice(1), '--version'], { stdio: 'ignore', shell: win && agent[0] !== process.execPath }).status !== 0) { console.log(`qualitytest: no "${agent}" here, nothing run. Claude Code's CLI: npm i -g @anthropic-ai/claude-code, signed in or with ANTHROPIC_API_KEY set.`); process.exit(0); }
   const flags = new Set(['--agent', '--judge', '--label', '--judge-label', '--runs', '--local', '--without']);
-  // a bare run, or one with some text cut: its scores are kept as their own variant, never compared with the full kit's as a drop
+  // a bare run, or one with some text cut: its scores are kept as their own variant, never compared with the full Cairvio's as a drop
   const without = [...(args.includes('--bare') ? ['bare'] : []), ...args.flatMap((a, i) => (a === '--without' && args[i + 1] ? [args[i + 1]] : []))];
   const variant = without.length ? (without.includes('bare') ? 'bare' : `without ${without.join(', ')}`) : null;
   const asked = args.filter((a, i) => !a.startsWith('--') && !flags.has(args[i - 1]));
@@ -381,7 +381,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     const full = variant ? comparable.filter((x) => x.scenario === name && !x.variant).at(-1) : null;
     const score = Object.values(r.share).reduce((t, v) => t + v, 0) / Math.max(1, s.points.length);
     console.log(`${r.ok ? 'ok  ' : 'FAIL'} ${name}${variant ? ` (${variant})` : ''}: ${s.what} (${r.passed} of ${r.runs} runs, score ${score.toFixed(2)}${prev ? `, was ${prev.score.toFixed(2)} on ${prev.kit}` : ''}, $${r.cost.toFixed(2)})`);
-    // the question a bare run asks: does the kit's text still buy a better answer, and at what price
+    // the question a bare run asks: does Cairvio's text still buy a better answer, and at what price
     if (full) console.log(`     the full kit: score ${full.score.toFixed(2)} for $${Number(full.cost ?? 0).toFixed(2)} on ${full.kit}${score >= full.score ? ': the cut text did not raise the score here' : ''}`);
     for (const p of s.points) console.log(`     ${(r.share[p.id] * r.runs).toFixed(0)}/${r.runs} ${p.id}: ${p.what ?? p.judge}`);
     for (const l of plainLines(r.plain, r.runs, r.plains, before.filter((x) => x.scenario === name && x.runs === r.runs && (x.variant ?? null) === variant))) console.log(l);

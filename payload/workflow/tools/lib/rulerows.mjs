@@ -54,7 +54,7 @@ export function longRuleCells(file, text, max = 200) {
 
 const NO_TEST = /^no test:\s*(.*)$/i;
 const MIN_WHY = 8; // a reason, not a word: "no test: ok" says nothing
-// a test file in a language the kit installs: x.test.ts, x.spec.ts, test_x.py, x_test.go, x_tests.rs, tests.rs
+// a test file in a language Cairvio installs: x.test.ts, x.spec.ts, test_x.py, x_test.go, x_tests.rs, tests.rs
 const TEST_FILE = /`([^`\s]*?(?:\.(?:test|spec)\.[mc]?[jt]sx?|(?<![^`/])test_[\w-]+\.py|_tests?\.(?:py|go|rs)|(?<![^`/])tests\.rs))`/g;
 
 /**

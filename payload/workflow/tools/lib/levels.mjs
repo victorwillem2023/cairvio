@@ -1,4 +1,4 @@
-// How strict the kit is, written down where the owner can read it and see it change in a diff: workflow/levels.json. Three kinds
+// How strict Cairvio is, written down where the owner can read it and see it change in a diff: workflow/levels.json. Three kinds
 // of rule, each treated its own way:
 //   safety stops     commit and push wait for the owner's word, the sign-off, secrets, migrations, the AI wrapper, the image, the
 //                    network, the licences, the packages, typecheck and the tests: no level. They are on, or their part is not installed.

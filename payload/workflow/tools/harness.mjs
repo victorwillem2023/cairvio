@@ -84,7 +84,7 @@ const sync = (file, want) => {
 };
 const syncMerge = (file, mergeFn) => {
   const r = mergeFn(read(file));
-  if (r.manual) { stale.push(file); manual.push(`${file} is not valid JSON: add the kit's entry by hand`); return; }
+  if (r.manual) { stale.push(file); manual.push(`${file} is not valid JSON: add Cairvio's entry by hand`); return; }
   if (!r.changed) return;
   stale.push(file);
   if (!check) { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, r.text); }
@@ -150,14 +150,14 @@ if (check) {
 }
 const made = [...manual];
 if (ocOn) {
-  // Claude Code's rules as it sees them: the tracked settings.json (the kit's, since 3.3) and the person's settings.local.json
+  // Claude Code's rules as it sees them: the tracked settings.json (Cairvio's, since 3.3) and the person's settings.local.json
   const claudeFiles = ['settings.json', 'settings.local.json'].map((f) => JSON.parse(read(join('.claude', f)) ?? '{}'));
   const claudeSettings = { permissions: Object.fromEntries(['allow', 'deny', 'ask'].map((k) => [k, [...new Set(claudeFiles.flatMap((s) => s.permissions?.[k] ?? []))]])) };
   if (existsSync('opencode.jsonc')) {
     // written earlier: add the shell rules Claude Code's settings gained since (a new allow, a deny that keeps the push guard)
     const r = addMissingRules(read('opencode.jsonc'), claudeSettings);
     if (r.added.length) { writeFileSync('opencode.jsonc', r.text); made.push(`opencode.jsonc +${r.added.length} rules (${r.added.join(', ')})`); }
-    if (r.manual.length) made.push(`opencode.jsonc is not in the kit's shape: add by hand ${r.manual.join(', ')}`);
+    if (r.manual.length) made.push(`opencode.jsonc is not in Cairvio's shape: add by hand ${r.manual.join(', ')}`);
   }
   if (!existsSync('opencode.jsonc') && !existsSync('opencode.json')) {
     writeFileSync('opencode.jsonc', opencodeConfig({ project: config.name ?? 'this project', cfg: ocModels, claudeSettings, private: h.private ?? ['.env'] }));

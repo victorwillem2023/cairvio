@@ -65,8 +65,8 @@ logic in the app's own modules so a function is a thin entry, and the code can m
 
 | Shape | Good | Costs | Choose it when |
 |---|---|---|---|
-| **One repository, one app** (the kit's start) | one gate, one deploy, one place to look | none yet | one product, one team: almost always the start |
-| **A monorepo**: several apps and services, one repository (npm or pnpm workspaces; Turborepo or Nx when builds get slow) | a change across services is one commit and one review; shared types; one kit setup, one board | the gate must run only what a change reaches (the kit's gate already picks tests by what changed); CI caching | several services, one or a few teams. **Our default once there is more than one service** |
+| **One repository, one app** (Cairvio's start) | one gate, one deploy, one place to look | none yet | one product, one team: almost always the start |
+| **A monorepo**: several apps and services, one repository (npm or pnpm workspaces; Turborepo or Nx when builds get slow) | a change across services is one commit and one review; shared types; one kit setup, one board | the gate must run only what a change reaches (Cairvio's gate already picks tests by what changed); CI caching | several services, one or a few teams. **Our default once there is more than one service** |
 | **Many repositories**, one per service | each team ships alone, with its own rights | everything shared must be shared on purpose: the platform repository below; a change across services is several pull requests | several teams that must not block each other, different release speeds, open-sourcing a part |
 
 ## Shared configuration: the platform repository
@@ -83,7 +83,7 @@ bottleneck and the place where one typo breaks everything.
 | The naming standard and the labels every resource carries | the services' `naming.resources` and `launch.labels` copy it; the plan review checks them |
 | The service catalog (`services.yaml`): each service's name, owner, repository, tier, the data it holds, its on-call | read by people, by the architecture board, later by Backstage or Port |
 | Organisation rules as code: branch protection, teams and their access, `CODEOWNERS` templates (the GitHub provider for OpenTofu) | applied with the same plan and review as other infrastructure (`docs/run/IAC.md`) |
-| A service template: a new repository with the kit installed and the platform's defaults | `gh repo create --template`, then `/setup` |
+| A service template: a new repository with Cairvio installed and the platform's defaults | `gh repo create --template`, then `/setup` |
 
 **Where each kind of setting lives:**
 

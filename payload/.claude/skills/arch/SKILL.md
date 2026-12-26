@@ -16,5 +16,5 @@ only `/arch design` is here: answer a question directly, and say the panel comes
 
 - **Use it for what is hard to undo**: a new service or datastore, a platform or provider, a boundary, the repository shape.
 - **A small or easily undone question** does not need it: say so, and answer it directly.
-- **Calls between services (a service mesh), or agents of other makers**: the kit's library has a guide for each
+- **Calls between services (a service mesh), or agents of other makers**: Cairvio's library has a guide for each
   (`npm run library -- --show mesh`, `--show a2a`). Bring it into the brief, and into the project only on a yes.

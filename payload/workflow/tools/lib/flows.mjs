@@ -11,7 +11,7 @@ import { seamFlows } from './seams.mjs';
 import { codeTest } from './lang.mjs';
 import { inMode } from './standalone.mjs';
 
-/** The code files npm run anatomy looks at: tracked or new, code, inside `size.include`, not the kit's own or skipped. */
+/** The code files npm run anatomy looks at: tracked or new, code, inside `size.include`, not Cairvio's own or skipped. */
 export function codeFiles(root, config) {
   const isCode = codeTest(config);
   let listed = [];

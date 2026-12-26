@@ -1,4 +1,4 @@
-// Orca's command line (https://orca.dev), as its own guide for agents gives it: the one way the kit runs it, for the sessions
+// Orca's command line (https://orca.dev), as its own guide for agents gives it: the one way Cairvio runs it, for the sessions
 // (workflow/scripts/session-adopt.mjs).
 // WORKFLOW_ORCA (tests): a node script that stands in for the orca command.
 import { spawnSync } from 'node:child_process';

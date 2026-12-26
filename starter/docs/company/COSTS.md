@@ -12,7 +12,7 @@ euros a month, without VAT. Hours of your own work are counted too: they are the
 ## Your own time
 | What | Hours a month | Notes |
 |---|---|---|
-| Updates, security fixes, the weekly report | <2> | the kit's SecOps and Renovate keep it small |
+| Updates, security fixes, the weekly report | <2> | Cairvio's SecOps and Renovate keep it small |
 
 Hourly rate used for estimates: <€ 50> (what your time is worth, or what you would pay someone)
 

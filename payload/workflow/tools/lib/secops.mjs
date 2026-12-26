@@ -167,7 +167,7 @@ export function fixFor(f) {
   return 'see the rule';
 }
 
-/** Whether a finding is in the kit's own files (fixed in the kit, then `install.mjs --update`), not in the app. */
+/** Whether a finding is in Cairvio's own files (fixed in Cairvio, then `cairvio update`), not in the app. */
 export const inKit = (f) => /^(workflow\/(tools|scripts)\/|scripts\/dev-check\.|\.github\/workflows\/(gate|release|secops)\.yml)/.test(String(f.where));
 
 const row = (f) => `| ${f.what.replace(/\|/g, '\\|')}${f.id ? ` (${f.id})` : ''} | \`${String(f.where).replace(/\|/g, '\\|')}\` | ${f.severity} | ${fixFor(f).replace(/\|/g, '\\|')} |`;
@@ -185,7 +185,7 @@ export function isoWeek(date) {
 export function report(all, { date = new Date(), ran = [], failed = [] } = {}) {
   const findings = byLibrary(all);
   const { year, week } = isoWeek(date);
-  // the kit's own files are counted apart: they are fixed in the kit, not by this project's owner
+  // Cairvio's own files are counted apart: they are fixed in Cairvio, not by this project's owner
   const app = findings.filter((f) => !inKit(f));
   const kit = findings.filter(inKit);
   const count = (s) => app.filter((f) => f.severity === s).length;

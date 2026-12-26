@@ -1,10 +1,10 @@
-// JSON written the way the kit lays out its settings files, and written back without reflowing what did not change: the config
+// JSON written the way Cairvio lays out its settings files, and written back without reflowing what did not change: the config
 // files (lib/config.mjs) and the installer use it, so a setting changed by a command keeps the rest of the file as the owner wrote it.
 
 
 /**
- * JSON laid out the way the kit's config is written, so writing it back does not reflow it: a short list, or a small object of
- * plain values and lists, stays on one line (up to 170 characters, as the kit's own config); anything longer opens up, one entry a line. The top level
+ * JSON laid out the way Cairvio's config is written, so writing it back does not reflow it: a short list, or a small object of
+ * plain values and lists, stays on one line (up to 170 characters, as Cairvio's own config); anything longer opens up, one entry a line. The top level
  * always opens up.
  */
 export function formatJson(value, indent = '') {

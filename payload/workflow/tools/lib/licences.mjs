@@ -32,10 +32,10 @@ export const ANSWERS = ['yes', 'no', 'unchecked'];
 const NOTE = /(?:^|\/)[^/]*(?:licen[cs]e|terms|sources?|credits?|copyright|eula|author|origin)[^/]*\.(?:txt|md|rtf|html?|url|json)$|\.licen[cs]e$/i;
 const NOTICE = /(?:^|\/)(?:licen[cs]e|notice|copying|attribution|readme)[^/]*$/i;
 const NON_NOTICE = /\.(?:meta|import|uid|tscn|tres|scn|prefab|mat|dds|mtl|asset|unity|anim|controller|shader|uxml|uss|gd|cs|cpp|c|h|hpp|[mc]?[jt]sx?|py|go|rs|java|kt|rb|php|sh|ps1|bat|cmd|zip|tar|gz|7z|rar|exe|dll|so|dylib|wasm|bin|dat|pak)$/i;
-// the kit's own folders (its tools call GitHub) and the tests with their fixtures: none of it ships with the app
+// Cairvio's own folders (its tools call GitHub) and the tests with their fixtures: none of it ships with the app
 const KIT = /^(?:workflow|\.github|\.claude)\//;
 const TESTS = /(?:^|\/)(?:tests?|__tests__|fixtures|testdata|spec)\/|\.(?:test|spec)\.|_test\./;
-/** A file of the project itself: not the kit's, no test and no fixture. */
+/** A file of the project itself: not Cairvio's, no test and no fixture. */
 export const isOwn = (f) => !KIT.test(f) && !TESTS.test(f);
 // what the app can show a credit in
 const SHOWN = /\.(?:[mc]?[jt]sx?|html?|svelte|vue|astro|json|py|go|rs)$/i;

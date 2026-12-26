@@ -28,7 +28,7 @@ const field = key => record.split('\n').find(line => line.startsWith(key + '='))
 const minimal = field('profile') === 'minimal';
 check('Node ' + process.version, () => Number(process.versions.node.split('.')[0]) >= 24, 'Install Node 24 or newer.');
 check('Git project', () => run('git', 'rev-parse', '--show-toplevel').status === 0, 'Run in a Git project.');
-check('Kit', () => field('version') && [field('version'), field('profile'), field('lang'), field('modules')].filter(Boolean).join(' / '), 'Re-run the installer from the kit.');
+check('Kit', () => field('version') && [field('version'), field('profile'), field('lang'), field('modules')].filter(Boolean).join(' / '), 'Re-run the installer from Cairvio.');
 check('Settings', () => existsSync('workflow/config/project.json') && readConfig() && true, inMode`Check workflow/config and run npm run config.`);
 check('Phase', () => {
   const levels = readLevels(read('workflow/levels.json'));
@@ -41,7 +41,7 @@ check('Gate', () => {
   const conflicts = commandsFor(minimal).filter(c => c.file === 'workflow/tools/gate.mjs' && scripts?.[c.name] !== c.command);
   if (conflicts.length) throw Error(conflicts.map(c => c.name + ' expected ' + c.command).join(', '));
   return true;
-}, 'Cannot confirm the kit gate. Check package.json or run the listed command directly.');
+}, 'Cannot confirm Cairvio gate. Check package.json or run the listed command directly.');
 function dependencies() {
   const packages = field('packages')?.split(',');
   if (!packages?.length) throw Error('Missing package list in workflow/record. Run the installer again.');

@@ -46,7 +46,7 @@ says when that date is more than 90 days old, and then the same lookup is done a
 **One repository or a folder per app**: a row on the page, decided from the answers like every other row, never asked as a
 technology question (most owners cannot judge it either):
 - **One thing that is deployed** (a site with its server, an app with its API in one process): one repository, one package. The
-  default, and what the kit assumes until told otherwise.
+  default, and what Cairvio assumes until told otherwise.
 - **Several things that ship together** (a web app, an API, a worker, a mobile app that share rules): one repository with a folder
   per app (`apps/<name>`) and the shared code beside them (`packages/<name>`). The right choice for one owner working with an AI:
   the agent sees every side of a change and one commit covers them. Write it in `workflow/config/code.json`: each app under `apps`
@@ -64,12 +64,12 @@ Rules that keep a stack future-proof:
 - **Every new library is a decision in `docs/STACK.md`** with the owner's yes; the gate prints an `advice:` line for one that isn't.
 
 ## 1. Language
-TypeScript by default: it is the language the kit checks in full (the production module, the fake clock, picking the tests a
+TypeScript by default: it is the language Cairvio checks in full (the production module, the fake clock, picking the tests a
 change reaches, and the security, hostile-input and error checks read TypeScript; for Python, Go and Rust they say "not checked"
 instead, and the production module is not there yet). Rust when the owner wants the compiler to catch most of an agent's mistakes
 before a test runs and accepts those gaps (layer rules, the import map and the SQL advice do read it). Python for data, notebooks
 or machine learning (run through uv). Go for a small network service a team already runs in Go. An existing project keeps its
-language. `starter/lang.json` in the kit has each one's commands; tell the owner in one line what the kit does not check for the
+language. `starter/lang.json` in Cairvio has each one's commands; tell the owner in one line what Cairvio does not check for the
 language picked.
 
 ## 1b. What runs the JavaScript (only for TypeScript)
@@ -81,7 +81,7 @@ Ask it, never assume it. Three sound choices; say which fits this app and why:
   project with ordinary libraries (Hono, Drizzle, React, Zod all run on it) whose host runs a container. Check each library with a
   native part first, and pin the version in the `Dockerfile`.
 - **Bun for installing, Node for running**: most of the speed, none of the runtime risk.
-The kit's own tools (the gate, the session script, the workflow tests) always run on Node, whatever the app runs on, so Node stays
+Cairvio's own tools (the gate, the session script, the workflow tests) always run on Node, whatever the app runs on, so Node stays
 installed. With Bun: `testAll` and `testFiles` in the config are `bun test`, the install step is `bun install`, and the
 `Dockerfile` starts from `oven/bun` with a pinned version. Deno only when the owner asks for it.
 
@@ -98,7 +98,7 @@ Which framework for which app, what server rendering asks for, and content from 
 - **Styling and parts**: Tailwind CSS with shadcn/ui for React, the colours and sizes as tokens in `docs/STYLE.md` mapped to the
   Tailwind theme. One way of styling, never two.
 - A brand-new folder: the framework's starter makes it first (`npm create vite@latest <name> -- --template react-ts`,
-  `npx create-next-app@latest`, `npx sv create`), then the kit is installed into it. With a framework, the ui module's
+  `npx create-next-app@latest`, `npx sv create`), then Cairvio is installed into it. With a framework, the ui module's
   `src/web/dom.ts` and its test go (components replace them).
 
 ## 3. Backend
@@ -147,7 +147,7 @@ back; the app's part is `GET /health` answering with its version (`docs/run/DEPL
 ## 6b. AI inside the app (only when question 9 says so)
 Every call goes through one file of our own (model name, prompt, limits), so the model can be swapped in a line; name it
 as `ai.wrapper` in the config (the gate's *ai* check fails a model call anywhere else). What that file must hold, and the rules
-against prompt injection and the rest of the OWASP list: `workflow/guides/AI-SECURITY.md`. The kit's ai module is that file, ready:
+against prompt injection and the rest of the OWASP list: `workflow/guides/AI-SECURITY.md`. Cairvio's ai module is that file, ready:
 `cairvio module add ai --scaffold` adds `src/server/ai.ts`, its tests and `cases/`. Tools, MCP servers and
 agents: `workflow/guides/AI-AGENTS.md`. Choose by the job,
 and look the prices and limits up that day: they change every few months.
@@ -164,7 +164,7 @@ key in the environment, never in the code.
 ## 7. Tests
 What the product is used on (`project.surfaces`, asked first in /setup) decides which of these apply: browser tests and the page
 weight only with web pages; a phone app (`phone`, `phone-companion`) is an app of its own (`apps/mobile`, Expo:
-`workflow/guides/FRONTEND.md`) with its own unit tests and, once it has screens, Maestro flows on a simulator (not in the kit yet);
+`workflow/guides/FRONTEND.md`) with its own unit tests and, once it has screens, Maestro flows on a simulator (not in Cairvio yet);
 an `api` or `cli` has no screens to test.
 The language's own runner (Vitest with Vite and React, `cargo test`, pytest, `go test`); Playwright for a few end-to-end checks of
 the main screens once there are screens. The quality score (`quality` in the config) is a set of real cases from the first week.
@@ -173,7 +173,7 @@ Playwright: `npm init playwright@latest`, then in `checks` of the config (the ga
 with `--all`; `setup` runs on GitHub only, on your own computer the browser is installed once):
 `{ "name": "e2e", "command": "npx playwright test --reporter=line", "when": ["src/web/**", "e2e/**"], "setup": "npx playwright install --with-deps chromium" }`
 
-With web pages (`npm run surfaces -- --web` says yes) this is **not optional**, and the kit ships no browser test of its own: `/setup` adds Playwright as above the day
+With web pages (`npm run surfaces -- --web` says yes) this is **not optional**, and Cairvio ships no browser test of its own: `/setup` adds Playwright as above the day
 the first screen is planned (the README and LIFECYCLE.md say "not yet" for that reason). "Does it work for a person" is a test, not
 only the owner trying a URL. Start with one
 smoke test per main screen (it opens, the main action works) and an accessibility scan on each (`@axe-core/playwright`): it

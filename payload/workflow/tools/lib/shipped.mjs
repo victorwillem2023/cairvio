@@ -1,6 +1,6 @@
 // What each shipped card took (no I/O here; workflow/tools/shipped.mjs keeps and shows the records, session.mjs --finish writes
 // one per feature): the size of the change, the days, the rounds with the owner, what the review found and which files got in
-// the way. The plan side of a card is its labels; this is the other side, so the kit can compare them instead of asking the
+// the way. The plan side of a card is its labels; this is the other side, so Cairvio can compare them instead of asking the
 // owner to remember:
 //   calibrate    what a small, medium and large card really are here (lib/rank.mjs then counts effort with those numbers), the
 //                areas where cards run bigger than their label, and the cards that were far bigger than they looked
@@ -47,7 +47,7 @@ export function parseNumstat(text) {
  * One record, from what the finish knows: { at, topic, cards, subject, started, days, files, added, lines, effort, areas, type, tokens, kit, rounds }.
  * `tokens` and `rounds` come from the chats (lib/chatwork.mjs; `measure: 'chats'`, so they are compared only with records
  * measured the same way); `tokensWhy` says why there are none.
- * `kit`: the kit version the project had then (workflow/record), so what cards cost can be compared across kit updates.
+ * `kit`: Cairvio version the project had then (workflow/record), so what cards cost can be compared across kit updates.
  * `labels`: the labels of its cards together; the effort is the biggest of them (cards built as one are as big as the biggest).
  */
 export function shipRecord({ topic, cards = [], subject = '', at = new Date(), started = null, numstat = '', added = null, labels = [], areas = [], types = [], tokens = null, tokenParts = null, turns = null, tokensWhy = null, rounds = null, kit = null, sizedFrom = null, gate = null }) {
@@ -342,7 +342,7 @@ export function tookLines(all, { since = null, min = 5 } = {}) {
 }
 
 /**
- * The numbers the kit's changes are judged by, the last `days` (14) against the `days` before: tokens per card by effort and the
+ * The numbers Cairvio's changes are judged by, the last `days` (14) against the `days` before: tokens per card by effort and the
  * cache's share of the input first, then rounds per card, the share of ships that are bugs, cards opened against closed (`cards`:
  * the board's, with createdAt and closedAt; left out without), and "came back". A number that moved by a fifth or more ends in "(moved)": /retro passes on only those.
  */

@@ -2,7 +2,7 @@
 
 Scripts that check a change so an AI session doesn't have to. No packages; plain Node ESM.
 Project settings are in `workflow/config/` at the repo root, one file per kind (project, code, rules, gate, security, board, sessions)
-over the kit's defaults (`lib/config-defaults.json`): a file holds only what differs, `null` turns a default off, and
+over Cairvio's defaults (`lib/config-defaults.json`): a file holds only what differs, `null` turns a default off, and
 `npm run config -- <key>` says where a setting lives. The rest is generic.
 How to use the whole flow day to day (`/idea`, `/work`, `/ui`): `workflow/guides/WORKFLOW.md`. This file is the reference, read by the
 section (`grep -n '^## '` lists them), never whole. The flow runs in Claude Code and in OpenCode (see *Agents and models*).
@@ -12,7 +12,7 @@ section (`grep -n '^## '` lists them), never whole. The flow runs in Claude Code
 | `npm run gate` | layer rules, file size, doc references, typecheck, then only the tests the change can reach. A pass is recorded: the same files, base, flags and `.env` again stop at once (`--fresh` runs it). An advised step says whose it is; in a prototype, advice on untouched files is one count |
 | `npm run verify -- --plan` | read-only verification planner (`lib/verify.mjs`): lists required checks, reached tests (noting reach != assertion coverage), optional methods, unavailable tools, and open questions from the diff (`--files a,b` / `--card <n>` / `--plan-file <path>` before edits; `--json`, `--ship`). Never installs packages or counts a recommendation as a pass |
 | `npm run gate:all` | the same with the whole suite |
-| `npm run test:one -- <file>` | one test file, as quietly as `npm test` (the project's tests; `test:kit`: the kit's) |
+| `npm run test:one -- <file>` | one test file, as quietly as `npm test` (the project's tests; `test:kit`: Cairvio's) |
 | `npm run gate -- --fresh` | the picked tests even when they passed before with the same code (skipped otherwise) |
 | `node workflow/tools/review.mjs --run [builder]` | In a session after the gate. Resolves the review model, effort and agent from `workflow/config/models.json` (Codex, Claude, Antigravity or OpenCode) and the builder model or role when an independent review override is set. Checks changed files including new ones, base, plan and policy. Exit 2 sends one batch back to the builder, at most twice. Exit 3 requires an owner decision. Exit 1 means evidence unavailable. A cached gate alone cannot pass review. |
 | `npm run models -- [profiles\|<skill>] [--profile <name>] [--json]` | Offline preview of legacy roles or configured profiles: model, host ID, locality, requested/effective effort, output cap, timeout, availability and disabled field paths. `--profile` overrides the project default for one command; never dispatches or contacts a provider. |
@@ -23,7 +23,7 @@ section (`grep -n '^## '` lists them), never whole. The flow runs in Claude Code
 | `npm run health` | first the source files a card touches (median of the last ten shipped) and new files a card, each seam's count, the optional fields of shared types and the folders over `width.max`; then the numbers that say whether the code stays healthy (with the tests added a commit over 30 days and the test files that read the source, `lib/testadvice.mjs`), and **what the state of the code says to work on** (`lib/hotspots.mjs`), each with its principle: a file changed often and too big, changed often with no test, flaky tests, import circles, a file two builders said got in their way, a file that keeps coming back after features, an area whose changes scatter (`lib/shipped.mjs` comingBack); the code health goal names the same, and makes an area with three open bugs a goal |
 | `npm run anatomy [-- --flow <name> [--page]] [-- --short <part>] [-- --kept <part>] [-- --seams] [-- --json]` | **how the code is built, flow by flow** (`lib/anatomy.mjs`, `lib/likeness.mjs`, the named flows from `lib/flows.mjs`; what `/anatomy` starts from): the `seams`, the app map's kinds, and each kind the code asks about in three or more shared steps, worst first: its kind checks and flags in shared steps, rules written twice, look-alike functions, fixes in four weeks, its page (`docs/anatomy/<flow>.md`). `--flow`: each finding with file and line; `--page`: a missing page's skeleton. `--short`: a step back's short round, no code read (its page, what keeps coming back, the last five ships). `--seams`: the seams to propose, a kind asked about in three or more shared steps that no seam names. `--next` says `anatomy:` when no flow was looked at (from 15 code files) or one not for `anatomy.every` (60) days |
 | `npm run arch [-- --where <file>] [-- --draft [--json]] [-- --propose "<title>" [--from-draft]] [-- --proposals] [-- --choices] [-- --fit]` | **the module map** (`lib/modules.mjs`, `lib/proposals.mjs`; what `/arch design` writes and the gate's *modules* step holds): `modules` in `workflow/config/rules.json` lists each module (`path`, `tier`, `door`, `uses`, `owns`), the `packages` and who may load them (`usedBy`) or name their types (`types`), and the `wiring` files that may import anything. `--where`: a file's module and what it may use. `--draft`: each folder as a module with what it imports today, and the loops to cut. `--propose`: a change to the map as a file in `docs/architecture/proposals/`, the case and the whole new map in it. `--notes`: each module folder's `CLAUDE.md` gets what the map says about it, the owner's rules beside it kept. `--choices`: the big choices the owner made. `--fit`: the signs the app outgrows its map (changes approved per module in 90 days, proposals waiting, departures left); `/next` says `arch:` when there is no map from 30 code files, a proposal waits or the map keeps being bent, and `npm run health` has a *module map* row. `--draft` and the plain run name code the gate does not read (a Rust engine left out of `size.include`). An `owns` entry written `{ "rule", "patterns" }` is counted outside its module, a ratchet in the *modules* step (baseline `owns`). `--approve <n>` / `--decline <n> "<why>"`: the owner only, in their own terminal; approving writes the map and records what it loosens |
-| `npm run measure -- --compare <before> <after>` (`--last <folder>`, `--same`) | **what moved between two runs of a project's own measuring script** (`lib/measure.mjs`): each run a `results.json` (or its folder) of cases with named values and options; only the cases that moved, a `true` that became `false` first, options gained and lost, numbers past the file's `tolerance`. `--same` exits 1 when anything moved (a refactor that should change nothing). The script is the project's (its cases, its services, by hand); the comparing is the kit's. Changes nothing |
+| `npm run measure -- --compare <before> <after>` (`--last <folder>`, `--same`) | **what moved between two runs of a project's own measuring script** (`lib/measure.mjs`): each run a `results.json` (or its folder) of cases with named values and options; only the cases that moved, a `true` that became `false` first, options gained and lost, numbers past the file's `tolerance`. `--same` exits 1 when anything moved (a refactor that should change nothing). The script is the project's (its cases, its services, by hand); the comparing is Cairvio's. Changes nothing |
 | `npm run move -- <from>... <to>` (`--door <folder> --job "<its job>"`, `--dry`) | **move files or folders, imports kept working** (`lib/move.mjs`; TS and JS only): git renames them, every import of them and their own imports are rewritten as written (relative, alias, `.js`), their paths in the config and baseline renamed, a pattern or doc line naming one listed. `--door`: `index.ts` re-exports what outside code imports, which then names the folder. Writes nothing if an import would break |
 | `npm run shipped` | **what each shipped card took**, against its effort label (`lib/shipped.mjs`). `session.mjs --finish` keeps a record per feature by itself: the lines and files of the change (no lock files or generated pages), the days, the cards' effort, area and type, and from the chats that worked on it (`lib/chatwork.mjs`) the tokens and the rounds with the owner. `/ship` adds what only the builder knows (`-- --note <topic> --review "<kind>=<n>, ..." --hard "<file>: <why>"`; `--rounds <n>` corrects the count): the review's findings by kind, the files that got in the way. With no flag it says what the records show: the usual size per label, **a medium and a large card measured in small ones** once small and one other label have five shipped cards each (the ranking then counts effort with them), the areas whose cards run 1.4 times their label, the cards 2.5 times their label, what came back, a finding kind on 3 of the last 8 reviews, the "other" words, the files in the way of two cards, and five numbers over 14 days against the 14 before (rounds, bug share, cards opened per closed, tokens by effort, came back; "(moved)" at a fifth). `/retro` reads it (`-- --weeks <n>`: only the recent cards by name). The records are a line each in git's common folder (`workflow-shipped.jsonl`), on this computer only |
 | `node workflow/scripts/memory.mjs <url> --step "<js>"` (ui module) | does the page keep growing: one round of what the owner does, repeated (`--rounds 20`), with elements, event listeners and heap compared after one round and after all; exit 1 when it grows every round, `--detached` lists what is held off the page. `workflow/scripts/browser.mjs` is the headless browser under it (`openBrowser`: `go`, `ev`, `until`, `shot`), for any one-off page script. `node workflow/scripts/weigh.mjs`: what a Vite build weighs, by folder and package, and the biggest files |
@@ -64,7 +64,7 @@ Quiet on success (one line per check); after the checks one `advice:` line per c
   the baseline may not grow. Found by counting braces, so it reads TypeScript, JavaScript, Rust, Go and the like.
 - **ratchets** (when `ratchets` is in the config): each counts patterns in some files, for example checks on what kind a thing is
   (`{ "name": "kind checks", "include": ["src/plan/**"], "exclude": [...], "patterns": ["shape === '", "isBike\\("] }`); a count above the baseline fails,
-  with the ratchet's own `say` line. The kit sets one per language, *escape hatches*: `any`, `@ts-ignore`, an empty `catch`,
+  with the ratchet's own `say` line. Cairvio sets one per language, *escape hatches*: `any`, `@ts-ignore`, an empty `catch`,
   a `TODO` with no card number, and the like.
 - **seams** (`lib/seams.mjs` has the shape): the kinds the app has several of, `{ "name": "sport", "interface", "implementations",
   "asks": ["isBike\\("], "values": ["mtb"], "door": "src/sports", "files" }` (`files`: more for anatomy, still counted). The asks and each value compared (`sport === 'mtb'`) are
@@ -98,7 +98,7 @@ Quiet on success (one line per check); after the checks one `advice:` line per c
   real-looking value) fails with the file and the kind, never the value; so does a tracked `.env`. A made-up value in a test
   passes with `not a secret` in a comment on its line.
 - **settings** (when `.env.example` exists): every setting the code reads from the environment is listed there (commented out
-  is fine for an optional one), in any language the kit knows, and the keys of a `defineSettings({ ... })` call. Reads
+  is fine for an optional one), in any language Cairvio knows, and the keys of a `defineSettings({ ... })` call. Reads
   `settings.include` (default `src/**`); `settings.ignore` names any to leave out. A new server then knows every name it needs.
 - **versions**: every tool in `.tool-versions` pinned to an exact version (read by mise, asdf, GitHub's setup-node and Renovate);
   Node one major version in `.tool-versions`, the `Dockerfile` and `engines.node`, and `@types/node` never newer; every
@@ -167,7 +167,7 @@ Quiet on success (one line per check); after the checks one `advice:` line per c
   file under it; an entry that covers no file is said on the check's line in a prototype and fails the check in a pilot and in production): a change to a sensitive file (money, health, legal texts, personal data) passes
   only when `docs/company/SIGNOFFS.md` holds a row whose fingerprint matches those files as they are now. The owner writes it with
   `npm run signoff` in their own terminal after checking the change against its sources: it refuses input from a pipe, an agent
-  or CI, asks the checklist (`sensitive.checklist` replaces the kit's four questions) and a typed-back code, and agents are
+  or CI, asks the checklist (`sensitive.checklist` replaces Cairvio's four questions) and a typed-back code, and agents are
   denied the command and the files. Each row is signed with the signer's private key (encrypted with their passphrase, on their
   computer) and checked with the public keys in `docs/company/SIGNERS.md` as they are on main, the same on every computer and on
   CI; `npm run signoff -- --list` only reads (the entries, the sensitive files this change touches, whether it is signed); `npm run signoff -- --init` makes a person's key, `--add-signer` endorses another. Any later edit needs a new sign-off.
@@ -186,7 +186,7 @@ Quiet on success (one line per check); after the checks one `advice:` line per c
 - **your own checks** (`checks` in the config), after the tests, each a command that must pass:
   `{ "name": "e2e", "command": "npx playwright test", "when": ["src/web/**"], "all": true, "setup": "npx playwright install --with-deps chromium" }`.
   `when`: only when a changed file matches; `all`: only with `--all`; `setup`: run first, on GitHub only; `ship`: at every
-  gate:ship too, unless only docs, notes or tests changed. The kit sets
+  gate:ship too, unless only docs, notes or tests changed. Cairvio sets
   two per language: `unused` (dead code and libraries nothing uses) and `audit` (libraries with a known security problem).
 - **dependencies** (advice, when `docs/STACK.md` exists): a library a change adds to `package.json`, `Cargo.toml`, `pyproject.toml`
   or `go.mod` that `docs/STACK.md` does not name gets an `advice:` line.
@@ -221,7 +221,7 @@ Quiet on success (one line per check); after the checks one `advice:` line per c
 - **typecheck**: the config's `commands.typecheck`. Not run for a change of only docs and settings (`ignoreChanged`), which
   cannot break a type; with `--all`, at `/ship` in a pilot or in production, and on GitHub it always runs. A project
   with no types at all has none: the gate says `off`.
-- **test time** (advice, when `testSeconds` is set): the project's whole suite took longer than that (the kit's own tests, run after it on a kit update, are timed apart; a run beside another gate's tests is said, not compared). `npm run health` shows how much test
+- **test time** (advice, when `testSeconds` is set): the project's whole suite took longer than that (Cairvio's own tests, run after it on a kit update, are timed apart; a run beside another gate's tests is said, not compared). `npm run health` shows how much test
   code there is per line of code and the biggest test files.
 - **tests**: the import graph (read from the source text) gives every test that reaches a changed file,
   also through `tests/fakes.ts`. A test that reads a non-code file by name (`styles.css`) is picked too.
@@ -290,7 +290,7 @@ default is `"chain"`.
 (the test, everything it imports, the lockfile, the tsconfigs, the config and any changed file the import graph cannot follow) is
 skipped, and the tests line says how many. Not for the whole suite (`--all`, `--ship` in pilot and production) unless
 `"cache": "all"` in `workflow/levels.json` says so (the files still to run then go in batches of 300); never on GitHub;
-`--fresh` runs them anyway. Changing `workflow/levels.json`, a baseline, the names, a spec or `gate.json`/`rules.json` runs neither the whole suite nor the kit's
+`--fresh` runs them anyway. Changing `workflow/levels.json`, a baseline, the names, a spec or `gate.json`/`rules.json` runs neither the whole suite nor Cairvio's
 tests (`ignoreChanged`, and `KIT_SETTINGS` in `lib/testplan.mjs`). The record is `.git/workflow-tests-passed.json`, this checkout's own,
 kept file by file also after a failed run (the reporter names the failed files; `lib/testrun.mjs`), so a second attempt runs only
 what failed.
@@ -357,7 +357,7 @@ and writes one report in plain words: an issue labelled `security-report` (last 
   `npm run secops -- --enable` turns those and the alerts on).
 - **What needs a decision**: `/secops` in a session reads the report, says what each finding means, proposes the fix, and on a yes
   makes it a fix or a card. A finding that is safe by design gets `nosemgrep: <rule>` with the reason on the line before.
-- **Findings in the kit's own files** (`workflow/tools`, the kit's scripts and pipelines) are listed apart: they are fixed in the kit.
+- **Findings in Cairvio's own files** (`workflow/tools`, Cairvio's scripts and pipelines) are listed apart: they are fixed in Cairvio.
 - **By hand**: `npm run secops -- --scan` (Docker). The scanner versions live only in `SCANNERS` of `workflow/tools/secops.mjs`.
 - **What no scanner sees**: the certificate of each public address (`security.domains`, else the host of `deploy.url`), raised
   when it ends within 21 days or cannot be read (renewal is meant to be automatic, so that is a broken renewal); and the access

@@ -29,7 +29,7 @@ const calls = (log) => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').
 const writes = (log) => calls(log).filter((a) => /^(issue (create|edit|comment|close)|project (item-edit|item-add|item-archive|field-create)|label create|api)/.test(a.slice(0, 2).join(' ')));
 
 /**
- * `cairvio` on PATH is the kit under test, never the one installed on this computer (which may be another version, with other
+ * `cairvio` on PATH is Cairvio under test, never the one installed on this computer (which may be another version, with other
  * texts). Its home is an empty folder, so a command that sets up the computer (`cairvio computer`, `skill install --user`) can't
  * change the owner's own settings; only the stop points keep the real one, because they protect the files in it.
  */
@@ -102,7 +102,7 @@ const state = (dir) => ({
 /**
  * One scenario in a new throwaway project: { name, ok, problems, cost, said, result, whole, stop, dir }.
  * `agent`: the command that takes `-p <prompt>`; `deps`: install the packages the gate needs;
- * `kitRoot`: the kit that `cairvio` runs there (a copy with a text cut, for --bare and --without).
+ * `kitRoot`: Cairvio that `cairvio` runs there (a copy with a text cut, for --bare and --without).
  */
 export function runScenario(name, { agent = 'claude', deps = true, keep = false, scenario, prepare = null, kitRoot = kit } = {}) {
   const s = scenario;

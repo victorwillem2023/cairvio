@@ -172,3 +172,34 @@ test('the style check of a new app reads its code, and not the files Cairvio wri
   assert.deepEqual(includes.filter((x) => !x.startsWith('!')), ['src/**', 'tests/**', 'scripts/**']);
   assert.ok(includes.includes('!**/*.md'), 'the notes in a part\'s folder are written by Cairvio');
 });
+
+test('unrecorded game in production fails copies on brand-new duplicated tests', t => {
+  const { put, git, gate } = project(t, 'godot', { ...GODOT, 'player/old.gd': 'extends Node\n' });
+  put({ '.cairvio/levels.json': '{ "phase": "production" }\n' }); git('commit', '-qam', 'production');
+  git('checkout', '-q', 'main'); git('merge', '-q', 'work'); git('checkout', '-qb', 'next');
+  const dupTest = `import assert from 'node:assert/strict';
+import test from 'node:test';
+
+test('case one', () => {
+  const a = 1;
+  const b = 2;
+  const c = a + b;
+  const d = c * 2;
+  const e = d - 1;
+  assert.equal(e, 5);
+});
+
+test('case two', () => {
+  const a = 10;
+  const b = 20;
+  const c = a + b;
+  const d = c * 2;
+  const e = d - 1;
+  assert.equal(e, 59);
+});
+`;
+  put({ 'tests/dup.test.mjs': dupTest });
+  const r = gate();
+  assert.notEqual(r.status, 0, r.out);
+  assert.match(r.out, /^FAIL copies/m);
+});

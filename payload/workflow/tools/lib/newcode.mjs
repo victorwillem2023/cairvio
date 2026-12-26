@@ -3,7 +3,7 @@
 // (a file or function past its limit, a name off the style, a copy, a circle) stops, so a project never grows its first mess.
 // The owner's own line in levels.json ("size": "advise") wins. Read from git: what the files were where this change began.
 import { execFileSync } from 'node:child_process';
-import { deepFunctions, copiedFunctions, longFunctions } from './funclen.mjs';
+import { copiedFunctions, copiedTests, deepFunctions, longFunctions } from './funclen.mjs';
 import { buildGraph } from './graph.mjs';
 import { namingProblems } from './naming.mjs';
 import { byKind, measureOf } from './size.mjs';
@@ -97,8 +97,13 @@ export function heldBaseline(name, { baseline, before: { files, paths, renamed }
       return more('naming', found.map((n) => n.key).filter((key) => !placed(key) || (was.has(key) && !(key.startsWith('file|') && renamed.has(key.slice(5))))));
     }
     case 'copies': {
-      const was = copiedFunctions(only(config.copies.include ?? include ?? config.size.include), config.copies.minLines ?? 6);
-      return more('copies', [...found.filter((l) => l.includes(' ~ ')), ...partOf(found.filter((l) => !l.includes(' ~ ')), was, (l) => l.split(' = '))]);
+      const min = config.copies.minLines ?? 6;
+      const was = copiedFunctions(only(config.copies.include ?? include ?? config.size.include), min);
+      const wasTests = config.copies.tests ? copiedTests(only(config.copies.tests), min) : [];
+      return more('copies', [
+        ...partOf(found.filter((l) => l.includes(' ~ ')), wasTests, (l) => l.split(' ~ ')),
+        ...partOf(found.filter((l) => !l.includes(' ~ ')), was, (l) => l.split(' = ')),
+      ]);
     }
     default: {
       const was = importCycles(buildGraph(new Map([...files].filter(([f]) => isCode(f))), [], { aliases }).imports);

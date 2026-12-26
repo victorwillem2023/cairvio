@@ -7,18 +7,26 @@ import { join } from 'node:path';
 import { MAIN } from '../tools/lib/branch.mjs';
 import { archivePreCleanup, recordSessionDelivery } from '../tools/lib/history-finish.mjs';
 import { inMode } from '../tools/lib/standalone.mjs';
-import { dropSpecs, ensureShortcuts, folderOf, git, gitQuiet, looseFiles, main, PREFIX, stopServer } from './session-core.mjs';
+import { dropSpecs, ensureShortcuts, folderOf, git, gitQuiet, looseFiles, main, PREFIX, sameDir, stopServer } from './session-core.mjs';
 import { keepData } from './session-data.mjs';
 import { branchExists } from './session-extras.mjs';
 import { refuseOpenGame } from './session-game.mjs';
+import { isSafeTopic } from './session-paths.mjs';
 import { heldMessage, removeFolder } from './session-stop.mjs';
 
-/** Lists uncommitted files and unmerged commits that discarding `topic` would permanently delete. */
+/** Lists uncommitted files and unmerged commits (from both the topic branch and the worktree HEAD) that discarding would delete. */
 export function summarizeDiscard(topic, dir = folderOf(topic)) {
   const loose = existsSync(dir) ? looseFiles(dir) : [];
-  const unmerged = branchExists(topic)
-    ? gitQuiet(main, 'rev-list', '--oneline', `${MAIN}..${topic}`).split('\n').filter(Boolean)
-    : [];
+  const seen = new Map();
+  const collect = (cwd, range) => {
+    for (const line of gitQuiet(cwd, 'rev-list', '--oneline', range).split('\n').filter(Boolean)) {
+      const sha = line.split(' ')[0];
+      if (sha && !seen.has(sha)) seen.set(sha, line);
+    }
+  };
+  if (branchExists(topic)) collect(main, `${MAIN}..${topic}`);
+  if (existsSync(dir)) collect(dir, `${MAIN}..HEAD`);
+  const unmerged = [...seen.values()];
   return { dir, loose, unmerged, hasWork: loose.length > 0 || unmerged.length > 0 };
 }
 
@@ -50,8 +58,13 @@ function dropLogs(topic) {
  * and cleans up specs and logs. Refuses when uncommitted files or unmerged commits exist unless `yes` is true.
  */
 export function discard(topic, yes = false) {
-  if (!topic || topic === MAIN) throw new Error(`Cannot discard the main branch "${MAIN}".`);
+  if (!isSafeTopic(topic)) throw new Error(`Invalid session topic "${topic}": use a plain topic name without slashes, "..", or leading dashes.`);
+  const mainCheckedOut = gitQuiet(main, 'branch', '--show-current');
+  if (topic === MAIN || topic === 'main' || topic === 'master' || (mainCheckedOut && topic === mainCheckedOut)) {
+    throw new Error(`Cannot discard the main branch "${topic}".`);
+  }
   const dir = folderOf(topic);
+  if (sameDir(dir, main)) throw new Error(`Refusing to discard the main project folder (${main}).`);
   const hasDir = existsSync(dir);
   const hasBranch = branchExists(topic);
   if (!hasDir && !hasBranch) throw new Error(`${dir} is not there.`);

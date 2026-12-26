@@ -68,7 +68,13 @@ export function shouldIsolateData(project: string, folder?: string): boolean {
   try { return existsSync(from) && statSync(from).isDirectory(); } catch { return false; }
 }
 
-/** Finds the main repository folder when `folder` is a git worktree (`.git` is a file), or null for a main repo or non-git folder. */
+/** True when two filesystem paths refer to the same folder (normalized slashes, case-insensitive on Windows). */
+export function samePath(a: string, b: string): boolean {
+  const norm = (p: string) => { const r = resolve(p); return process.platform === 'win32' ? r.toLowerCase() : r; };
+  return norm(a) === norm(b);
+}
+
+/** Finds the main repository folder when `folder` is a git worktree (`.git` is a file under `.git/worktrees/`), or null for a main repo, submodule, or non-git folder. */
 export function mainRepoOfWorktree(folder: string): string | null {
   try {
     const dotGit = join(folder, '.git');
@@ -76,10 +82,12 @@ export function mainRepoOfWorktree(folder: string): string | null {
     const match = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'));
     if (!match) return null;
     const gitDir = resolve(folder, match[1]!.trim());
+    // A real git worktree always points inside `<commonGitDir>/worktrees/<name>` (never `<commonGitDir>/modules/<name>` for a submodule).
+    if (basename(dirname(gitDir)).toLowerCase() !== 'worktrees') return null;
     const commonFile = join(gitDir, 'commondir');
     const commonDir = existsSync(commonFile) ? resolve(gitDir, readFileSync(commonFile, 'utf8').trim()) : dirname(dirname(gitDir));
     const mainDir = dirname(commonDir);
-    return resolve(mainDir).toLowerCase() === resolve(folder).toLowerCase() ? null : mainDir;
+    return samePath(mainDir, folder) ? null : mainDir;
   } catch { return null; }
 }
 
@@ -93,7 +101,10 @@ export function preparePreviewData(folder: string): { env: Record<string, string
     const copyDir = mkdtempSync(join(tmpdir(), 'cairvio-preview-data-'));
     cpSync(from, copyDir, { recursive: true });
     let cleaned = false;
-    const cleanup = () => { if (cleaned) return; cleaned = true; try { rmSync(copyDir, { recursive: true, force: true }); } catch { /* system cleans temp */ } };
+    const cleanup = () => {
+      if (cleaned) return;
+      try { rmSync(copyDir, { recursive: true, force: true }); cleaned = !existsSync(copyDir); } catch { /* retry on exit */ }
+    };
     return { env: { [envName]: copyDir }, cleanup };
   } catch { return noop; }
 }

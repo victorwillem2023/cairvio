@@ -39,15 +39,16 @@ vi.mock('electron', () => ({
   }),
 }));
 
-import { cleanSessionCaches, discardSessionWorktree, inspectSessionDiscard, sessionCacheDirs } from '../src/engine/discard';
+import { cleanSessionCaches, discardSessionWorktree, inspectSessionDiscard, isWorktreeFolder, sessionCacheDirs } from '../src/engine/discard';
 import { serve, shouldIsolateData } from '../src/engine/live';
+import { dropVersion } from '../src/engine/otherway';
 import { practiceMaker, practiceThinker } from '../src/engine/practice-start';
 import { toFound, type Talked } from '../src/engine/quick';
 import { Served, type Work } from '../src/engine/served';
 import { Starts, type First } from '../src/engine/starting';
 import { Store } from '../src/engine/store';
 import { makeFolder, Workshop } from '../src/engine/workshop';
-import { preparePreviewData, worktreeBase } from '../src/engine/worktree-env';
+import { mainRepoOfWorktree, preparePreviewData, samePath, worktreeBase } from '../src/engine/worktree-env';
 import { handleDiscard } from '../src/main/discard';
 import { LiveApp, placeOf } from '../src/main/live';
 import type { SessionInfo } from '../src/shared/types';
@@ -108,6 +109,13 @@ describe('per-session Chromium partition isolation (live.ts)', () => {
     expect(partitionsSeen[0]).not.toBe(partitionsSeen[1]);
     live.close();
   });
+
+  it('samePath normalizes slashes and Windows drive/folder casing so main is never mistaken for a session worktree', () => {
+    const { dir } = makeProject();
+    expect(samePath(dir, dir.replace(/\\/g, '/'))).toBe(true);
+    if (process.platform === 'win32') expect(samePath(dir, dir.toUpperCase())).toBe(true);
+    expect(samePath(dir, join(dir, 'sub'))).toBe(false);
+  });
 });
 
 describe('rejected QuickVersion worktree auto-cleanup', () => {
@@ -149,7 +157,7 @@ describe('rejected QuickVersion worktree auto-cleanup', () => {
 });
 
 describe('default data isolation for session previews', () => {
-  it('passes --copy-data in engine/live.ts when main/data exists and DATA_DIR is not explicitly set in session.env', async () => {
+  it('engine/live.ts delegates default data isolation to session-live.mjs without forcing --copy-data (preserving .env DATA_DIR and idle --rest)', async () => {
     const { dir } = makeProject();
     const program = join(temp(), 'stub.mjs');
     writeFileSync(program, 'console.error(process.argv.slice(2).join(" ")); process.exit(1);');
@@ -160,12 +168,12 @@ describe('default data isolation for session previews', () => {
     mkdirSync(join(dir, 'data'), { recursive: true });
     writeFileSync(join(dir, 'data', 'db.json'), '{"seed":1}');
     expect(shouldIsolateData(dir)).toBe(true);
-    expect(await serve(dir, 'feat', program)).toEqual({ why: 'session --serve feat --no-ui-loop --copy-data' });
+    // serve() does not force explicit --copy-data so session-live.mjs auto-copies without setting dev.apart or overriding session .env
+    expect(await serve(dir, 'feat', program)).toEqual({ why: 'session --serve feat --no-ui-loop' });
 
-    // Explicit DATA_DIR in session.env disables auto-copy
+    // Explicit DATA_DIR in session.env disables shouldIsolateData
     writeFileSync(join(dir, 'cairvio.json'), JSON.stringify({ session: { env: { DATA_DIR: '{main}/data' } } }));
     expect(shouldIsolateData(dir)).toBe(false);
-    expect(await serve(dir, 'feat', program)).toEqual({ why: 'session --serve feat --no-ui-loop' });
   });
 
   it('Workshop isolates DATA_DIR into a temp copy for worktree previews and cleans it up on stop', async () => {
@@ -251,6 +259,56 @@ describe('per-session cache cleanup, Electron discard IPC, and Served quit clean
     // Direct helper check on missing worktree is a safe no-op
     expect((await inspectSessionDiscard(dir, folder, topic)).hasChanges).toBe(false);
     await discardSessionWorktree(dir, folder, topic);
+  });
+
+  it('rejects foreign-repo worktrees and git submodules in isWorktreeFolder, discardSessionWorktree, and dropVersion', async () => {
+    const projA = makeProject();
+    const projB = makeProject();
+    const foreignWt = await makeFolder(projB.dir, 'bbbb1111');
+    writeFileSync(join(foreignWt.folder, 'important.txt'), 'do not delete');
+
+    // Foreign worktree belongs to projB, NOT projA
+    expect(isWorktreeFolder(projB.dir, foreignWt.folder)).toBe(true);
+    expect(isWorktreeFolder(projA.dir, foreignWt.folder)).toBe(false);
+
+    // Passing projB's worktree to projA's discard/drop MUST leave it completely untouched
+    await discardSessionWorktree(projA.dir, foreignWt.folder, foreignWt.topic);
+    await dropVersion(projA.dir, foreignWt);
+    expect(existsSync(join(foreignWt.folder, 'important.txt'))).toBe(true);
+    expect(git(projB.dir, 'branch', '--list', foreignWt.topic)).toBeTruthy();
+
+    // A git submodule (.git file pointing into .git/modules/sub) is never mistaken for a worktree
+    const subDir = join(projA.dir, 'sub');
+    mkdirSync(join(projA.dir, '.git', 'modules', 'sub'), { recursive: true });
+    mkdirSync(subDir, { recursive: true });
+    writeFileSync(join(subDir, '.git'), 'gitdir: ../.git/modules/sub\n');
+    expect(mainRepoOfWorktree(subDir)).toBeNull();
+    expect(isWorktreeFolder(projA.dir, subDir)).toBe(false);
+  });
+
+  it('filters staged rename entries cleanly in inspectSessionDiscard and keeps shared non-beside topic worktrees on discard', async () => {
+    const { dir } = makeProject();
+    const { folder, topic } = await makeFolder(dir, 'cafe0002');
+    git(folder, 'mv', 'index.js', 'renamed.js');
+    const look = await inspectSessionDiscard(dir, folder, topic);
+    expect(look.loose).toEqual(['renamed.js']);
+
+    // Two non-beside sessions sharing the same topic: discarding one must keep the worktree for the other
+    const data = temp(), tmp = temp(), store = new Store(join(data, 'cairvio.json'));
+    store.addProject(dir);
+    store.addSession({ id: 's-one', project: dir, title: 'One', state: 'quiet', stages: [], updated: 1, closed: 1 });
+    store.addSession({ id: 's-two', project: dir, title: 'Two', state: 'quiet', stages: [], updated: 2 });
+    const handlers = new Map<string, (...a: unknown[]) => unknown>();
+    handleDiscard((name, run) => { handlers.set(name, run as never); }, {
+      sessions: () => store.sessions,
+      topicOf: () => topic,
+      stop: async () => undefined,
+      remove: (id) => store.removeSession(id),
+      data, temp: tmp,
+    });
+    const discard = handlers.get('discard') as (id: string, sure?: boolean) => Promise<{ discarded: boolean }>;
+    expect(await discard('s-one', true)).toEqual({ discarded: true });
+    expect(existsSync(folder)).toBe(true);
   });
 
   it('Served.stopAll stops listening dev servers on quit while skipping sessions marked keepRunning', async () => {

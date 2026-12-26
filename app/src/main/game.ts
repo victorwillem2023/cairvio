@@ -9,6 +9,7 @@ import { ring, Tape } from '../engine/tape';
 import { theirs } from '../engine/trying';
 import { clock, KINDS, type Feel, type Found, type GameNow, type Whose } from '../shared/game';
 import type { Inside } from '../shared/types';
+import { samePath } from '../engine/worktree-env';
 import type { LiveApp, PointedAt } from './live';
 import { handlePlayers, type PlayersNeed } from './players';
 import { LOADING } from './shoot';
@@ -303,7 +304,7 @@ export function handleGame(handle: Handle, w: With) {
       // only when the window still shows this game: the person can have gone somewhere else
       if (w.live(session) === live && page && live.web === page) {
         // what doesn't answer now still gets its page back: the tester's own would stand still for good
-        if (!(await w.reopen(session, was).catch(() => false)) && live.web === page) void live.open(was, w.project(session), w.notes(session));
+        if (!(await w.reopen(session, was).catch(() => false)) && live.web === page) void live.open(was, w.project(session), w.notes(session), false, await w.folder(session).then((f) => (f && !samePath(f, w.project(session)) ? session : undefined), () => undefined));
         for (let i = 0; i < 60 && live.web?.isLoadingMainFrame(); i++) await wait(50); await isIt(session).catch(() => false);
       }
       news();

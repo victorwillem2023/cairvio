@@ -1,8 +1,8 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { cp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { git } from './changes';
+import { git, mainOf } from './changes';
 import { isWorktreeFolder, unlinkWorktreeModules } from './discard';
 import { saveVersion } from './quick';
 import type { MadeWith, QuickVersion } from '../shared/types';
@@ -50,12 +50,17 @@ export async function dropVersion(project: string, { folder, topic }: { folder: 
     await git(project, ['worktree', 'remove', '--force', folder]).catch(() => undefined);
     if (existsSync(folder) && isWorktreeFolder(project, folder)) {
       unlinkWorktreeModules(folder);
-      rmSync(folder, { recursive: true, force: true });
+      if (!lstatSync(join(folder, 'node_modules'), { throwIfNoEntry: false })?.isSymbolicLink()) {
+        rmSync(folder, { recursive: true, force: true });
+      }
     }
     await git(project, ['worktree', 'prune']).catch(() => undefined);
   }
-  if (topic && topic !== 'main' && topic !== 'master') {
-    await git(project, ['branch', '-D', topic]).catch(() => undefined);
+  if (topic) {
+    const main = (await mainOf(project).catch(() => 'main')).replace(/^refs\/(?:heads|remotes\/origin)\//, '');
+    if (topic !== main && topic !== 'main' && topic !== 'master') {
+      await git(project, ['branch', '-D', topic]).catch(() => undefined);
+    }
   }
 }
 

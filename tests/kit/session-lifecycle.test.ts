@@ -127,6 +127,33 @@ describe('session lifecycle, discard, isolation, and managed worktrees', () => {
     assert.equal(git(r.main, 'branch', '--list', 'empty-one'), '');
   });
 
+  it('--discard rejects path traversal, invalid topics, main/master, checked-out main branch, and detects detached-HEAD commits', () => {
+    const r = makeLocalRepo();
+    const bystander = join(r.root, 'bystander');
+    mkdirSync(bystander, { recursive: true });
+    writeFileSync(join(bystander, 'precious.txt'), 'keep\n');
+    for (const bad of ['../app', '../bystander', 'a/b', 'a\\b', '-flag', 'master', 'main']) {
+      const res = run(r, '--discard', bad, '--yes');
+      assert.equal(res.ok, false, `expected refusal for topic "${bad}"`);
+    }
+    assert.equal(readFileSync(join(r.main, 'a.txt'), 'utf8'), 'one\n', 'main repo untouched');
+    assert.equal(readFileSync(join(bystander, 'precious.txt'), 'utf8'), 'keep\n', 'sibling dir untouched');
+
+    // Detached HEAD with an unmerged commit inside a session worktree must be caught without --yes
+    assert.ok(run(r, 'detached').ok);
+    const dir = r.wt('detached');
+    git(dir, 'checkout', '--detach', 'HEAD');
+    writeFileSync(join(dir, 'orphan.txt'), 'work\n');
+    git(dir, 'add', 'orphan.txt');
+    git(dir, 'commit', '-q', '-m', 'detached unmerged commit');
+    const denied = run(r, '--discard', 'detached');
+    assert.equal(denied.ok, false, 'detached unmerged commit must refuse without --yes');
+    assert.match(denied.out, /1 unmerged commit/i);
+    assert.ok(existsSync(dir), 'detached worktree stays intact without --yes');
+    assert.ok(run(r, '--discard', 'detached', '--yes').ok);
+    assert.equal(existsSync(dir), false);
+  });
+
   it('detects diverging package-lock.json on a junctioned node_modules and breaks the junction safely without touching main', () => {
     const r = makeLocalRepo();
     const created = run(r, 'deps');
@@ -179,7 +206,7 @@ describe('session lifecycle, discard, isolation, and managed worktrees', () => {
     writeFileSync(join(dir, 'server.cjs'), `const fs=require('fs');fs.writeFileSync(${JSON.stringify(pidFile)},String(process.pid));require('http').createServer((q,s)=>s.end(process.env.DATA_DIR||'none')).listen(Number(process.env.PORT),'127.0.0.1');`);
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: { dev: 'node server.cjs' } }));
 
-    // --serve WITHOUT explicit --copy-data automatically isolates data
+    // --serve WITHOUT explicit --copy-data automatically isolates data AND does not write dev.apart (so idle --rest works)
     const served = run(r, '--serve', 'preview', '--no-ui-loop');
     assert.ok(served.ok, served.out);
     const dataDir = await (await fetch(`http://127.0.0.1:${port}`)).text();
@@ -190,11 +217,29 @@ describe('session lifecycle, discard, isolation, and managed worktrees', () => {
     // Auto-isolated server can be rested cleanly (when OS permits process enumeration) and cleans up temp copy
     const rested = run(r, '--rest', 'preview');
     if (rested.ok) {
+      assert.doesNotMatch(rested.out, /Left running: it was started with/);
       assert.match(rested.out, /The dev server of preview rests/);
       assert.equal(existsSync(dataDir), false, 'temp data copy removed on --rest');
     } else {
       assert.match(rested.out, /Get-CimInstance|powershell/i, rested.out);
     }
+
+    // Explicit DATA_DIR in session .env (even when not in session.env config) disables auto-copy
+    const rDotEnv = makeLocalRepo();
+    mkdirSync(join(rDotEnv.main, 'data'), { recursive: true });
+    writeFileSync(join(rDotEnv.main, 'data', 'items.json'), '["seed"]');
+    assert.ok(run(rDotEnv, 'dotenv-data').ok);
+    const dirDot = rDotEnv.wt('dotenv-data');
+    const portDot = await pickPort();
+    writeFileSync(join(dirDot, '.env'), `${readFileSync(join(dirDot, '.env'), 'utf8').replace(/^PORT=\d+\s*$/m, `PORT=${portDot}`)}\nDATA_DIR=${join(rDotEnv.root, 'custom-data')}\n`);
+    const pidFileDot = join(rDotEnv.root, 'srv-dot.pid');
+    pids.push(pidFileDot);
+    writeFileSync(join(dirDot, 'server.cjs'), `const fs=require('fs');fs.writeFileSync(${JSON.stringify(pidFileDot)},String(process.pid));require('http').createServer((q,s)=>s.end(process.env.DATA_DIR||'none')).listen(Number(process.env.PORT),'127.0.0.1');`);
+    writeFileSync(join(dirDot, 'package.json'), JSON.stringify({ scripts: { dev: 'node server.cjs' } }));
+    const servedDot = run(rDotEnv, '--serve', 'dotenv-data', '--no-ui-loop');
+    assert.ok(servedDot.ok, servedDot.out);
+    assert.doesNotMatch(servedDot.out, /data: +a copy of/i, 'explicit DATA_DIR in session .env disables auto-copy');
+    assert.equal(await (await fetch(`http://127.0.0.1:${portDot}`)).text(), 'none');
 
     // Explicit DATA_DIR in session.env disables auto-copy
     const rExplicit = makeLocalRepo({ env: { DATA_DIR: '{main}/data' } });

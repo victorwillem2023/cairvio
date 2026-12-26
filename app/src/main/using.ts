@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { theirs } from '../engine/trying';
 import { BOUNDARY, goesAround, ownErrors, report, USE_HINT } from '../engine/using';
 import { wayOf } from '../engine/workshop';
+import { samePath } from '../engine/worktree-env';
 import type { SessionInfo } from '../shared/types';
 import { isSecret, markUsed, useFault, useSays, type Used, type UseStep } from '../shared/using';
 import { Bridge } from './bridge';
@@ -133,7 +134,7 @@ export function handleUsing(handle: Handle, w: With) {
       // only the start and the page the person has open are asked of the server: any other address could do something by being opened
       const bare = (u: string) => u.replace(/#.*$/, ''), home = new URL('/', url).href, asks = now && bare(now.now.url) === bare(start.href) || bare(start.href) === home;
       const dir = await w.folder(id).catch(() => info.project);
-      copy = await Copy.begin({ url, page: open && new URL(open.now.url).origin === new URL(url).origin ? open.now.url : asks ? start.href : home, ...(asks || open ? {} : { to: pathOf(start.href) }), place: placeOf(info.project, dir !== info.project ? info.id : undefined), size: SIZE[a.screen ?? 'browser'], game: await w.isGame(dir).catch(() => false), ...(open ? { theirs: { page: open.page, shot: open.now.shot } } : {}) }, signal);
+      copy = await Copy.begin({ url, page: open && new URL(open.now.url).origin === new URL(url).origin ? open.now.url : asks ? start.href : home, ...(asks || open ? {} : { to: pathOf(start.href) }), place: placeOf(info.project, !samePath(dir, info.project) ? info.id : undefined), size: SIZE[a.screen ?? 'browser'], game: await w.isGame(dir).catch(() => false), ...(open ? { theirs: { page: open.page, shot: open.now.shot } } : {}) }, signal);
       if (left.get(id) !== gone) { copy.close(); throw Error('The work was closed meanwhile.'); }
       if (open) began.set(copy, { page: pathOf(open.now.url), size: copy.size });
       copies.set(id, { copy });

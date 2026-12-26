@@ -46,11 +46,10 @@ export const listens = (url: string) => new Promise<boolean>((done) => {
   for (const on of ['connect', 'error', 'timeout'] as const) line.once(on, () => { line.destroy(); done(on === 'connect'); });
 });
 
-/** Starts the session's app the way Cairvio does, so `--finish` stops it again. Its last words when it didn't work. */
+/** Starts the session's app the way Cairvio does (auto-isolating `main/data` by default when `DATA_DIR` is not set in `session.env` or `.env`), so `--rest` and `--finish` stop it cleanly. */
 export function serve(project: string, topic: string, program: string): Promise<{ url: string } | { why: string }> {
-  const args = [program, 'session', '--serve', topic, '--no-ui-loop', ...(shouldIsolateData(project) ? ['--copy-data'] : [])];
   return new Promise((done) => {
-    runNode(args, { cwd: project, timeout: 120_000, maxBuffer: 8 << 20 }, (_e, stdout, stderr) => {
+    runNode([program, 'session', '--serve', topic, '--no-ui-loop'], { cwd: project, timeout: 120_000, maxBuffer: 8 << 20 }, (_e, stdout, stderr) => {
       const url = servedAt(stdout ?? '');
       done(url ? { url } : { why: `${stderr}\n${stdout}`.trim().split('\n').slice(-12).join('\n') || 'It gave no reason.' });
     });

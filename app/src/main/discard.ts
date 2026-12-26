@@ -1,7 +1,7 @@
-import { resolve } from 'node:path';
 import type { App } from 'electron';
 import { cleanSessionCaches, discardSessionWorktree, inspectSessionDiscard } from '../engine/discard';
 import type { Served } from '../engine/served';
+import { samePath } from '../engine/worktree-env';
 import type { DiscardResult, SessionInfo } from '../shared/types';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
@@ -15,8 +15,6 @@ interface DiscardDeps {
   temp: string;
 }
 
-const samePath = (a: string, b: string) => resolve(a).toLowerCase() === resolve(b).toLowerCase();
-
 /** Registers the `discard` IPC handler: inspects changes, requires confirmation when dirty/unmerged, then cleans up cleanly. */
 export function handleDiscard(handle: Handle, w: DiscardDeps): void {
   handle('discard', async (id: string, sure?: boolean): Promise<DiscardResult> => {
@@ -26,9 +24,13 @@ export function handleDiscard(handle: Handle, w: DiscardDeps): void {
     const look = await inspectSessionDiscard(info.project, info.beside?.folder, topic);
     if (look.hasChanges && sure !== true) return { discarded: false, ...look };
     await w.stop(id, info, look.topic);
-    const shared = look.folder
-      ? w.sessions().some((s) => s.id !== id && s.beside?.folder && samePath(s.beside.folder, look.folder!))
-      : false;
+    const shared = w.sessions().some((s) => {
+      if (s.id === id) return false;
+      if (look.folder && s.beside?.folder && samePath(s.beside.folder, look.folder)) return true;
+      if (!look.topic || !samePath(s.project, info.project)) return false;
+      const otherTopic = s.beside?.topic ?? w.topicOf(s) ?? s.changes?.at(-1)?.topic;
+      return otherTopic === look.topic;
+    });
     if (!shared) await discardSessionWorktree(info.project, look.folder, look.topic);
     await cleanSessionCaches(id, { data: w.data, temp: w.temp });
     w.remove(id);

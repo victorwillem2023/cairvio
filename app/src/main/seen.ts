@@ -10,6 +10,7 @@ import { lookOf, newIn, SAME, startsQuietly, type Look, type Shown } from '../en
 import type { Tools } from '../engine/session';
 import { mayOpen, mayVisit } from '../engine/using';
 import { here, standsStill, wayOf, type Workshop } from '../engine/workshop';
+import { samePath } from '../engine/worktree-env';
 import type { Seen, SessionInfo } from '../shared/types';
 import type { LiveApp } from './live';
 import { canLook } from './using';
@@ -157,7 +158,7 @@ export function handleSeen(w: With) {
         await w.waking(info.id);
         const url = await address(info, topic, n.folder, handed, false);
         if (!url) return;
-        const shot = await take(info, url, AbortSignal.timeout(12_000), [], n.folder !== info.project ? info.id : undefined);
+        const shot = await take(info, url, AbortSignal.timeout(12_000), [], !samePath(n.folder, info.project) ? info.id : undefined);
         // the agent was faster
         if (!shot || (await now(info, topic))?.look.key !== n.look.key) return;
         starts.set(`${info.id} ${shot.name}`, shot.same && shot.last ? shot.last : await keep(info, [shot.got.shot!]));
@@ -178,7 +179,7 @@ export function handleSeen(w: With) {
         const url = await address(info, topic, n.folder, handed, is === 'yes');
         const key = keyOf(info, n.folder), ours = url === w.shop.url(key);
         if (!url || late.aborted || !(await current(info, n.folder, n.look.served)) || late.aborted) return null;
-        return take(info, (ours && w.shop.url(key)) || url, late, known, n.folder !== info.project ? info.id : undefined);
+        return take(info, (ours && w.shop.url(key)) || url, late, known, !samePath(n.folder, info.project) ? info.id : undefined);
       };
       const shot = await Promise.race([look(), new Promise<null>((r) => { if (late.aborted) r(null); late.addEventListener('abort', () => r(null)); })]);
       if (stop.aborted) return null;

@@ -1,10 +1,11 @@
-import { existsSync, lstatSync, rmdirSync, unlinkSync } from 'node:fs';
+import { existsSync, lstatSync, realpathSync, rmdirSync, unlinkSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import type { DiscardLook } from '../shared/types';
 import { folderOf, git, mainOf } from './changes';
 import { POINTED_FOLDER } from './pointed';
 import { takeData } from './quick';
+import { mainRepoOfWorktree, samePath } from './worktree-env';
 
 const SAFE_ID = /^[\w-]+$/;
 
@@ -29,11 +30,15 @@ export function unlinkWorktreeModules(folder: string): void {
   } catch { /* no node_modules entry */ }
 }
 
-/** True when `folder` is a distinct git worktree of `project` (never the main project folder itself). */
+const sameReal = (a: string, b: string) => {
+  try { return samePath(realpathSync(a), realpathSync(b)); } catch { return samePath(a, b); }
+};
+
+/** True when `folder` is a distinct git worktree owned by `project` (never the main repo, a submodule, or another project's worktree). */
 export function isWorktreeFolder(project: string, folder: string | null | undefined): folder is string {
-  if (!folder || !existsSync(folder)) return false;
-  if (resolve(folder).toLowerCase() === resolve(project).toLowerCase()) return false;
-  try { return lstatSync(join(folder, '.git')).isFile(); } catch { return false; }
+  if (!folder || !existsSync(folder) || sameReal(folder, project)) return false;
+  const owner = mainRepoOfWorktree(folder);
+  return owner !== null && sameReal(owner, project);
 }
 
 /** Inspects a session's worktree and branch to report uncommitted files and unmerged commits before discarding. */
@@ -44,7 +49,7 @@ export async function inspectSessionDiscard(project: string, folderHint: string 
   let loose: string[] = [];
   if (folder) {
     const raw = await git(folder, ['status', '--porcelain', '-z']).catch(() => '');
-    loose = raw.split('\0').filter((l) => l.length > 3 && !/^\?\? node_modules\/?$/.test(l)).map((l) => l.slice(3));
+    loose = raw.split('\0').filter((l) => l.length > 3 && /^[ MADRCU?!]{2} /.test(l) && !/^\?\? node_modules\/?$/.test(l)).map((l) => l.slice(3));
   }
   let unmerged: string[] = [];
   if (topic) {

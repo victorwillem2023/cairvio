@@ -22,8 +22,16 @@ export function worktreeRootOf(ctx) {
   return resolve(ctx.main, expanded);
 }
 
+/** Validates that a session topic is a single safe path segment (no traversal, slashes, leading dash, or control characters). */
+export function isSafeTopic(topic) {
+  if (typeof topic !== 'string' || !topic) return false;
+  if (/^[-.]/.test(topic) || topic.includes('..')) return false;
+  return !/[/\\\x00-\x1f\x7f\s]/.test(topic);
+}
+
 /** Where a new worktree for `topic` goes when git does not list one yet; preserves any existing sibling folder on disk. */
 export function worktreeTargetOf(topic, ctx) {
+  if (!isSafeTopic(topic)) throw new Error(`Invalid session topic "${topic}".`);
   const sibling = join(dirname(ctx.main), `${ctx.PREFIX}-${topic}`);
   const root = worktreeRootOf(ctx);
   if (!root || existsSync(sibling)) return sibling;

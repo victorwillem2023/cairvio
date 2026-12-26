@@ -121,7 +121,7 @@ export async function serve(topic, { lan = false, copyData: withCopy = false, no
   // asked again a few seconds later before "runs": a server that answers once and is gone (stopped by another session's finish,
   // crashed after start) is not said to run
   const stillAnswers = async () => { await new Promise((r) => setTimeout(r, Number(process.env.WORKFLOW_SERVE_RECHECK_MS ?? 3000))); return answers(); };
-  const special = lan || withCopy;
+  const special = lan || withCopy || (noCopyData && existsSync(dataCopyOf(dir)));
   // asked to run another way than a server that is up may run: that one is stopped first
   if (special) stopServer(dir);
   else if (await answers() && await stillAnswers()) {
@@ -150,7 +150,7 @@ export async function serve(topic, { lan = false, copyData: withCopy = false, no
   // lib/hidden.mjs: a plain detached start opened a console window on Windows for the server and for each of its restarts
   const pid = startHidden('npm', ['run', 'dev'], { cwd: dir, log, shell: process.platform === 'win32', env: folderEnv(dir, { PORT: port, ...extra }) });
   if (pid) writeFileSync(pidFileOf(dir), String(pid));
-  if (special) writeFileSync(apartFileOf(dir), ''); else rmSync(apartFileOf(dir), { force: true });
+  if (lan || withCopy) writeFileSync(apartFileOf(dir), ''); else rmSync(apartFileOf(dir), { force: true });
   const lastLines = () => readFileSync(log, 'utf8').trim().split('\n').slice(-15).join('\n') || '(the server printed nothing)';
   for (let i = 0; i < 120; i++) {
     if (await answers()) {

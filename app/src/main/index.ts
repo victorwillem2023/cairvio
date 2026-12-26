@@ -1431,7 +1431,7 @@ async function openApp(id: string, nth: number, page: string | null, started?: s
   }
   if (at && still()) {
     if (page && at !== page && (found.other || found.unknown)) at = pageOn(at, page);
-    const ownSession = folder !== project ? id : undefined;
+    const ownSession = samePlace(resolve(folder)) !== samePlace(resolve(project)) ? id : undefined;
     const kept = live!.shows(at, join(notes, id), ownSession) && openedIn === folder && await live!.page!.takesIn();
     if (!still()) return { ok: false, start: false };
     surely = sure;
@@ -1576,8 +1576,8 @@ function tryQuietly(s: Session) {
       // asked for each test, because an app that was started for this stops by itself after a while
       const stopped = new Promise<null>((r) => { if (signal.aborted) r(null); signal.addEventListener('abort', () => r(null), { once: true }); });
       const fresh = () => Promise.race([running(), stopped]);
-      const url = await fresh();
-      const how = (clean: boolean): Doer => async (test, h) => (url ? tryUnseen(s.info.project, url, test, clean, { ...h, start: startOf(url, test.page) }) : { state: 'stuck', steps: 0, why: 'Your app didn’t answer.', silent: true });
+      const url = await fresh(), own = samePlace(resolve(await folderOfApp(s).catch(() => s.info.project))) !== samePlace(resolve(s.info.project)) ? s.info.id : undefined;
+      const how = (clean: boolean): Doer => async (test, h) => (url ? tryUnseen(s.info.project, url, test, clean, { ...h, start: startOf(url, test.page) }, own) : { state: 'stuck', steps: 0, why: 'Your app didn’t answer.', silent: true });
       // Clean first, so it goes the same each time and leaves nothing behind in the person's own app. One that asks who you are stops at its first step: a test that only
       // looks is then done as the person, and any other waits for their press.
       return { first: how(true), again: async (run, go) => (run.state !== 'good' && onlyLooks(asked) && await fresh() ? go(how(false)) : null), counts: (_clean, own) => own, skip: (run) => saysNothing(asked, run) };

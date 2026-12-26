@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { asksForPulls, goesOn, pullFrom, readMerge, readPull, wayOf, whyLost, type Seen } from '../src/engine/pulls';
+import { applyLine, empty, type Running } from '../src/engine/timeline';
 import { FIX_PULL } from '../src/engine/pulling';
 import { isPointed, POINTED_FOLDER, withoutPointed, withPull } from '../src/engine/pointed';
 import { Session, type Tools } from '../src/engine/session';
@@ -267,5 +268,19 @@ describe('a merge request on GitLab', () => {
     };
     expect((await readMerge(ask, folder(), withPort, false)).state).toBe('ready');
     expect(seenHostname).toBe('gitlab.studio.be');
+  });
+  it('detects a merge request opened on an internal http:// self-hosted GitLab', () => {
+    const url = 'http://gitlab.local/games/hopper/-/merge_requests/7';
+    const running: Running = new Map();
+    let t = empty();
+    t = applyLine(t, {
+      type: 'assistant', parent_tool_use_id: null,
+      message: { content: [{ type: 'tool_use', id: 'u1', name: 'Bash', input: { command: 'cairvio session --finish fix' } }] },
+    }, running);
+    t = applyLine(t, {
+      type: 'user', parent_tool_use_id: null,
+      message: { content: [{ type: 'tool_result', tool_use_id: 'u1', content: `Merge request: ${url}\nGitLab runs the checks on it.` }] },
+    }, running);
+    expect(t.pull?.url).toBe(url);
   });
 });

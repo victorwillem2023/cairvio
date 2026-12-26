@@ -10,10 +10,13 @@ export function becameGame({ projectRoot: root, worktreeRoot }) {
   const doc = JSON.parse(readFileSync(join(root, 'cairvio.json'), 'utf8'));
   const game = doc.language === 'typescript' && onlyCommands(root) ? engineIn(root) : null;
   if (!game) return null;
-  const { test, testFiles, ...commands } = doc.commands ?? {}, own = test && (test !== 'npm test' || js.runsTests(js.readJsProject(root).scripts?.test)) ? test : null;
+  const scripts = js.readJsProject(root).scripts ?? {};
+  const { test, testFiles, typecheck, ...commands } = doc.commands ?? {};
+  const own = test && (test !== 'npm test' || js.runsTests(scripts.test)) ? test : null;
+  const ownTypecheck = typecheck && (typecheck !== 'npm run typecheck' || Boolean(scripts.typecheck)) ? typecheck : null;
   const setup = engineSetup(root, game, own), { tests, ...rest } = doc;
   const next = {
-    ...rest, language: game.engine, commands: { ...commands, ...setup.commands, ...(own && testFiles ? { testFiles } : {}) },
+    ...rest, language: game.engine, commands: { ...commands, ...(ownTypecheck ? { typecheck: ownTypecheck } : {}), ...setup.commands, ...(own && testFiles ? { testFiles } : {}) },
     roots: [...new Set([...setup.roots, ...(doc.roots ?? []).filter((r) => existsSync(join(root, r)))])], ...(own && tests ? { tests } : {}),
   };
   const at = (path) => join(relative(worktreeRoot, root), path).replaceAll('\\', '/');

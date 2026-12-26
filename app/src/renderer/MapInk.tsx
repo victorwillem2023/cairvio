@@ -7,6 +7,7 @@ import { boxOf } from '../shared/maproom';
 import type { Piece } from '../shared/rounds';
 import { drawsItself } from './hands';
 import { Icon } from './Icon';
+import { DrawnRow } from './DrawnRow';
 import { MarkMenu, useFresh } from './MarkMenu';
 import { Into } from './slots';
 import { useLit } from './lights';
@@ -174,6 +175,7 @@ function InkBox({ map, m, name, at, onAsk, onKeep, onClose }: { map: PartMapNow;
         </div>}
         {m.made && looked.of.has(m.made) && <p className="green">“{name(m.made)}” came out of this.</p>}
         {(m.line || m.ring || m.on.length === 2) && !m.said.length && <InkColours m={m} onPick={(to) => void change({ lay: { ...m, ...to } })} />}
+        {m.line && <DrawnRow map={map} m={m} />}
         {busy && <p className="soft"><span className="spin" />{helperName(busy.by, game, team)} {busy.runs ? 'reads and answers' : 'comes here next'}</p>}
         {failed && !busy && <p className="amber" role="alert">{failed}</p>}
         <div ref={end} />

@@ -30,6 +30,8 @@ export interface MapMark {
   no: string[];
   /** The part that came out of it. */
   made?: string;
+  /** The made thing this is the drawing of, once it was saved or used somewhere else. */
+  of?: string;
 }
 export type NewMark = Pick<MapMark, 'on' | 'layer' | 'at' | 'near' | 'line' | 'ring' | 'whole' | 'name' | 'hue' | 'parts'>;
 export interface Busy { by: Helper; /** Missing: it waits until another one is done. */ runs?: true }
@@ -81,7 +83,7 @@ export function markOf(points: { x: number; y: number }[], cards: Lying[], layer
 export function markSays(m: MapMark, name: (key: string) => string | undefined): string {
   const all = m.on.flatMap((k) => name(k) ?? []), list = all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)!}` : all[0] ?? '';
   if (m.whole) return 'The whole map';
-  if (!all.length) { const near = m.near.flatMap((k) => name(k) ?? []); return `An empty spot${near[0] ? ` near ${near[0]}` : ''}`; }
+  if (!all.length) { const near = m.near.flatMap((k) => name(k) ?? []); return `${m.line && m.name ? `The ${m.name}` : 'An empty spot'}${near[0] ? ` near ${near[0]}` : ''}`; }
   return m.on.length === 2 && all.length === 2 && !m.line ? `From ${all[0]!} to ${all[1]!}` : list;
 }
 /** The marks on one layer. One whose parts are all gone from the project says nothing anymore, and comes back with them. */

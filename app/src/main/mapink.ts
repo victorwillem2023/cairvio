@@ -22,8 +22,8 @@ function markOf(v: unknown): MapMark | null {
   if (!isObject(v)) return null;
   const at = Array.isArray(v.at) && v.at.length === 2 && v.at.every((n) => typeof n === 'number' && Math.abs(n) < 1e6) ? [Math.round(v.at[0] as number), Math.round(v.at[1] as number)] as [number, number] : null;
   if (!at) return null;
-  const line = lineOf({ line: v.line })?.line, offer = offerOf(v.offer), made = text(v.made, 60), name = text(v.name, 60), parts = partsIn(v.parts, (line?.length ?? 0) / 2);
-  return { id: text(v.id, 60) || randomUUID(), ...(isHelper(v.by) ? { by: v.by } : {}), on: texts(v.on, 60), layer: text(v.layer, 60), at, near: texts(v.near, 4), ...(line ? { line } : {}), ...(name ? { name } : {}), ...(isHue(v.hue) ? { hue: v.hue } : {}), ...(parts.length ? { parts } : {}), ...(v.ring === true ? { ring: true as const } : {}), ...(v.whole === true ? { whole: true as const } : {}), said: (Array.isArray(v.said) ? v.said : []).flatMap(wordOf).slice(-40), ...(offer ? { offer } : {}), no: texts(v.no, 20), ...(made ? { made } : {}) };
+  const line = lineOf({ line: v.line })?.line, offer = offerOf(v.offer), made = text(v.made, 60), name = text(v.name, 60), of = text(v.of, 60), parts = partsIn(v.parts, (line?.length ?? 0) / 2);
+  return { id: text(v.id, 60) || randomUUID(), ...(isHelper(v.by) ? { by: v.by } : {}), on: texts(v.on, 60), layer: text(v.layer, 60), at, near: texts(v.near, 4), ...(line ? { line } : {}), ...(name ? { name } : {}), ...(isHue(v.hue) ? { hue: v.hue } : {}), ...(parts.length ? { parts } : {}), ...(v.ring === true ? { ring: true as const } : {}), ...(v.whole === true ? { whole: true as const } : {}), said: (Array.isArray(v.said) ? v.said : []).flatMap(wordOf).slice(-40), ...(offer ? { offer } : {}), no: texts(v.no, 20), ...(made ? { made } : {}), ...(of ? { of } : {}) };
 }
 
 /** What was marked on the map of each project. It is Cairvio's own: nothing of it stands in the project until a part is kept. */
@@ -44,7 +44,7 @@ class InkShelf {
 /** Somebody who was called, and the drawing they get to see. */
 interface Turn { id: string; by: Helper; seen: unknown }
 interface Now { /** Who still has to come, the first one first. */ turns: Turn[]; running: number; busy: Record<string, Busy>; failed: Record<string, string>; looking: boolean; stop: AbortController }
-interface Needs { file: string; known: (project: string) => string; kinds: (project: string) => Promise<{ game: boolean; kinds: [string, string][] }>; helpers: MapHelpers; /** Who can be called here. */ team: (project: string) => Team; tell: (now: { project: string; ink: MapInk }) => void }
+interface Needs { file: string; known: (project: string) => string; kinds: (project: string) => Promise<{ game: boolean; kinds: [string, string][] }>; helpers: MapHelpers; /** Who can be called here. */ team: (project: string) => Team; /** A drawing was changed on the map. */ laid?: (project: string, m: MapMark) => void; tell: (now: { project: string; ink: MapInk }) => void }
 /** So many answer at the same time; the others wait. */
 const AT_ONCE = 3;
 
@@ -130,13 +130,14 @@ function askingOf({ shelf, now, say, without, edit }: ReturnType<typeof inkOf>, 
 }
 
 /** The marks on the map, and the agents that answer on them. Only a press of the person asks them something. */
-export function handleMapInk(handle: Handle, { file, known, kinds, helpers, team, tell }: Needs) {
+export function handleMapInk(handle: Handle, { file, known, kinds, helpers, team, laid, tell }: Needs) {
   const all = inkOf(file, tell), { shelf, open, now, ink, say, add, halt } = all, ask = askingOf(all, { kinds, helpers, team });
 
   handle('map-ink-get', (project: string) => ink(known(project)));
   handle('map-ink-change', (project: string, c: InkChange): string => {
     known(project);
-    const id = changed(all, project, c);
+    const id = changed(all, project, c), m = 'lay' in c && shelf.of(project).find((x) => x.id === id);
+    if (m) laid?.(project, m);
     say(project);
     return id;
   });

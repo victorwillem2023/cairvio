@@ -108,8 +108,10 @@ export interface BigChoice {
   because: string; undo: string;
   picked?: string;
 }
+/** A part of a larger app that can be worked on alone. `folder`: what its folder is called; `uses`: the folders of the parts it may use. */
+export interface CodeArea { name: string; folder: string; does: string; uses: string[] }
 /** The choices Cairvio looked for in a new project. `small`: what it chose itself. `failed`: it couldn't look. */
-export interface Weighed { big: BigChoice[]; small: { about: string; chose: string }[]; busy?: true; failed?: true }
+export interface Weighed { big: BigChoice[]; small: { about: string; chose: string }[]; /** How the code of a larger idea is divided. */ areas?: CodeArea[]; busy?: true; failed?: true }
 /** The choices on the page of a project. */
 export interface Chosen { big: { about: string; chose: string; why: string; instead: string[]; again: string; undo: string; by: string }[]; small: { about: string; chose: string }[] }
 /** Something the person said or did in the start of a project. `round`: what was drawn for it. */

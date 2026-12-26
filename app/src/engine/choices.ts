@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { BIG, BIG_SAYS, CHOICES_PAGE, CHOICE_SHAPE, choicesIn, choiceText, SMALL, smallIn } from '../../../payload/workflow/tools/lib/choices.mjs';
 import { choseOf } from '../shared/choices';
 import { UNSURE } from '../shared/starting';
-import type { BigChoice, Chosen, Start, Weighed } from '../shared/types';
+import { areasSaid, toAreas } from './areas';
+import type { BigChoice, Chosen, CodeArea, Start, Weighed } from '../shared/types';
 
 /**
  * The few choices of a project that are hard to undo. The start of a project asks them, docs/ARCHITECTURE.md keeps them, and every
@@ -16,6 +17,7 @@ const list = (properties: Record<string, unknown>) => ({ type: 'array', items: {
 const properties = {
   big: list({ about: text, ask: text, why: text, ways: list({ label: text, means: text, parts: { type: 'array', items: text }, again: text }), because: text, undo: text }),
   small: list({ about: text, chose: text }),
+  areas: list({ name: text, folder: text, does: text, uses: { type: 'array', items: text } }),
   gone: { type: 'array', items: { type: 'integer' } },
 };
 export const WEIGHED = { type: 'object', additionalProperties: false, required: Object.keys(properties), properties };
@@ -42,6 +44,8 @@ Not big: names, folders, colours, tools, anything that can be changed in a day, 
   - "because": why you advise the first one for this app, in one sentence.
   - "undo": what changing it later takes, whichever way they chose, in one short sentence.
 - "small": at most four choices about how it is built that you make yourself, because they are easy to change. "about": at most four words. "chose": what you chose and why, in one short sentence.
+- "areas": how the code of a larger app is divided, so that each part can be made and changed alone. Only when the app has at least three such parts, each with rules of its own; an app with one job or a few screens has none, and then this is empty. Take them from what the app is about, never from technology: no screens, storage, helpers or settings. At most six.
+  - "name": what the owner would call it, one or two words, like "Orders". "folder": one or two English words in lower case, like "orders". "does": what it decides, at most eight words. "uses": the "folder" of each other part it can't do without, as few as possible, and never two that use each other.
 - "gone": the numbers of the settled choices that no longer fit what the app is now. Usually empty. Ask each of those again in "big", with the same "about".`;
 
 const words = (v: unknown, most: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, most) : '');
@@ -63,7 +67,7 @@ const whereKept = (chose: string): BigChoice => ({
 });
 
 /** What came back, as far as it can be asked. `forAll`: anyone can sign up, so one computer at home is no place for it. */
-export function toFound(out: Record<string, unknown>, forAll = false): { big: BigChoice[]; small: Weighed['small']; gone: number[] } {
+export function toFound(out: Record<string, unknown>, forAll = false): { big: BigChoice[]; small: Weighed['small']; areas: CodeArea[]; gone: number[] } {
   const big = rows(out.big).flatMap((r): BigChoice[] => {
     const seen = new Set<string>();
     const ways = rows(r.ways).map((w) => ({ label: words(w.label, 70), means: words(w.means, 260), parts: (Array.isArray(w.parts) ? w.parts : []).map((p) => words(p, 22)).filter(Boolean).slice(0, 3), again: words(w.again, 200) }))
@@ -73,9 +77,9 @@ export function toFound(out: Record<string, unknown>, forAll = false): { big: Bi
   }).slice(0, MOST);
   const all = rows(out.small).map((r) => ({ about: words(r.about, 50), chose: words(r.chose, 200) })).filter((x) => x.about && x.chose);
   // it was told so, and does it all the same now and then: what leaves the computer is the owner's to choose
-  const outside = forAll ? undefined : all.find(leaves), small = all.filter((x) => forAll || !leaves(x)).slice(0, 4);
+  const outside = forAll ? undefined : all.find(leaves), areas = toAreas(rows(out.areas)), small = [...(areas.length ? [areasSaid(areas)] : []), ...all.filter((x) => forAll || !leaves(x)).slice(0, 4)];
   if (outside && big.length < MOST && !big.some((b) => b.ways.some((w) => w.label === HERE))) big.unshift(whereKept(outside.chose));
-  return { big, small, gone: (Array.isArray(out.gone) ? out.gone : []).filter((n): n is number => Number.isInteger(n)) };
+  return { big, small, areas, gone: (Array.isArray(out.gone) ? out.gone : []).filter((n): n is number => Number.isInteger(n)) };
 }
 
 /** What stands under the parts in docs/ARCHITECTURE.md. Nothing, when Cairvio didn't look for them. */

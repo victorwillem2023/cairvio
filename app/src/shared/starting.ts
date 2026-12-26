@@ -8,7 +8,7 @@ export const QUESTIONS: { id: About; ask: string; why: string; choices: [key: st
   { id: 'who', ask: 'Who uses it?', why: 'This decides where things are kept.', choices: [['me', 'Only me'], ['house', 'Our house'], ['anyone', 'Anyone who signs up']] },
   { id: 'where', ask: 'Where do you use it most?', why: 'This decides the first screen we draw.', choices: [['phone', 'On a phone'], ['computer', 'At a computer'], ['both', 'Both']] },
   { id: 'offline', ask: 'Must it work without internet?', why: 'Easy to build in now, hard to add later.', choices: [['yes', 'Yes, and catch up later'], ['no', 'Not needed']] },
-  { id: 'first', ask: 'What must it do first?', why: 'The rest can wait for later sessions.', choices: [] },
+  { id: 'first', ask: 'What do you want to try first?', why: 'Pick as many as you like. The rest is kept as ideas for later.', choices: [] },
 ];
 export const UNSURE = 'unsure';
 
@@ -22,21 +22,30 @@ export const isGameIdea = (words: string) => isGodotIdea(words) || (/\b(?:game|p
 export const answerOf = (s: Start, q: 'who' | 'where' | 'offline') => { const a = s.answers[q]; return a !== UNSURE ? a : q === 'who' && isGameIdea(s.words) ? 'me' : TAKEN[q]; };
 /** Whether the person says that the app itself keeps nothing. “It saves nothing to a server” says only where. */
 export const keepsNothing = (s: Pick<Start, 'words'>) => /\b(?:(?:keep|save|store|remember)s? nothing|nothing (?:is|gets|has to be|needs to be) (?:kept|saved|stored|remembered)|(?:does ?n[o’']t|do ?n[o’']t|does not|do not|never|without|no need to) (?:keep|sav|stor|remember)(?:e|ing)? (?:anything|any data))\b(?! (?:on|to|in|at|online|about|from|except|but)\b)/i.test(s.words);
-export const firstOf = (s: Start) => { const a = s.answers.first; return a === UNSURE ? s.wishes?.[0]?.label ?? 'The first screen' : a; };
+/** Each thing they picked to try first stands on a line of its own in the answer. */
+export const firstsSaid = (all: string[]) => all.map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
+export const firstsOf = (s: Start): string[] => { const a = s.answers.first; return a === undefined ? [] : a === UNSURE ? [s.wishes?.[0]?.label ?? 'The first screen'] : a.split('\n').filter(Boolean); };
+export const firstOf = (s: Start) => (s.answers.first === undefined ? undefined : firstsOf(s).join(', '));
+/** What they could have picked and didn't. */
+export const laterOf = (s: Start) => (s.wishes ?? []).filter((w) => !firstsOf(s).includes(w.label));
 export const nextQuestion = (s: Start) => QUESTIONS.find((q) => s.answers[q.id] === undefined);
 export function said(s: Start, q: About): string {
   const a = s.answers[q];
-  return a === UNSURE ? 'Not sure yet' : QUESTIONS.find((x) => x.id === q)!.choices.find(([key]) => key === a)?.[1] ?? a ?? '';
+  return a === UNSURE ? 'Not sure yet' : QUESTIONS.find((x) => x.id === q)!.choices.find(([key]) => key === a)?.[1] ?? a?.replaceAll('\n', ', ') ?? '';
 }
 
 export type Place = 'screens' | 'rules' | 'data' | 'people' | 'copy';
 export interface Piece { id: Place; name: string; does: string; /** The parts it uses. */ uses: Place[] }
 
+/** As much as fits in a box of the picture. */
+const short = (t: string) => (t.length > 28 ? `${t.slice(0, 27).replace(/[\s,]+\S*$/, '')} …` : t);
 /** How the app fits together, as far as the answers tell. The picture and the page about it are both made from this. */
 export function piecesOf(s: Start): Piece[] {
   const [who, where] = [answerOf(s, 'who'), answerOf(s, 'where')];
   const first = firstOf(s);
-  const wish = s.wishes?.find((w) => w.label === first);
+  const wishes = (s.wishes ?? []).filter((w) => firstsOf(s).includes(w.label)), wish = wishes[0];
+  // a larger idea has parts of its own (engine/areas.ts), and more than one thing to try first is more than one part
+  const parts = s.weighed?.areas?.map((a) => a.name) ?? (wishes.length > 1 ? wishes.map((w) => w.part) : []);
   const alone = who === 'me';
   // a game keeps its own things on each device, but what somebody writes down on one is wanted on the other
   // then there is no place where things stay, and nobody has to say who they are for it
@@ -44,7 +53,7 @@ export function piecesOf(s: Start): Piece[] {
   const onDevice = alone && (where !== 'both' || isGameIdea(s.words));
   const all: (Piece | false | undefined | '')[] = [
     where && { id: 'screens', name: { phone: 'Phone screens', computer: 'Computer screens', both: 'Phone and computer' }[where]!, does: 'what you see', uses: ['rules', 'copy'] },
-    first && { id: 'rules', name: wish?.part ?? 'The rules', does: wish?.does ?? 'what the app decides', uses: ['data'] },
+    first && { id: 'rules', name: parts.length ? `${parts.length} parts` : wish?.part ?? 'The rules', does: parts.length ? short(parts.join(', ')) : wish?.does ?? 'what the app decides', uses: ['data'] },
     // whether something also comes from or goes to another program isn't known here, so it isn't promised either
     who && keeps && { id: 'data', name: !alone ? 'Shared storage' : onDevice ? 'On your device' : 'Your own storage', does: !alone ? 'the same for everyone' : onDevice ? 'keeps what you put in' : 'the same on both', uses: [] },
     who && !alone && (keeps || who === 'anyone') && { id: 'people', name: who === 'anyone' ? 'Accounts' : 'House code', does: 'who is who', uses: ['data'] },

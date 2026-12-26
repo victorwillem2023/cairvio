@@ -3,13 +3,14 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { askOther, canCompare, madeWith, otherWay, wayOf } from '../shared/ways';
-import { answerOf, chosen, firstOf, folderFor, keepsNothing, nextQuestion, piecesOf, QUESTIONS, said, UNSURE } from '../shared/starting';
+import { answerOf, chosen, firstOf, firstsOf, folderFor, keepsNothing, laterOf, nextQuestion, piecesOf, QUESTIONS, said, UNSURE } from '../shared/starting';
 import { choseOf, nextBig } from '../shared/choices';
 import { toChoose } from '../shared/again';
 import { againPart, ownFits } from './again';
 import { feelFor, feelSaid, withFeel } from '../shared/feel';
 import { ideaOf } from '../shared/scout';
 import { alone } from './own-script';
+import { areaFiles, areasPart } from './areas';
 import { boardFiles, boardPart } from './given';
 import type { Learner } from './lessons';
 import { ended, PlayersAsked } from './starting-players';
@@ -57,7 +58,7 @@ ${fence('wanted', words)}
 
 - "name": a plain working name for the app, one or two words. When they named it themselves, that name.
 - "brief": what this app is about, one short sentence each, about this app and not about apps in general. "for": who it is for and what it gives them. "good": what they notice when it is good. "not": what it must not become. They correct what you guessed wrong.
-- "wishes": the three most useful things it could do first, the most important one first. "label" starts with a verb and has at most five words, like "Pick meals for the week". "part" is a name of one or two words for the part of the app that knows how this works, like "Week planner". "does" says what that part does, in at most five words, like "one meal for each day".`;
+- "wishes": three to five things they could want to try first, the most telling one first. They can pick more than one, so each stands on its own. For a game: moments, mechanics, places or characters that differ from each other, not steps of one. "label" starts with a verb and has at most five words, like "Pick meals for the week". "part" is a name of one or two words for the part of the app that knows how this works, like "Week planner". "does" says what that part does, in at most five words, like "one meal for each day".`;
 
 export const cardsPrompt = (about: string) => `This is what a new app will be. Nothing is built yet. Say which three pieces of work come first, in order.
 ${PLAIN}
@@ -65,7 +66,7 @@ ${PLAIN}
 ${fence('about', about)}
 
 - After each piece there is something new that they can see and try themselves. No piece is only preparation.
-- The first piece is the smallest one that makes the first screen work with what it must do first. What someone types in is still there the next day, unless what stands above says that nothing is kept: then no piece keeps or promises it.
+- They start with what the owner wants to try first. When that is more than one thing, each piece brings one or two of them. The first piece is the smallest one that makes the first screen work with it. What someone types in is still there the next day, unless what stands above says that nothing is kept: then no piece keeps or promises it.
 - They fit the big choices. Nothing in them needs an account, storage online or another service from outside, unless a big choice says so; what is kept stays on the owner's own computer or device then.
 - When it says what the app builds on, the first piece that needs one of those uses it, and its "what" says so.
 - When it names a twist, the pieces make that twist something they can try soon, and don't rebuild what the others have.
@@ -97,7 +98,7 @@ export function thinker(query: OneShot, cwd: string, env?: Record<string, string
     async wishes(wanted) {
       const out = await think(wishesPrompt(wanted), WISHES);
       const brief = toBrief(out.brief);
-      return { name: words(out.name, 40), ...(brief ? { brief } : {}), wishes: rows(out.wishes).map((r) => ({ label: words(r.label, 60), part: words(r.part, 24), does: words(r.does, 40) })).filter((w) => w.label && w.part).slice(0, 3) };
+      return { name: words(out.name, 40), ...(brief ? { brief } : {}), wishes: rows(out.wishes).map((r) => ({ label: words(r.label, 60), part: words(r.part, 24), does: words(r.does, 40) })).filter((w) => w.label && w.part).slice(0, 5) };
     },
     async weigh(about, madeAs, settled) { return toFound(await think(weighPrompt(about, madeAs, settled), WEIGHED), about.includes('Anyone who signs up')); },
     async cards(about) {
@@ -108,13 +109,14 @@ export function thinker(query: OneShot, cwd: string, env?: Record<string, string
 
 /** The first cards without anyone to think along: what must come first, then what the answers ask for. */
 export function plainCards(s: Start): FirstCard[] {
-  const first = firstOf(s) ?? 'The first screen';
-  const next = s.wishes?.find((w) => w.label !== first), keeps = !keepsNothing(s);
+  const [first = 'The first screen', ...others] = firstsOf(s);
+  const next = laterOf(s)[0], keeps = !keepsNothing(s);
   return [
-    { title: first, what: 'The first screen works with what you put in it.', size: 'Medium' },
+    { title: first, what: 'The first screen works with what you put in it.', size: 'Medium' as const },
+    ...others.map((title) => ({ title, what: 'You can try this one too.', size: 'Medium' as const })),
     ...(!keeps ? [] : [answerOf(s, 'who') === 'me' ? { title: 'Keep a copy of what is in it', what: 'You can save everything to a file and put it back.', size: 'Small' as const } : { title: 'Share it with the others', what: 'Someone else opens it and sees the same as you.', size: 'Medium' as const }]),
     ...(answerOf(s, 'offline') === 'yes' ? [{ title: 'Use it without internet', what: `It opens without a connection${keeps ? ' and catches up later' : ''}.`, size: 'Medium' as const }] : next ? [{ title: next.label, what: `The app also has a ${next.part.toLowerCase()}.`, size: 'Medium' as const }] : []),
-  ];
+  ].slice(0, Math.max(3, others.length + 1));
 }
 
 const isUnsure = (s: Start, q: About) => s.answers[q] === UNSURE;
@@ -137,9 +139,14 @@ ${s.brief ? `## In short
 ` : ''}## What was decided at the start
 ${QUESTIONS.map((q) => `- **${q.ask}** ${q.id === 'first' ? `${cell(firstOf(s) ?? '')}${isUnsure(s, 'first') ? ' (not sure yet)' : ''}` : answer(q.id)}`).join('\n')}
 
-## The smallest useful version
-${cell(firstOf(s) ?? '')}. The rest can wait.
-${boardPart(s)}${againPart(s)}${scoutPart(s)}${s.cards?.length ? `
+## What comes first
+${firstsOf(s).map((t) => `- ${cell(t)}`).join('\n')}
+
+This is where it starts, not all it will be. Each part can be opened again at any time, and new ideas keep coming in.
+${laterOf(s).length ? `
+## Ideas for later
+${laterOf(s).map((w) => `- ${cell(w.label)}`).join('\n')}
+` : ''}${boardPart(s)}${againPart(s)}${scoutPart(s)}${s.cards?.length ? `
 ## First cards
 ${s.cards.map((c, i) => `${i + 1}. **${cell(c.title)}** (${c.size.toLowerCase()}): ${cell(c.what)}`).join('\n')}
 ` : ''}`;
@@ -157,13 +164,13 @@ How the parts fit. This is what was agreed before there was any code; a change t
 ${pieces.map((p) => `| ${cell(p.name)} | ${cell(p.does)} | ${p.uses.map((u) => cell(pieces.find((x) => x.id === u)!.name)).join(', ') || 'nothing'} |`).join('\n')}
 
 Each rule of the app has one home, in ${cell(pieces.find((p) => p.id === 'rules')?.name ?? 'the rules')}. The screens show what it says and decide nothing themselves.
-${choicesPart(s, new Date().toISOString().slice(0, 10))}`;
+${areasPart(s)}${choicesPart(s, new Date().toISOString().slice(0, 10))}`;
 }
 
 /** What a new project says about itself. A first version in one go decided nothing yet, so then there is only the wish. */
 export const pagesOf = (s: Start): Record<string, string | Buffer> => ({ ...boardFiles(s), ...(s.quick
   ? { 'docs/PRODUCT.md': `# ${cell(s.name)}: the product\n\n## What it is\n${s.words.trim().split('\n').map((l) => `> ${l}`).join('\n')}\n\nNothing is decided yet. The first version is being made, and what it has to keep doing comes here once the owner builds on it.\n${boardPart(s)}` }
-  : { 'docs/PRODUCT.md': productPage(s), 'docs/ARCHITECTURE.md': architecturePage(s) }) });
+  : { 'docs/PRODUCT.md': productPage(s), 'docs/ARCHITECTURE.md': architecturePage(s), ...areaFiles(s) }) });
 
 /** What the big choices are looked for in: what the app is, and the parts its answers already gave it. */
 export const weighedOn = (s: Start) => `${productPage(s)}
@@ -679,7 +686,7 @@ export class Starts {
     const known = QUESTIONS.find((x) => x.id === q);
     if (!known) throw Error('This isn’t one of the questions.');
     const { [q]: old, ...others } = s.answers;
-    const said = typeof answer === 'string' ? answer.trim().slice(0, 120) : '';
+    const said = typeof answer === 'string' ? answer.trim().slice(0, q === 'first' ? 600 : 120) : '';
     if (said && known.choices.length && said !== UNSURE && !known.choices.some(([k]) => k === said)) throw Error('This isn’t one of the choices.');
     // an answer is taken away first and then given again: together that is one change
     const key = `${id} ${q}`, was = old ?? this.taken.get(key);
@@ -718,7 +725,7 @@ export class Starts {
     // one that isn't asked anew is asked as it was, with the way that no longer fits last and no longer advised
     const open = gone.map((b): BigChoice => fresh.find((f) => named([b], f)) ?? { id: b.id, about: b.about, ask: b.ask, why: b.why, undo: b.undo, because: b.ways[0]!.label === choseOf(b) ? '' : b.because, ways: [...b.ways.filter((w) => w.label !== choseOf(b)), ...b.ways.filter((w) => w.label === choseOf(b))] });
     const more = fresh.filter((f) => !named(open, f)).slice(0, Math.max(0, MOST - left.length - open.length));
-    this.set(id, { weighed: { big: [...left, ...open, ...more], small: found.small } });
+    this.set(id, { weighed: { big: [...left, ...open, ...more], small: found.small, ...(found.areas.length ? { areas: found.areas } : {}) } });
   }
   /** The person doesn't want to wait for it. */
   unweighed(id: string) {

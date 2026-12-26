@@ -54,8 +54,8 @@ export const OVERLAY_FOLDED = 74;
 const MARGIN_RIGHT = 14;
 const MARGIN_TOP = 48;
 const MARGIN_BOTTOM = 16;
-/** Desktop shell processes whose folder titles can match a plugin's name by coincidence. */
-const SHELL_PROCS = new Set(['explorer', 'finder', 'dock', 'dwm', 'shellexperiencehost', 'searchhost']);
+/** Generic runtimes and wrappers where the window title identifies the actual external program. */
+const GENERIC_PROCS = new Set(['java', 'javaw', 'python', 'pythonw', 'python3', 'electron', 'node', 'dotnet', 'mono', 'wine', 'wine64', 'cmd', 'powershell', 'pwsh', 'sh', 'bash', 'zsh', 'ruby', 'perl', 'lua']);
 /** Common executable suffixes appended to a program's process name. */
 const PROC_SUFFIX = /^(?:editor|studio|engine|authoring|desktop|app|client|gui|bin|64|32)$/;
 
@@ -81,15 +81,13 @@ function stemsFromPlaces(places: readonly string[] | undefined): string[] {
 /** Whether a plugin's declared need refers to the plugin's own external program rather than a helper runtime. */
 function needMatchesPlugin(need: PluginNeedMeta, id: string, title: string): boolean {
   const idC = compact(id), titleC = compact(title);
-  const idWords = new Set([...words(id), ...words(title)]);
+  const idWords = new Set([...words(id), ...words(title), ...(idC.length >= 3 ? [idC] : []), ...(titleC.length >= 3 ? [titleC] : [])]);
   const pieces = [need.name ?? '', ...(need.programs ?? []), ...stemsFromPlaces(need.places)];
   for (const piece of pieces) {
-    const c = compact(stripExt(piece));
+    const clean = stripExt(piece), c = compact(clean);
     if (c.length < 2) continue;
     if (c === idC || c === titleC) return true;
-    if (idC.length >= 3 && (c.includes(idC) || idC.includes(c))) return true;
-    if (titleC.length >= 3 && (c.includes(titleC) || titleC.includes(c))) return true;
-    if (words(stripExt(piece)).some((w) => idWords.has(w))) return true;
+    if (words(clean).some((w) => idWords.has(w))) return true;
   }
   return false;
 }
@@ -164,10 +162,10 @@ function procMatches(procRaw: string, app: ExternalApp): boolean {
   return false;
 }
 
-/** Whether a window title's trailing app segment (or sole segment) matches the external program. */
+/** Whether a window title's trailing app segment matches the external program (only for unknown or generic runtime wrappers). */
 function titleMatches(titleRaw: string, procRaw: string, app: ExternalApp): boolean {
   const proc = norm(stripExt(procRaw));
-  if (SHELL_PROCS.has(proc)) return false;
+  if (proc && !GENERIC_PROCS.has(proc)) return false;
   const parts = titleRaw.split(/\s+[-–—]\s+/).map(norm).filter(Boolean);
   const tail = parts.at(-1);
   if (!tail) return false;

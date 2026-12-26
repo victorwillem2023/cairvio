@@ -33,7 +33,7 @@ export interface OverlayDeps {
 }
 
 const sameRect = (a: Rect | null, b: Rect) => Boolean(a && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height);
-const CACHE_MS = 2500;
+const CACHE_MS = 60_000;
 
 /** Coordinates foreground window watching, matching, positioning, and click routing for the floating Working together card. */
 export class ExternalOverlayController {
@@ -44,6 +44,7 @@ export class ExternalOverlayController {
   private tall = 260;
   private shut = false;
   private busy = false;
+  private gen = 0;
   private active: { project: string; app: ExternalApp; winBounds: Rect } | null = null;
   private lastBounds: Rect | null = null;
   private lastSent = '';
@@ -71,6 +72,7 @@ export class ExternalOverlayController {
 
   /** Stops watching and hides the floating window. */
   stop(): void {
+    this.gen++;
     this.stopWatch?.();
     this.stopWatch = null;
     this.active = null;
@@ -91,7 +93,11 @@ export class ExternalOverlayController {
   /** Updates the open project and clears cached apps. */
   setProject(project: string | null): void {
     if (this.appCache?.project !== project) this.appCache = null;
-    if (!project || (this.active && this.active.project !== project)) { this.active = null; this.hide(); }
+    if (!project || (this.active && this.active.project !== project)) {
+      this.gen++;
+      this.active = null;
+      this.hide();
+    }
   }
 
   /** Drops cached external apps so plugin changes take effect on the next tick. */
@@ -101,7 +107,7 @@ export class ExternalOverlayController {
   fold(next: boolean): void {
     this.folded = Boolean(next);
     if (!this.active) return;
-    void this.syncWindow(this.active.project, this.active.app, this.active.winBounds);
+    void this.syncWindow(this.active.project, this.active.app, this.active.winBounds, this.gen);
   }
 
   /** Adjusts the overlay height to match its rendered card. */
@@ -117,12 +123,16 @@ export class ExternalOverlayController {
   /** Handles clicking an agent row in the floating overlay. */
   clickCall(role: string): void {
     const project = this.active?.project ?? this.deps.project();
+    this.gen++;
+    this.active = null;
     this.hide();
     if (project && role) this.deps.onCall(project, role);
   }
 
   /** Handles clicking an active session row in the floating overlay. */
   clickSession(id: string): void {
+    this.gen++;
+    this.active = null;
     this.hide();
     if (id) this.deps.onSession(id);
   }
@@ -140,24 +150,35 @@ export class ExternalOverlayController {
   async handleWindow(win: ForegroundWindow | null): Promise<void> {
     if (this.busy || this.shut) return;
     this.busy = true;
+    const gen = this.gen;
     try {
       if (this.deps.demo || !this.deps.enabled()) { this.active = null; this.hide(); return; }
       const ownPid = this.deps.ownPid ?? process.pid;
       if (win && win.pid === ownPid && this.win && !this.win.isDestroyed() && this.win.isFocused() && this.active) {
-        await this.syncWindow(this.active.project, this.active.app, this.active.winBounds);
+        await this.syncWindow(this.active.project, this.active.app, this.active.winBounds, gen);
+        return;
+      }
+      if (!win || win.minimized || win.bounds.width <= 0 || win.bounds.height <= 0 || win.pid === ownPid) {
+        this.active = null;
+        this.hide();
         return;
       }
       const project = this.deps.project();
       if (!project) { this.active = null; this.hide(); return; }
       const apps = await this.appsFor(project);
+      if (this.stale(gen)) return;
       if (!apps.length) { this.active = null; this.hide(); return; }
       const matched = matchExternalWindow(win, apps, { ownPid, godotAtopOpen: this.deps.godotAtopOpen(project) });
-      if (!matched || !win) { this.active = null; this.hide(); return; }
+      if (!matched) { this.active = null; this.hide(); return; }
       const toDips = this.deps.toDips ?? ((r: Rect) => r);
       const dipBounds = toDips(win.bounds);
       this.active = { project, app: matched, winBounds: dipBounds };
-      await this.syncWindow(project, matched, dipBounds);
+      await this.syncWindow(project, matched, dipBounds, gen);
     } finally { this.busy = false; }
+  }
+
+  private stale(gen: number): boolean {
+    return this.shut || gen !== this.gen || !this.deps.enabled();
   }
 
   private async appsFor(project: string): Promise<ExternalApp[]> {
@@ -175,14 +196,16 @@ export class ExternalOverlayController {
     const w = await this.creating;
     if (this.shut) { if (!w.isDestroyed()) w.destroy(); return null; }
     this.win = w;
+    this.lastSent = '';
+    this.lastBounds = null;
     return w;
   }
 
-  private async syncWindow(project: string, app: ExternalApp, winBounds: Rect): Promise<void> {
+  private async syncWindow(project: string, app: ExternalApp, winBounds: Rect, gen: number): Promise<void> {
     const w = await this.ensureWin();
-    if (!w || w.isDestroyed() || this.shut) return;
+    if (this.stale(gen) || !w || w.isDestroyed()) return;
     const entries = await this.deps.roster(project, app.title);
-    if (this.shut || w.isDestroyed()) return;
+    if (this.stale(gen) || w.isDestroyed()) return;
     const payload: ExternalWho = { app: app.title, folded: this.folded, entries };
     const serialized = JSON.stringify(payload);
     if (serialized !== this.lastSent) { this.lastSent = serialized; w.send('who', payload); }

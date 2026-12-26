@@ -67,12 +67,19 @@ describe('externalAppsOf', () => {
     expect(apps[0]!.processes).not.toContain('node');
     expect(matchExternalWindow(win({ processName: 'mycad.exe', title: 'wheel.step - My CAD' }), apps)?.id).toBe('my-cad');
   });
+  it('does not false-match short helper needs by interior substring (e.g. git inside digital-paint)', () => {
+    const apps = externalAppsOf([
+      { name: 'digital-paint', title: 'Digital Paint', state: 'on', needs: [{ name: 'Git', programs: ['git'] }] },
+    ]);
+    expect(apps).toEqual([]);
+  });
 });
 
 describe('matchExternalWindow', () => {
   const apps = externalAppsOf([
     { name: 'blender', title: 'Blender', state: 'on', needs: [{ name: 'Blender', programs: ['blender'] }] },
     { name: 'godot', title: 'Godot', state: 'on', needs: [{ name: 'Godot', programs: ['godot'] }] },
+    { name: 'unity', title: 'Unity', state: 'on', needs: [{ name: 'Unity', places: ['%ProgramFiles%/Unity/Hub/Editor'] }, { name: 'Unity CLI', programs: ['unity'] }] },
     { name: 'unreal', title: 'Unreal', state: 'on', needs: [{ name: 'Unreal Engine', places: ['%ProgramFiles%/Epic Games/UE_*'] }] },
     { name: 'flstudio', title: 'FL Studio', state: 'on', needs: [{ name: 'FL Studio', programs: ['FL64'] }] },
     { name: 'my-cad', title: 'My CAD', state: 'on', needs: [{ name: 'My CAD', programs: ['mycad'] }] },
@@ -85,9 +92,17 @@ describe('matchExternalWindow', () => {
     expect(matchExternalWindow(win({ processName: 'FL64', title: 'Song - FL Studio 2024' }), apps)?.title).toBe('FL Studio');
   });
 
-  it('matches by trailing app title segment when launched under a generic wrapper process', () => {
+  it('matches by trailing app title segment only for generic runtimes or empty process names', () => {
     expect(matchExternalWindow(win({ processName: 'javaw', title: 'bracket.cad - My CAD' }), apps)?.title).toBe('My CAD');
-    expect(matchExternalWindow(win({ processName: 'wrapper', title: 'hero.blend - Blender 4.3' }), apps)?.title).toBe('Blender');
+    expect(matchExternalWindow(win({ processName: 'electron', title: 'hero.blend - Blender 4.3' }), apps)?.title).toBe('Blender');
+    expect(matchExternalWindow(win({ processName: '', title: 'hero.blend - Blender 4.3' }), apps)?.title).toBe('Blender');
+  });
+
+  it('rejects unrelated desktop apps even when their window title matches a plugin app name', () => {
+    expect(matchExternalWindow(win({ processName: 'Spotify', title: 'Blender' }), apps)).toBeNull();
+    expect(matchExternalWindow(win({ processName: 'Safari', title: 'Docs - Unity 6' }), apps)).toBeNull();
+    expect(matchExternalWindow(win({ processName: 'Discord', title: 'Blender' }), apps)).toBeNull();
+    expect(matchExternalWindow(win({ processName: 'WindowsTerminal', title: 'Blender' }), apps)).toBeNull();
   });
 
   it('ignores Cairvio own PID, minimized windows, empty bounds, and unrelated apps', () => {
@@ -274,6 +289,63 @@ describe('ExternalOverlayController lifecycle', () => {
     await ctrl.pollOnce();
     expect(watch).not.toHaveBeenCalled();
     expect(createWindow).not.toHaveBeenCalled();
+    ctrl.close();
+  });
+
+  it('short-circuits before calling apps() when own window, minimized, or null is in front', async () => {
+    const appsSpy = vi.fn(async () => externalAppsOf([{ name: 'blender', title: 'Blender', state: 'on', needs: [{ name: 'Blender', programs: ['blender'] }] }]));
+    const ctrl = createExternalOverlay({
+      demo: false, enabled: () => true, project: () => '/proj/a', apps: appsSpy, godotAtopOpen: () => false,
+      roster: () => [], createWindow: async () => fakeOverlayWin().w, ownPid: 777, onCall: () => undefined, onSession: () => undefined,
+    });
+    await ctrl.handleWindow(null);
+    await ctrl.handleWindow(win({ pid: 777, processName: 'electron', title: 'Cairvio' }));
+    await ctrl.handleWindow(win({ minimized: true }));
+    expect(appsSpy).not.toHaveBeenCalled();
+    ctrl.close();
+  });
+
+  it('does not leave overlay stuck visible when disabled mid-flight during async apps/roster', async () => {
+    const fake = fakeOverlayWin();
+    let enabled = true;
+    let resolveApps!: (list: ReturnType<typeof externalAppsOf>) => void;
+    const appsPromise = new Promise<ReturnType<typeof externalAppsOf>>((r) => { resolveApps = r; });
+    const ctrl = createExternalOverlay({
+      demo: false, enabled: () => enabled, project: () => '/proj/a', apps: () => appsPromise, godotAtopOpen: () => false,
+      roster: (_p, appTitle) => externalRoster({ appTitle, team: FIRST_TEAM, game: false, sessions: [] }),
+      createWindow: async () => fake.w, ownPid: 100, onCall: () => undefined, onSession: () => undefined,
+    });
+    const pending = ctrl.handleWindow(win({ processName: 'blender', title: 'Blender' }));
+    enabled = false;
+    ctrl.setEnabled(false);
+    resolveApps(externalAppsOf([{ name: 'blender', title: 'Blender', state: 'on', needs: [{ name: 'Blender', programs: ['blender'] }] }]));
+    await pending;
+    expect(fake.visible).toBe(false);
+    ctrl.close();
+  });
+
+  it('re-sends payload and bounds when the overlay window is recreated after destroy', async () => {
+    const first = fakeOverlayWin(), second = fakeOverlayWin();
+    let count = 0;
+    const ctrl = createExternalOverlay({
+      demo: false, enabled: () => true, project: () => '/proj/a',
+      apps: async () => externalAppsOf([{ name: 'blender', title: 'Blender', state: 'on', needs: [{ name: 'Blender', programs: ['blender'] }] }]),
+      godotAtopOpen: () => false,
+      roster: (_p, appTitle) => externalRoster({ appTitle, team: FIRST_TEAM, game: false, sessions: [] }),
+      createWindow: async () => (++count === 1 ? first.w : second.w),
+      ownPid: 100, onCall: () => undefined, onSession: () => undefined,
+    });
+    const w = win({ processName: 'blender', title: 'Blender' });
+    await ctrl.handleWindow(w);
+    expect(first.visible).toBe(true);
+    expect(first.sent.length).toBe(1);
+    // Simulate unexpected external destroy/crash of the overlay window
+    first.w.destroy();
+    await ctrl.handleWindow(w);
+    expect(second.visible).toBe(true);
+    expect(second.bounds).toEqual(overlayBounds(w.bounds, false, 260));
+    expect(second.sent.length).toBe(1);
+    expect((second.sent[0]!.data as ExternalWho).app).toBe('Blender');
     ctrl.close();
   });
 

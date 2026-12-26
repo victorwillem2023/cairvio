@@ -294,7 +294,7 @@ function lettersOf(project: string): Promise<Fonts> {
   const fonts = fontsOf(project); letters.set(project, { at: Date.now(), fonts }); return fonts;
 }
 /** What counts for everyone in the studio of the person. */
-const rules = new StudioRules(home, askPlugins(program), () => { for (const s of open.values()) s.renew(); win?.webContents.send('pages'); });
+const rules = new StudioRules(home, askPlugins(program), () => { for (const s of open.values()) s.renew(); win?.webContents.send('pages'); extOverlay?.refresh(); });
 /** Claude for everything in this window. In the exe the SDK looks for its program inside the archive, where it can't be started. */
 const inSession: typeof askClaude = heldToRules((p) => askClaude(app.isPackaged ? { ...p, options: { pathToClaudeCodeExecutable: claudeProgram(), ...p.options } } : p), () => rules.offline);
 const account = new Account(demo ? practiceAccount : claudeKnows(claudeProgram, cleanEnv), (now) => win?.webContents.send('account', now), () => { for (const s of open.values()) if ((s.info.agent ?? 'claude') === 'claude') s.signedIn(); });
@@ -1137,6 +1137,7 @@ tools.toolbox = {
     await switchPlugin(askPlugin, mayChange(project), name, print, 'here');
     // the talk it was asked in gets it at once, the others with their next words
     for (const s of open.values()) if (s.info.project === project && s.info.id !== session) s.renew();
+    extOverlay?.refresh();
   },
   refused: (project) => wantedShelf.unwanted(project),
   refuse: (project, name) => wantedShelf.without(project, name),
@@ -1158,7 +1159,7 @@ fitting = handleFitting(handle, {
   tight: () => room.tight, quiet: (project) => wantedShelf.resting(project), tell: (project) => win?.webContents.send('fits', project),
 });
 const { renewed, freeHere, getProgram } = handlePlugins(handle, {
-  store: () => store, open, win: () => win, fitting: () => fitting, askPlugin, program, demo, known, mayChange, isGame: isGameAt, sessionOf, folderOfApp: (s) => folderOfApp(s), godotScript, beginSpike,
+  store: () => store, open, win: () => win, fitting: () => fitting, askPlugin, program, demo, known, mayChange, isGame: isGameAt, onRenew: () => extOverlay?.refresh(), sessionOf, folderOfApp: (s) => folderOfApp(s), godotScript, beginSpike,
   // the page of the try-out is served from the folder that goes
   dropWanted: async (id) => { if (wanted === id) { wanted = null; game.closed(); live?.close(); await phone.close(); } }, start,
 });

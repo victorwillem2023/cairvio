@@ -142,13 +142,15 @@ export function watchForegroundWindow(
     });
     return () => { stopped = true; try { child.kill(); } catch { /* already gone */ } };
   }
-  let busy = false;
+  let busy = false, stopped = false;
   const tick = () => {
-    if (busy) return;
+    if (busy || stopped) return;
     busy = true;
-    void readForegroundWindow(platform).then(onWindow, () => onWindow(null)).finally(() => { busy = false; });
+    void readForegroundWindow(platform)
+      .then((w) => { if (!stopped) onWindow(w); }, () => { if (!stopped) onWindow(null); })
+      .finally(() => { busy = false; });
   };
   const timer = setInterval(tick, intervalMs);
   timer.unref?.();
-  return () => { clearInterval(timer); };
+  return () => { stopped = true; clearInterval(timer); };
 }

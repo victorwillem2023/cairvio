@@ -23,8 +23,10 @@ interface Needs {
   sessions: () => SessionInfo[];
 }
 
+const SAFE_ID = /^[\w-]{1,80}$/;
+
 /** Builds the real Electron floating BrowserWindow for bar.html#who. */
-async function createWhoWindow(here: string): Promise<{ raw: BrowserWindow; wrap: OverlayWin }> {
+async function createWhoWindow(here: string, isShut: () => boolean): Promise<{ raw: BrowserWindow; wrap: OverlayWin }> {
   const raw = new BrowserWindow({
     width: OVERLAY_WIDE, height: 260, show: false, frame: false, transparent: true, hasShadow: false,
     resizable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, title: 'Cairvio',
@@ -33,6 +35,8 @@ async function createWhoWindow(here: string): Promise<{ raw: BrowserWindow; wrap
   raw.setAlwaysOnTop(true, 'floating');
   raw.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   raw.webContents.on('will-navigate', (e) => e.preventDefault());
+  // Alt+F4 / Cmd+W hides the card instead of tearing down its renderer unless Cairvio is closing
+  raw.on('close', (e) => { if (!isShut()) { e.preventDefault(); raw.hide(); } });
   if (process.env.ELECTRON_RENDERER_URL) await raw.loadURL(`${process.env.ELECTRON_RENDERER_URL}/bar.html#who`);
   else await raw.loadFile(join(here, '../renderer/bar.html'), { hash: 'who' });
   const wrap: OverlayWin = {
@@ -48,6 +52,7 @@ export function handleExternalOverlay(handle: Handle, n: Needs) {
   const here = import.meta.dirname;
   let currentProject: string | null = null;
   let rawWin: BrowserWindow | null = null;
+  let shutting = false;
   const gameCache = new Map<string, boolean>();
   const bringFront = () => { const w = n.win(); if (!w || w.isDestroyed()) return null; if (w.isMinimized()) w.restore(); w.show(); w.focus(); return w; };
 
@@ -64,15 +69,15 @@ export function handleExternalOverlay(handle: Handle, n: Needs) {
       if (!gameCache.has(project)) gameCache.set(project, await isGame(project).catch(() => false));
       return externalRoster({ appTitle, team, game: gameCache.get(project) ?? false, sessions: n.sessions().filter((s) => s.project === project) });
     },
-    createWindow: async () => { const created = await createWhoWindow(here); rawWin = created.raw; return created.wrap; },
+    createWindow: async () => { const created = await createWhoWindow(here, () => shutting); rawWin = created.raw; return created.wrap; },
     onCall: (project, role) => { bringFront()?.webContents.send('who-call', { project, role }); },
     onSession: (id) => { bringFront()?.webContents.send('show', id); },
   });
 
   const isOurs = (e: IpcMainEvent) => Boolean(rawWin && !rawWin.isDestroyed() && e.sender === rawWin.webContents);
   const onFold = (e: IpcMainEvent, folded: unknown) => { if (isOurs(e)) ctrl.fold(folded === true); };
-  const onCall = (e: IpcMainEvent, role: unknown) => { if (isOurs(e) && typeof role === 'string') ctrl.clickCall(role); };
-  const onSession = (e: IpcMainEvent, id: unknown) => { if (isOurs(e) && typeof id === 'string') ctrl.clickSession(id); };
+  const onCall = (e: IpcMainEvent, role: unknown) => { if (isOurs(e) && typeof role === 'string' && SAFE_ID.test(role)) ctrl.clickCall(role); };
+  const onSession = (e: IpcMainEvent, id: unknown) => { if (isOurs(e) && typeof id === 'string' && SAFE_ID.test(id)) ctrl.clickSession(id); };
   const onTall = (e: IpcMainEvent, px: unknown) => { if (isOurs(e)) ctrl.setTall(Number(px)); };
   ipcMain.on('who-fold', onFold);
   ipcMain.on('who-call', onCall);
@@ -89,8 +94,9 @@ export function handleExternalOverlay(handle: Handle, n: Needs) {
 
   return {
     start: () => ctrl.start(),
-    refresh: () => ctrl.refreshApps(),
+    refresh: () => { gameCache.clear(); ctrl.refreshApps(); },
     close: () => {
+      shutting = true;
       ipcMain.off('who-fold', onFold);
       ipcMain.off('who-call', onCall);
       ipcMain.off('who-session', onSession);

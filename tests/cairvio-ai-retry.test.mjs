@@ -7,7 +7,7 @@ import test from 'node:test';
 import { runtimeRoot } from '../src/project.mjs';
 
 test('AI module wrapper passes all tests against the real @anthropic-ai/sdk with fake fetch', t => {
-  const cache = join(tmpdir(), 'cairvio-ai-sdk-test-cache');
+  const cache = process.env.CAIRVIO_AI_SDK_CACHE?.trim() || join(tmpdir(), 'cairvio-ai-sdk-test-cache');
   const ready = join(cache, 'ready');
   if (!existsSync(ready)) {
     mkdirSync(cache, { recursive: true });

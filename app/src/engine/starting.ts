@@ -121,7 +121,7 @@ const isUnsure = (s: Start, q: About) => s.answers[q] === UNSURE;
 const cell = (t: string) => t.replace(/\s+/g, ' ').replaceAll('|', '/');
 
 export function productPage(s: Start): string {
-  const answer = (q: 'who' | 'where' | 'offline') => (isUnsure(s, q) ? `Not sure yet; for now: ${said({ ...s, answers: { ...s.answers, [q]: answerOf(s, q) } }, q)}` : said(s, q));
+  const answer = (q: 'who' | 'where' | 'offline') => (isUnsure(s, q) ? `Not sure yet. Never say that they said or chose this, it is only our guess for now: ${said({ ...s, answers: { ...s.answers, [q]: answerOf(s, q) } }, q)}` : said(s, q));
   return `# ${cell(s.name)}: the product
 
 What this app is for. Every plan starts from this page, and it changes when what we learn changes it.

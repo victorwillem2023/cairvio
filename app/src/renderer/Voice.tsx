@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { allTips, tipsNow } from '../shared/spoken-tips';
+import type { Named } from '../shared/sounds-like';
 import type { Do } from '../shared/spoken';
 import { setTo, theBox, useCalled, useTo, useWhere } from './callin';
 import { handsNow, useHandsKey } from './hands';
@@ -34,10 +35,13 @@ function useMic(orders: ReturnType<typeof useOrders>, near: ReturnType<typeof us
   return { far, mic, pick, says, on: mic === 'phone' ? far.on : near.on, words: near.words || far.words };
 }
 
+/** Who is called with @ at the start. The longest name that fits: “@Salesperson” is not for “Sales”. */
+const calledIn = (text: string, roles: Named[]) => roles.filter((r) => text.toLowerCase().startsWith(`@${r.name.toLowerCase()}`)).sort((a, b) => b.name.length - a.name.length)[0];
+
 /** Talking to Cairvio itself, with one button for all of it: it understands by a script, shows what it understood, and one word takes it back. */
 export function Voice(own: Omit<Orders, 'off' | 'settings'>) {
   const [quiet, setQuiet] = useState(() => localStorage.getItem(NO_TIPS) === '1'), tipsOn = (on: boolean) => { if (on) localStorage.removeItem(NO_TIPS); else localStorage.setItem(NO_TIPS, '1'); setQuiet(!on); };
-  const settings = useSettings({ id: 'tips', name: 'Tips', also: ['hints', 'advice'], options: ON_OFF, now: quiet ? 'off' : 'on', set: (to) => { tipsOn(to === 'on'); return to; } });
+  const settings = useSettings(own.project, { id: 'tips', name: 'Tips', also: ['hints', 'advice'], options: ON_OFF, now: quiet ? 'off' : 'on', set: (to) => { tipsOn(to === 'on'); return to; } });
   const stop = useRef(() => {}), orders = useOrders({ ...own, settings, off: () => stop.current() }), { shown, helps, setHelps, hear, scene, setShown } = orders;
   const hearing = useHearing(), [asksModel, setAsksModel] = useState(false), near = useListening(hear, orders.onPage), talk = useMic(orders, near), { far, mic, on } = talk, to = useTo(), bar = useSlot('bar');
   const [code, setCode] = useState(false), [text, setText] = useState(''), field = useRef<HTMLInputElement>(null);
@@ -60,8 +64,8 @@ export function Voice(own: Omit<Orders, 'off' | 'settings'>) {
   // another page has another board
   useEffect(() => { if (!document.activeElement?.closest('.composer')) setTo('board'); }, [bar]);
   const roles = handsNow()?.roles ?? [], can = (d: Do['do']) => Boolean(handsNow()?.can[d]);
-  useCalled((id) => { const r = roles.find((x) => x.id === id); if (!r) return; setTo('board'); setText(`@${r.name} `); setTimeout(() => field.current?.focus(), 0); });
-  const called = roles.find((r) => text.toLowerCase().startsWith(`@${r.name.toLowerCase()}`)), prompt = to === 'prompt';
+  useCalled((id) => { const r = roles.find((x) => x.id === id); if (!r) return; setTo('board'); setText((was) => { const old = calledIn(was, roles); return `@${r.name} ${(old ? was.slice(old.name.length + 1) : was).trimStart()}`; }); setTimeout(() => field.current?.focus(), 0); });
+  const called = calledIn(text, roles), prompt = to === 'prompt';
   const where = called ? `To the ${called.name.toLowerCase()}` : prompt ? 'To your prompt' : 'To the board';
   const send = () => { const t = text.trim(); if (!t) return; setText(''); hear(called ? `${called.name}, ${t.slice(called.name.length + 1).trim()}` : t); };
   const now = scene(), tip = quiet || prompt || shown?.asks ? '' : tipsNow(now, can)[0];

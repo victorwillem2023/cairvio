@@ -4,10 +4,12 @@ import { forPrompt, wantsPrompt } from '../shared/prompting';
 import { plainWords, type Named } from '../shared/sounds-like';
 import type { Do, Scene } from '../shared/spoken';
 import { isNothing, lastOf, next, pick, type Asks, type Next } from '../shared/talking';
+import type { Setting } from '../shared/spoken-set';
 import type { Project } from '../shared/types';
 import { setTo, theBox, toNow } from './callin';
 import { handsNow, type Done } from './hands';
 import { said } from './Notes';
+import { buttonsNow, press, setHere, settingsNow } from './on-screen';
 import { MENUS, type Where } from './Sidebar';
 import type { useSettings } from './useSettings';
 
@@ -44,8 +46,9 @@ const WHAT: Partial<Record<Do['do'], string>> = { ring: 'Circling', keep: 'Keepi
 
 /** A press on Clear asks first, like the words do. */
 export const CLEAR: Next = { then: 'ask', asks: { ask: 'sure', all: [{ do: 'clear' }], hard: false } };
+const setSure = (d: Extract<Do, { do: 'set' }>, sets: Setting[]) => { const s = sets.find((x) => x.id === d.what); return s?.first ? `Set “${s.name}” to “${s.options.find((o) => o.id === d.to)?.name ?? d.to}”? ${s.first}` : ''; };
 /** What Cairvio asks before it does this. */
-export const asksSure = (all: Do[], name: (id: string) => string) => all.map((d) => (d.do === 'drop' ? `Delete ${name(d.on)}?` : d.do === 'send' ? 'Send your prompt?' : d.do === 'clear' ? 'Clear your prompt?' : d.do === 'card' ? `Make this card? “${d.text}”` : d.do === 'part' ? `Make a new part called “${d.text}”?` : d.do === 'idea' ? `Keep “${d.text}” as an idea?` : '')).filter(Boolean).join(' ');
+export const asksSure = (all: Do[], name: (id: string) => string, sets: Setting[] = []) => all.map((d) => (d.do === 'drop' ? `Delete ${name(d.on)}?` : d.do === 'set' ? setSure(d, sets) : d.do === 'press' ? `Press ${name(d.on)}?` : d.do === 'send' ? 'Send your prompt?' : d.do === 'clear' ? 'Clear your prompt?' : d.do === 'card' ? `Make this card? “${d.text}”` : d.do === 'part' ? `Make a new part called “${d.text}”?` : d.do === 'idea' ? `Keep “${d.text}” as an idea?` : '')).filter(Boolean).join(' ');
 
 export interface Choice { id: string; label: string; main?: true; to: Next }
 export interface Shown { heard: string; says?: string; tone?: 'no' | 'busy'; undo?: true; /** Words went into the prompt, so they can be cleared. */ typed?: true; asks?: Asks; /** The nearest thing that can be done. */ instead?: string }
@@ -58,9 +61,9 @@ const THERE = 1500;
 export function useOrders({ project, places, onPlace, goes, settings: { all: settings, set: setIt }, off }: Orders) {
   const [shown, setShown] = useState<Shown | null>(null), [helps, setHelps] = useState(false);
   const waits = useRef<Asks | null>(null), last = useRef<string[]>([]), before = useRef<Do | undefined>(undefined), back = useRef<Done[]>([]), queue = useRef(Promise.resolve());
-  const pages: Named[] = places.flatMap((id) => { const m = MENUS.find((x) => x[0] === id); return m ? [{ id, name: m[2], ...(ALSO[id] ? { also: ALSO[id] } : {}) }] : []; }), names = [...pages, ...goes];
-  const scene = (): Scene => { const h = handsNow(); return { things: h?.things ?? [], places: names, settings, roles: h?.roles ?? [], ...(h?.kinds ? { kinds: h.kinds } : {}), picked: h?.picked ?? [], last: last.current.filter((id) => h?.things.some((t) => t.id === id)), ...(before.current ? { before: before.current } : {}) }; };
-  const nameOf = (id: string) => { const t = handsNow()?.things.find((x) => x.id === id); return t?.sort === 'mark' ? t.show ?? t.name : `“${t?.name ?? names.find((n) => n.id === id)?.name ?? id}”`; };
+  const pages: Named[] = places.flatMap((id) => { const m = MENUS.find((x) => x[0] === id); return m ? [{ id, name: m[2], ...(ALSO[id] ? { also: ALSO[id] } : {}) }] : []; }), names = [...pages, ...goes.filter((g) => !pages.some((x) => x.name === g.name && g.id.startsWith('settings ')))];
+  const scene = (): Scene => { const h = handsNow(); return { things: h?.things ?? [], places: names, settings: settingsNow(settings), buttons: buttonsNow(), roles: h?.roles ?? [], ...(h?.kinds ? { kinds: h.kinds } : {}), picked: h?.picked ?? [], last: last.current.filter((id) => h?.things.some((t) => t.id === id)), ...(before.current ? { before: before.current } : {}) }; };
+  const nameOf = (id: string) => { const t = handsNow()?.things.find((x) => x.id === id); return t?.sort === 'mark' ? t.show ?? t.name : `“${t?.name ?? names.find((n) => n.id === id)?.name ?? buttonsNow().find((b) => b.id === id)?.name ?? id}”`; };
 
   const one = async (d: Do): Promise<Done | null> => {
     if (d.do === 'undo') { const done = back.current.pop(); if (!done) throw Error('There is nothing to take back.'); await done.undo!(); return { say: 'Took it back' }; }
@@ -68,7 +71,8 @@ export function useOrders({ project, places, onPlace, goes, settings: { all: set
     if (d.do === 'help') { setHelps(true); return null; }
     if (d.do === 'yes' || d.do === 'no') return null;
     if (d.do === 'go') { const to = goes.find((g) => g.id === d.to); if (to) to.go(); else onPlace(d.to as Where); return { say: `This is ${nameOf(d.to)}` }; }
-    if (d.do === 'set') return setIt(d.what, d.to);
+    if (d.do === 'set') return await setHere(d.what, d.to) ?? setIt(d.what, d.to);
+    if (d.do === 'press') { const b = buttonsNow().find((x) => x.id === d.on); if (!b) throw Error('That button isn’t there any more.'); return press(b.id, b.name); }
     if (d.do === 'type') return type(d.text);
     if (d.do === 'clear') return clear();
     if (d.do === 'send') return send();
@@ -99,7 +103,7 @@ export function useOrders({ project, places, onPlace, goes, settings: { all: set
       if (n.then === 'ask' && n.asks.ask === 'sure' && n.asks.all[0]?.do === 'clear' && !theBox()?.value.trim()) return show({ says: EMPTY, tone: 'no' });
       if (n.then === 'ask') { waits.current = n.asks; return show({ asks: n.asks }); }
       if (n.then === 'none') return show({ says: `I see nothing here called “${n.name}”`, tone: 'no' });
-      if (n.then === 'cannot') return show({ says: n.why, tone: 'no', instead: n.instead });
+      if (n.then === 'cannot') return show({ says: n.why, tone: 'no', ...(n.instead ? { instead: n.instead } : {}) });
       if (n.then === 'unknown') return show({ says: 'I didn’t catch that', tone: 'no' });
       let rest = n.rest;
       if (n.then === 'let go') { if (!rest) return show({ says: 'Never mind then' }); }
@@ -113,7 +117,7 @@ export function useOrders({ project, places, onPlace, goes, settings: { all: set
             if (done.undo) undos.push(done);
             if (done.made) await there(done.made);
             last.current = done.made ? [done.made] : lastOf([d], last.current);
-            if (!['undo', 'type', 'send', 'clear', 'go', 'set'].includes(d.do)) before.current = d;
+            if (!['undo', 'type', 'send', 'clear', 'go', 'set', 'press'].includes(d.do)) before.current = d;
             typed = d.do === 'type';
           } catch (e) { return show({ says: `${said(e)}${n.all.length > i + 1 && !rest ? ' The steps after it weren’t done either' : ''}${left(rest)}`, tone: 'no' }); }
         }
@@ -155,7 +159,7 @@ export function useOrders({ project, places, onPlace, goes, settings: { all: set
     return [...after, ...(typed ? [{ id: 'clear', label: 'Clear all', to: CLEAR }] : []), ...(instead ? [{ id: 'instead', label: `Try “${instead}”`, to: next(instead, scene(), null) }] : [])];
   };
   /** The words of the question that is open. */
-  const question = ({ asks, heard }: Shown): string => (!asks ? '' : asks.ask === 'which' ? (asks.none ? `I see nothing called “${asks.name}”. Did you mean one of these?` : asks.unsure ? 'Did you mean this?' : 'Which one?') : asks.ask === 'sure' ? asksSure(asks.all, nameOf) : asks.ask === 'more' ? asks.say : `${plainWords(asks.text).join() === plainWords(heard).join() ? 'I don’t know what to do with that' : `I don’t know what to do with “${asks.text}”`}.${theBox() ? ' Is it for your prompt?' : ''}`);
+  const question = ({ asks, heard }: Shown): string => (!asks ? '' : asks.ask === 'which' ? (asks.none ? `I see nothing called “${asks.name}”. Did you mean one of these?` : asks.unsure ? 'Did you mean this?' : 'Which one?') : asks.ask === 'sure' ? asksSure(asks.all, nameOf, scene().settings) : asks.ask === 'more' ? asks.say : `${plainWords(asks.text).join() === plainWords(heard).join() ? 'I don’t know what to do with that' : `I don’t know what to do with “${asks.text}”`}.${theBox() ? ' Is it for your prompt?' : ''}`);
 
   // another project has other things to take back
   useEffect(() => { back.current = []; last.current = []; before.current = undefined; waits.current = null; setShown(null); }, [project.path]);

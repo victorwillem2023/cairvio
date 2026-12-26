@@ -20,7 +20,7 @@ export function General({ project, read, rules, onRules, agents, onAgents, grew,
     <>
       <ul className="lines">
         <Line name="How many people rely on it?" about={PHASES.find(([p]) => p === phase)![2]}>
-          <span className="switch" role="group" aria-label="How many people rely on it?">{PHASES.map(([p, name]) => <button key={p} aria-pressed={p === phase} onClick={() => onRules({ ...rules, phase: p })}>{name}</button>)}</span>
+          <span className="switch" data-by-hand role="group" aria-label="How many people rely on it?">{PHASES.map(([p, name]) => <button key={p} aria-pressed={p === phase} onClick={() => onRules({ ...rules, phase: p })}>{name}</button>)}</span>
         </Line>
         {further && <Missing key={phase} project={project} phase={phase} />}
         {!further && grew === phase && <Now project={project} phase={phase} onSession={onSession} />}

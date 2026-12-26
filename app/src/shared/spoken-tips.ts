@@ -10,12 +10,12 @@ export const TIPS: Record<Do['do'], ((a: About) => string) | null> = {
   open: (a) => `Open ${a.it}`, enter: (a) => `Go inside ${a.it}`, leave: () => 'Go back up', into: (a) => (a.other ? `Put ${a.it} inside ${a.other}` : ''), uses: (a) => (a.other ? `${a.it} uses ${a.other}` : ''), mine: (a) => `I will do ${a.it} myself`,
   call: (a) => (a.role ? (a.picked ? `${a.role}, what do you think of this?` : `${a.role}, what do you think of ${a.it}?`) : ''), look: () => 'Look over the map', think: (a) => `Think about ${a.it}`,
   zoom: () => 'Show everything', pick: (a) => `Where is ${a.it}?`, go: () => 'Go to the Studio', send: () => 'Send it', clear: () => 'Clear everything', undo: () => 'Undo that', off: () => 'Stop listening',
-  set: () => 'Turn on tips',
+  set: () => 'Turn on tips', press: () => 'Press …',
   // answers to a question, and the list itself
   help: null, yes: null, no: null,
 };
 /** Works on every page. */
-const ALWAYS: Do['do'][] = ['go', 'card', 'type', 'set', 'undo', 'off'];
+const ALWAYS: Do['do'][] = ['go', 'press', 'card', 'type', 'set', 'undo', 'off'];
 const NOW: Record<'drawn' | 'picked' | 'none', Do['do'][]> = {
   drawn: ['size', 'move', 'call', 'undo', 'type'], picked: ['call', 'note', 'ring', 'draw', 'mine', 'type'], none: ['ring', 'call', 'draw', 'part', 'idea', 'type', 'note', 'look', 'tie', 'go'],
 };

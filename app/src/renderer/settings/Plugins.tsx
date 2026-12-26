@@ -118,7 +118,7 @@ function One({ p, open, busy, onOpen, onOn, onOff, onRemove }: { p: Plugin; open
           <span>{name}{p.state === 'changed' && <span className="own">changed since your yes</span>}{p.everywhere && <span className="own">all projects</span>}{on && p.within && <span className="own">all of “{p.within}”</span>}{!on && p.elsewhere > 0 && <span className="own">on in {many(p.elsewhere, 'other project')}</span>}</span>
           <small>{p.why ? `It can’t be used: ${p.why}` : p.description || holds(p)}</small>
         </button>
-        {!p.why && (works ? <Toggle label={name} on={on} onChange={turn} /> : <span className="dim">Parts only, nothing to switch on</span>)}
+        {!p.why && (works ? <span data-by-hand><Toggle label={name} on={on} onChange={turn} /></span> : <span className="dim">Parts only, nothing to switch on</span>)}
       </div>
       {open && (
         <div className="sees">

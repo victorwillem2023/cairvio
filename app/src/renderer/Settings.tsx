@@ -55,7 +55,7 @@ export function Settings({ project, first = 'general', onSession, onSwitched }: 
       <header className="top"><h1>Settings</h1></header>
       <div className="scroll"><div className="column wide asks">
         <nav aria-label="Settings">{pages.map((p) => <button key={p.id} className="row" aria-current={p.id === page} onClick={() => setPage(p.id)}><span className="name">{p.name}</span></button>)}</nav>
-        <article>
+        <article {...(page === 'checks' || page === 'steps' ? { 'data-by-hand': true } : {})} {...('saves' in at ? { 'data-then': 'It counts once you save it' } : {})}>
           <h2 className="title">{at.name}</h2>
           {read?.why && 'saves' in at && <p className="notice">{read.why}</p>}
           {page === 'agents' ? agents && <Agents project={project} agents={agents} onAgents={setAgents} uses={Boolean(read)} />

@@ -1,5 +1,7 @@
 import { wantsSet, type Setting } from './spoken-set';
 import { asksClear } from './clear';
+import type { Button } from './pressing';
+import { asksPress, namesButton } from './spoken-press';
 import { ANOTHER, cannot, MAKES, phraseOf, REPEATS, withOn } from './spoken-more';
 import { likeness, namedBy, nearest, plainWords, type Named } from './sounds-like';
 
@@ -11,7 +13,7 @@ export type Do =
   | { do: 'go'; to: string } | { do: 'idea' | 'card' | 'type'; text: string } | { do: 'note'; on: string; text: string } | { do: 'part'; kind: string; text: string }
   | { do: 'ring' | 'pick' | 'think'; on: string[] } | { do: 'tie'; a: string; b: string } | { do: 'sign'; sign: Sign; on: string } | { do: 'draw'; text: string; on?: string; /** Beside it, on a free spot. */ by?: string }
   | { do: 'keep' | 'drop' | 'open' | 'enter' | 'mine'; on: string } | { do: 'size'; on: string; to: 'bigger' | 'smaller' } | { do: 'into'; on: string; to: string } | { do: 'uses'; a: string; b: string } | { do: 'move'; on: string; to: { way: Way } | { by: string } }
-  | { do: 'set'; what: string; to: string } | { do: 'zoom'; to: 'in' | 'out' | 'all' } | { do: 'send' | 'undo' | 'off' | 'help' | 'no' | 'leave' | 'look' | /** Empties the box with words. */ 'clear' } | { do: 'yes'; /** With what it is about: a yes alone is too easily misheard for what can't be taken back. */ sure?: true }
+  | { do: 'set'; what: string; to: string } | { do: 'press'; on: string } | { do: 'zoom'; to: 'in' | 'out' | 'all' } | { do: 'send' | 'undo' | 'off' | 'help' | 'no' | 'leave' | 'look' | /** Empties the box with words. */ 'clear' } | { do: 'yes'; /** With what it is about: a yes alone is too easily misheard for what can't be taken back. */ sure?: true }
   /** An agent is called by its role. `on`: what it is about, empty when nothing was named or picked. */
   | { do: 'call'; role: string; text: string; on: string[] };
 /** `again`: the sentence that would say the same with the missing part in it, `…` where it belongs. */
@@ -24,7 +26,7 @@ export type Heard =
   | { is: 'guess'; all: Do[]; rest?: string }
   | { is: 'none'; name: string; /** The sentence with … where another name goes. */ again?: string }
   /** It is clear what they want, and it can’t be done here. */
-  | { is: 'cannot'; why: string; instead: string }
+  | { is: 'cannot'; why: string; instead?: string }
   /** `about`: something here that they did name. */
   | { is: 'unknown'; about?: string };
 export interface Scene {
@@ -35,6 +37,8 @@ export interface Scene {
   picked: string[]; last: string[];
   /** What can be set out loud. */
   settings?: Setting[];
+  /** What can be pressed in the window now. */
+  buttons?: Button[];
   /** What was done last, for “another one”. */
   before?: Do | null;
 }
@@ -122,7 +126,7 @@ function nameThenText(l: Line, s: Scene): [Line, Line] {
 }
 
 const signOf = (t: string): Sign | null => ({ x: 'cross', ex: 'cross', check: 'tick', 'check mark': 'tick', checkmark: 'tick', underline: 'line under', box: 'square', rectangle: 'square', ring: 'circle' } as Record<string, Sign>)[t] ?? SIGNS.find((s) => s === t) ?? null;
-const VERBS = 'call|ask|tell|rename|colour|color|copy|duplicate|enlarge|shrink|type|circle|connect|link|tie|draw|cross|underline|keep|drop|delete|remove|throw|move|put|add|make|create|write|leave|stick|go|open|show|zoom|undo|select|pick|mark|encircle';
+const VERBS = 'press|click|call|ask|tell|rename|colour|color|copy|duplicate|enlarge|shrink|type|circle|connect|link|tie|draw|cross|underline|keep|drop|delete|remove|throw|move|put|add|make|create|write|leave|stick|go|open|show|zoom|undo|select|pick|mark|encircle';
 const NUMBERS = ['one', 'two', 'three', 'four'], ORDER = ['first', 'second', 'third', 'fourth'];
 /** An answer to “which one?”: by its place in the row, or by a name that tells them apart. */
 export function choiceOf(text: string, of: Named[]): string | null {
@@ -169,7 +173,7 @@ function one(whole: Line, all: Scene): Heard {
   const more = onward(whole, l, all);
   if (more) return more;
   if (/^(?:(?:yes|yeah|yep|yup|ok|okay|sure) )*(?:yes|yeah|yep|yup|ok|okay|sure|do it|go ahead|go for it|correct|exactly|of course|please do|thats right|thats it|yes please)$/.test(t)) return done({ do: 'yes' });
-  if (/^yes,? (?:delete|drop|remove|throw|send)(?: (?:it|that|them))?(?: away)?$/.test(t)) return done({ do: 'yes', sure: true });
+  if (/^yes,? (?:delete|drop|remove|throw|send|press)(?: (?:it|that|them))?(?: away)?$/.test(t)) return done({ do: 'yes', sure: true });
   if (/^(?:no|nope|no thanks|no thank you|neither|none|none of them|dont|dont do it|cancel|forget it|dismiss|close it|never mind|nevermind|leave it|stop that)$/.test(t)) return done({ do: 'no' });
   if (/^(?:undo|undo (?:it|that|this)|take (?:it|that) back|no undo(?: that)?|not that|no not that|go back one step|oops)$/.test(t)) return done({ do: 'undo' });
   if (/^(?:stop|stop listening|be quiet|go to sleep|microphone off|turn off the microphone|turn the microphone off)$/.test(t)) return done({ do: 'off' });
@@ -183,9 +187,11 @@ function one(whole: Line, all: Scene): Heard {
   const set = s.settings && wantsSet(t, s.settings);
   if (set) {
     const { what, to } = set, names = what.options.map((o) => o.name);
-    if (to && what.byHand?.includes(to)) return { is: 'cannot', why: `“${what.name}” keeps your work safe, so a voice alone doesn’t turn it down. You can do it in Settings.`, instead: 'go to settings' };
+    if (to && what.byHand?.includes(to)) return { is: 'cannot', why: `“${what.name}” keeps your work safe, so a voice alone doesn’t do that. Please do it yourself in Settings.`, instead: 'go to settings' };
     return to ? done({ do: 'set', what: what.id, to }) : { is: 'more', ask: `“${what.name}”: ${names.slice(0, -1).join(', ')} or ${names.at(-1)}?`, again: `set ${what.name} to …` };
   }
+
+  const press = asksPress(l.said, t, s.buttons); if (press) return press;
 
   // texts: all that follows belongs to them
   let p = parts(full, /^(?:type|write down|dictate|queue(?: up)?|prompt|(?:add|put)(?: this)? (?:to|in|into) (?:the|my) (?:prompt|queue)|(?:to|for|in) (?:the|my) prompt)(?: (?:that|this))?(?: (.+))?$/);
@@ -297,6 +303,8 @@ function one(whole: Line, all: Scene): Heard {
     return done({ do: 'call', role: role.r.id, text: wordsOf(rest), on });
   }
 
+  const button = namesButton([reads(whole), t], s); if (button) return button;
+
   // going somewhere comes last: “open” and “show” can start many things
   p = parts(l, /^(?:go|step|look) (?:inside|into|in)(?: of)? (.+)$/);
   if (p) { const f = things(p[0]!, s, (n) => `go inside ${n}`); if ('ids' in f) return done({ do: 'enter', on: f.ids[0]! }); }
@@ -331,6 +339,7 @@ function mentioned(l: Line, s: Scene): string | null {
 
 /** What the first words are often heard as. Only tried when a sentence means nothing as it was heard, and only kept when all of it then falls into place. */
 const MISHEARD: [RegExp, string][] = [
+  [/^(?:that|said|sat|sit|sets) (?=.+ to )/, 'set '], [/^(?:bess|pres|dress|breast|bless|presses|pressed|guess|breath) /, 'press '],
   [/^(?:and |can |in )?you (?:got|had|at|ad|get) (?=an? )/, 'add '],
   [/^(?:and|an|on|i|under) (?:do|due) (?:that|it|this)$/, 'undo that'], [/^(?:and|an|under|un) ?do$/, 'undo'],
   [/^(?:so call|so i ?ll call|so cool|sir call|circuit|cycle|circles|circled|sirkel|a circle|second|sicker|surgical)\b/, 'circle'], [/^(?:raw|throw|threw|broad|drew|draws|grow|drawer|dro|drop|drawn|john|jaw) (?=an? |the )/, 'draw '],
@@ -355,7 +364,7 @@ function repaired(l: Line, s: Scene): Heard | null {
 }
 
 /** What the last thing, so “it” in the next sentence means that. */
-export const aboutOf = (d: Do): string[] => ('on' in d && d.on ? (Array.isArray(d.on) ? d.on : [d.on]) : d.do === 'tie' ? [d.a, d.b] : []);
+export const aboutOf = (d: Do): string[] => (d.do === 'press' ? [] : 'on' in d && d.on ? (Array.isArray(d.on) ? d.on : [d.on]) : d.do === 'tie' ? [d.a, d.b] : []);
 
 /** Nothing but a filler behind an order. */
 const FILLER = /^(?:(?:yeah|yes|ok|okay|right|um|uh|uhm|so|thanks|thank you|please|you know|there you go|great|nice|perfect|good) ?)*$/;
@@ -366,7 +375,7 @@ const FILLER = /^(?:(?:yeah|yes|ok|okay|right|um|uh|uhm|so|thanks|thank you|plea
 export function understand(text: string, s: Scene): Heard {
   const l = lineOf(text), verb = new RegExp(`^(?:${VERBS})$`), read = one(l, s);
   // “add a part and circle the map”: that is no name but the next step
-  const whole: Heard = read.is === 'do' && read.all[0]!.do === 'part' && new RegExp(`^(?:and |then )+(?:${VERBS}) `).test(`${plainWords(read.all[0]!.text).join(' ')} `) ? { is: 'unknown' } : read, takesAll = whole.is === 'do' && ['type', 'card', 'note', 'idea', 'call', 'part'].includes(whole.all[0]!.do);
+  const whole: Heard = read.is === 'do' && read.all[0]!.do === 'part' && new RegExp(`^(?:and |then )+(?:${VERBS}) `).test(`${plainWords(read.all[0]!.text).join(' ')} `) ? { is: 'unknown' } : read, takesAll = whole.is === 'do' && ['type', 'card', 'note', 'idea', 'call', 'part', 'press'].includes(whole.all[0]!.do);
   if (takesAll) return whole;
   for (let i = 1; i < l.read.length; i++) {
     const ends = /[.!?]$/.test(l.said[i - 1]!), joins = l.read[i] === 'and' || l.read[i] === 'then';

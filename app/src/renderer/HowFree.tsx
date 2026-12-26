@@ -27,7 +27,7 @@ export function HowFree({ session, project, asks, agent, onChecks }: { session: 
     <>
       <button type="button" className={`opens quiet how ${off ? 'amber' : ''}`} popoverTarget={id} title="What is on for this work"><span className="name">{asks ? 'Asks first' : 'Auto mode'}</span><Icon name="down" size={14} /></button>
       <div id={id} ref={box} className="menu what-is-on" popover="auto" role="dialog" aria-label="What is on for this work" onToggle={(e) => { if (e.newState === 'open') look(); }}>
-        <div role="radiogroup" aria-label="How it works">
+        <div data-by-hand role="radiogroup" aria-label="How it works">
           {way(!asks, 'Auto mode', off ? `${full} doesn’t give it to this session now. Another model or a new session may have it.` : 'It works on, and asks only when it isn’t sure', false, off)}
           {way(Boolean(asks), 'Ask before each step', 'For all your work, until you change it', true)}
         </div>

@@ -1,6 +1,7 @@
 import { likeness, plainWords, type Named } from './sounds-like';
 import { aboutOf, choiceOf, understand, type Do, type Heard, type Scene } from './spoken';
 import { nameOnly } from './spoken-more';
+import { pressed } from './spoken-press';
 
 // One talk with Cairvio: a sentence comes in, and out comes what to do or what to ask back. It knows no window, so all of it can be tested.
 
@@ -12,21 +13,23 @@ export type Asks = { rest?: string } & (
   | { ask: 'sure'; all: Do[]; hard: boolean }
   /** Nobody knows what to do with it: then the person says so. `about`: what they named in it. */
   | { ask: 'free'; text: string; about?: string });
-export type Next = { then: 'do'; all: Do[]; rest?: string } | { then: 'ask'; asks: Asks } | { then: 'none'; name: string } | { then: 'cannot'; why: string; instead: string } | { then: 'unknown' } | { then: 'let go'; rest?: string };
+export type Next = { then: 'do'; all: Do[]; rest?: string } | { then: 'ask'; asks: Asks } | { then: 'none'; name: string } | { then: 'cannot'; why: string; instead?: string } | { then: 'unknown' } | { then: 'let go'; rest?: string };
 
 /** What can't be taken back, or goes out of Cairvio, is always asked first. What was only drawn comes back with one press. */
 const HARD: Do['do'][] = ['drop', 'send'], FIRST: Do['do'][] = [...HARD, 'card', 'clear'];
 const isDrawn = (d: Do, s: Scene) => d.do === 'drop' && s.things.find((t) => t.id === d.on)?.sort === 'mark';
+/** A button nobody knows any more is asked too. */
+const careFor = (d: Do, s: Scene) => (d.do === 'press' ? s.buttons?.find((b) => b.id === d.on)?.care ?? 'ask' : 'free');
 const withRest = <T extends object>(x: T, rest?: string): T => (rest ? { ...x, rest } : x);
 /** So few that all of them can be shown. */
 const FEW = 5;
 function weigh(h: Heard, s: Scene, text = ''): Next {
-  if (h.is === 'do') { const asks = h.all.filter((d) => FIRST.includes(d.do) && !isDrawn(d, s)); return asks.length ? { then: 'ask', asks: withRest({ ask: 'sure' as const, all: h.all, hard: asks.some((d) => HARD.includes(d.do)) }, h.rest) } : withRest({ then: 'do' as const, all: h.all }, h.rest); }
+  if (h.is === 'do') { const asks = h.all.filter((d) => (FIRST.includes(d.do) && !isDrawn(d, s)) || (d.do === 'press' && careFor(d, s) !== 'free') || (d.do === 'set' && s.settings?.some((x) => x.id === d.what && x.first))); return asks.length ? { then: 'ask', asks: withRest({ ask: 'sure' as const, all: h.all, hard: asks.some((d) => HARD.includes(d.do) || careFor(d, s) === 'hard') }, h.rest) } : withRest({ then: 'do' as const, all: h.all }, h.rest); }
   if (h.is === 'guess') return { then: 'ask', asks: withRest({ ask: 'sure' as const, all: h.all, hard: false }, h.rest) };
   if (h.is === 'which') return { then: 'ask', asks: withRest({ ask: 'which' as const, name: h.name, of: h.of, again: h.again, ...(h.unsure ? { unsure: true as const } : {}) }, h.rest) };
   if (h.is === 'more') return { then: 'ask', asks: withRest({ ask: 'more' as const, say: h.ask, again: h.again }, h.rest) };
   // only what really can be done is offered instead
-  if (h.is === 'cannot') return understand(h.instead, s).is === 'do' ? { then: 'cannot', why: h.why, instead: h.instead } : { then: 'ask', asks: { ask: 'free', text } };
+  if (h.is === 'cannot') return !h.instead ? { then: 'cannot', why: h.why } : understand(h.instead, s).is === 'do' ? { then: 'cannot', why: h.why, instead: h.instead } : { then: 'ask', asks: { ask: 'free', text } };
   if (h.is === 'none') {
     const near = s.things.filter((t) => t.sort !== 'mark').map((t) => ({ t, is: likeness(h.name, t) })).sort((a, b) => b.is - a.is).map((x) => x.t);
     return h.again && near.length ? { then: 'ask', asks: { ask: 'which', name: h.name, of: near.slice(0, FEW), again: h.again, unsure: true, none: true } } : { then: 'none', name: h.name };
@@ -47,7 +50,7 @@ export function next(text: string, scene: Scene, waits: Asks | null): Next {
   // “it” is what the question is about
   const about = waits?.ask === 'free' && waits.about ? [waits.about] : null, s = about ? { ...scene, picked: [], last: about } : scene;
   const h = understand(text, s), said = h.is === 'do' && h.all.length === 1 && !h.rest ? h.all[0]! : null, after = (n: Next): Next => (waits?.rest && (n.then === 'do' ? !n.rest : false) ? { ...n, rest: waits.rest } as Next : n.then === 'ask' && waits?.rest && !n.asks.rest ? { then: 'ask', asks: { ...n.asks, rest: waits.rest } } : n);
-  if (waits && said?.do === 'no') return withRest({ then: 'let go' as const }, waits.rest);
+  if (waits && (said?.do === 'no' || /^\s*not now[.!]?\s*$/i.test(text))) return withRest({ then: 'let go' as const }, waits.rest);
   if (waits?.ask === 'free') { const f = freed(text, waits); if (f) return f; }
   if (waits?.ask === 'sure' && said?.do === 'yes') return !waits.hard || said.sure ? after({ then: 'do', all: waits.all }) : { then: 'ask', asks: waits };
   if (waits?.ask === 'which') {
@@ -61,7 +64,8 @@ export function next(text: string, scene: Scene, waits: Asks | null): Next {
   const no = waits ? /^\s*(?:no|nope|never mind|not that)[,.!]?\s+(.+)$/i.exec(text) : null;
   if (no && h.is !== 'do') { const instead = next(no[1]!, s, waits); if (instead.then === 'do' || (instead.then === 'ask' && instead.asks !== waits && instead.asks.ask !== 'free')) return instead; }
   // where a text is asked for, an answer can be anything, so only a few orders go before it. Where a name is asked for, a whole order is no name
-  const orders = h.is === 'do' && (h.all.length === 1 && !h.rest && ['undo', 'off', 'help', 'clear'].includes(h.all[0]!.do) || (waits?.ask === 'more' && !WANTS_TEXT.test(waits.again) && !['go', 'pick', 'yes', 'no'].includes(h.all[0]!.do)));
+  const another = h.is === 'do' && h.all[0]!.do === 'call' && waits?.ask === 'more' && /^ask /.test(waits.again);
+  const orders = another || h.is === 'do' && (h.all.length === 1 && !h.rest && ['undo', 'off', 'help', 'clear'].includes(h.all[0]!.do) || (waits?.ask === 'more' && !WANTS_TEXT.test(waits.again) && !['go', 'pick', 'yes', 'no'].includes(h.all[0]!.do)));
   if (waits?.ask === 'more' && !orders) { const again = weigh(understand(waits.again.replace('…', nameOnly(text)), s), s); if (again.then !== 'unknown' && !(again.then === 'ask' && again.asks.ask === 'free')) return after(again); }
   // words that mean nothing leave a question standing: they were most likely the answer, misheard
   return waits && waits.ask !== 'more' && waits.ask !== 'free' && (h.is === 'unknown' || h.is === 'none') ? { then: 'ask', asks: waits } : weigh(h, s, text);
@@ -69,6 +73,8 @@ export function next(text: string, scene: Scene, waits: Asks | null): Next {
 /** One of the names was meant. */
 export function pick(id: string, s: Scene, waits: Extract<Asks, { ask: 'which' }>): Next {
   if (s.places.some((p) => p.id === id)) return withRest({ then: 'do' as const, all: [{ do: 'go' as const, to: id }] }, waits.rest);
+  const button = s.buttons?.find((b) => b.id === id);
+  if (button) { const n = weigh(pressed(button), s); return n.then === 'ask' ? { then: 'ask', asks: withRest(n.asks, waits.rest) } : n; }
   // the other names in the sentence stay what they were, so only this one is “it”
   const n = weigh(understand(waits.again.replace('…', 'it'), { ...s, picked: [], last: [id] }), s);
   return n.then === 'ask' ? { then: 'ask', asks: withRest(n.asks, waits.rest) } : n.then === 'do' ? withRest(n, n.rest ?? waits.rest) : n;

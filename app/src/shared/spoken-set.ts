@@ -1,7 +1,7 @@
 import { likeness, namedBy, type Named } from './sounds-like';
 
 /** A setting that can be said out loud. `options`: what it can be. */
-export interface Setting extends Named { options: Named[]; /** Which one it is now. */ now: string; /** These make Cairvio less careful, so a voice alone never picks them. */ byHand?: string[] }
+export interface Setting extends Named { options: Named[]; /** Which one it is now. */ now: string; /** These make Cairvio less careful, so a voice alone never picks them. */ byHand?: string[]; /** What it does besides, so it is asked first. */ first?: string }
 /** What a sentence wants to set. `to` is missing when only the setting was named. */
 export type Wants = { what: Setting; to?: string };
 

@@ -52,6 +52,8 @@ function Named({ label }: { label: string }) {
   return <span className="label">{name}{advice && <span className="tag">My advice</span>}</span>;
 }
 
+/** A yes to these gives the agent something it may do from then on. */
+const BY_HAND: ReadonlySet<Question['kind']> = new Set(['allow', 'reach', 'tool']);
 function AskOne({ q, onAnswer }: { q: Question; onAnswer: (keys: string[]) => void }) {
   const [picked, setPicked] = useState<string[]>([]), account = useAccount();
   const many = q.kind === 'pick' && q.many;
@@ -66,7 +68,7 @@ function AskOne({ q, onAnswer }: { q: Question; onAnswer: (keys: string[]) => vo
     else onAnswer([key]);
   };
   return (
-    <section className={`ask ${tall ? 'tall' : ''}${rows ? ' rows' : ''}${q.kind === 'tool' ? ' wish' : ''}`} aria-label="Question for you">
+    <section className={`ask ${tall ? 'tall' : ''}${rows ? ' rows' : ''}${q.kind === 'tool' ? ' wish' : ''}`} aria-label="Question for you" {...(BY_HAND.has(q.kind) ? { 'data-by-hand': true } : {})}>
       <div className="words">
         <strong>{ask}</strong>{rest && <p>{rest}</p>}
         {(q.kind === 'pick' || q.kind === 'differs') && q.of > 1 && <span className="soft">{q.nth} of {q.of}</span>}

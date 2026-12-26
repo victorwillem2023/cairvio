@@ -54,3 +54,8 @@ test('practice never calls a boat something else', async () => {
   await expect(practiceDraws()('', 'A lighthouse')).rejects.toThrow('only draw a boat');
   expect((await practiceDraws()('', 'A little boat')).length).toBeGreaterThan(16);
 });
+test('a new name wins over what the one before it was asked', () => {
+  const s: Scene = { things: [], places: [], picked: [], last: [], roles: [{ id: 'dreamer', name: 'Dreamer' }, { id: 'doubter', name: 'Doubter' }] }, waits = { ask: 'more' as const, say: 'What should the dreamer do?', again: 'ask the Dreamer to …' };
+  expect(next('Doubter, what goes wrong with this', s, waits)).toMatchObject({ then: 'do', all: [{ do: 'call', role: 'doubter' }] });
+  expect(next('think of a name', s, waits)).toMatchObject({ then: 'do', all: [{ do: 'call', role: 'dreamer' }] });
+});

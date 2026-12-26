@@ -27,7 +27,7 @@ export function Allow({ project, onSession, onBack }: { project: Project; onBack
   const top = <header className="top"><button className="tool" aria-label="Back to the project" onClick={onBack}><Icon name="back" /></button><h1>What it may do</h1></header>;
   if (!all) return <main className="main">{top}{why && <div className="scroll"><div className="column wide"><p className="notice">{why}</p></div></div>}</main>;
   return (
-    <main className="main">{top}
+    <main className="main" data-by-hand>{top}
       <div className="scroll"><div className="column wide may">
         {(why || all.why) && <p className="notice" role="alert">{why || all.why}</p>}
         {!all.on ? <p className="soft">Switch Cairvio on in Settings first. Then this shows what your app reaches, and what it may.</p> : <>

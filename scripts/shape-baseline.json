@@ -25,7 +25,7 @@
     "app/src/renderer/Studio.tsx": 336,
     "app/src/renderer/Tale.tsx": 250,
     "app/src/shared/reel.ts": 331,
-    "app/src/shared/spoken.ts": 282,
+    "app/src/shared/spoken.ts": 285,
     "modules/ui/payload/workflow/scripts/ui-loop-overlay.mjs": 352,
     "modules/ui/payload/workflow/scripts/ui-loop-queue.mjs": 276,
     "modules/ui/payload/workflow/scripts/ui-loop.mjs": 491,
@@ -137,13 +137,13 @@
     "app/src/renderer/Voice.tsx:Voice": 61,
     "app/src/renderer/settings/Agents.tsx:Agents": 69,
     "app/src/renderer/useKept.ts:useKept": 84,
-    "app/src/renderer/useOrders.ts:useOrders": 110,
+    "app/src/renderer/useOrders.ts:useOrders": 111,
     "app/src/scene/make.ts:makeScene": 129,
     "app/src/scene/page.ts:start": 226,
     "app/src/shared/reel.ts:changeReel": 86,
     "app/src/shared/reel.ts:readReel": 67,
     "app/src/shared/reel.ts:shot": 82,
-    "app/src/shared/spoken.ts:one": 160,
+    "app/src/shared/spoken.ts:one": 164,
     "modules/ui/payload/workflow/scripts/shots.mjs:run": 63,
     "modules/ui/payload/workflow/scripts/ui-loop.mjs:startUiLoop": 238,
     "payload/workflow/scripts/session-live.mjs:serve": 60,
@@ -229,7 +229,7 @@
     "app/src/renderer/Cards.tsx <-> app/src/renderer/ProjectPage.tsx <-> app/src/renderer/Sidebar.tsx",
     "app/src/renderer/Collection.tsx <-> app/src/renderer/Panes.tsx <-> app/src/renderer/Parts.tsx",
     "app/src/renderer/Markdown.tsx <-> app/src/renderer/Peek.tsx",
-    "app/src/shared/spoken-more.ts <-> app/src/shared/spoken.ts",
+    "app/src/shared/spoken-more.ts <-> app/src/shared/spoken-press.ts <-> app/src/shared/spoken.ts",
     "src/computer.mjs <-> src/config.mjs <-> src/engine.mjs <-> src/glue.mjs <-> src/modules.mjs <-> src/plugins.mjs <-> src/skills.mjs"
   ],
   "folderCycles": [
@@ -267,6 +267,7 @@
     "One sentence is read by one list of patterns, in the order in which they go before each other; the message box got a microphone",
     "One place knows who is being listened to: a box, the window or the phone",
     "The spoken orders are one list that is read in order, so they stay in one file; the cycle is types only. The map, the voice bar and its hands each got one more thing to show.",
-    "Calling an agent in Godot's bar belongs to the bar's own flow; what could stand apart is in engine/atop-who.ts"
+    "Calling an agent in Godot's bar belongs to the bar's own flow; what could stand apart is in engine/atop-who.ts",
+    "spoken-press only takes the types of a sentence, like spoken-more"
   ]
 }

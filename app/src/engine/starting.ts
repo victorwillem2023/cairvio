@@ -281,7 +281,9 @@ export function maker(cairvio: (cwd: string, args: string[]) => Promise<string>,
         const make = async (...more: string[]) => cairvio(parent, ['new', folder, ...more, '--agents', agents().join(','), ...await putStopPoints(cairvio, agents())]);
         try {
           // a Cairvio from before this start says so before it makes anything
-          if (madeWith(s) === 'godot') await make('--lang', 'godot').catch((e) => { if (!/--lang/.test(lastLine(e))) throw e; return make(); });
+          const { start } = s.made ?? {};
+          if (madeWith(s) === 'plugin' && start) await make('--with', start.plugin, '--as', start.print);
+          else if (madeWith(s) === 'godot') await make('--lang', 'godot').catch((e) => { if (!/--lang/.test(lastLine(e))) throw e; return make(); });
           else await make();
         } catch (e) { throw Error(`Cairvio couldn’t make the project: ${lastLine(e)}`); }
         writeFileSync(marker, s.id);
@@ -717,7 +719,7 @@ export class Starts {
     this.weighing.set(id, mine);
     // an open one stays until this look has an answer: without one, it still has to be asked
     this.set(id, { weighed: { big: s.weighed?.big ?? [], small: [], busy: true } });
-    const madeAs = madeWith(s) === 'godot' ? 'a game in Godot' : gameOf(s) ? 'a game that plays in a browser, in TypeScript' : 'an app with web technology, in TypeScript';
+    const madeAs = s.made?.start ? `${s.made.start.kind === 'game' ? 'a game' : 'an app'} in ${s.made.start.title}` : madeWith(s) === 'godot' ? 'a game in Godot' : gameOf(s) ? 'a game that plays in a browser, in TypeScript' : 'an app with web technology, in TypeScript';
     const found = await this.tools.think.weigh(weighedOn(s), madeAs, kept).catch(() => null);
     const now = this.all.find((x) => x.id === id);
     if (!now || now.path || now.doing || this.weighing.get(id) !== mine) return;

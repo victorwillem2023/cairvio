@@ -1,0 +1,37 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "love",
+  "version": "1.0.0",
+  "description": "Starts a game in LÖVE, a small and free engine for 2D games in the language Lua. The game plays in the browser and beside your talk, and in LÖVE itself. Each check reads all its Lua and looks whether the files it asks for are there.",
+  "license": "MIT",
+  "extensions": {
+    "com.cairvio": {
+      "title": "LÖVE",
+      "use": "Small game engine, for 2D",
+      "by": "Made for Cairvio, with love.js 11.4.1 and luaparse 0.3.1, free (MIT)",
+      "web": "https://love2d.org/",
+      "needs": [
+        {
+          "name": "Node.js",
+          "web": "https://nodejs.org/",
+          "programs": ["node"]
+        },
+        {
+          "name": "LÖVE",
+          "least": "11.4",
+          "web": "https://love2d.org/",
+          "winget": "Love2d.Love2d",
+          "programs": ["love"],
+          "places": ["%ProgramFiles%/LOVE/love.exe", "/Applications/love.app"]
+        }
+      ],
+      "when": {
+        "says": "A 2D game is made in LÖVE, also called Love2D, or in Lua.",
+        "words": ["love2d", "löve", "lua game", "lua spel"],
+        "files": ["game/main.lua", "game/conf.lua"],
+        "notFiles": ["project.godot", "*.yyp", "game.project"],
+        "game": true
+      }
+    }
+  }
+}

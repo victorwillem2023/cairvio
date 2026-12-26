@@ -5,7 +5,7 @@ export const COMMANDS = new Map([
   ['version', { summary: 'Print the bundled version', outsideGit: true, status: 'ready' }],
   ['setup', { summary: 'Prepare the local runtime and version cache', usage: 'setup [--version X.Y.Z] [--from PATH]', outsideGit: true, status: 'ready' }],
   ['computer', { summary: 'Keep the stop points and skill shortcuts on this computer, for every project', usage: 'computer [--agents claude,codex,opencode,antigravity,pi] [--check | --remove] [--dry-run]', outsideGit: true, status: 'ready' }],
-  ['new', { summary: 'Scaffold a new project from a starter template and init Cairvio', usage: 'new DIR [--lang typescript|python|godot] [--agents ...] [--ci]', outsideGit: true, status: 'ready' }],
+  ['new', { summary: 'Scaffold a new project from a starter template and init Cairvio', usage: 'new DIR [--lang typescript|python|godot | --with PLUGIN] [--agents ...] [--ci] | new --starts [--json]', outsideGit: true, status: 'ready' }],
   ['code', { summary: 'Where the code goes and where the cards live: this computer, GitHub, GitLab or another address', usage: 'code [--json] | code --to ADDRESS [--cards cairvio|github] [--commit] | code --here [--commit] | code --work main|pull-request [--approval yes|no] [--commit] | code --services', outsideGit: true, status: 'ready' }],
   ['parts', { summary: 'Parts kept on this computer, to use again in any app', usage: 'parts [--json] | parts take NAME [--to FOLDER] | parts news | parts studio [FOLDER | --off] | parts share NAME', outsideGit: true, status: 'ready' }],
 
@@ -24,7 +24,7 @@ export const COMMANDS = new Map([
   ['harness', { summary: 'Preview, sync, or verify agent hooks and support matrix', usage: 'harness --print | --check | --sync | --matrix', status: 'ready', requireWorktreeRoot: true }],
 
   // Project lifecycle and settings
-  ['init', { summary: 'Enable Cairvio in an existing Git repository', usage: 'init [--found | --yes] [--cards cairvio|github] [--agents ...] [--checks here|github] [--profile P] [--lang L] [--dry-run]', status: 'ready' }],
+  ['init', { summary: 'Enable Cairvio in an existing Git repository', usage: 'init [--found | --yes] [--cards cairvio|github] [--agents ...] [--checks here|github] [--profile P] [--lang L | --made-with NAME --code .abc] [--dry-run]', status: 'ready' }],
   ['sync', { summary: 'Regenerate or verify managed integration files (.cairvio/glue.json)', usage: 'sync [--check] [--dry-run] [--ci | --no-ci]', status: 'ready', requireWorktreeRoot: true }],
   ['eject', { summary: 'Remove unchanged managed Cairvio files and report retained edits', usage: 'eject [--dry-run] [--json]', status: 'ready', requireWorktreeRoot: true }],
   ['restore', { summary: 'Restore files from a Cairvio recovery backup', usage: 'restore [--dry-run | --status] [--json]', status: 'ready' }],

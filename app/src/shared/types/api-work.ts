@@ -24,7 +24,7 @@ import type { EverywhereApi } from '../everywhere';
 import type { StormApi } from '../storm';
 import type { TaleApi } from '../tale';
 import type { Advised, Agent, AllowPlan, Allowing, BuildJob, CardList, CodeAt, Effort, Exported, Ideas, Linked, Look, MadeBy, Moment, OldOnes, PartCards, Phase, Point, Rule, Tried, Update, Whole } from './core';
-import type { Advice, Agents, Binned, FindsNow, FreeTool, HabitChoice, HabitsNow, LaidPart, Local, Nearby, PartsNow, Picks, Project, Settled, Shipped, StudioNow, StudioRule, SwitchOn, Throwing } from './session';
+import type { Advice, Agents, Binned, FindsNow, FreeTool, HabitChoice, HabitsNow, LaidPart, Local, Nearby, PartsNow, Picks, Project, Settled, Shipped, StartTool, StudioNow, StudioRule, SwitchOn, Throwing } from './session';
 import type { About, Backup, BothSide, Brief, ChatGiven, Chosen, CodePlace, Doc, Drawing, Feel, Film, Goal, Heard, KeptPiece, LikeKind, Likes, LivesIn, MadeHow, NewCard, Note, OwnKind, PageCheck, PieceOpen, Place, QuickWay, Shape, Start } from './studio';
 
 export interface WorkApi {
@@ -282,6 +282,8 @@ export interface WorkApi {
     quick(words: string, board?: string, made?: MadeHow, kind?: 'game' | 'app'): Promise<string>;
     /** The programs a game can be made with, and whether they are on this computer. No project is needed for it. */
     tools(): Promise<FreeTool[]>;
+    /** The engines and languages that plugins on this computer can start a project in. */
+    starts(): Promise<StartTool[]>;
     /** What a game is made with, and the programs beside it. Null for anything else. */
     madeWith(project: string): Promise<{ with: string; along: string[] } | null>;
     /** Gets one of those programs, after the person's press. */

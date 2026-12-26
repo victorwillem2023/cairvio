@@ -9,7 +9,7 @@ import type { Store } from '../engine/store';
 import { isSettled } from '../shared/quick';
 import { isGoal } from '../shared/scout';
 import { NO_OTHERS } from '../shared/starting';
-import type { About, Card, CodePlace, Feel, Heard, MadeHow, QuickWay, Start } from '../shared/types';
+import type { About, Card, CodePlace, Feel, Heard, MadeHow, QuickWay, Start, StartTool } from '../shared/types';
 import { madeWith } from '../shared/ways';
 import type { Fitting } from './fitting';
 import type { handleLoose } from './storm-loose';
@@ -25,6 +25,8 @@ interface Needs {
   store: () => Store;
   win: () => BrowserWindow | null;
   fitting: () => Fitting | undefined;
+  /** What a plugin can start a project in, now. */
+  startTools: () => Promise<StartTool[]>;
   again: AgainTools;
   demo: boolean;
   known: (path: string) => string;
@@ -42,10 +44,11 @@ const noUnaskedGodot = (words: string, heard: Heard | undefined, made: MadeHow |
   made ?? (madeWith({ words, ...(heard ? { heard } : {}) }) === 'godot' ? { with: 'code', add: [] } : undefined);
 function registerStartingFlow(handle: Handle, n: Needs, newIn: () => string): void {
   const { starts, fitting } = n;
+  const made = async (m: unknown) => madeOf(m, (m as { start?: unknown } | null | undefined)?.start ? await n.startTools() : []);
   handle('starting', () => starts().list());
   // what was understood is there before anything is decided with it; pressed too soon, it waits for that a moment
   handle('starting-understand', (words: string) => starts().heard.soon(String(words)));
-  handle('starting-begin', async (words: string, board?: string, made?: unknown, kind?: unknown) => { await starts().heard.soon(String(words)); const how = noUnaskedGodot(String(words), starts().heard.known(String(words)), madeOf(made)); return n.fromBoard(board, (given) => starts().begin(words, given, how, kindOf(kind))); });
+  handle('starting-begin', async (words: string, board?: string, picked?: unknown, kind?: unknown) => { const pickedHow = await made(picked); await starts().heard.soon(String(words)); const how = noUnaskedGodot(String(words), starts().heard.known(String(words)), pickedHow); return n.fromBoard(board, (given) => starts().begin(words, given, how, kindOf(kind))); });
   handle('starting-board', (id: string, words: string) => { const key = starts().get(id).board?.key; if (key) n.fromBoard(key, (given) => { starts().board(id, words, given!); return id; }); });
   handle('starting-choose', (id: string, choice: string, answer: string | null) => starts().choose(id, String(choice), answer));
   handle('starting-again', (id: string, keys: unknown) => starts().again(id, Array.isArray(keys) ? keys.map(String) : null));
@@ -58,7 +61,7 @@ function registerStartingFlow(handle: Handle, n: Needs, newIn: () => string): vo
   handle('starting-lesson', (id: string, lesson: string, on: unknown) => starts().players.take(id, String(lesson), on === true));
   handle('starting-feel', (id: string, feel: Feel | null) => starts().feel(id, feel));
   handle('starting-unweighed', (id: string) => starts().unweighed(id));
-  handle('starting-quick', async (words: string, board?: string, made?: unknown, kind?: unknown) => { await starts().heard.soon(String(words)); const how = noUnaskedGodot(String(words), starts().heard.known(String(words)), madeOf(made)); return n.fromBoard(board, (given) => starts().quick(words, newIn(), given, how, kindOf(kind))); });
+  handle('starting-quick', async (words: string, board?: string, picked?: unknown, kind?: unknown) => { const pickedHow = await made(picked); await starts().heard.soon(String(words)); const how = noUnaskedGodot(String(words), starts().heard.known(String(words)), pickedHow); return n.fromBoard(board, (given) => starts().quick(words, newIn(), given, how, kindOf(kind))); });
   handle('starting-quick-on', (id: string) => starts().quickOn(id));
   handle('starting-another', (id: string, asked: string, from?: string) => starts().another(id, asked, from));
   handle('starting-build-on', (id: string, session: string) => starts().buildOn(id, session));
@@ -98,7 +101,7 @@ export function handleStarting(handle: Handle, n: Needs): void {
     return into();
   });
   handle('starting-make', async (id: string, name: string, place: CodePlace, made?: unknown) => {
-    const s0 = n.starts().get(id), how = madeOf(made), was = s0.path;
+    const s0 = n.starts().get(id), how = madeOf(made, (made as { start?: unknown } | null | undefined)?.start ? await n.startTools() : []), was = s0.path;
     if (!was && madeWith(how ? { ...s0, made: how } : s0) === 'godot' && (how ?? s0.made)?.with !== 'godot') throw Error('Say first whether Cairvio may add Godot.');
     await n.starts().make(id, name, into(), place, how);
     const s = n.starts().get(id);

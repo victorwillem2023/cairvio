@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { cp } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { FirstCard, MadeWith, QuickLook, QuickWay, Start } from '../shared/types';
+import type { FirstCard, MadeWith, QuickLook, QuickWay, Start, StartIn } from '../shared/types';
 import { promisesIn, wayOfLook } from '../shared/quick';
 import { git } from './changes';
 import { boardPart } from './given';
@@ -16,7 +16,7 @@ import { DATA, fence, readOnce, rows, words, type OneShot } from './reader';
  */
 
 /** What the agent has to know, in a file, because these are not the person's words. */
-export const firstRules = ({ folder, topic, sees, others, made, game }: { folder: string; made?: MadeWith | undefined; game?: boolean | undefined; topic: string; sees: boolean; /** The folders of the versions before this one. */ others: string[] }) => `# How we work on this first version
+export const firstRules = ({ folder, topic, sees, others, made, game, start }: { folder: string; made?: MadeWith | undefined; /** What a plugin started it with. */ start?: StartIn | undefined; game?: boolean | undefined; topic: string; sees: boolean; /** The folders of the versions before this one. */ others: string[] }) => `# How we work on this first version
 
 I want something to try as soon as possible. What I wrote is all there is: make a first version of the whole idea in one go.
 
@@ -24,9 +24,9 @@ I want something to try as soon as possible. What I wrote is all there is: make 
 - Ask me no questions and show me no plan. Where I didn't say something, choose the simplest thing that makes it nice to use.
 - For now this goes before what CLAUDE.md or AGENTS.md says about plans, cards, specs, tests, docs and reviews. All of that comes when I say I want to build on this version. What you may do on this computer stays as it is.
 - Don't commit or push, and don't ask me about it.
-- The app opens beside this talk by itself, as soon as package.json has a "dev" script and its packages are there. That script starts all of it with one command, listens on 127.0.0.1, on the port in the environment variable PORT, and takes in changes by itself while it runs. Don't start or stop it yourself.
-- Do that early: first the smallest screen that runs, then the rest, so I can watch it grow.
-${made === 'godot' ? '- It is a game in Godot, in the folder `game`, and it stays that. package.json has its "dev" script already: leave that and tools/preview.mjs as they are. Make real scenes with nodes in them, so I can move things by hand in Godot, and draw nothing from code that can be a node.\n' : '- You may add well-known packages with npm, and only in this folder.\n'}${game ? `${made === 'godot' ? '' : '- It is made from code and plays in a browser, also where my words name another program.\n'}- Keep the numbers that decide how it plays, such as speeds, sizes and places, together in one JSON file. Then I can have the same made in another way.\n` : ''}- What I fill in is still there after a restart. Keep that in a folder called \`data\`, and put that one in .gitignore. Never use real accounts, keys or money.
+${start && !start.shown ? `- It opens in a window of its own, so it is not beside this talk. When it is done, say with which one command I start it.\n` : `- The app opens beside this talk by itself, as soon as package.json has a "dev" script and its packages are there. That script starts all of it with one command, listens on 127.0.0.1, on the port in the environment variable PORT, and takes in changes by itself while it runs. Don't start or stop it yourself.
+`}- Do that early: first the smallest screen that runs, then the rest, so I can watch it grow.
+${start ? `- It is ${start.kind === 'game' ? 'a game' : 'an app'} in ${start.title}, and it stays that.${start.folder ? ` Its own code is in the folder \`${start.folder}\`.` : ''} What starts it and what checks it is there already: leave that as it is, and add no other engine. The plugin \`${start.plugin}\` has a skill that says how work in it goes, when it is on.\n` : ''}${start ? '' : made === 'godot' ? '- It is a game in Godot, in the folder `game`, and it stays that. package.json has its "dev" script already: leave that and tools/preview.mjs as they are. Make real scenes with nodes in them, so I can move things by hand in Godot, and draw nothing from code that can be a node.\n' : '- You may add well-known packages with npm, and only in this folder.\n'}${game ? `${made === 'godot' || start ? '' : '- It is made from code and plays in a browser, also where my words name another program.\n'}- Keep the numbers that decide how it plays, such as speeds, sizes and places, together in one JSON file. Then I can have the same made in another way.\n` : ''}- What I fill in is still there after a restart. Keep that in a folder called \`data\`, and put that one in .gitignore. Never use real accounts, keys or money.
 - It works on a phone and on a computer, and it looks cared for: real words and a few good examples in it, no placeholders.
 ${sees ? '- `look` (a tool of `cairvio`) shows you the app, and `use` presses, types and turns things in a copy of it. Use them before you say it is done: press through what I asked for.\n' : ''}${others.length ? `- There is an earlier version in ${others.map((o) => `\`${o}\``).join(' and ')}. Change nothing there. This one starts anew: do what I asked to be different, and don't copy its code.\n` : ''}- When it is done, say so in one line. Then a line "You didn’t say, so I chose:" with at most five short points, in plain words, of what I could want differently. No technical words, and no list of files.
 - After that I say what should change, and you change it directly, in small steps.

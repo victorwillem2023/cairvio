@@ -33,6 +33,7 @@ function ipc(hear: Hearing) {
     store: () => ({ projectPaths: [], newIn: dir, sessions: [] }) as never,
     win: () => null,
     fitting: () => undefined,
+    startTools: async () => [],
     again: { copies: () => [], bring: async () => null },
     demo: false, known: (p) => p, mayChange: (p) => p,
     fromBoard: (_b, fn) => fn(undefined),

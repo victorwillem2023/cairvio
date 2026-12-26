@@ -3,7 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { LANGUAGES, LEGACY_MARKERS, runtimeRoot } from './project.mjs';
+import { LANGUAGES, LEGACY_MARKERS, madeWithProblem, runtimeRoot } from './project.mjs';
 import { PROJECT_ALLOWED_KEYS, PROJECT_COMMAND_KEYS, validateProjectSettingValue } from './project-settings.mjs';
 import { loadModuleCatalog, validateModuleChange } from './modules.mjs';
 import { isExactVersion } from './versions.mjs';
@@ -99,6 +99,8 @@ export function validateScopeDoc(scope, file, doc, rawText = '', { projectChecks
     if (!isExactVersion(doc.version)) throw Error(`${loc('version')}: expected exact X.Y.Z release version`);
     if (!['solo', 'product', 'team', 'minimal'].includes(doc.profile)) throw Error(`${loc('profile')}: invalid profile`);
     if (!LANGUAGES.includes(doc.language)) throw Error(`${loc('language')}: invalid language`);
+    const unsaid = madeWithProblem(doc);
+    if (unsaid) throw Error(`${loc('madeWith')}: ${unsaid}`);
     const catalog = loadModuleCatalog(runtimeRoot);
     const knownModules = new Set(catalog.keys());
     if (!Array.isArray(doc.modules) || !doc.modules.every(m => typeof m === 'string' && knownModules.has(m))) {

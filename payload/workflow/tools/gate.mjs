@@ -168,7 +168,7 @@ if (!process.env.CI && quickKey && !flag('--fresh')) {
 const said = []; // the advice this run says, kept with its pass so a skipped run says it again
 function listFiles() {
   const all = git('ls-files', '--cached', '--others', '--exclude-standard').split('\n').filter(Boolean);
-  return all.filter((f) => inProject(f, config.roots, standalone?.engine) && !matchesAny(f, config.skipFiles) && existsSync(f));
+  return all.filter((f) => inProject(f, config.roots, standalone?.ownCode) && !matchesAny(f, config.skipFiles) && existsSync(f));
 }
 
 function changedFiles() {
@@ -749,7 +749,7 @@ const steps = [
   }],
   ['typecheck', () => {
     // standalone starts without the command only where there are no types at all (src/runtime.mjs): off and said, never passed
-    if (standalone && !config.commands.typecheck) return standalone.engine === 'Unity' ? unityStep(standalone, wholeSuite ? null : [...changed, ...gone], { heavy, treeOf, fresh: flag('--fresh') }) : { off: standalone.engine ? `(only in ${standalone.engine}) - whether the code compiles is seen in ${standalone.engine} itself` : '(no types) - this project has no types, so there is nothing to check' };
+    if (standalone && !config.commands.typecheck) return standalone.engine === 'Unity' ? unityStep(standalone, wholeSuite ? null : [...changed, ...gone], { heavy, treeOf, fresh: flag('--fresh') }) : { off: standalone.noGame ? `(not checked) - no command says yet whether the ${standalone.engine} code is right: commands.typecheck in cairvio.json` : standalone.engine ? `(only in ${standalone.engine}) - whether the code compiles is seen in ${standalone.engine} itself` : '(no types) - this project has no types, so there is nothing to check' };
     // a change of only docs and settings (`ignoreChanged`, the files no test is picked for either) cannot break a type: not run
     // again for it (the notes commit, a doc edit). With --all, at /ship in a pilot or in production, and on GitHub it always runs.
     if (!wholeSuite && !process.env.CI && [...forTests, ...gone].every((f) => matchesAny(f, config.ignoreChanged))) return { ok: true, note: changed.length ? `only docs and settings changed${gateSettings ? ` (the gate's own: ${gateSettings.join(', ')})` : ''}: nothing it reads` : gone.length ? 'only docs removed' : 'nothing changed' };
@@ -760,7 +760,8 @@ const steps = [
     const exec = () => runTests({ config, plan, graph, changed, levels, isTest, run, readIf, paths: testPaths, fresh: !!standalone || flag('--fresh') });
     const { r, seconds, crowded } = heavy('Tests', exec);
     if (seconds) { suiteSeconds = seconds; suiteCrowded = crowded; }
-    if (r.ok && !wholeSuite && config.testPicking === false && standalone?.testPickingReason) {
+    if (r.ok && standalone?.onlyFiles) r.note = `only whether the files are whole. What it does is not tested yet: commands.test in cairvio.json`;
+    else if (r.ok && !wholeSuite && config.testPicking === false && standalone?.testPickingReason) {
       r.note = `${r.note ? r.note + '; ' : ''}${standalone.testPickingReason}`;
     }
     return r;
@@ -815,7 +816,7 @@ const slowLines = () => testTimeLines(suiteSeconds, config.testSeconds, suiteCro
  */
 // what this change itself adds stops where the phase only advises, once the project is built on (lib/newcode.mjs)
 const found = { size: sizes, functions: funcs, nesting: depths, naming, copies, circles: { files: cycles, folders: folderLoops.map((l) => l.folders.join(' <-> ')) } };
-const newlyBroken = holder({ found, unrecorded: notHeld, engine: standalone?.engine, level: (name) => levelOf(levels, name), config, base, tree: () => gateStartTree ?? treeOf('.'), advised: (name) => !levels.own.includes(name) && levelOf(levels, name) === 'advise', matches: matchesAny, isCode, isTest, texts: textFiles, limit: SIZE_LIMIT, aliases: projectAliases(config.apps, readIf) });
+const newlyBroken = holder({ found, unrecorded: notHeld, ownCode: standalone?.ownCode, level: (name) => levelOf(levels, name), config, base, tree: () => gateStartTree ?? treeOf('.'), advised: (name) => !levels.own.includes(name) && levelOf(levels, name) === 'advise', matches: matchesAny, isCode, isTest, texts: textFiles, limit: SIZE_LIMIT, aliases: projectAliases(config.apps, readIf) });
 function runSteps(steps) {
   if (levels.problems.length) { console.log(`FAIL levels\n${levels.problems.join('\n')}`); process.exit(1); }
   const advised = [], adviseOf = [], ran = {};
@@ -828,7 +829,7 @@ function runSteps(steps) {
     const secs = ((Date.now() - t) / 1000).toFixed(1);
     stepSeconds[name] = Number(secs);
     if (!r.skipped && !r.off) ran[name] = Number(secs);
-    if (r.ok && !r.off) r.off = unreadIn(name, config, standalone?.engine); // a game's code nobody read is not a pass (lib/unread.mjs)
+    if (r.ok && !r.off) r.off = unreadIn(name, config, standalone?.engine, standalone?.noGame); // a game's code nobody read is not a pass (lib/unread.mjs)
     if (r.off) { console.log(`off  ${name} ${r.off}`); continue; }
     if (!r.ok && !added && level === 'advise') {
       adviseOf.push(name);

@@ -1,6 +1,6 @@
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { runNode } from './computer';
-import type { FreeTool, Plugin, PluginWhere } from '../shared/types';
+import type { FreeTool, Plugin, PluginWhere, StartTool } from '../shared/types';
 
 /** Runs one command of Cairvio in a project and gives what it printed; what went wrong comes as its own words. */
 export type Ask = (project: string, args: string[]) => Promise<string>;
@@ -27,6 +27,8 @@ export async function removePlugin(ask: Ask, project: string, name: string) { aw
 export const addPlugin = async (ask: Ask, project: string, folder: string) => JSON.parse(await ask(project, ['plugin', 'add', folder, '--json'])) as Plugin;
 
 export const listFree = async (ask: Ask, project: string) => JSON.parse(await ask(project, ['plugin', 'free', '--json'])) as FreeTool[];
+/** What a new project can be started in, by a plugin that is here or comes with Cairvio. An older Cairvio knows none. */
+export const listStarts = async (ask: Ask, at: string) => JSON.parse(await ask(at, ['new', '--starts', '--json']).catch(() => '[]')) as StartTool[];
 export async function addFree(ask: Ask, project: string, name: string) { await ask(project, ['plugin', 'free', named(name), '--json']); }
 
 type Servers = NonNullable<Options['mcpServers']>;

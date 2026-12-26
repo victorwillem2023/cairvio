@@ -11,10 +11,11 @@ const READS = {
   naming: (c) => c.naming?.files?.length || c.naming?.exports?.length,
   untested: (c) => c.untested?.include?.length,
   modules: () => false,
+  errors: () => false,
   circles: () => false,
   reuse: () => false,
   copies: (c) => (c.copies?.include ?? c.functions?.include ?? c.size?.include)?.length,
 };
 
-/** Why a passed check says nothing about this game, or null when it does. `engine`: its name, none for a project without one. */
-export const unreadIn = (name, config, engine) => (engine && READS[name] && !READS[name](config) ? `(not checked) - Cairvio can't read the code of a ${engine} game for this` : null);
+/** Why a passed check says nothing about this game, or null when it does. `engine`: its name, none for a project without one. `noGame`: it is something else, made in a language of that name. */
+export const unreadIn = (name, config, engine, noGame = false) => (engine && READS[name] && !READS[name](config) ? `(not checked) - Cairvio can't read the code of ${noGame ? `this ${engine} project` : `a ${engine} game`} for this` : null);

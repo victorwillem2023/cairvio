@@ -2,11 +2,13 @@
 //   plugin.json               name, version, description, licence
 //   skills/<name>/SKILL.md    instructions for the agent, with the files they need beside them
 //   mcp.json                  tools: programs that run on this computer, or services on the internet
+//   com.cairvio/start/        what a project can be made in, and the files of a new one (src/plugin-start.mjs)
 //   com.cairvio/parts/<id>/   reusable parts of an app (part.json with the files beside it); they never run
 // This file only looks: nothing in the plugin is started. What else is in the folder, such as hooks, is named and never used.
 import { createHash } from 'node:crypto';
 import { closeSync, lstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
+import { startIn, startReach } from './plugin-start.mjs';
 import { whenOf } from './plugin-when.mjs';
 
 const SCHEMAS = 'https://agent-plugins.org/schemas/1.0.0/';
@@ -173,7 +175,7 @@ export function readPlugin(root, how) {
   const unused = [...new Set(files.map(f => f.split('/')[0]))].filter(t => !TOP.test(t) && (!local || /^(?:\.|hooks$|commands$|agents$)/i.test(t))).map(t => line(t, 80));
   return {
     name: m.name, version: line(m.version, 40), description: line(m.description, 1024), license: line(m.license, 80), when: whenOf(m), ...(PAGES.includes(m.extensions?.[OURS]?.page) ? { page: m.extensions[OURS].page } : {}),
-    skills, tools, parts, unused, problems, starts: files.filter(f => f.startsWith('skills/') && (STARTS.test(f) || startsItself(join(root, f)))).map(f => line(f)), print: printOf(root, files),
+    skills, tools, parts, start: startIn(root, files, problems), unused, problems, starts: files.filter(f => f.startsWith('skills/') && (STARTS.test(f) || startsItself(join(root, f)))).map(f => line(f)), print: printOf(root, files),
   };
 }
 
@@ -189,6 +191,7 @@ export function reach(p) {
     } else out.push(`Connects to ${new URL(t.url).host}, at “${t.url}”${t.headers && Object.keys(t.headers).length ? ` (and sends along ${pairs(t.headers)})` : ''}. What the agent asks it goes there.${t.type === 'sse' ? ' This is an older kind of connection that Codex cannot use.' : ''}`);
   }
   if (p.starts.length) out.push(`The agent can start ${p.starts.length === 1 ? 'a script' : `${p.starts.length} scripts`} in it: ${p.starts.slice(0, 5).join(', ')}${p.starts.length > 5 ? ' and more' : ''}.`);
+  out.push(...startReach(p.start));
   if (p.page) out.push('Adds a page to this project in Cairvio, which saves what you make there in the project.');
   if (p.skills.length) out.push(`Gives the agent instructions: ${p.skills.map(s => s.name).join(', ')}.`);
   return out;

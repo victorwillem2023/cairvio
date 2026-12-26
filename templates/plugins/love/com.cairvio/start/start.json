@@ -1,0 +1,7 @@
+{
+  "title": "LÖVE",
+  "kind": "game",
+  "in": ["game/main.lua", "game/conf.lua"],
+  "code": [".lua"],
+  "typecheck": "node tools/check.mjs"
+}

@@ -357,6 +357,14 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **Nothing lives only here.** The program keeps a list of projects and sessions. The work is in your repo, on GitHub and in
   Claude Code's own history.
 
+## Any engine or language
+
+`cairvio.json` says what a project is made with: `"language": "other"` with `madeWith` (title, kind, code, in). It stands there and not in a
+plugin, because another computer doesn't have that plugin. `src/other.mjs` makes the checks from it; `starter/others.json` holds the ones
+known by name, as data. A plugin says in `com.cairvio/start/start.json` how to start, know and check one (`src/plugin-start.mjs`). It can't
+bring files that steer Cairvio, git or an agent, and for a language Cairvio knows it can't change the checks. The window gets the list from
+`cairvio new --starts --json`, and what a press gives along is looked up again in the main process.
+
 ## Work that goes through a pull request
 
 A project on GitHub can choose this under Settings, Code and cards (`cairvio code --work pull-request`, `session.flow` in cairvio.json).

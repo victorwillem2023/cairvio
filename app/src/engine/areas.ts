@@ -1,6 +1,6 @@
 import { mapProblems, withModuleNote, type Module } from '../../../payload/workflow/tools/lib/modules.mjs';
 import type { CodeArea, Start } from '../shared/types';
-import { madeWith } from '../shared/ways';
+import { ownPlace } from '../shared/ways';
 
 /**
  * How the code of a larger idea is divided from the first day: a folder for each part of the app that can be worked on alone, and
@@ -36,7 +36,7 @@ const listed = (all: string[]) => (all.length < 2 ? all.join('') : `${all.slice(
 export const areasSaid = (all: CodeArea[]) => ({ about: 'How the code is divided', chose: `${listed(all.map((a) => a.name))} each get a folder of their own, so one can change without the others.` });
 
 /** The rules of an app stand apart from its screens; a game made in Godot has its scenes and scripts together. */
-export const areaPath = (s: Start, a: CodeArea) => (madeWith(s) === 'godot' ? `game/${a.folder.replaceAll('-', '_')}` : `src/core/${a.folder}`);
+export const areaPath = (s: Start, a: CodeArea) => { const own = ownPlace(s); return own === null ? `src/core/${a.folder}` : `${own ? `${own}/` : ''}${a.folder.replaceAll('-', '_')}`; };
 
 export function areasPart(s: Start): string {
   const all = s.weighed?.areas ?? [];
@@ -44,7 +44,7 @@ export function areasPart(s: Start): string {
   const cell = (t: string) => t.replaceAll('|', '/');
   return `
 ## How the code is divided
-Each part has a folder of its own, and new files go in the folder of the part they belong to. A new part is one more row here${madeWith(s) === 'godot' ? '' : ', and one more in .cairvio/arch-modules.json'}.${madeWith(s) === 'godot' ? '' : ' These folders hold the rules; the screens are in src/web and ask them.'}
+Each part has a folder of its own, and new files go in the folder of the part they belong to. A new part is one more row here${ownPlace(s) !== null ? '' : ', and one more in .cairvio/arch-modules.json'}.${ownPlace(s) !== null ? '' : ' These folders hold the rules; the screens are in src/web and ask them.'}
 
 | Part | Folder | What it does | May use |
 |---|---|---|---|

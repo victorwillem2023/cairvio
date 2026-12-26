@@ -9,7 +9,8 @@ import { Storm } from './Storm';
 import { Art } from './WallCard';
 import { HowItStarts, madeNow, MayAdd, wayNow, type Picked } from './Ways';
 import { sameIdea, Understood, useHeard, type Kind } from './Understood';
-import type { Heard, MadeHow } from '../shared/types';
+import { MayStart } from './StartsIn';
+import type { Heard, MadeHow, StartTool } from '../shared/types';
 
 const { cairvio } = window;
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -27,11 +28,19 @@ export function FromBoard({ g, onOpen }: { g: Omit<Given, 'start'>; onOpen?: (()
 
 /** What pressing "Just build it" or "Plan it first" should do next once the idea has been read. */
 export function startStep(way: 'quick' | 'begin', now: Picked | null, { hasStart, unsure, kind }: { hasStart: boolean; unsure: boolean; kind?: Kind }):
-  | { kind: 'ask-kind' } | { kind: 'may-add'; blender: boolean } | { kind: 'elsewhere'; message: string } | { kind: 'go' } {
+  | { kind: 'ask-kind' } | { kind: 'may-start'; tool: StartTool } | { kind: 'may-add'; blender: boolean } | { kind: 'elsewhere'; message: string } | { kind: 'go' } {
   if (way === 'quick' && !hasStart && unsure && !kind) return { kind: 'ask-kind' };
+  if (now && typeof now === 'object') return { kind: 'may-start', tool: now };
   if (now === 'godot' || now === 'blender') return { kind: 'may-add', blender: now === 'blender' };
   if (now === 'unity' || now === 'unreal') return { kind: 'elsewhere', message: `Make an empty project in ${now === 'unity' ? 'Unity' : 'Unreal'} first, and open its folder here. Cairvio then suggests the plugin that lets your agent work in it.` };
   return { kind: 'go' };
+}
+
+/** What plugins can start a project in. None when that can't be looked up now: then it goes on without them. */
+function useStarts(): StartTool[] {
+  const [starts, setStarts] = useState<StartTool[]>([]);
+  useEffect(() => { let here = true; void cairvio.starting.starts().then((l) => { if (here) setStarts(l); }, () => undefined); return () => { here = false; }; }, []);
+  return starts;
 }
 
 /** The first sentence about a new project, and the ways to start it. `board`: the ideas board it starts from. */
@@ -42,21 +51,22 @@ function Begin({ given, onWall, onBegun }: { given: Given | null; onWall: (key: 
   const box = given && `begin ${given.key}`;
   const [pick, setPick] = useState<Picked | null>(null);
   /** What they pressed, while it waits for the one question about adding something. */
-  const [asking, setAsking] = useState<{ way: 'quick' | 'begin'; blender: boolean } | null>(null);
+  const [asking, setAsking] = useState<{ way: 'quick' | 'begin'; blender: boolean; tool?: StartTool } | null>(null);
   /** What the idea is: read by a small AI, and corrected by the person. */
   const idea = useHeard(words, Boolean(given?.start)), [told, setKind] = useState<{ kind: Kind; of: string } | null>(null), kind = told && sameIdea(told.of, words) ? told.kind : undefined, [needs, setNeeds] = useState<'quick' | null>(null);
   useEffect(() => setNeeds(null), [words]);
   const nowOf = (heard: Heard | null | undefined, k = kind) => ({ words, ...(heard ? { heard } : {}), answers: k ? { kind: k } : {} });
-  const by = given?.start ? null : wayNow(nowOf(idea.heard), pick), elsewhere = by === 'unity' || by === 'unreal';
+  const starts = useStarts(), by = given?.start ? null : wayNow(nowOf(idea.heard), pick, starts), elsewhere = by === 'unity' || by === 'unreal';
   const press = async (way: 'quick' | 'begin', k = kind) => {
     if (given?.start && way === 'begin') return go(way);
     setBusy(true); setNeeds(null); setWhy('');
     // pressed before it was read: it waits for that a moment, so nothing is made from a guess that could be better
-    const heard = await idea.read(), now = wayNow(nowOf(heard, k), pick);
+    const heard = await idea.read(), now = wayNow(nowOf(heard, k), pick, starts);
     setBusy(false);
     // a plan asks this as its first question; a version in one go has no other moment for it
     const step = startStep(way, now, { hasStart: Boolean(given?.start), unsure: heard?.kind === 'unsure', kind: k });
     if (step.kind === 'ask-kind') setNeeds('quick');
+    else if (step.kind === 'may-start') setAsking({ way, blender: false, tool: step.tool });
     else if (step.kind === 'may-add') setAsking({ way, blender: step.blender });
     else if (step.kind === 'elsewhere') setWhy(step.message);
     else await go(way, madeNow(pick), k);
@@ -84,8 +94,9 @@ function Begin({ given, onWall, onBegun }: { given: Given | null; onWall: (key: 
         {given && <FromBoard g={given} />}
         <Composer focus {...(box ? { keep: box, first: hasUnsent(box) ? '' : given.start?.words ?? given.said[0] ?? '' } : {})} placeholder="I want an app that plans our dinners for the week" onWords={(w) => { setWords(w); setAsking(null); }} onSend={() => undefined} />
         {!given?.start && !asking && <Understood words={words} heard={idea.heard} busy={idea.busy} kind={kind} needs={needs !== null} onKind={onKind} />}
-        {!given?.start && !asking && <HowItStarts idea={nowOf(idea.heard)} pick={pick} onPick={setPick} />}
-        {asking && <MayAdd busy={busy} blender={asking.blender} go="Add and build" no="No, build it from code" onBack={() => setAsking(null)} onNo={() => void go(asking.way, { with: 'code', add: [] })} onYes={(m) => go(asking.way, m)} />}
+        {!given?.start && !asking && <HowItStarts idea={nowOf(idea.heard)} starts={starts} pick={pick} onPick={setPick} />}
+        {asking?.tool && <MayStart tool={asking.tool} busy={busy} onBack={() => setAsking(null)} onNo={() => void go(asking.way, { with: 'code', add: [] })} onYes={(m) => go(asking.way, m)} />}
+        {asking && !asking.tool && <MayAdd busy={busy} blender={asking.blender} go="Add and build" no="No, build it from code" onBack={() => setAsking(null)} onNo={() => void go(asking.way, { with: 'code', add: [] })} onYes={(m) => go(asking.way, m)} />}
         {!asking && <WaysToStart given={!!given} busy={busy} none={none || elsewhere} onWall={wall} onPress={(way) => void press(way)} />}
         <p className="soft" role={why ? 'alert' : undefined}>{why || (given ? 'Both make a project in a folder of its own, and your board goes along. Nothing goes to GitHub until you say so.' : 'Claude reads your idea while you write it. Building and planning make a project in a folder of its own, and nothing goes to GitHub until you say so.')}</p>
         {!given && <YourBoards onWall={onWall} onWhy={setWhy} />}

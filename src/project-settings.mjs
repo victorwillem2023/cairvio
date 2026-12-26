@@ -7,6 +7,7 @@ export const PROJECT_SETTINGS = {
   version: 'meta',
   profile: 'meta',
   language: 'meta',
+  madeWith: 'meta',
   modules: 'meta',
   agents: 'meta',
   agentFiles: 'meta',

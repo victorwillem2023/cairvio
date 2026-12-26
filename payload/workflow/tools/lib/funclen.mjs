@@ -1,7 +1,7 @@
 // Function length with a ratchet: a new function of `max` lines or more fails; a long one already in the baseline may stay
 // but must not grow (the verdict and the baseline update are size.mjs's, the shape is the same: name -> lines).
 // Functions are found from the source text by counting braces (no compiler), so this reads TypeScript, JavaScript, Rust, Go,
-// Java, C# and the like; a Python `def` and a Godot `func` are measured by their indentation. Another language without braces finds nothing and passes.
+// Java, C# and the like; a Python `def`, a Godot `func` and a Lua `function` are measured by their indentation. Another language without braces finds nothing and passes.
 const STARTS = [
   /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([\w$]+)/, // function name(
   /^\s*(?:export\s+)?(?:const|let|var)\s+([\w$]+)\s*(?::[^=]+)?=\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*(?::[^=]+?)?=>|[\w$]+\s*=>)/, // const name = (...) =>
@@ -14,7 +14,9 @@ const STARTS = [
 const CS_WORDS = '(?:public|private|protected|internal|static|async|override|virtual|sealed|abstract|new|extern|unsafe|partial|readonly|ref)\\s+';
 const CS_TYPE = '(?!(?:return|await|throw|new|else|using|yield|var|case|goto|in|out|is|as|when|where|delegate|class|struct|interface|record|enum|namespace)\\b)(?:\\([^()=]*,[^()=]*\\)|\\w[\\w.:]*(?:<[^=;{}]*>)?)[?*]?(?:\\[[,\\s]*\\]\\??)*\\s+';
 const CSHARP = new RegExp(`^\\s*(?:\\[[^\\]]*\\]\\s*)*(?:(?:${CS_WORDS})*${CS_TYPE}(?:[\\w.]+(?:<[^()=;]*>)?\\.)?|(?:${CS_WORDS})+)(\\w+)\\s*(?:<[^()=;]*>)?\\s*\\((?!.*\\)\\s*;\\s*$)`);
-const startsIn = (file) => (file.endsWith('.cs') ? [CSHARP] : STARTS);
+// GameMaker: `function name(`, and `name = function(`, also with static or var before it
+const GAMEMAKER = [STARTS[0], /^\s*(?:(?:static|var|global)[\s.]+)?([\w.]+)\s*=\s*function\b/];
+const startsIn = (file) => (file.endsWith('.cs') ? [CSHARP] : file.endsWith('.gml') ? GAMEMAKER : STARTS);
 const NOT = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'function', 'else', 'do', 'try', 'match', 'loop', 'constructor', 'foreach', 'lock', 'using', 'fixed', 'base', 'this', 'nameof', 'typeof', 'sizeof']);
 // what is inside quotes or after // does not count as a brace
 const bare = (line) => line.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '').replace(/\/\/.*$/, '');
@@ -39,6 +41,19 @@ function endOf(lines, i, inParens = false) {
   return -1;
 }
 
+// Lua: `function name(`, `local function name(` and `name = function(`; it ends at the `end` that stands as far in as its first line
+const LUA = /^(\s*)(?:(?:local\s+)?function\s+([\w.:]+)\s*\(|(?:local\s+)?([\w.]+)\s*=\s*function\s*\()/;
+function luaFunctions(lines) {
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = LUA.exec(lines[i]);
+    if (!m || /\bend\b[\s,;)]*$/.test(lines[i].replace(/--.*$/, ''))) continue;
+    const to = lines.findIndex((l, j) => j > i && /^\s*end\b/.test(l) && /^\s*/.exec(l)[0].length <= m[1].length);
+    if (to > 0) out.push({ name: m[2] ?? m[3], from: i, to });
+  }
+  return out;
+}
+
 /** Every function in a file that has a body: its name and its first and last line (0-based). */
 export function functionsIn(file, text) {
   const lines = text.split('\n');
@@ -59,6 +74,7 @@ export function functionsIn(file, text) {
     }
     return out;
   }
+  if (/\.luau?$/.test(file)) return luaFunctions(lines);
   const cs = file.endsWith('.cs'), starts = startsIn(file), clean = cs ? noBlockComments(text).split('\n') : lines;
   for (let i = 0; i < clean.length; i++) {
     const name = starts.map((re) => re.exec(clean[i])?.[1]).find(Boolean);

@@ -8,7 +8,19 @@
     "schemaVersion": { "const": 1 },
     "version": { "type": "string", "pattern": "^(?:0|[1-9]\\d*)(?:\\.(?:0|[1-9]\\d*)){2}$" },
     "profile": { "enum": ["solo", "product", "team", "minimal"] },
-    "language": { "enum": ["typescript", "python", "go", "rust"] },
+    "language": { "enum": ["typescript", "python", "go", "rust", "godot", "unity", "unreal", "other"] },
+    "madeWith": {
+      "type": "object",
+      "description": "What a project of the language \"other\" is made with: its name, the endings of its code files, and the files it is known by.",
+      "additionalProperties": false,
+      "required": ["title", "code"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "kind": { "enum": ["game", "app"] },
+        "code": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "type": "string", "pattern": "^\\.[\\w-]{1,20}$" } },
+        "in": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "type": "string" } }
+      }
+    },
     "modules": { "type": "array", "items": { "type": "string" } },
     "agents": { "type": "array", "items": { "enum": ["claude", "codex", "opencode", "antigravity"] } },
     "agentFiles": { "enum": ["project", "computer"], "description": "Where the agents' stop points live: in this repository, or once on each computer (cairvio computer)." },

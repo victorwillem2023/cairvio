@@ -7,7 +7,7 @@ import { saveVersion } from './quick';
 import type { MadeWith } from '../shared/types';
 
 /** What each kind of start brings that the other has no use for. It stays in the project's history. */
-const OWN: Record<MadeWith, string[]> = { code: ['src/index.ts', 'tests/index.test.ts', 'tsconfig.json', 'package-lock.json'], godot: ['game', 'tools/preview.mjs', 'tests/game.test.mjs'] };
+const OWN: Record<Exclude<MadeWith, 'plugin'>, string[]> = { code: ['src/index.ts', 'tests/index.test.ts', 'tsconfig.json', 'package-lock.json'], godot: ['game', 'tools/preview.mjs', 'tests/game.test.mjs'] };
 type Json = Record<string, unknown>;
 const read = (file: string) => JSON.parse(readFileSync(file, 'utf8')) as Json;
 const save = (file: string, what: Json) => writeFileSync(file, `${JSON.stringify(what, null, 2)}\n`);
@@ -18,6 +18,8 @@ const part = (o: Json, key: string) => (o[key] ?? {}) as Json;
  * as it is. The person's own Cairvio makes that start, in a folder that goes away again, so it is the same as for a new project.
  */
 export async function startOther(folder: string, to: MadeWith, name: string, cairvio: (cwd: string, args: string[]) => Promise<unknown>, by: Record<string, string> = {}): Promise<void> {
+  // what a plugin started stays in that (shared/ways.ts, canCompare)
+  if (to === 'plugin') throw Error('A version can’t be made once more with a plugin yet.');
   const gone = OWN[to === 'godot' ? 'code' : 'godot'];
   // in the project itself the person can have made something there, and only what is saved can be found back
   const loose = (await git(folder, ['status', '--porcelain', '--', ...gone])).trim();

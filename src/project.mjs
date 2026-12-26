@@ -9,11 +9,14 @@ import { DEFAULTS } from '../payload/workflow/tools/lib/config.mjs';
 export * as js from '../payload/workflow/tools/lib/jsproject.mjs';
 export const defaultRoots = DEFAULTS.roots;
 import { ENGINE_NAMES } from './engines.mjs';
+import { wrongMadeWith } from './other.mjs';
 import { readGitFolder } from './gitfolder.mjs';
 import { PROJECT_ALLOWED_KEYS, PROJECT_COMMAND_KEYS, validateProjectSettingValue } from './project-settings.mjs';
 export { PROJECT_ALLOWED_KEYS };
 /** What a project can be made in. A game goes by its engine, because that decides what can be checked. */
-export const LANGUAGES = ['typescript', 'python', 'go', 'rust', ...ENGINE_NAMES];
+export const LANGUAGES = ['typescript', 'python', 'go', 'rust', ...ENGINE_NAMES, 'other'];
+/** Why `madeWith` doesn't fit the language of a cairvio.json, or null. Only "other" says there what it is. */
+export const madeWithProblem = doc => (doc.language === 'other' ? wrongMadeWith(doc.madeWith ?? null) : doc.madeWith === undefined ? null : 'only for the language "other"');
 
 export const runtimeRoot = dirname(import.meta.dirname);
 export const version = readFileSync(join(runtimeRoot, 'VERSION'), 'utf8').trim();
@@ -100,6 +103,8 @@ export function readProject(root, { checkVersion = true } = {}) {
   if (checkVersion && doc.version !== version) throw Error('Project requires Cairvio ' + doc.version + '. This prototype provides only ' + version + '.');
   requireField(['solo', 'product', 'team', 'minimal'].includes(doc.profile), 'profile');
   requireField(LANGUAGES.includes(doc.language), 'language');
+  const unsaid = madeWithProblem(doc);
+  if (unsaid) requireField(false, `madeWith (${unsaid})`);
   const knownModules = new Set(moduleNames());
   requireField(
     Array.isArray(doc.modules)

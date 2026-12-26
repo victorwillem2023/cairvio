@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** What every check file starts with. `GAME` is the folder of the game, seen from the project. */
-const HEAD = `import assert from 'node:assert/strict';
+export const HEAD = `import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';

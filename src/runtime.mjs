@@ -15,6 +15,7 @@ import { QUALITY, SAFETY } from '../payload/workflow/tools/lib/levels.mjs';
 import { bindProject, sayWith } from '../payload/workflow/tools/lib/standalone.mjs';
 import { mergeModuleRuntimeConfig } from './modules.mjs';
 import { ENGINE_NAMES, engineIn, engineTitle } from './engines.mjs';
+import { onlyFiles, otherConfig } from './other.mjs';
 import { readProject } from './project.mjs';
 import { renderSkillText } from './skills.mjs';
 import { PROJECT_DIRECT_VALUE_KEYS, PROJECT_OBJECT_KEYS, PROJECT_VALUE_KEYS } from './project-settings.mjs';
@@ -73,7 +74,8 @@ export function bind(context, project, { noRecordPass = false } = {}) {
   const rootPkg = () => readPackage(context.projectRoot) ?? {};
   const enabled = enabledFor(new Set(project.modules ?? []), rootHas, rootPkg);
   const languages = JSON.parse(readFileSync(join(context.runtimeRoot, 'starter/lang.json'), 'utf8'));
-  const language = languages[project.language === 'typescript' ? 'ts' : project.language]?.config;
+  const settingsOf = (doc) => (doc?.language === 'other' ? otherConfig(doc.madeWith) : languages[doc?.language === 'typescript' ? 'ts' : doc?.language]?.config);
+  const language = settingsOf(project);
   // Each key the language sets replaces the default whole, as in a 5.x install with --lang (its naming has no sorted rule).
   const merged = mergeModuleRuntimeConfig(
     context.runtimeRoot,
@@ -102,12 +104,13 @@ export function bind(context, project, { noRecordPass = false } = {}) {
   };
   // Validate main project checks eagerly on bind().
   resolveChecks(project, baseChecks);
+  const sameLanguage = (doc) => doc?.language === project.language && JSON.stringify(doc?.madeWith) === JSON.stringify(project.madeWith);
   const buildEffectiveConfig = (doc, archModules, docEnabled = enabled) => {
-    const docLang = languages[doc?.language === 'typescript' ? 'ts' : doc?.language]?.config;
-    const docBaseChecks = docEnabled === enabled && doc?.language === project.language
+    const docLang = settingsOf(doc);
+    const docBaseChecks = docEnabled === enabled && sameLanguage(doc)
       ? baseChecks
       : (docLang?.checks ?? DEFAULTS.checks.filter(c => docEnabled[c.name] !== false));
-    const docMerged = doc?.language === project.language && JSON.stringify(doc?.modules ?? []) === JSON.stringify(project.modules ?? [])
+    const docMerged = sameLanguage(doc) && JSON.stringify(doc?.modules ?? []) === JSON.stringify(project.modules ?? [])
       ? merged
       : mergeModuleRuntimeConfig(context.runtimeRoot, doc?.modules ?? project.modules, { ...DEFAULTS, ...structuredClone(docLang ?? {}) });
     const ic = Array.isArray(doc?.ignoreChanged)
@@ -249,7 +252,7 @@ export function bind(context, project, { noRecordPass = false } = {}) {
   const langSupportsPicking = language?.testPicking !== false;
   const testPickingReason = config.testPicking
     ? null
-    : (langSupportsPicking ? 'commands.testFiles not set in cairvio.json' : `${project.language} runs the full suite`);
+    : (langSupportsPicking ? 'commands.testFiles not set in cairvio.json' : `${project.madeWith?.title ?? project.language} runs the full suite`);
   sayWith(renderSkillText);
   bindProject({
     ...context,
@@ -267,7 +270,10 @@ export function bind(context, project, { noRecordPass = false } = {}) {
     agents: project.agents ?? [],
     profile: project.profile,
     language: project.language,
-    engine: engineTitle(project.language),
+    engine: engineTitle(project.language) ?? project.madeWith?.title,
+    noGame: project.madeWith ? project.madeWith.kind !== 'game' : false,
+    ownCode: project.language === 'godot' ? ['.gd'] : project.madeWith?.code ?? [],
+    onlyFiles: Boolean(project.madeWith) && onlyFiles(project.commands?.test),
     engineFolder: (ENGINE_NAMES.includes(project.language) && engineIn(context.projectRoot, project.language)?.folder) || '.',
     langSupportsPicking,
     testPickingReason,
@@ -309,7 +315,7 @@ function missingCommands(context, project) {
   if (!project.commands?.typecheck) {
     const js = project.language === 'typescript' ? readJsProject(context.projectRoot) : null;
     // whether a game's code compiles, only its engine can say
-    const types = js ? typesIn(js) : ENGINE_NAMES.includes(project.language) ? null : project.language;
+    const types = js ? typesIn(js) : project.madeWith || ENGINE_NAMES.includes(project.language) ? null : project.language;
     if (types) out.push(`This project has types (${types}), and Cairvio can't tell which command checks all of them. Fill it in: cairvio config set project.commands.typecheck "${(js && typecheckCommand(js)) ?? (js?.scripts?.typecheck ? 'npm run typecheck' : '<the command>')}"`);
   }
   return out;
@@ -448,7 +454,7 @@ export async function doctor(context, project) {
   console.log('  Worktree  ' + context.worktreeRoot);
   console.log('  Main      ' + context.mainWorktreeRoot);
   console.log('  Home      ' + context.home);
-  console.log('  Profile   ' + project.profile + ' / ' + project.language + ' / ' + project.levels.phase);
+  console.log('  Profile   ' + project.profile + ' / ' + (project.madeWith?.title ?? project.language) + ' / ' + project.levels.phase);
   console.log('  Modules   ' + (project.modules?.length ? project.modules.join(', ') : '(none)'));
   if (staleLegacy.length) console.log('  Legacy    stale paths found: ' + staleLegacy.join(', '));
   if (runtimeStatus.startsWith('MISSING')) throw Error(runtimeStatus);

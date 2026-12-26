@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react';
-import type { FreeTool, MadeHow, MadeWith } from '../shared/types';
-import { engineOf, GROWS, notStarted, WAY_NAME } from '../shared/ways';
+import type { FreeTool, MadeHow, MadeWith, StartTool } from '../shared/types';
+import { engineOf, GROWS, notStarted, startNamed, WAY_NAME } from '../shared/ways';
 import { gameOf, type IdeaNow } from '../shared/starting';
 import { Icon } from './Icon';
 import { said } from './Studio';
+import { StartsIn } from './StartsIn';
 import './ways.css';
 
 const { cairvio } = window;
 
 /** What a game can be made with. For the last two the person makes the empty project in the program itself. */
-export type Picked = MadeWith | 'blender' | 'unity' | 'unreal';
-const LIST: [Picked, string, string, string][] = [
+export type Picked = Exclude<MadeWith, 'plugin'> | 'blender' | 'unity' | 'unreal' | StartTool;
+const LIST: [Exclude<Picked, StartTool>, string, string, string][] = [
   ['code', 'Only code', 'Plays in the browser, also on a phone. You steer by talking and pointing.', 'Nothing to install'],
   ['godot', 'Godot', 'A game engine for 2D and 3D. You can move things by hand, and it becomes a Windows game too.', 'Free'],
   ['blender', 'Godot and Blender', 'The same, with 3D models and characters of your own.', 'Two free programs'],
@@ -19,25 +20,27 @@ const LIST: [Picked, string, string, string][] = [
 ];
 const PROGRAM = { unity: 'Unity', unreal: 'Unreal' };
 /** What it becomes now: their pick, what their words name, or a draft from code. Null for an app, where there is nothing to pick. */
-export const wayNow = (idea: IdeaNow, pick: Picked | null): Picked | null => pick ?? engineOf(idea)?.key ?? (gameOf(idea) ? 'code' : null);
+export const wayNow = (idea: IdeaNow, pick: Picked | null, starts: StartTool[] = []): Picked | null => pick ?? engineOf(idea)?.key ?? startNamed(idea, starts) ?? (gameOf(idea) ? 'code' : null);
 /** What is fixed before starting without asking about adding anything: only an explicit choice of code. */
 export const madeNow = (pick: Picked | null): MadeHow | undefined => (pick === 'code' ? { with: 'code', add: [] } : undefined);
 
 /** One line under the idea: how it starts, and the way to a program they know. */
-export function HowItStarts({ idea, pick, onPick }: { idea: IdeaNow; pick: Picked | null; onPick: (p: Picked | null) => void }) {
-  const [open, setOpen] = useState(false), now = wayNow(idea, pick), named = engineOf(idea), { words } = idea;
+export function HowItStarts({ idea, starts, pick, onPick }: { idea: IdeaNow; /** What plugins can start a project in. */ starts: StartTool[]; pick: Picked | null; onPick: (p: Picked | null) => void }) {
+  const [open, setOpen] = useState(false), now = wayNow(idea, pick, starts), named = engineOf(idea), { words } = idea;
   // the picked one goes away with the idea it was picked for
   useEffect(() => { if (!words.trim()) { setOpen(false); onPick(null); } }, [words]);
-  if (!now) return named ? <section className="how-starts" aria-label="How it is made"><p>{notStarted(idea)}</p></section> : null;
+  const mine = starts.filter((t) => t.kind === (gameOf(idea) ? 'game' : 'app') || (typeof now === 'object' && t.name === now?.name));
+  if (!now && !mine.length) return named ? <section className="how-starts" aria-label="How it is made"><p>{notStarted(idea)}</p></section> : null;
   const choose = (p: Picked) => { onPick(p); setOpen(false); };
-  const says = now === 'code' ? (named && !named.key ? notStarted(idea) : named ? 'It is made from code, so there is nothing to install.' : 'It starts with a draft from code, so there is nothing to install. After that you can feel the same in a game engine.')
+  const tool = typeof now === 'object' ? now : null;
+  const says = !now ? notStarted(idea) || 'It becomes an app that opens in a browser.' : tool ? `${named && !pick ? `You named ${tool.title}, so it` : 'It'} starts there, with the ${tool.title} plugin. ${tool.shown ? 'You can play it here.' : 'It opens in a window of its own, so you don’t see it here.'} Cairvio asks once before it adds anything.` : now === 'code' ? (named && !named.key && !startNamed(idea, starts) ? notStarted(idea) : named ? 'It is made from code, so there is nothing to install.' : 'It starts with a draft from code, so there is nothing to install. After that you can feel the same in a game engine.')
     : now === 'unity' || now === 'unreal' ? `Make an empty project in ${PROGRAM[now]} first, and open its folder here. Cairvio then suggests the plugin that lets your agent work in it.`
       : `${named && !pick ? 'You named Godot, so it' : 'It'} starts there.${now === 'blender' ? ' Blender comes along for the models.' : ''} Cairvio asks once before it adds anything.`;
   return (
     <section className="how-starts" aria-label="How it is made">
       <p>{says}</p>
-      <button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Close the list' : now === 'code' ? 'I want to use a program I know' : 'Make it another way'}</button>
-      {open && <ul>{LIST.map(([id, name, what, cost]) => <li key={id}><div><strong>{name}</strong><span className="soft">{what}</span></div><span className="soft cost">{cost}</span><button className="button small" aria-pressed={id === now} aria-label={`${id === now ? 'Picked' : 'Use this'}: ${name}`} onClick={() => choose(id)}>{id === now ? 'Picked' : 'Use this'}</button></li>)}</ul>}
+      <button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Close the list' : now === 'code' || !now ? 'I want to use a program I know' : 'Make it another way'}</button>
+      {open && <ul>{now && LIST.map(([id, name, what, cost]) => <li key={id}><div><strong>{name}</strong><span className="soft">{what}</span></div><span className="soft cost">{cost}</span><button className="button small" aria-pressed={id === now} aria-label={`${id === now ? 'Picked' : 'Use this'}: ${name}`} onClick={() => choose(id)}>{id === now ? 'Picked' : 'Use this'}</button></li>)}<StartsIn starts={mine} now={tool} onPick={choose} /></ul>}
     </section>
   );
 }

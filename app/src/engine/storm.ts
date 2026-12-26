@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { boxOf, isFindKind, isLoose, MINDS, MOST_NOTES, MOST_TOGETHER, NOTE_WORDS, triedBox, WIDE, type Goes, type Given, type LooseBoard, type Asks, type Mind, type Remark, type Source, type Spot, type Thought } from '../shared/storm';
+import { boxOf, isFindKind, isLoose, MINDS, MOST_NOTES, MOST_TOGETHER, NOTE_WORDS, triedBox, WIDE, type Goes, type Given, type LooseBoard, type Asks, type Mind, type Own, type Voice, type Remark, type Source, type Spot, type Thought } from '../shared/storm';
 import type { Mark } from '../shared/ink';
 import { marksOf, tiesOf, type Tie } from './ink';
 import { words } from './reader';
@@ -24,18 +24,18 @@ export async function aboutApp(project: string): Promise<string> {
 /** A concept as it is kept, with the page itself. */
 export interface KeptConcept { of: string[]; at: number; name: string; say: string; html: string }
 /** `gone`: what the person dropped, so it isn't thought up again. */
-export interface Kept { thoughts: Thought[]; spots: Record<string, Spot>; off?: Mind[]; gone?: string[]; concept?: KeptConcept; marks?: Mark[]; ties?: Tie[] }
+export interface Kept { thoughts: Thought[]; spots: Record<string, Spot>; off?: Mind[]; /** Who joined from the person's own team. */ joined?: Own[]; gone?: string[]; concept?: KeptConcept; marks?: Mark[]; ties?: Tie[] }
 const GOES: Goes[] = ['try', 'real', 'keep'];
 const near = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e6;
 export const spotOf = (v: unknown): Spot | null => { const s = v as Partial<Spot> | null; return s && near(s.x) && near(s.y) ? { x: Math.round(s.x), y: Math.round(s.y) } : null; };
-const mindOf = (v: unknown) => MINDS.find((m) => m === v);
+const mindOf = (v: unknown) => MINDS.find((m) => m === v), ownOf = (v: unknown) => (typeof v === 'string' && /^own-[a-z0-9-]{1,40}$/.test(v) ? v as Own : undefined), voiceOf = (v: unknown): Voice | undefined => mindOf(v) ?? ownOf(v);
 const HEX = /^#[\da-f]{6}$/i;
 /** The largest picture that stands on the board itself. */
 export const ART = 600_000;
 export const isPhoto = (v: unknown): v is string => typeof v === 'string' && v.length < ART && /^data:image\/jpeg;base64,[\w+/=]+$/.test(v);
 const isArt = (v: unknown): v is string => isPhoto(v) || (typeof v === 'string' && v.length < ART && v.startsWith('<svg'));
 const texts = (v: unknown, most: number, n = 60) => (Array.isArray(v) ? v : []).flatMap((x) => { const t = words(x, most); return t ? [t] : []; }).slice(-n);
-const remarks = (v: unknown): Remark[] => (Array.isArray(v) ? v : []).flatMap((n: unknown) => { const x = (n ?? {}) as Partial<Record<keyof Remark, unknown>>, by = x.by === 'you' ? 'you' as const : mindOf(x.by), text = words(x.text, by === 'you' ? NOTE_WORDS : 140); return by && text ? [{ by, text }] : []; }).slice(-MOST_NOTES);
+const remarks = (v: unknown): Remark[] => (Array.isArray(v) ? v : []).flatMap((n: unknown) => { const x = (n ?? {}) as Partial<Record<keyof Remark, unknown>>, by = x.by === 'you' ? 'you' as const : voiceOf(x.by), text = words(x.text, by === 'you' ? NOTE_WORDS : 140); return by && text ? [{ by, text }] : []; }).slice(-MOST_NOTES);
 const conceptOf = (v: unknown): KeptConcept | undefined => {
   const c = (v ?? {}) as Partial<Record<keyof KeptConcept, unknown>>, name = words(c.name, 80);
   return name && typeof c.html === 'string' && c.html && typeof c.at === 'number' ? { of: texts(c.of, 60, MOST), at: c.at, name, say: words(c.say), html: c.html } : undefined;
@@ -52,10 +52,10 @@ function sourceOf(v: unknown): Pick<Thought, 'source'> {
   return name && /^https:\/\/(?:store\.steampowered|steamcommunity)\.com\/app\/\d+\//.test(link) ? { source: { name, link, side: s.side === 'complaint' ? 'complaint' : 'praise', said: many(s.said), of: many(s.of) } } : {};
 }
 export function toKept(raw: unknown): Kept {
-  const all = (raw ?? {}) as { thoughts?: unknown; spots?: unknown; off?: unknown; gone?: unknown; concept?: unknown; marks?: unknown; ties?: unknown };
+  const all = (raw ?? {}) as { thoughts?: unknown; spots?: unknown; off?: unknown; joined?: unknown; gone?: unknown; concept?: unknown; marks?: unknown; ties?: unknown };
   const ids = new Set<string>();
   const looks = (t: Partial<Record<keyof Thought, unknown>>): Partial<Thought> => {
-    const mind = mindOf(t.mind), notes = remarks(t.notes), colours = texts(t.colours, 7, 6).filter((c) => HEX.test(c));
+    const mind = voiceOf(t.mind), notes = remarks(t.notes), colours = texts(t.colours, 7, 6).filter((c) => HEX.test(c));
     return { ...(mind ? { mind } : {}), ...(t.kept === true ? { kept: true as const } : {}), ...(notes.length ? { notes } : {}), ...(isArt(t.art) ? { art: t.art } : {}), ...(isFindKind(t.find) ? { find: t.find } : {}), ...(colours.length ? { colours } : {}), ...sourceOf(t.source), ...(t.topic === 'look' ? { topic: 'look' as const } : {}), ...asksOf(t.asks) };
   };
   const thoughts = (Array.isArray(all.thoughts) ? all.thoughts : []).flatMap((v: unknown): Thought[] => {
@@ -69,8 +69,8 @@ export function toKept(raw: unknown): Kept {
     }];
   });
   const spots = Object.entries(typeof all.spots === 'object' && all.spots ? all.spots : {}).flatMap(([k, v]) => { const at = spotOf(v); return at ? [[k, at] as const] : []; });
-  const off = (Array.isArray(all.off) ? all.off : []).flatMap((m) => mindOf(m) ?? []), gone = texts(all.gone, WORDS), concept = conceptOf(all.concept), marks = marksOf(all.marks), ties = tiesOf(all.ties);
-  return { thoughts, spots: Object.fromEntries(spots), ...(off.length ? { off } : {}), ...(gone.length ? { gone } : {}), ...(concept ? { concept } : {}), ...(marks.length ? { marks } : {}), ...(ties.length ? { ties } : {}) };
+  const off = (Array.isArray(all.off) ? all.off : []).flatMap((m) => mindOf(m) ?? []), joined = (Array.isArray(all.joined) ? all.joined : []).flatMap((m) => ownOf(m) ?? []), gone = texts(all.gone, WORDS), concept = conceptOf(all.concept), marks = marksOf(all.marks), ties = tiesOf(all.ties);
+  return { thoughts, spots: Object.fromEntries(spots), ...(off.length ? { off } : {}), ...(joined.length ? { joined } : {}), ...(gone.length ? { gone } : {}), ...(concept ? { concept } : {}), ...(marks.length ? { marks } : {}), ...(ties.length ? { ties } : {}) };
 }
 
 /** The ideas board of each project, in a file of its own beside the app's other notes. */

@@ -24,6 +24,7 @@ import { conceptPage, handleConcept, handleLoose } from '../src/main/storm-loose
 import { handleWall } from '../src/main/storm-wall';
 import { boxOf, freeSpot, givenText, hits, isLoose, makeIt, settle, spread, TALL, tallOf, WIDE, type Given, type How, type Live, type Spot, type Storm } from '../src/shared/storm';
 import type { Start } from '../src/shared/types';
+import { FIRST_TEAM, type Member, type Team } from '../src/shared/roles';
 import { outlineOf } from '../src/shared/outline';
 import { meant, toLine, type Lying } from '../src/shared/ink';
 
@@ -36,11 +37,11 @@ const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200"><rect
 const gives = (...parts: { text: string; more: string }[]): Minds => async ({ count }) => ({ on: 'ME', says: '', parts: parts.slice(0, count).map((p) => ({ ...p, art: SVG })) });
 
 /** The board as the window talks to it. */
-function board(think: Minds = practiceMinds(0), at = folder(), finds: Finder = practiceFinds(), learn: Learner = practiceLearner(0), games: GameFinder = practiceGames()) {
+function board(think: Minds = practiceMinds(0), at = folder(), finds: Finder = practiceFinds(), learn: Learner = practiceLearner(0), games: GameFinder = practiceGames(), team: () => Team = () => []) {
   const calls = new Map<string, (...a: never[]) => unknown>(), drawn: string[] = [], live: Live[] = [], starts: Start[] = [];
   const handle = (name: string, run: unknown) => { calls.set(name, run as never); };
   const shelf = new StormShelf(at), loose = new LooseBoards(at, shelf);
-  const b = stormBoard({ shelf, known: (p) => { if (p !== P && !loose.has(p)) throw Error('unknown'); return p; }, changed: () => undefined, page: (_p, n) => `page ${n}` });
+  const b = stormBoard({ shelf, known: (p) => { if (p !== P && !loose.has(p)) throw Error('unknown'); return p; }, changed: () => undefined, team, page: (_p, n) => `page ${n}` });
   const app = async () => ({ about: 'Bike loops', does: [], cards: [] });
   handleStorm(handle as never, b, (_p, words) => { drawn.push(words); return 'drawing-1'; });
   handleWall(handle as never, b, { think, finds, games, learn, app, live: (l) => { live.push(l); } });
@@ -130,6 +131,46 @@ describe('the ideas board', () => {
     await expect(b.wild('wild', id)).rejects.toThrow('quiet');
     await b.call('storm-mind', P, 'user', true);
     expect((await board(undefined, b.at).now()).off).toEqual(['dreamer', 'doubter']);
+  });
+  it('lets an agent of the person join, with its own name and role', async () => {
+    const boss: Member = { id: 'own-businessman', name: 'Businessman', does: 'Looks at who pays', colour: 'blue', where: 'project', after: [] }, seen: Asked[] = [];
+    let team: Team = [...FIRST_TEAM, boss];
+    const b = board(async (a) => { seen.push(a); return { on: 'ME', says: 'Who pays?', parts: Array.from({ length: a.count }, (_, i) => ({ text: `New ${seen.length} ${i}`, more: 'It is new', art: SVG })) }; }, undefined, undefined, undefined, undefined, () => team);
+    // it is there, and quiet until somebody lets it join
+    expect((await b.now()).guests).toEqual([{ id: 'own-businessman', name: 'Businessman', does: 'Looks at who pays', hue: '#7ab0ff' }]);
+    const id = await b.add('Bakeries');
+    await b.wild('wild', id);
+    expect(seen.map((a) => a.mind)).toEqual(['dreamer', 'user', 'doubter']);
+    // its name in a note calls it, also when it is quiet
+    seen.length = 0;
+    await b.call('storm-wild', P, 'answer', [id], 'Businessman, who pays for this?');
+    expect(seen.map((a) => a.mind)).toEqual(['own-businessman']);
+    await b.call('storm-mind', P, 'own-businessman', true);
+    await b.call('storm-mind', P, 'own-nobody', true);
+    expect(b.shelf.get(P).joined).toEqual(['own-businessman']);
+    seen.length = 0;
+    await b.wild('wild', id);
+    expect(seen.map((a) => a.mind)).toEqual(['dreamer', 'user', 'own-businessman', 'doubter']);
+    const said = mindPrompt(seen[2]!);
+    expect(said).toContain('you are Businessman. What you do: Looks at who pays.');
+    expect(said).toContain('[Businessman: Who pays?]');
+    // the others quiet: it goes on alone, and goes on with its own idea
+    for (const m of ['dreamer', 'user', 'doubter']) await b.call('storm-mind', P, m, false);
+    const its = (await b.now()).thoughts.find((t) => t.mind === 'own-businessman')!;
+    seen.length = 0;
+    await b.wild('more', its.id);
+    expect(seen.map((a) => a.mind)).toEqual(['own-businessman']);
+    // taken out: it isn't asked anymore, and what it said keeps its name
+    team = [...FIRST_TEAM, { ...boss, gone: true }];
+    expect((await b.now()).guests).toMatchObject([{ name: 'Businessman', away: true }]);
+    await expect(b.wild('wild', id)).rejects.toThrow('quiet');
+    team = [];
+    expect((await b.now()).guests).toBeUndefined();
+  });
+  it('says in practice that an idea of an own agent is only practice', async () => {
+    const guests = [{ id: 'own-businessman' as const, name: 'Businessman', does: '', hue: '', on: true as const }];
+    const { parts } = await practiceMinds(0)({ mind: 'own-businessman', guests, how: 'wild', count: 2, from: [], there: [], gone: [], play: false }, () => undefined, new AbortController().signal);
+    expect(parts.map((p) => p.text)).toEqual(['Practice idea 1 of Businessman', 'Practice idea 2 of Businessman']);
   });
   it('mixes two, and only two, and changes one with words', async () => {
     const seen: Asked[] = [], b = board(async (a) => { seen.push(a); return { on: 'ME', says: 'Yes', parts: [{ text: `New ${seen.length}`, more: 'It is new', art: SVG }] }; });

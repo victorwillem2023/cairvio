@@ -1,4 +1,4 @@
-import { CHECKS } from '../shared/checks';
+import { ALWAYS, CHECKS } from '../shared/checks';
 import type { Check, Finding, ReviewRound } from '../shared/types';
 
 /** The gate's own lines: "ok   tests (12.3s) - note", "FAIL size (0.1s)", "adv  docs (0.2s) - would fail, ...", "off  map (...)". */
@@ -13,7 +13,7 @@ export function readChecks(output: string): Check[] {
     const why = state === 'failed' ? lines.slice(i + 1).join('\n').trim().slice(0, 3000) : note;
     // the gate says further down what it found: "advice: docs (set to advise): ..."
     const more = state === 'advice' ? lines.find((l) => l.startsWith(`advice: ${name} (set to advise): `))?.split(' (set to advise): ').slice(1).join(' (set to advise): ').split(' | ').join('\n').slice(0, 3000) : undefined;
-    found.set(name!, { name: name!, label: CHECKS[name!]?.label ?? name!, state, ...(seconds ? { seconds: Number(seconds) } : {}), ...(why || more ? { note: [why, more].filter(Boolean).join('\n') } : {}) });
+    found.set(name!, { name: name!, label: CHECKS[name!]?.label ?? ALWAYS[name!] ?? name!, state, ...(seconds ? { seconds: Number(seconds) } : {}), ...(why || more ? { note: [why, more].filter(Boolean).join('\n') } : {}) });
   });
   return [...found.values()];
 }

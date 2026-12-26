@@ -1,3 +1,4 @@
+import { seenAs } from '../shared/seen-as';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Agent, ChangedFile, Changes, Check, Item, Picture, Reviewer, ReviewRound, SessionView } from '../shared/types';
 import { NAMES } from '../shared/agents';
@@ -123,28 +124,29 @@ function Patch({ session, tree, path }: { session: string; tree: string; path: s
 export function Checks({ checks, tries, view }: { checks: Check[]; tries: number; /** Only for the newest run: what it warned about can be solved. */ view?: SessionView }) {
   const [all, setAll] = useState(false);
   const bad = checks.filter((c) => c.state === 'failed');
-  const good = checks.filter((c) => c.state === 'ok').length;
-  const tips = checks.filter((c) => c.state === 'advice' && !tipOf(c).old).length;
+  const good = checks.filter((c) => seenAs(c) === 'ok').length;
+  const tips = checks.filter((c) => seenAs(c) === 'advice').length;
   return (
     <li className={`report ${bad.length ? 'bad' : ''}`}>
       <button className="head" aria-expanded={all} onClick={() => setAll(!all)}>
         <span className="name">{!bad.length ? 'Checks passed' : bad.some((c) => c.name !== UNFINISHED) ? 'A check failed' : 'Checks not finished'}</span>
         {tries > 1 && <span className="soft">{bad.length ? `try ${tries}` : `on try ${tries}`}</span>}
         {tips > 0 && !all && <span className="soft">{many(tips, 'tip')}</span>}
-        <span className="dots" role="img" aria-label={`${good} of ${checks.length} fine`}>{checks.map((c) => <i key={c.name} className={stateOf(c)} />)}</span>
+        <span className="dots" role="img" aria-label={`${good} of ${checks.length} fine`}>{checks.map((c) => <i key={c.name} className={DOT[seenAs(c)]} />)}</span>
         <span className={all ? 'flip' : ''}><Icon name="down" size={14} /></span>
       </button>
       {bad.length > 0 && !all && <div className="lines">{bad.map((c) => <CheckLine key={c.name} check={c} />)}</div>}
-      {all && <div className="lines">{[...checks].sort((a, b) => ORDER.indexOf(stateOf(a)) - ORDER.indexOf(stateOf(b))).map((c) => <CheckLine key={c.name} check={c} view={view} />)}</div>}
+      {all && <div className="lines">{[...checks].sort((a, b) => ORDER.indexOf(seenAs(a)) - ORDER.indexOf(seenAs(b))).map((c) => <CheckLine key={c.name} check={c} view={view} />)}</div>}
     </li>
   );
 }
 
-const SAYS = { ok: 'Fine', failed: 'Failed', advice: 'Tip', old: 'Not in this change', off: 'Switched off' } as const;
-const TONE = { ok: 'green', failed: 'red', advice: 'amber', old: 'dim', off: 'dim' } as const;
+const SAYS = { ok: 'Fine', failed: 'Failed', advice: 'Tip', old: 'Not in this change', part: 'Not all checked', unread: 'Not checked', off: 'Switched off' } as const;
+const TONE = { ok: 'green', failed: 'red', advice: 'amber', old: 'dim', part: 'amber', unread: 'dim', off: 'dim' } as const;
+/** One that wasn't looked at has no colour of its own. */
+const DOT = { ok: 'ok', failed: 'failed', advice: 'advice', old: 'old', part: 'off', unread: 'off', off: 'off' } as const;
 /** What asks for an eye stands on top. */
-const ORDER = ['failed', 'advice', 'old', 'ok', 'off'];
-const stateOf = (c: Check) => (c.state === 'advice' && tipOf(c).old ? 'old' : c.state);
+const ORDER = ['failed', 'advice', 'part', 'old', 'unread', 'ok', 'off'];
 
 /** What a check that stops nothing found: why it matters, and what solves it. What the check printed itself waits behind a press. */
 export function TipText({ check, titled, onSolve }: { check: Check; titled?: boolean; onSolve?: (() => void) | undefined }) {
@@ -160,7 +162,7 @@ export function TipText({ check, titled, onSolve }: { check: Check; titled?: boo
 }
 
 function CheckLine({ check, view }: { check: Check; view?: SessionView | undefined }) {
-  const state = stateOf(check), tip = check.state === 'advice', act = tip && view ? solveOf(view, check) : null;
+  const state = seenAs(check), tip = check.state === 'advice', act = tip && view ? solveOf(view, check) : null;
   const row = <><span className="name">{tip ? tipOf(check).say : check.label}</span><span className={TONE[state]}>{SAYS[state]}</span></>;
   if (tip) return <details className="line"><summary>{row}<Icon name="down" size={14} /></summary><TipText check={check} onSolve={act?.do === 'say' ? () => void cairvio.say(view!.id, act.text) : undefined} /></details>;
   return check.note ? <details className="line"><summary>{row}<Icon name="down" size={14} /></summary><pre>{kitSaid(check.note)}</pre></details> : <div className="line">{row}</div>;

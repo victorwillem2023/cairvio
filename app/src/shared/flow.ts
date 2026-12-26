@@ -1,7 +1,8 @@
+import { seenAs, type SeenAs } from './seen-as';
 import { CHECKS } from './checks';
 import { pullStep, viaPull } from './pull';
 import { goesOn, keptState, roundState, unshownAfter } from './round';
-import { solveTip, tipOf } from './tips';
+import { solveTip } from './tips';
 import type { Check, Effect, PromiseRow, Question, SessionView, TryTest, VerdictLine } from './types';
 
 export type StepId = 'plan' | 'build' | 'checks' | 'proof' | 'review' | 'yes' | 'pull';
@@ -38,10 +39,9 @@ export const untried = (tests: TryTest[], rows: PromiseRow[] = []): number[] =>
   tests.flatMap((t, n) => (t.run || (t.proves?.length && t.proves.every((id) => rows.some((r) => r.id === id && isProven(r)))) ? [] : [n]));
 
 /** The checks as the person needs them: what stops the work, what this change should tidy up, what was there before it, and the rest. */
-export function gateOf(view: Pick<SessionView, 'items' | 'verdict'>): { stops: Check[]; warns: Check[]; before: Check[]; fine: Check[]; off: number; /** They ran, and can't read the code of this game. */ unread: Check[] } {
-  const checks = view.items.findLast((it) => it.kind === 'checks')?.checks ?? [], of = (state: Check['state']) => checks.filter((c) => c.state === state);
-  const tips = of('advice'), unread = of('off').filter((c) => c.note?.startsWith('Cairvio can\'t read'));
-  return { stops: of('failed'), warns: tips.filter((c) => !tipOf(c).old), before: tips.filter((c) => tipOf(c).old), fine: of('ok'), off: of('off').length - unread.length, unread };
+export function gateOf(view: Pick<SessionView, 'items' | 'verdict'>): { stops: Check[]; warns: Check[]; before: Check[]; fine: Check[]; off: number; /** They ran, and can't read the code of this game. */ unread: Check[]; /** They found nothing wrong, and didn't look at everything. */ part: Check[] } {
+  const checks = view.items.findLast((it) => it.kind === 'checks')?.checks ?? [], of = (as: SeenAs) => checks.filter((c) => seenAs(c) === as);
+  return { stops: of('failed'), warns: of('advice'), before: of('old'), fine: of('ok'), off: of('off').length, unread: of('unread'), part: of('part') };
 }
 /** What a check looks for, in everyday words. */
 export const catches = (c: Check): string | undefined => CHECKS[c.name]?.catches;

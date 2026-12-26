@@ -24,7 +24,7 @@ const SIZES = ['always', 'small', 'medium', 'large', 'never'];
 const PROCESS_KEYS = ['spec', 'pitch', 'uiBoard', 'review', 'upkeep', 'designs', 'reviewAt'];
 const QUALITY_CHECKS = new Set([
   'layers', 'size', 'functions', 'ratchets', 'seams', 'shapes', 'width', 'contracts', 'nesting', 'circles',
-  'untested', 'variants', 'budget', 'naming', 'copies', 'reuse', 'settings', 'versions', 'spikes', 'covers',
+  'untested', 'variants', 'budget', 'naming', 'copies', 'reuse', 'settings', 'versions', 'spikes', 'decided', 'covers',
   'together', 'scope', 'map', 'requests', 'harness', 'surfaces', 'views', 'docs', 'spec', 'errors', 'waits',
   'quality', 'rules', 'lint', 'unused', 'audit', 'starts', 'page weight', 'speed', 'style drift', 'infra',
 ]);

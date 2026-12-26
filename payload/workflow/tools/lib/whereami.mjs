@@ -3,16 +3,14 @@
 // owner decided. All of it is read when it is asked, from git, the plan and the records of the checks, so an agent doesn't go by
 // what it remembers. The decisions come from Cairvio's window: it writes them for every folder of the project in git's common folder.
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { claimOf, clashes, meet, stackOf } from './claims.mjs';
+import { ownIn, sharedIn, withTeam } from './decided.mjs';
 import { FILE as RUNS, readRuns } from './gatelog.mjs';
 import { isApproved } from './endstate.mjs';
 import { changedIn, neverIn, resolverFor, sessionClaims, specOf } from './sessionclaims.mjs';
 import { treeOf } from './shippass.mjs';
 
-/** Written by the window (app/src/engine/decisions.ts), one object per line, the newest first. */
-export const DECIDED = 'cairvio-decided.jsonl';
 const SHOWN = { files: 6, decided: 8 };
 
 const short = (text, most) => { const t = String(text ?? '').replace(/\s+/g, ' ').trim(); return t.length > most ? `${t.slice(0, most - 1)}…` : t; };
@@ -39,16 +37,14 @@ export function checksLine(runs, branch, tree, now) {
 /** The newest decisions as lines. What was decided in this work itself stands first. */
 export function decidedLines(all, topic) {
   const rows = [...all.filter((d) => d.topic === topic), ...all.filter((d) => d.topic !== topic)];
-  return rows.slice(0, SHOWN.decided).map((d) => `  ${short(d.about, 90)}: ${short(d.chose, 110)} (${d.topic === topic ? 'in this work' : `“${short(d.talk, 40)}”`}, ${String(d.at).slice(0, 10)}${d.saved ? '' : ', not saved yet'})`);
+  return rows.slice(0, SHOWN.decided).map((d) => `  ${short(d.about, 90)}: ${short(d.chose, 110)} (${d.topic === topic ? 'in this work' : d.by ? short(d.by, 40) : `“${short(d.talk, 40)}”`}, ${String(d.at).slice(0, 10)}${d.saved || d.by ? '' : ', not saved yet'})`);
 }
-
-const linesIn = (file) => { try { return readFileSync(file, 'utf8').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }); } catch { return []; } };
 
 /** What `cairvio status` says about the work in `dir`. On main there is no job of its own, only what was decided. */
 export function whereLines({ dir, main }) {
   const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   const common = resolve(dir, git('rev-parse', '--git-common-dir')), branch = git('branch', '--show-current');
-  const lines = [], decided = linesIn(join(common, DECIDED)).filter((d) => d?.about && d.chose);
+  const lines = [], decided = withTeam(ownIn(dir), sharedIn(dir, main));
   if (branch && resolve(dir).toLowerCase() !== resolve(main).toLowerCase()) {
     const spec = specOf(main, branch, dir), approved = git('config', '--default=', '--get', `branch.${branch}.kitApproved`), open = /^- Open:[ \t]*(.+)$/im.exec(spec)?.[1]?.trim() ?? '';
     const all = sessionClaims(main), me = all.find((s) => s.topic === branch), never = neverIn(main);
@@ -62,6 +58,6 @@ export function whereLines({ dir, main }) {
     lines.push(`Checks    ${checksLine(readRuns(join(common, RUNS)), branch, (() => { try { return treeOf(dir); } catch { return ''; } })())}`);
     for (const o of clashes(me?.files ?? code, all.filter((s) => s.topic !== branch), { skip: stackOf(branch, all) })) lines.push(`Beside    ${o.topic} works on the same: ${few(o.files)}`);
   }
-  if (decided.length) lines.push(`Decided by the owner (material to weigh with, never a yes to a step; the newest first)`, ...decidedLines(decided, branch), ...(decided.length > SHOWN.decided ? [`  ... and ${decided.length - SHOWN.decided} more in ${join(common, DECIDED)}`] : []));
+  if (decided.length) lines.push(`Decided by the owner${decided.some((d) => d.by) ? ' or the team' : ''} (material to weigh with, never a yes to a step; the newest first)`, ...decidedLines(decided, branch), ...(decided.length > SHOWN.decided ? [`  ... and ${decided.length - SHOWN.decided} more: cairvio decided`] : []));
   return lines;
 }

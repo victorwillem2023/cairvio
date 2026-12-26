@@ -47,6 +47,7 @@ export const CHECKS: Record<string, Words> = {
   settings: w('tidy', 'Settings are listed', 'A setting nobody wrote down'),
   versions: w('tidy', 'Versions agree', 'Two versions of one tool'),
   held: w('tidy', 'One at a time on a scene or model', 'Two people changing one scene, model, picture or sound'),
+  decided: w('tidy', 'The team knows what was decided', 'A decision only one computer knows'),
   spikes: w('tidy', 'Try-outs are thrown away', 'Try-out code left in the app'),
   requests: w('tidy', 'Requests are written down', 'A call the app map doesn’t know'),
   surfaces: w('tidy', 'Outside doors are known', 'A list of ways into the app that isn’t right'),

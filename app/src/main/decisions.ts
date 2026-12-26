@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { chosenIn, LOOK_AGAIN, WRITE_DOWN } from '../engine/choices';
-import { checked, DECIDE_AGAIN, decisionsHint, layDown, madeIn, newsText, tell, WHERE_HINT } from '../engine/decisions';
+import { isShared } from '../../../payload/workflow/tools/lib/decided.mjs';
+import { checked, DECIDE_AGAIN, decisionsHint, heard, layDown, newsText, SHARE_DECIDED, tell, WHERE_HINT } from '../engine/decisions';
 import { MOMENT } from '../shared/decisions';
 import type { Settled, SessionInfo } from '../shared/types';
 
@@ -27,7 +28,7 @@ export function handleDecisions(handle: Handle, { sessions, known, notes, start,
     // before its first start it hears all of them
     if (!s || s.spike || !last.has(id)) return [];
     last.set(id, Date.now());
-    return tell(madeIn(of(s.project)), id, fileOf(id));
+    return tell(heard(s.project, of(s.project)), id, fileOf(id));
   };
   handle('choices', (project: string) => chosenIn(known(project)));
   handle('choices-look', (project: string, about?: string) => {
@@ -36,15 +37,17 @@ export function handleDecisions(handle: Handle, { sessions, known, notes, start,
     if (!one) throw Error('This choice isn’t on the page anymore.');
     return startAbout(project, LOOK_AGAIN, `Look again: ${one.about}`, one);
   });
-  handle('decided', (project: string) => { const all = of(known(project)); return checked(project, all, madeIn(all)); });
+  handle('decided', (project: string) => { const all = of(known(project)); return checked(project, all, heard(project, all)); });
+  handle('decided-shared', (project: string) => isShared(known(project)));
+  handle('decided-share', (project: string) => start(known(project), SHARE_DECIDED, 'Share what was decided with the team'));
   handle('decided-again', (project: string, session: string, about: string) => {
-    const one = madeIn(of(known(project))).find((d) => d.session === session && d.about === about);
+    const one = heard(project, of(known(project))).find((d) => d.session === session && d.about === about);
     if (!one) throw Error('You decided this again already.');
-    return startAbout(project, DECIDE_AGAIN, `Look again: ${one.about}`.slice(0, 80), { decided: one.about, chose: one.chose, inTheTalk: one.talk, on: new Date(one.at).toISOString().slice(0, 10) });
+    return startAbout(project, DECIDE_AGAIN, `Look again: ${one.about}`.slice(0, 80), { decided: one.about, chose: one.chose, ...(one.by ? { by: one.by } : { inTheTalk: one.talk }), on: new Date(one.at).toISOString().slice(0, 10) });
   });
   return {
     /** Asks git before a talk starts, so its hint can say what changed since. */
-    ready: async ({ id, project, spike }: SessionInfo) => { if (!spike) { const all = of(project); looked.set(id, await checked(project, all, madeIn(all))); } },
+    ready: async ({ id, project, spike }: SessionInfo) => { if (!spike) { const all = of(project); looked.set(id, await checked(project, all, heard(project, all))); } },
     /** `file`: one in the notes of that talk. */
     hint: (file: string): string => {
       const id = basename(dirname(file)), all = looked.get(id);

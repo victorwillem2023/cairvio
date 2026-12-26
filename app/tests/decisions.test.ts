@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { checked, decisionsHint, layDown, madeIn } from '../src/engine/decisions';
+import { checked, decisionsHint, heard, layDown, madeIn } from '../src/engine/decisions';
 // @ts-expect-error it is a script of the kit
 import { whereLines } from '../../payload/workflow/tools/lib/whereami.mjs';
 import { saidInPrompt } from '../../payload/workflow/scripts/owner-words.mjs';
@@ -104,4 +104,14 @@ test('what is decided elsewhere meanwhile comes once, never with a short yes, an
   expect(d.meanwhile('here')).toContain('Which size? → Small');
   vi.advanceTimersByTime(6000);
   expect(d.meanwhile('here')).toBeNull();
+});
+
+test('what the team decided is heard too, from the project, and git is not asked about a talk that isn’t here', async () => {
+  const sessions = [talk('a', picked('Which colour?', 'Red'))];
+  expect(heard(folder, sessions)).toEqual(madeIn(sessions));
+  mkdirSync(join(folder, 'docs/decided'), { recursive: true });
+  writeFileSync(join(folder, 'docs/decided/x.md'), '# Which colour?\n\nChosen: Blue\nOn: 2026-12-24T10:00:00.000Z\nBy: Sam\n');
+  const all = await checked(folder, sessions, heard(folder, sessions));
+  expect(all).toMatchObject([{ chose: 'Blue', was: 'Red', by: 'Sam', state: 'made', session: '' }]);
+  expect(decisionsHint(all, 'new', 'f')).toContain('- Which colour? → Blue (before: Red) [2026-12-24, by Sam of the team, saved]');
 });

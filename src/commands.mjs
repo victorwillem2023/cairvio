@@ -49,6 +49,7 @@ export const COMMANDS = new Map([
   ['measure', { summary: 'Measure project metrics', status: 'ready', tool: 'measure' }],
   ['move', { summary: 'Move files and update references', status: 'ready', tool: 'move' }],
   ['held', { summary: 'Who has which scene, model, picture or sound, and take one so nobody else starts on it', usage: 'held [--take FILE... | --give-back FILE... | --share] [--json]', status: 'ready', tool: 'held' }],
+  ['decided', { summary: 'What was decided about this project, and share it with the team', usage: 'decided [--write [--all] | --share] [--json]', status: 'ready', tool: 'decided' }],
   ['protect', { summary: 'Check protected files and boundaries', status: 'ready', tool: 'protect' }],
   ['updates', { summary: 'Check held dependency updates', status: 'ready', tool: 'updates' }],
   ['secops', { summary: 'Run security operations checks', status: 'ready', tool: 'secops' }],

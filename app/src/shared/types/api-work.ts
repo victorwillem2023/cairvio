@@ -255,6 +255,9 @@ export interface WorkApi {
     look(project: string, about?: string): Promise<string>;
     /** What the person decided in the talks about a project, the newest first. */
     decided(project: string): Promise<Settled[]>;
+    /** Whether this project shares them with the team, and a session that starts that. */
+    shared(project: string): Promise<boolean>;
+    share(project: string): Promise<string>;
     /** Starts a session about one of those, to decide it again. */
     again(project: string, session: string, about: string): Promise<string>;
   };

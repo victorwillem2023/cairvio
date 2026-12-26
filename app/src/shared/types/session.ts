@@ -388,5 +388,5 @@ export interface TurnNow { id: string; what: string; where: string; screen: bool
 export interface OpenQuestion { id: string; title: string; where: string; question: Question | null; holds: string[]; since: number }
 /** A small choice an agent made without asking. `to`: what the person wants instead. */
 export interface Decided { id: string; about: string; chose: string; instead: string[]; why?: string; to?: string; /** When they said that. */ toAt?: number }
-/** What the person decided in a talk, read from that talk. `was`: what it was before. `made`: its work is saved; `left`: that talk was closed before it was. `moved`: the files of that work changed on main since. */
-export interface Settled { about: string; chose: string; was?: string; at: number; session: string; talk: string; state: 'made' | 'busy' | 'left'; moved?: true }
+/** What the person decided in a talk, read from that talk. `was`: what it was before. `made`: its work is saved; `left`: that talk was closed before it was. `moved`: the files of that work changed on main since. `by`: somebody of the team decided it, and it was read from the project. */
+export interface Settled { about: string; chose: string; was?: string; at: number; session: string; talk: string; state: 'made' | 'busy' | 'left'; moved?: true; by?: string }

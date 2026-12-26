@@ -70,7 +70,7 @@ test('a colour goes to all of it, or to one part', () => {
   expect(recoloured(house, '#5fae62')).toEqual({ hue: '#5fae62', parts: [{ name: 'walls', from: 0 }, { name: 'left window', from: 9 }] });
   expect(recoloured(house, '#5fae62', 'windows')?.parts?.[1]).toEqual({ name: 'left window', from: 9, hue: '#5fae62' });
   expect(recoloured(house, '#5fae62', 'chimney')).toBeNull();
-  expect(stretches([0, 1, 2, 3, 4], { parts: [{ name: 'a', from: 0 }, { name: 'b', from: 3, hue: 'red' }] }, 'own')).toEqual([{ points: [0, 1, 2], hue: 'own' }, { points: [2, 3, 4], hue: 'red' }]);
+  expect(stretches([0, 1, 2, 3, 4], { parts: [{ name: 'a', from: 0 }, { name: 'b', from: 3, hue: 'red' }] }, 'own')).toEqual([{ points: [0, 1, 2, 3], hue: 'own' }, { points: [3, 4], hue: 'red' }]);
   expect(onDark('#5fae62')).toBe('#5fae62');
   expect(onDark('#000000')).not.toBe('#000000');
 });

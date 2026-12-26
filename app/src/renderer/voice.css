@@ -17,7 +17,7 @@
 .dock:has(.talkbar) .column { max-width: 1000px; gap: 4px; padding-top: 6px; } .place:has(.pmap) .dock { border-top: 0; }
 .parked { display: grid; gap: 4px; margin: 4px 0; } .parked > small { padding-left: 14px; } .parked .composer { border-color: #6b5530; } .parked .boxline { margin-top: 0; }
 /* a prompt nobody began takes no room */
-.dock:has(.talkbar) .parked:not([data-open='true']):not(:has(.points)):has(textarea:placeholder-shown):not(:has(.clears)):not(:has(> .notice)) { display: none; }
+:is(.dock, .place):has(.talkbar) .parked:not([data-open='true']):not(:has(.points)):has(textarea:placeholder-shown):not(:has(.clears)):not(:has(> .notice)) { display: none; }
 @container dock (max-width: 760px) { .bartool { font-size: 0; } }
 /* what Cairvio says back, above the bar: it takes its own room, so nothing on the page lies under it */
 .barsays { display: grid; justify-items: center; gap: 6px; max-height: 42vh; padding: 4px 8px; overflow-y: auto; } .barsays > p { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; overflow-wrap: anywhere; } .barsays .voicepicks { justify-content: center; } .barsays .voicehelp { width: min(760px, 100%); } .barsays .link { margin: 0; }

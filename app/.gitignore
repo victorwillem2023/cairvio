@@ -2,3 +2,5 @@ node_modules/
 out/
 dist/
 *.log
+talk-times.csv
+wishes-for-cairvio.txt

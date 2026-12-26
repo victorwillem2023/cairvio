@@ -21,10 +21,10 @@ export function partsIn(v: unknown, points: number): Part[] {
   const all = (Array.isArray(v) ? v : []).flatMap((p: unknown): Part[] => { const r = (p ?? {}) as Partial<Part>, name = typeof r.name === 'string' ? r.name.trim().slice(0, 40) : ''; return name && Number.isInteger(r.from) && r.from! >= 0 && r.from! < points ? [{ name, from: r.from!, ...(isHue(r.hue) ? { hue: r.hue } : {}) }] : []; });
   return all.slice(0, MOST_PARTS).sort((a, b) => a.from - b.from);
 }
-/** The line in stretches of one colour. Each begins where the one before it ends, so nothing is open between them. */
+/** The line in stretches of one colour. The way to the next part belongs to the one before it, so nothing is open between them. */
 export function stretches<P>(points: P[], { hue, parts = [] }: Coloured, own: string): { points: P[]; hue: string }[] {
   const cuts = [...(parts[0]?.from ? [{ from: 0, hue: undefined }] : []), ...(parts.length ? parts : [{ from: 0, hue: undefined }])];
-  return cuts.flatMap((c, i) => { const some = points.slice(Math.max(0, i ? c.from - 1 : 0), cuts[i + 1]?.from ?? points.length); return some.length > 1 ? [{ points: some, hue: c.hue ?? hue ?? own }] : []; });
+  return cuts.flatMap((c, i) => { const some = points.slice(c.from, (cuts[i + 1]?.from ?? points.length) + 1); return some.length > 1 ? [{ points: some, hue: c.hue ?? hue ?? own }] : []; });
 }
 const same = (a: string, b: string) => a === b || a === `${b}s` || b === `${a}s`;
 /** Another colour, for all of it or for one part. Nothing: it has no part with that name. */

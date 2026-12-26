@@ -24,7 +24,7 @@ export function Everywhere({ project, sessions, page, onSession, onMap }: { proj
       const by = d.role as Helper;
       let id: string;
       try { id = await cairvio.mapInk.call(project, { role: by, words: d.text, on: [] }); } catch (e) { throw Error(said(e)); }
-      return { say: `The ${helperName(by, game, team).toLowerCase()} answers on your map`, undo: () => cairvio.mapInk.change(project, { drop: id }) };
+      return { say: `${helperName(by, game, team).replace(/^./, (c) => c.toUpperCase())} answers on your map`, undo: () => cairvio.mapInk.change(project, { drop: id }) };
     } },
   });
   return page || !map ? null : <Into name="tools"><WhoIsHere map={{ team, game, ink, looked, pieces, ofTeam }} sessions={sessions} you="Here, on this page" onCall={callInBar} onMark={onMap} onSession={onSession} /></Into>;

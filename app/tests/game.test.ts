@@ -8,7 +8,7 @@ import { CLOCK, clockSource, type GameClock } from '../src/engine/clock';
 import { feelFile, feelOf, keepFeel, lookFeel, readFeel, turnFeel, withValues } from '../src/engine/feel';
 import { MAKE_FEEL } from '../src/engine/feel-words';
 import { startsAsGame } from '../src/engine/fitting';
-import { isForGame, isGame } from '../src/engine/menus';
+import { isForGame, isGame, projectIsGame } from '../src/engine/menus';
 import { pathFacts } from '../src/engine/path';
 import { pagesOf, productPage } from '../src/engine/starting';
 import { handlePartMap } from '../src/main/partmap';
@@ -220,10 +220,22 @@ describe('what counts as a game', () => {
     expect(await isForGame(gameDir)).toBe(true);
     expect((await isForGame(appDir)) || startsAsGame(appAboutGames)).toBe(false);
     expect((await pathFacts(appDir, { start: appAboutGames, cairvio: true, pages: [], ideas: 0, built: 0, drawn: 0 })).game).toBe(false);
-    // quick starts omit "What is it?" in PRODUCT.md, so pathFacts trusts the start's heard kind over the blockquote regex
+    // quick starts omit "What is it?" in PRODUCT.md, so pathFacts and projectIsGame trust the start's known kind
     const quickApp: Start = { ...appAboutGames, quick: { parent: appDir, versions: [] } };
     const quickDir = repo({ 'docs/PRODUCT.md': String(pagesOf(quickApp)['docs/PRODUCT.md']) });
     expect((await pathFacts(quickDir, { start: quickApp, cairvio: true, pages: [], ideas: 0, built: 0, drawn: 0 })).game).toBe(false);
+    expect(await projectIsGame(quickDir, quickApp)).toBe(false);
+    const quickGame: Start = { ...gameWithoutWord, quick: { parent: gameDir, versions: [] } };
+    const quickGameDir = repo({ 'docs/PRODUCT.md': String(pagesOf(quickGame)['docs/PRODUCT.md']) });
+    expect(await projectIsGame(quickGameDir, quickGame)).toBe(true);
+    // offline planned starts (no heard, no explicit kind) still write "What is it?" so isForGame never misclassifies them
+    const offlineApp: Start = {
+      id: 's3', at: 1, name: 'Nights', words: 'An app that tracks board game nights', wishes: [],
+      answers: { who: 'house', where: 'both', offline: 'no', first: 'Log game scores' },
+    };
+    const offlineDir = repo({ 'docs/PRODUCT.md': productPage(offlineApp) });
+    expect(await isForGame(offlineDir)).toBe(false);
+    expect(await projectIsGame(offlineDir, offlineApp)).toBe(false);
     const run = new Map<string, (...a: unknown[]) => unknown>();
     handlePartMap((name, f) => { run.set(name, f as never); }, {
       file: join(appDir, 'map.json'), written: join(appDir, 'written.json'),

@@ -5,10 +5,10 @@ import { join, resolve } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, expect, test, vi } from 'vitest';
-import { isForGame } from '../src/engine/menus';
+import { isForGame, projectIsGame } from '../src/engine/menus';
 import { practiceMaker, practiceThinker } from '../src/engine/practice-start';
 import { linesIn, firstRules } from '../src/engine/quick';
-import { productPage, Starts } from '../src/engine/starting';
+import { pagesOf, productPage, Starts } from '../src/engine/starting';
 import { startOther } from '../src/engine/otherway';
 import { GivenAnswers } from '../src/renderer/GivenAnswers';
 import { askOther, canCompare, engineOf, madeWith, namedIn, notStarted, pairOf, wayOf } from '../src/shared/ways';
@@ -88,9 +88,23 @@ test('starting-made-with ignores the word "game" when docs/PRODUCT.md says it is
   handleWays((name, f) => { run.set(name, f as never); }, {
     other: async () => '', known: (p: string) => p, temp: dir,
     here: async () => [], get: async () => false, picked: () => undefined,
-    isForGame, plugins: async () => [], win: () => null,
+    isForGame: (p: string) => projectIsGame(p, p === quickAppDir ? quickApp : p === quickGameDir ? quickGame : undefined),
+    plugins: async () => [], win: () => null,
   } as never);
+  const quickAppDir = join(dir, 'quick-balance-app'), quickGameDir = join(dir, 'quick-fox-game');
+  mkdirSync(join(quickAppDir, 'docs'), { recursive: true });
+  mkdirSync(join(quickGameDir, 'docs'), { recursive: true });
+  const quickApp: Start = { ...s, quick: { parent: dir, versions: [] } };
+  const quickGame: Start = {
+    id: 's2', at: 1, name: 'Fox', words: 'A metroidvania about a deaf fox', wishes: [],
+    heard: { kind: 'game', says: 'A metroidvania about a deaf fox', told: {}, skip: ['who', 'offline'], asks: [] },
+    answers: {}, quick: { parent: dir, versions: [] },
+  };
+  writeFileSync(join(quickAppDir, 'docs', 'PRODUCT.md'), String(pagesOf(quickApp)['docs/PRODUCT.md']));
+  writeFileSync(join(quickGameDir, 'docs', 'PRODUCT.md'), String(pagesOf(quickGame)['docs/PRODUCT.md']));
   expect(await run.get('starting-made-with')!(appDir)).toBeNull();
+  expect(await run.get('starting-made-with')!(quickAppDir)).toBeNull();
+  expect(await run.get('starting-made-with')!(quickGameDir)).toEqual({ with: 'code', along: [] });
 });
 
 test('a key goes on by its place on the keyboard, and 1, 2, 3 and Escape are for Cairvio', () => {

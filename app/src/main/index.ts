@@ -102,7 +102,7 @@ import { AllowShelf } from '../engine/allow';
 import { looseIn, reachOf } from '../engine/reach';
 import { practiceAllow } from '../engine/practice-allow';
 import { weighed, type Asked } from '../engine/grow';
-import { isForGame, isGame } from '../engine/menus';
+import { isForGame, isGame, projectIsGame } from '../engine/menus';
 import { lookOf as seenIn, startsQuietly } from '../engine/seen';
 import { connected, listens as portListens, whose } from '../engine/whose';
 import { playtester } from '../engine/playtest';
@@ -419,7 +419,7 @@ const tools: Tools = {
   guard: demo ? practiceGuard() : async (project, c, list) => { const folder = await folderOf(project, c.topic); if (!folder) throw Error('The session has no folder anymore.'); return guard(project, c, folder, list); },
   scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv()), (project) => [ownersHint(project), choicesHint(project), systemsHint(project), partsHint(home), startHint(project)].filter(Boolean).join('\n\n'), (project, h, file) => worth?.script(project, h, file)),
   // where nobody said yet which board it uses, there is nothing to add to
-  ideas: { game: (folder) => (demo ? Promise.resolve(true) : isForGame(folder)), refused: (project) => wantedShelf.unwantedIdeas(project) },
+  ideas: { game: (folder) => (demo ? Promise.resolve(true) : isGameAt(folder)), refused: (project) => wantedShelf.unwantedIdeas(project) },
   cards: (project) => demo || ownBoard(project) || Boolean(boardRepo(project)),
   wanted: ((w) => ({ ...w, hint: (project, file) => [habits?.hint(project), sessionIn(file)?.spike ? '' : compassHint(compassOf(project), join(dirname(file), CARDS_FILE)), decisions.hint(file), becomes?.hint(file), w.hint(project, file)].filter(Boolean).join('\n\n') }) satisfies typeof w)(wantedTools(wantedShelf, home, (project, w) => worth?.suggested(project, w))),
   likes: ((l) => ({ ...l, heard: (info, typed, folder) => { l.heard(info, typed, folder); void habits?.heard(info, typed); } }) satisfies typeof l)(likesTools(likes)),
@@ -933,7 +933,8 @@ handleExported(handle, known);
 /** They go on with this version: it stands for the drawing from now on, and says what they like. */
 const took = (d: Drawing, version: string) => { studio.pick(d.id, version); likes.picked(d, version); };
 const dropping = droppingOf({ studio, starts: () => starts.list(), store: () => store, sessionOf });
-const { filesOf } = handleStudio(handle, { studio, models, kept, likes, wantedShelf, notes, win: () => win, live: () => live, wanted: () => wanted, store: () => store, known, family, start, took, ...dropping,
+const isGameAt = (p: string) => projectIsGame(p, starts?.list().find((s) => s.path === p));
+const { filesOf } = handleStudio(handle, { studio, models, kept, likes, wantedShelf, notes, win: () => win, live: () => live, wanted: () => wanted, store: () => store, known, family, isGame: isGameAt, start, took, ...dropping,
   say: async (id, words) => { await shutting.get(id); unshut(id); const s = sessionOf(id); await s.load(); s.say(words, [], true); } });
 handleLikes(handle, likes);
 handle('decided-change', (id: string, choice: string, to: string) => sessionOf(id).otherwise(String(choice), String(to)));
@@ -997,7 +998,7 @@ handle('promise-mine', (id: string, promise: unknown) => sessionOf(id).looked(St
 const decisions = handleDecisions(handle, { sessions: () => store.sessions, known, notes, start: (project, words, title) => start(project, words, null, title), startAbout });
 const examples = handleExamples(handle, { data: app.getPath('userData'), starts: () => starts?.list() ?? [], tell: (now) => win?.webContents.send('examples', now) });
 const both = handleWays(handle, {
-  other: (id, session, made) => starts.other(id, session, made), known, temp: app.getPath('temp'), here: () => freeHere(app.getPath('temp')), get: (at, tool, need) => getProgram(at, tool, need), picked: (project) => starts.list().find((s) => s.path === project)?.made?.with, isForGame, plugins: (project) => listPlugins(askQuick, project), win: () => win,
+  other: (id, session, made) => starts.other(id, session, made), known, temp: app.getPath('temp'), here: () => freeHere(app.getPath('temp')), get: (at, tool, need) => getProgram(at, tool, need), picked: (project) => starts.list().find((s) => s.path === project)?.made?.with, isForGame: isGameAt, plugins: (project) => listPlugins(askQuick, project), win: () => win,
   start: async (id) => {
     const s = sessionOf(id), folder = await folderOfApp(s), way = s.info.beside ? wayOf(folder) : null;
     if (!way) return { why: 'This version has nothing to play yet.' };
@@ -1150,7 +1151,7 @@ fitting = handleFitting(handle, {
   tight: () => room.tight, quiet: (project) => wantedShelf.resting(project), tell: (project) => win?.webContents.send('fits', project),
 });
 const { renewed, freeHere, getProgram } = handlePlugins(handle, {
-  store: () => store, open, win: () => win, fitting: () => fitting, askPlugin, program, demo, known, mayChange, sessionOf, folderOfApp: (s) => folderOfApp(s), godotScript, beginSpike,
+  store: () => store, open, win: () => win, fitting: () => fitting, askPlugin, program, demo, known, mayChange, isGame: isGameAt, sessionOf, folderOfApp: (s) => folderOfApp(s), godotScript, beginSpike,
   // the page of the try-out is served from the folder that goes
   dropWanted: async (id) => { if (wanted === id) { wanted = null; game.closed(); live?.close(); await phone.close(); } }, start,
 });

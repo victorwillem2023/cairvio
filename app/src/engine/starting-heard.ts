@@ -36,5 +36,5 @@ export function decidedPart(s: Start): string {
   });
   const what = gameOf(s) ? 'A game' : s.heard?.mixed ? 'An app with parts of a game in it' : 'An app, not a game';
   const unsureKind = s.answers.kind === UNSURE || (s.heard?.kind === 'unsure' && s.answers.kind !== 'game' && s.answers.kind !== 'app');
-  return [...(s.heard || s.answers.kind ? [`- **What is it?** ${unsureKind ? `Not sure yet; for now: ${what}` : what}`] : []), ...lines.map(([ask, a]) => `- **${cell(ask!)}** ${a}`)].join('\n');
+  return [`- **What is it?** ${unsureKind ? `Not sure yet; for now: ${what}` : what}`, ...lines.map(([ask, a]) => `- **${cell(ask!)}** ${a}`)].join('\n');
 }

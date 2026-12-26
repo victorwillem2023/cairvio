@@ -81,6 +81,17 @@ Add **Story** under Settings, Plugins. Your project then has a Story page.
 6. Press "Read it" to go through the story as a player, and "Check the story" to find dead ends.
 7. Press "Add to What's next" to have a scene built.
 
+### Have it translated and spoken
+
+Open "Languages" on the Story page.
+
+1. Choose a language. Cairvio makes one file with every text, which translators open in Poedit, Weblate or Crowdin. Beside each text stands who says it, and where.
+2. Press "Make the lists" for the voices. Every character gets a list with their lines and what is said just before. It opens in Excel.
+3. Put what you get back in the folder. You see how far each language and each voice is.
+4. Did you change a line? Cairvio keeps the translation and the recording, and says which ones to do again.
+
+Only the voices in the language of the story are counted. Ask your agent to put the languages and voices in your game.
+
 The story stands in your project, in `story/` and `characters/`. When you leave the page, Cairvio commits those files and nothing else, if your project folder is on main. A scene written by hand with more in it than a card can show stays exactly as it is.
 
 ## Design your characters

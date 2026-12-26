@@ -6,11 +6,12 @@ import { Icon } from './Icon';
 import { SceneSounds, useReading } from './SoundPick';
 import { said } from './Studio';
 import { TaleBook } from './TaleBook';
+import { TaleLines } from './TaleLines';
 import { useKept } from './useKept';
 import './tale.css';
 
 const { cairvio } = window;
-const TABS = [['board', 'Storyboard'], ['book', 'Story book'], ['read', 'Read it']] as const;
+const TABS = [['board', 'Storyboard'], ['book', 'Story book'], ['read', 'Read it'], ['lines', 'Languages']] as const;
 type View = (typeof TABS)[number][0];
 /** What stands beside the storyboard. `go`: which choice of the scene the directions are for. */
 type Beside = { what: 'scene' | 'new'; key: string } | { what: 'check' } | { what: 'three'; key: string; after: boolean; go?: number };
@@ -68,6 +69,7 @@ export function Tale({ project, sounds, onBack, onBoard }: { project: Project; /
       {tale.odd?.map((t) => <p key={t} className="notice">{t}</p>)}
       {first ? <Ask project={project} onDone={(told) => { setAsking(false); if (told.some(Boolean)) change((t) => ({ ...t, told })); }} />
         : view === 'book' ? <TaleBook tale={tale} change={change} />
+        : view === 'lines' ? <TaleLines project={project.path} ready={async () => { await flush(); return !waits(); }} />
         : view === 'read' ? <Read project={project.path} tale={tale} way={way} onWay={setWay} onOpen={open} onThree={(key) => { setView('board'); setBeside({ what: 'three', key, after: true }); }} />
         : <>
           {curve && <Curve scenes={tale.scenes} onOpen={open} />}

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { constants, copyFileSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { beginOf, END, fixed, includesOf, isChapter, lay, MOODS, MOVED, namesIn, twiceIn, QUESTIONS, scenesIn, waysOf, withInclude, withScenes, type Book, type Direction, type Line, type Loose, type Person, type Placed, type Tale } from '../shared/tale';
+import { beginOf, END, fixed, includesOf, isChapter, lay, MOODS, MOVED, namesIn, twiceIn, QUESTIONS, rawIn, scenesIn, unnamed, waysOf, withInclude, withScenes, type Book, type Direction, type Line, type Loose, type Person, type Placed, type Tale } from '../shared/tale';
 import { git } from './changes';
 import { at, calm, lf, loud, pageOf, part, partsOf, put, read, write } from './pages';
 import { DATA, fence, list, readOnce, rows, words, type OneShot } from './reader';
@@ -110,7 +110,7 @@ export function readTale(project: string): Tale {
     ...inks.flatMap((f) => twiceIn(f.ink).map((k) => `Two scenes are called “${k}” in ${pathOf(f.file)}, and a game can’t read that. You see the first one. Give the other one another name in the file, or ask your agent.`)),
     ...both.map((k) => `The scene “${k}” is in ${found.filter((s) => s.key === k).map((s) => pathOf(s.file)).join(' and in ')}, and a game can’t read that. You see the first one. Give the other one another name, or ask your agent.`),
   ];
-  const mark = createHash('sha256').update(JSON.stringify([inks, lf(board!), lf(book!), files.map(([k, p]) => [k, lf(p)])])).digest('hex');
+  const mark = createHash('sha256').update(JSON.stringify([inks.map((f) => ({ ...f, ink: unnamed(f.ink) })), lf(board!), lf(book!), files.map(([k, p]) => [k, lf(p)])])).digest('hex');
   return { scenes, ...(inks.length > 1 ? { chapters: inks.flatMap((f) => f.file ?? []) } : {}), people, ...bookOf(lf(book!)), mark, taken: [...taken].filter((n) => !scenes.some((s) => s.key === n)), ...(odd.length ? { odd } : {}), ...(ink === null && book === null ? { fresh: true as const } : {}) };
 }
 
@@ -157,7 +157,7 @@ export function saveTale(project: string, given: Tale): Tale {
   const folk = was.people.map((p) => p.key);
   /** A second one of a scene that is shown from another file: it stays as it stands. */
   const seconds = (f: { file?: string; ink: string }) => scenesIn(f.ink, folk).filter((s) => twice.includes(s.key) && before.get(s.key)?.file !== f.file);
-  const next = files.map((f) => ({ ...f, now: withScenes(f.ink, [...t.scenes.filter((s) => home(s) === f.file), ...seconds(f)], folk, f.file ? {} : start) }));
+  const next = files.map((f) => ({ ...f, now: withScenes(f.ink, [...t.scenes.filter((s) => home(s) === f.file), ...seconds(f)], folk, f.file ? {} : start, (key) => files.map((x) => rawIn(x.ink, key)).find(Boolean) ?? '') }));
   for (const { file } of next) if (file && !was.chapters?.includes(file)) next[0]!.now = withInclude(next[0]!.now, file);
   // the chapters first: when this stops halfway, story.ink names no file that isn't there
   for (const f of next.toReversed()) if (f.now !== f.ink || (f.file && !was.chapters?.includes(f.file))) write(project, pathOf(f.file), f.now);
@@ -177,6 +177,10 @@ export function putPicture(project: string, key: string, svg: string) {
   write(project, `${PICTURES}/.gdignore`, '');
   write(project, `${PICTURES}/${key}.svg`, svg);
 }
+/** The table with every language that the game reads: the plugin's lines.mjs writes it, and says in lines.json where. */
+function tableIn(project: string): string[] {
+  try { const file = (JSON.parse(read(project, 'story/lines/lines.json') ?? '') as { table?: { file?: unknown } }).table?.file; return typeof file === 'string' && existsSync(at(project, file)) ? [`:(literal)${file}`] : []; } catch { return []; }
+}
 /** Commits the story and nothing else, on main only: that is where a session begins. On another branch it waits in the files. */
 export async function keepTale(project: string): Promise<void> {
   if (!(await git(project, ['rev-parse', '--git-dir']).catch(() => '')) || await blocked(project)) return;
@@ -184,7 +188,7 @@ export async function keepTale(project: string): Promise<void> {
   for (const k of gone) rmSync(at(project, `${PICTURES}/${k}.svg`), { force: true });
   without.delete(project);
   const mine = [...inkFiles(project).map((f) => pathOf(f.file)), BOARD, BOOK, `${PICTURES}/.gdignore`, ...[...scenes.map((s) => s.key), ...gone].map((k) => `${PICTURES}/${k}.svg`)].map((f) => `:(literal)${f}`);
-  const changed = (await git(project, ['status', '--porcelain', '--no-renames', '-z', '--untracked-files=all', '--', ...mine, `:(glob)${PEOPLE}/*.md`, ':(glob)story/board-damaged*.json'])).split('\0').filter(Boolean)
+  const changed = (await git(project, ['status', '--porcelain', '--no-renames', '-z', '--untracked-files=all', '--', ...mine, `:(glob)${PEOPLE}/*.md`, ':(glob)story/board-damaged*.json', ':(glob)story/lines/**', ...tableIn(project)])).split('\0').filter(Boolean)
     // one that is staged as removed is known to git already, and can't be added
     .flatMap((l) => (l.startsWith('D ') ? [] : [l.slice(3)]));
   if (changed.length) await commit(project, changed, `Story: ${scenes.length} ${scenes.length === 1 ? 'scene' : 'scenes'}`);

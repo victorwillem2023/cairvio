@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "story",
-  "version": "1.0.2",
-  "description": "A storyboard for the story of your game, with a page for its characters. Your agent reads both, and the dialogue goes into your game with Ink.",
+  "version": "1.1.0",
+  "description": "A storyboard for the story of your game, with a page for its characters. Your agent reads both, and the dialogue goes into your game with Ink. Makes the lists for translators and voice actors.",
   "license": "MIT",
   "extensions": {
     "com.cairvio": {

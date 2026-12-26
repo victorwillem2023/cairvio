@@ -122,6 +122,8 @@ const api: Api = {
     draw: (project, key) => ipcRenderer.invoke('tale-draw', project, key),
     card: (project, key) => ipcRenderer.invoke('tale-card', project, key),
     leave: (project) => ipcRenderer.invoke('tale-leave', project),
+    lines: (project, make, lang) => ipcRenderer.invoke('tale-lines', project, make, lang),
+    linesFolder: (project) => ipcRenderer.invoke('tale-lines-folder', project),
   },
   sounds: {
     get: (project) => ipcRenderer.invoke('sounds', project), hear: (project, name) => ipcRenderer.invoke('sounds-hear', project, name),

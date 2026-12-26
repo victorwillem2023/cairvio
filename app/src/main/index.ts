@@ -852,7 +852,10 @@ handleMoves(handle, {
   run: (args) => new Promise((done, fail) => { runNode([godotScript('../../../characters/skills/characters/put.mjs'), ...args], { cwd: app.getPath('temp'), maxBuffer: 8 << 20, timeout: 6 * 60_000 }, (e, out, err) => (e ? fail(Error(err.trim() || 'Blender couldn’t put this in the model.')) : done(out))); }),
 });
 const sounds = handleSounds(handle, { folder: join(dirname(dirname(program)), 'templates', 'plugins', 'music', 'skills', 'music'), maker: (rules) => (demo ? practiceSounds() : soundMaker(query, rules, cleanEnv())), known, mayChange });
-handleTale(handle, { sounds: sounds.leave, writer: demo ? practiceWriter() : writer(query, cleanEnv()), known, mayChange, put: onBoard });
+handleTale(handle, {
+  // it says with 1 that something has to be looked at, and that stands in its answer too
+  lines: (args) => new Promise((done, fail) => { runNode([godotScript('../../../story/skills/story/lines.mjs'), ...args], { cwd: app.getPath('temp'), maxBuffer: 32 << 20, timeout: 60_000 }, (e, out, err) => (e && !out.trim() ? fail(Error(err.trim() || 'Cairvio couldn’t read the lines of the story.')) : done(out))); }),
+  show: (folder) => shell.openPath(folder), sounds: sounds.leave, writer: demo ? practiceWriter() : writer(query, cleanEnv()), known, mayChange, put: onBoard });
 const stopRounds = handleBalance(handle, { rounds: demo ? practiceRounds() : gameRounds(godotScript('play.mjs'), cleanEnv), known, mayChange, start: (project, words, title) => start(project, words, null, title), tell: (now) => win?.webContents.send('balance-round', now) });
 const brandMaker = demo ? practiceBrand() : designer(query, cleanEnv(), photoOf);
 const brandShelf = new BrandShelf(join(app.getPath('userData'), 'brand')), styleShelf = new StyleShelf(join(app.getPath('userData'), 'styles.json'));

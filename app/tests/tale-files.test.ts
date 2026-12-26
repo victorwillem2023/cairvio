@@ -57,6 +57,22 @@ test('line ends of Windows stay, and a file nobody touched is not rewritten', ()
   expect(text('story/story.ink').replaceAll('\r\n', '')).not.toContain('\n');
 });
 
+test('the fixed name of a line stays with it, and never shows', async () => {
+  const ink = '-> a\n\n=== a ===\n# scene: A\nYou wait. #id:a_1111\nbram: Good evening to you! # as: A man #id:a_2222\nbram: Go home. #id:a_3333\n+ [Up #id:a_4444] -> b\n+ [Down #id:a_5555] -> END\n\n=== b ===\n# scene: B\nLight. #id:b_1111\n-> END\n';
+  put('story/story.ink', ink.replace(/ #id:\w+/g, ''));
+  const plain = readTale(dir);
+  put('story/story.ink', ink);
+  const t = readTale(dir), a = t.scenes[0]!;
+  // giving names is no change of the story, so what the person is typing isn't refused for it
+  expect(t).toEqual(plain);
+  expect([a.own, a.text, a.say.map((l) => l.line), a.go.map((g) => g.label)]).toEqual([undefined, 'You wait.', ['Good evening to you!', 'Go home.'], ['Up', 'Down']]);
+  const u = saveTale(dir, { ...t, scenes: [{ ...a, say: [{ who: 'bram', line: 'Who is there?' }, { ...a.say[0]!, line: 'Good evening to you, stranger!' }, a.say[1]!], go: [a.go[1]!, { ...a.go[0]!, label: 'Go up' }] }, { ...t.scenes[1]!, file: 'two.ink' }] });
+  const now = text('story/story.ink');
+  expect(now).toContain('You wait. #id:a_1111\nbram: Who is there?\nbram: Good evening to you, stranger! # as: A man #id:a_2222\nbram: Go home. #id:a_3333\n+ [Down #id:a_5555] -> END\n+ [Go up] -> b\n');
+  expect(text('story/two.ink')).toContain('Light. #id:b_1111\n');
+  expect(readTale(dir)).toEqual(u);
+});
+
 test('names that lead out of the folder are refused', () => {
   const t = readTale(dir);
   expect(() => saveTale(dir, { ...t, people: [{ ...bram, key: '../x' }] })).toThrow();

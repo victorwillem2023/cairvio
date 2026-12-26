@@ -1,7 +1,7 @@
 // Function length with a ratchet: a new function of `max` lines or more fails; a long one already in the baseline may stay
 // but must not grow (the verdict and the baseline update are size.mjs's, the shape is the same: name -> lines).
 // Functions are found from the source text by counting braces (no compiler), so this reads TypeScript, JavaScript, Rust, Go,
-// Java, C# and the like; a Python `def` is measured by its indentation. Another language without braces finds nothing and passes.
+// Java, C# and the like; a Python `def` and a Godot `func` are measured by their indentation. Another language without braces finds nothing and passes.
 const STARTS = [
   /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([\w$]+)/, // function name(
   /^\s*(?:export\s+)?(?:const|let|var)\s+([\w$]+)\s*(?::[^=]+)?=\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*(?::[^=]+?)?=>|[\w$]+\s*=>)/, // const name = (...) =>
@@ -35,14 +35,15 @@ function endOf(lines, i) {
 export function functionsIn(file, text) {
   const lines = text.split('\n');
   const out = [];
-  if (file.endsWith('.py')) {
+  const indented = file.endsWith('.py') ? /^(\s*)(?:async\s+)?def\s+(\w+)/ : file.endsWith('.gd') ? /^(\s*)(?:@\w+(?:\([^)]*\))?\s+)*(?:static\s+)?func\s+(\w+)/ : null;
+  if (indented) {
     for (let i = 0; i < lines.length; i++) {
-      const m = /^(\s*)(?:async\s+)?def\s+(\w+)/.exec(lines[i]);
+      const m = indented.exec(lines[i]);
       if (!m) continue;
       // the body runs until the next line that is not blank and not indented further than the def
       let end = i;
       for (let j = i + 1; j < lines.length; j++) {
-        if (!lines[j].trim()) continue;
+        if (!lines[j].trim() || (file.endsWith('.gd') && /^\s*#/.test(lines[j]))) continue;
         if (/^\s*/.exec(lines[j])[0].length <= m[1].length && !/^\s*[)\]]/.test(lines[j])) break;
         end = j;
       }

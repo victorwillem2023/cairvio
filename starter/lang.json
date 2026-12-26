@@ -364,11 +364,16 @@
         ".gd",
         ".mjs"
       ],
+      "skipFiles": [
+        "**/addons/**"
+      ],
       "tests": "tests/**/*.test.mjs",
       "testPicking": false,
       "size": {
         "maxLines": 400,
-        "include": []
+        "include": [
+          "**/*.gd"
+        ]
       },
       "map": {
         "out": "docs/MAP.md",
@@ -391,11 +396,21 @@
         ]
       },
       "naming": {
-        "files": []
+        "files": [
+          {
+            "glob": "**/*.gd",
+            "style": "snake"
+          }
+        ],
+        "exports": [
+          "**/*.gd"
+        ]
       },
       "functions": {
         "maxLines": 60,
-        "include": [],
+        "include": [
+          "**/*.gd"
+        ],
         "maxDepth": 4
       }
     }

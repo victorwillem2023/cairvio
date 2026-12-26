@@ -36,7 +36,7 @@ import { buildGraphFromCache, cleanBlobShas, copiedFunctionsFromCache, deepFunct
 import { bare } from './lib/docblocks.mjs'; import { flakyNow, recordPaths, runTests, testTimeLines } from './lib/testrun.mjs'; import { inTurn } from './lib/turns.mjs'; import { addedLineNumbers, fixedWaits } from './lib/waits.mjs';
 import { findViolations, newViolations, violationLine } from './lib/boundaries.mjs';
 import { mapProblems, moduleLine, moduleViolations, ownsRatchets, shapeLine, shapeProblems, staleNotes } from './lib/modules.mjs';
-import { byKind, isPlumbing, plumbingIn, limitOf, namedTextFiles, lineCount, oversize, sizeSetup, switchToWork, sizeVerdict, takeAllowance, updateSizes, sizeNote, workLineCount } from './lib/size.mjs';
+import { byKind, isPlumbing, plumbingIn, limitOf, namedTextFiles, lineCount, measureOf, oversize, sizeSetup, switchToWork, sizeVerdict, takeAllowance, updateSizes, sizeNote, workLineCount } from './lib/size.mjs';
 import { globToRegExp, matchesAny } from './lib/glob.mjs';
 import { securityAdvice, addedLines } from './lib/securityscan.mjs';
 import { hostileAdvice } from './lib/hostilecheck.mjs';
@@ -48,7 +48,7 @@ import { codeTest } from './lib/lang.mjs';
 import { copiedTests } from './lib/funclen.mjs';
 import { folderCycles, groupKey, importCycles, untestedDiagnostic, untestedFiles } from './lib/structure.mjs'; import { appSteps } from './lib/apps.mjs';
 import { clashAdvice, clashes, claimOf, stackOf } from './lib/claims.mjs'; import { changedIn, mainOf, neverIn, sessionClaims, specOf } from './lib/sessionclaims.mjs'; import { settleAhead } from './lib/ahead.mjs'; import { gatePassAdvice, gatePassOf, isTreeish, recordGatePass, recordShipPass, recordShipTime, shipPassAdvice, shipPassOf, takePasses, treeOf, unchanged, untrackedInputs } from './lib/shippass.mjs'; import { onlyCheck, onlyFiles } from './lib/only.mjs'; import { longRowLine, longRuleRows, newLongRuleRows, ruleTestProblems } from './lib/rulerows.mjs';
-import { parseScore, qualityVerdict } from './lib/quality.mjs'; import { unreadIn } from './lib/unread.mjs'; import { onlyFailed } from './lib/onlyfailed.mjs'; import { allSaid, sayFailed } from './lib/said.mjs';
+import { parseScore, qualityVerdict } from './lib/quality.mjs'; import { unreadIn } from './lib/unread.mjs'; import { codeBefore, HELD, heldBaseline } from './lib/newcode.mjs'; import { onlyFailed } from './lib/onlyfailed.mjs'; import { allSaid, sayFailed } from './lib/said.mjs';
 import { countPatterns, risen } from './lib/ratchet.mjs';
 import { doorRules, seamRatchets, sharedNames } from './lib/seams.mjs';
 import { contractProblems, contractsOf } from './lib/contracts.mjs';
@@ -196,7 +196,7 @@ if (allTests) { config.testPicking = false; standalone.testPickingReason = `all 
 const baselineFile = config.baseline;
 const emptyBaseline = { boundaries: [], sizes: {}, docs: [] };
 const recorded = existsSync(baselineFile) ? JSON.parse(readFileSync(baselineFile, 'utf8')) : emptyBaseline;
-const baseline = standalone ? { ...emptyBaseline, ...recorded } : recorded;
+let baseline = standalone ? { ...emptyBaseline, ...recorded } : recorded;
 // the stylesheets and pages a size or ratchet glob names by their ending, read beside the code (lib/size.mjs)
 const textFiles = new Map([...files, ...namedTextFiles(others, [...(config.size?.include ?? []), ...(config.ratchets ?? []).flatMap((r) => r.include ?? [])], matchesAny)
   .filter((f) => statSync(f).size < 1_000_000).map((f) => [f, readFileSync(f, 'utf8')])]);
@@ -241,7 +241,7 @@ const newShape = moduleMap && 'moduleShape' in baseline ? shape.filter((k) => !b
 const contracts = config.seams?.length && config.tests ? contractsOf(graph, config.seams, isTest) : null;
 // names that break the project's conventions (only when `naming` is set): one key per name, a new one fails
 const readText = (f) => (existsSync(f) && ((standalone && f === baselineFile) || statSync(f).size < 2_000_000) ? readFileSync(f, 'utf8') : null);
-const naming = config.naming ? namingProblems(config.naming, git('ls-files', '--cached', '--others', '--exclude-standard').split('\n').filter((f) => f && existsSync(f)), files, matchesAny, readText) : null;
+const naming = config.naming ? namingProblems(config.naming, git('ls-files', '--cached', '--others', '--exclude-standard').split('\n').filter((f) => f && !matchesAny(f, config.skipFiles) && existsSync(f)), files, matchesAny, readText) : null;
 
 // (on disk: a file deleted but not committed yet is gone for the short paths too)
 const repoFiles = git('ls-files', '--cached', '--others', '--exclude-standard').split('\n').filter((f) => f && existsSync(f));
@@ -621,7 +621,7 @@ const steps = [
   }],
   naming && ['naming', () => {
     const fresh = naming.filter((n) => !(baseline.naming ?? []).includes(n.key));
-    if (fresh.length) return { ok: false, out: inMode`${fresh.map((n) => n.line).join('\n')}\nRename it to follow docs/CONVENTIONS.md (the rules are "naming" in workflow/config/rules.json).` };
+    if (fresh.length) return { ok: false, out: inMode`${fresh.map((n) => n.line).join('\n')}\nRename it to fit${existsSync('docs/CONVENTIONS.md') ? ' docs/CONVENTIONS.md' : ''} (the rules are "naming" in workflow/config/rules.json).` };
     return { ok: true, note: `${naming.length} known` };
   }],
   // reuse before new: what the change adds that looks like code already there is a second home for one job (lib/likeness.mjs)
@@ -811,6 +811,23 @@ const slowLines = () => testTimeLines(suiteSeconds, config.testSeconds, suiteCro
  * Runs the steps at the levels the owner set (workflow/levels.json: lib/levels.mjs): `off` is skipped and said, `advise` says what
  * it found and goes on, `fail` stops the gate. A levels file with a problem fails before anything runs. Ends with what is loosened.
  */
+// what this change itself adds stops where the phase only advises, once the project is built on (lib/newcode.mjs)
+const holds = (name) => HELD.includes(name) && !levels.own.includes(name);
+let beforeThis; // read once, and only when one of those checks has something to say
+/** The same check with everything from before this change let through: its failure when something new breaks it, else null. */
+function newlyBroken(name, fn) {
+  if (!holds(name) || levelOf(levels, name) !== 'advise') return null;
+  const inside = (f) => config.roots.some((r) => f.startsWith(`${r}/`)) && !matchesAny(f, config.skipFiles);
+  beforeThis ??= codeBefore({ base, tree: gateStartTree ?? treeOf('.'), keep: (f) => inside(f) && (isCode(f) || textFiles.has(f)), counts: (f) => isCode(f) && !isTest(f) }) ?? 'first version';
+  if (beforeThis === 'first version') return null;
+  const recordedNow = baseline;
+  const found = { size: sizes, functions: funcs, nesting: depths, naming, copies, circles: { files: cycles, folders: folderLoops.map((l) => l.folders.join(' <-> ')) } }[name];
+  baseline = heldBaseline(name, { baseline, before: beforeThis, found, config, matches: matchesAny, count: byKind(measureOf(recordedNow), isCode), limit: SIZE_LIMIT, aliases: projectAliases(config.apps, readIf), isCode });
+  try {
+    const again = fn();
+    return again.ok ? null : { ...again, out: `${again.out}\nThis change adds it. What was there before may stay, new code keeps the rules.` };
+  } finally { baseline = recordedNow; }
+}
 function runSteps(steps) {
   if (levels.problems.length) { console.log(`FAIL levels\n${levels.problems.join('\n')}`); process.exit(1); }
   const advised = [], adviseOf = [], ran = {};
@@ -819,13 +836,15 @@ function runSteps(steps) {
     const level = levelOf(levels, name);
     if (level === 'off') { console.log(`off  ${name} (${LEVELS_FILE})`); continue; }
     const t = Date.now();
-    const r = fn();
+    let r = fn();
+    const added = r.ok ? null : newlyBroken(name, fn);
+    if (added) r = added;
     const secs = ((Date.now() - t) / 1000).toFixed(1);
     stepSeconds[name] = Number(secs);
     if (!r.skipped && !r.off) ran[name] = Number(secs);
     if (r.ok && !r.off) r.off = unreadIn(name, config, standalone?.engine); // a game's code nobody read is not a pass (lib/unread.mjs)
     if (r.off) { console.log(`off  ${name} ${r.off}`); continue; }
-    if (!r.ok && level === 'advise') {
+    if (!r.ok && !added && level === 'advise') {
       adviseOf.push(name);
       // whose it is: the changed files its output names, or none (then it was there before this change)
       const touched = changed.filter((f) => (r.out ?? '').includes(f));

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "synkopa",
+  "version": "1.0.0",
+  "description": "Your agent makes music in Synkopa while you watch, in the same song as you. Every change it makes is one step that you can undo.",
+  "license": "MIT",
+  "extensions": {
+    "com.cairvio": {
+      "title": "Synkopa",
+      "use": "Making music, free",
+      "by": "Synkopa's own server, free (AGPL). Still young, at version 0.9",
+      "web": "https://github.com/miskibin/synkopa",
+      "needs": [
+        {
+          "name": "Synkopa",
+          "web": "https://github.com/miskibin/synkopa/releases/latest",
+          "programs": [
+            "synkopa"
+          ],
+          "places": [
+            "%LOCALAPPDATA%/Microsoft/WindowsApps/synkopa.cmd"
+          ]
+        }
+      ],
+      "untried": "On Windows and on a Mac.",
+      "first": "Open Synkopa once, so that your agent can find it.",
+      "when": {
+        "says": "The person makes music in Synkopa, or has a song of it in the project.",
+        "words": [
+          "synkopa"
+        ],
+        "files": [
+          "*.synkopa"
+        ]
+      }
+    }
+  }
+}

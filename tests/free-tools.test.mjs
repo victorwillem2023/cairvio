@@ -16,6 +16,7 @@ import { check as checkBand, instruments, playBand } from '../templates/plugins/
 import { getInstruments, instrumentsFile, instrumentsThere } from '../templates/plugins/music/skills/music/instruments.mjs';
 import { canListen, keepKey, listenTo, smaller } from '../templates/plugins/music/skills/music/listen.mjs';
 import { make, notesOf, play, wav } from '../templates/plugins/music/skills/music/tune.mjs';
+import { readWav, take } from '../templates/plugins/music/skills/music/take.mjs';
 
 const kit = dirname(dirname(fileURLToPath(import.meta.url)));
 const song = (more = {}, track = {}) => ({ bpm: 120, tracks: [{ sound: 'pluck', notes: 'A4:1 -:1 C5+E5:2', ...track }], ...more });
@@ -651,4 +652,42 @@ test('Blender puts a walk in, and everything else in the model stays as it was',
   assert.deepEqual([second.kept, Object.keys(last.moves).sort()], [undefined, ['nod', 'run', 'walk', 'walk_before']]);
   near(last.moves.run['thigh.L'], was.moves.run['thigh.L'], 'run, after the second time');
   near(last.moves.walk_before['thigh.L'], was.moves.walk['thigh.L'], 'the walk from before');
+});
+
+test('a finished sound from another program takes the place of a sketch, and what is the person’s stays', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'cairvio-take-')), sounds = join(dir, 'sounds'), at = f => join(sounds, f), git = (...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a]);
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(sounds); mkdirSync(join(dir, 'music')); git('init', '-q');
+  const notes = song({ loop: true }), done = join(dir, 'done.wav'), next = join(dir, 'next.wav');
+  writeFileSync(at('theme.json'), JSON.stringify(notes)); writeFileSync(at('theme.wav'), (await make(notes)).wav);
+  writeFileSync(done, wav(play(song({ bpm: 90 })).sound)); writeFileSync(next, wav(play(song({ bpm: 80 })).sound));
+  const how = { by: 'Synkopa', project: join(dir, 'music/theme.synkopa'), loop: true };
+  const first = await take(at('theme.wav'), done, how), card = () => JSON.parse(readFileSync(at('theme.from.json'), 'utf8'));
+  assert.equal(first.sketch, true);
+  assert.ok(readWav(readFileSync(at('theme.wav'))).loops);
+  assert.equal(readWav(readFileSync(at('theme.wav'))).frames, readWav(readFileSync(done)).frames);
+  assert.deepEqual([card().by, card().project, card().sketch, existsSync(at('theme.json'))], ['Synkopa', '../music/theme.synkopa', notes, false]);
+  // a newer one from the same program goes over it, and the first notes stay known
+  await take(at('theme.wav'), next, how);
+  assert.deepEqual(card().sketch, notes);
+  // changed by hand since: only after a yes, and only when git has it
+  writeFileSync(at('theme.wav'), wav(play(song({ bpm: 70 })).sound));
+  await assert.rejects(take(at('theme.wav'), done, how), /person's own/);
+  await assert.rejects(take(at('theme.wav'), done, { ...how, replace: true }), /Commit it first/);
+  git('add', '.'); git('commit', '-qm', 'mine');
+  await take(at('theme.wav'), done, { ...how, replace: true });
+  // a sketch that somebody changed is theirs too
+  writeFileSync(at('rock.json'), JSON.stringify(song())); writeFileSync(at('rock.wav'), readFileSync(next));
+  await assert.rejects(take(at('rock.wav'), done, how), /person's own/);
+  assert.ok(existsSync(at('rock.json')));
+  // nothing silent, broken or of another kind gets in
+  writeFileSync(join(dir, 'still.wav'), wav(new Float32Array(500))); writeFileSync(join(dir, 'bad.wav'), 'no sound');
+  await assert.rejects(take(at('new.wav'), join(dir, 'still.wav'), how), /nothing to hear/);
+  await assert.rejects(take(at('new.wav'), join(dir, 'bad.wav'), how), /no WAV/);
+  await assert.rejects(take(at('theme.ogg'), done, how), /should be a .ogg/);
+  await assert.rejects(take(at('Theme 2.wav'), done, how), /small letters/);
+  assert.ok(!existsSync(at('new.wav')));
+  const said = spawnSync(process.execPath, [join(kit, 'templates/plugins/music/skills/music/take.mjs'), at('new.wav'), done, '--from', 'FL', 'Studio', '--loop'], { encoding: 'utf8' });
+  assert.equal(said.status, 0, said.stderr);
+  assert.equal(JSON.parse(readFileSync(at('new.from.json'), 'utf8')).by, 'FL Studio');
 });

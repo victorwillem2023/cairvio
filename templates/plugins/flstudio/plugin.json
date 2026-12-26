@@ -1,0 +1,56 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "flstudio",
+  "version": "1.0.0",
+  "description": "Your agent makes music in FL Studio, in the song you have open: notes, instruments, effects and the mix. It works in the background, and you can take over at any moment.",
+  "license": "MIT",
+  "extensions": {
+    "com.cairvio": {
+      "title": "FL Studio",
+      "use": "Making music",
+      "by": "fLMCP, free (MIT). It isn't made by Image-Line",
+      "web": "https://github.com/geezoria/FLStudioMCP",
+      "needs": [
+        {
+          "name": "FL Studio",
+          "least": "2024",
+          "web": "https://www.image-line.com/fl-studio-download/",
+          "programs": [
+            "FL64"
+          ],
+          "places": [
+            "%ProgramFiles%/Image-Line/FL Studio*",
+            "/Applications/FL Studio*"
+          ]
+        },
+        {
+          "name": "uv",
+          "web": "https://docs.astral.sh/uv/",
+          "programs": [
+            "uvx"
+          ]
+        },
+        {
+          "name": "Git",
+          "web": "https://git-scm.com/downloads",
+          "programs": [
+            "git"
+          ]
+        }
+      ],
+      "untried": "With a real FL Studio.",
+      "first": "FL Studio is a paid program with a free trial. Your agent helps you connect it the first time.",
+      "when": {
+        "says": "The person makes music in FL Studio, or has a song of it in the project.",
+        "words": [
+          "fl studio",
+          "flstudio",
+          "fruity loops"
+        ],
+        "files": [
+          "*.flp"
+        ]
+      }
+    }
+  }
+}

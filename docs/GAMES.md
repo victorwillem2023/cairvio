@@ -173,6 +173,9 @@ For levels, models and animation you use the real program, and your agent works 
 | `scans` | Free 3D models, surfaces and skies from [Poly Haven](https://polyhaven.com) | Yes |
 | `levels` | 2D maps for [Tiled](https://www.mapeditor.org) | Yes |
 | `music` | Music and sounds as WAV files | Yes, but nobody has judged the sound |
+| `flstudio` | Music in FL Studio, with [fLMCP](https://github.com/geezoria/FLStudioMCP) | Not yet with a real FL Studio |
+| `synkopa` | Music in the free [Synkopa](https://github.com/miskibin/synkopa), with its own server | Yes, on Linux |
+| `reaper` | Music and sound effects in REAPER, with [REAPER MCP](https://github.com/TwelveTake-Studios/reaper-mcp) | Yes, on Linux |
 | `characters` | How everyone in the game looks, from every side | On Linux, with a 3D model in a small Godot game |
 | `steam` | Your game ready for sale on Steam | Its checks, without a Steam account |
 | `story` | The story of a game on a storyboard, for [Ink](https://www.inklestudios.com/ink/) | On Linux, with the dialogue in a small Godot game |

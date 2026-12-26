@@ -308,7 +308,7 @@ test('the free tools can all be used as they are, and say what they need', () =>
     // the app shows this before a yes, so it has to be about exactly what is added
     assert.deepEqual([t.print, t.when, p.when !== null], [p.print, p.when, true], t.name);
     // what is fetched when it starts could change by itself, and be something else than the owner said yes to
-    for (const s of p.tools) if (s.type === 'stdio' && /^(?:uvx|npx)$/.test(s.command)) assert.match(s.args.join(' '), /(?:==|@)\d+\.\d+\.\d+/, t.name);
+    for (const s of p.tools) if (s.type === 'stdio' && /^(?:uvx|npx)$/.test(s.command)) assert.match(s.args.join(' '), /(?:==|@)\d+\.\d+\.\d+|git\+https:\S+@[0-9a-f]{40}/, t.name);
     for (const n of t.needs) assert.match(n.web, /^https:\/\//);
   }
   assert.throws(() => freeFolder('../x'), /no free tool/);

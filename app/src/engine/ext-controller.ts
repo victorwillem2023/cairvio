@@ -92,8 +92,9 @@ export class ExternalOverlayController {
 
   /** Updates the open project and clears cached apps. */
   setProject(project: string | null): void {
-    if (this.appCache?.project !== project) this.appCache = null;
-    if (!project || (this.active && this.active.project !== project)) {
+    const changed = this.appCache?.project !== project;
+    if (changed) this.appCache = null;
+    if (!project || changed || (this.active && this.active.project !== project)) {
       this.gen++;
       this.active = null;
       this.hide();

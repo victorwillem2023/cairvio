@@ -324,6 +324,25 @@ describe('ExternalOverlayController lifecycle', () => {
     ctrl.close();
   });
 
+  it('cancels an in-flight handleWindow when the open project changes before active is set', async () => {
+    const fake = fakeOverlayWin();
+    let project = '/proj/a';
+    let resolveApps!: (list: ReturnType<typeof externalAppsOf>) => void;
+    const appsPromise = new Promise<ReturnType<typeof externalAppsOf>>((r) => { resolveApps = r; });
+    const ctrl = createExternalOverlay({
+      demo: false, enabled: () => true, project: () => project, apps: () => appsPromise, godotAtopOpen: () => false,
+      roster: (_p, appTitle) => externalRoster({ appTitle, team: FIRST_TEAM, game: false, sessions: [] }),
+      createWindow: async () => fake.w, ownPid: 100, onCall: () => undefined, onSession: () => undefined,
+    });
+    const pending = ctrl.handleWindow(win({ processName: 'blender', title: 'Blender' }));
+    project = '/proj/b';
+    ctrl.setProject('/proj/b');
+    resolveApps(externalAppsOf([{ name: 'blender', title: 'Blender', state: 'on', needs: [{ name: 'Blender', programs: ['blender'] }] }]));
+    await pending;
+    expect(fake.visible).toBe(false);
+    ctrl.close();
+  });
+
   it('re-sends payload and bounds when the overlay window is recreated after destroy', async () => {
     const first = fakeOverlayWin(), second = fakeOverlayWin();
     let count = 0;

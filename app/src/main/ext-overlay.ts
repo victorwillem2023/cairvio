@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain, type IpcMainEvent } from 'electron';
+import { app, BrowserWindow, ipcMain, type IpcMainEvent } from 'electron';
 import { join } from 'node:path';
 import { externalAppsOf, externalRoster, loadPluginMetas, OVERLAY_WIDE } from '../engine/ext-apps';
 import { createExternalOverlay, type OverlayWin } from '../engine/ext-controller';
@@ -47,12 +47,28 @@ async function createWhoWindow(here: string, isShut: () => boolean): Promise<{ r
   return { raw, wrap };
 }
 
+/** Binds IPC listeners from the floating overlay window to the controller and returns their cleanup function. */
+function bindOverlayIpc(ctrl: ReturnType<typeof createExternalOverlay>, rawWin: () => BrowserWindow | null): () => void {
+  const isOurs = (e: IpcMainEvent) => { const w = rawWin(); return Boolean(w && !w.isDestroyed() && e.sender === w.webContents); };
+  const onFold = (e: IpcMainEvent, folded: unknown) => { if (isOurs(e)) ctrl.fold(folded === true); };
+  const onCall = (e: IpcMainEvent, role: unknown) => { if (isOurs(e) && typeof role === 'string' && SAFE_ID.test(role)) ctrl.clickCall(role); };
+  const onSession = (e: IpcMainEvent, id: unknown) => { if (isOurs(e) && typeof id === 'string' && SAFE_ID.test(id)) ctrl.clickSession(id); };
+  const onTall = (e: IpcMainEvent, px: unknown) => { if (isOurs(e)) ctrl.setTall(Number(px)); };
+  ipcMain.on('who-fold', onFold);
+  ipcMain.on('who-call', onCall);
+  ipcMain.on('who-session', onSession);
+  ipcMain.on('who-tall', onTall);
+  return () => { ipcMain.off('who-fold', onFold); ipcMain.off('who-call', onCall); ipcMain.off('who-session', onSession); ipcMain.off('who-tall', onTall); };
+}
+
 /** Wires the floating Working together overlay for external programs into the Electron main process. */
 export function handleExternalOverlay(handle: Handle, n: Needs) {
   const here = import.meta.dirname;
   let currentProject: string | null = null;
   let rawWin: BrowserWindow | null = null;
   let shutting = false;
+  const onBeforeQuit = () => { shutting = true; };
+  app.on('before-quit', onBeforeQuit);
   const gameCache = new Map<string, boolean>();
   const bringFront = () => { const w = n.win(); if (!w || w.isDestroyed()) return null; if (w.isMinimized()) w.restore(); w.show(); w.focus(); return w; };
 
@@ -74,16 +90,7 @@ export function handleExternalOverlay(handle: Handle, n: Needs) {
     onSession: (id) => { bringFront()?.webContents.send('show', id); },
   });
 
-  const isOurs = (e: IpcMainEvent) => Boolean(rawWin && !rawWin.isDestroyed() && e.sender === rawWin.webContents);
-  const onFold = (e: IpcMainEvent, folded: unknown) => { if (isOurs(e)) ctrl.fold(folded === true); };
-  const onCall = (e: IpcMainEvent, role: unknown) => { if (isOurs(e) && typeof role === 'string' && SAFE_ID.test(role)) ctrl.clickCall(role); };
-  const onSession = (e: IpcMainEvent, id: unknown) => { if (isOurs(e) && typeof id === 'string' && SAFE_ID.test(id)) ctrl.clickSession(id); };
-  const onTall = (e: IpcMainEvent, px: unknown) => { if (isOurs(e)) ctrl.setTall(Number(px)); };
-  ipcMain.on('who-fold', onFold);
-  ipcMain.on('who-call', onCall);
-  ipcMain.on('who-session', onSession);
-  ipcMain.on('who-tall', onTall);
-
+  const unbindIpc = bindOverlayIpc(ctrl, () => rawWin);
   handle('overlay-get', () => n.store().overlay);
   handle('overlay-set', (on: boolean) => { const next = on === true; n.store().overlay = next; ctrl.setEnabled(next); return next; });
   handle('overlay-project', (p: string | null) => {
@@ -95,14 +102,6 @@ export function handleExternalOverlay(handle: Handle, n: Needs) {
   return {
     start: () => ctrl.start(),
     refresh: () => { gameCache.clear(); ctrl.refreshApps(); },
-    close: () => {
-      shutting = true;
-      ipcMain.off('who-fold', onFold);
-      ipcMain.off('who-call', onCall);
-      ipcMain.off('who-session', onSession);
-      ipcMain.off('who-tall', onTall);
-      rawWin = null;
-      ctrl.close();
-    },
+    close: () => { shutting = true; app.off('before-quit', onBeforeQuit); unbindIpc(); rawWin = null; ctrl.close(); },
   };
 }

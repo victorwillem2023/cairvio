@@ -112,7 +112,7 @@ export function handleUsing(handle: Handle, w: With) {
     return { content: [{ type: 'text', text: `${markUsed(kept.id)} ${report({ who: 'What the person has on their screen now.', title: now.title, url: now.url, errors: now.errors, said: w.said(id), outline: o, inside })}` }, picture(now.shot!)] };
   }
 
-  interface Asked { steps: UseStep[]; go_on?: boolean | undefined; page?: string | undefined; screen?: 'browser' | 'phone' | undefined; pictures?: 'last' | 'each' | undefined }
+  interface Asked { steps: UseStep[]; go_on?: boolean | undefined; page?: string | undefined; screen?: 'browser' | 'phone' | undefined; pictures?: string | undefined }
   async function use(id: string, a: Asked, stop: AbortSignal): Promise<Answer> {
     for (const [i, s] of a.steps.entries()) { const no = useFault(s); if (no) throw Error(`Step ${i + 1}: ${no}`); }
     const info = w.info(id), signal = AbortSignal.any([stop, AbortSignal.timeout(LONGEST)]);
@@ -141,12 +141,13 @@ export function handleUsing(handle: Handle, w: With) {
       copies.set(id, { copy });
       if (fresh && asks) way = { page: pathOf(start.href), screen: a.screen ?? 'browser' };
     }
-    const c = copy!, kept = await keep(id), shots: Electron.NativeImage[] = [];
+    // small models put quotes around it
+    const each = /\beach\b/.test(a.pictures ?? ''), c = copy!, kept = await keep(id), shots: Electron.NativeImage[] = [];
     clearTimeout(copies.get(id)?.timer);
     try {
       await c.clock(true);
       const loads = a.go_on ? c.loaded() : 0, errors = a.go_on ? c.errors.length : 0, before = c.held.length;
-      const did = await c.use(a.steps, signal, async (i, shot) => { await kept.shot(String(i), shot); if (a.pictures === 'each' && shots.length < 6) shots.push(shot); });
+      const did = await c.use(a.steps, signal, async (i, shot) => { await kept.shot(String(i), shot); if (each && shots.length < 6) shots.push(shot); });
       await c.overlay();
       if (c.gone) { drop(id); throw Error('The page of the copy stopped. The app can have crashed there.'); }
       const last = await c.shot(), [o, inside] = await Promise.all([outline(c.page), insideOf(c.page)]);
@@ -167,7 +168,7 @@ export function handleUsing(handle: Handle, w: With) {
         who: `Your own copy of the app, which the person doesn't see.${a.steps.length ? ' It stays open for a few minutes: "go_on" does more in it.' : ''}`, ...(a.go_on ? {} : { near: c.near }), missing: a.go_on ? [] : c.lacks, title: c.page.getTitle(), url: c.page.getURL(), steps, why: did.why, loads,
         errors: c.errors, failed: c.failed, held: a.go_on ? held : [...c.early, ...held], said: w.said(id), outline: o, inside,
       });
-      if (last && a.pictures !== 'each') shots.push(last);
+      if (last && !each) shots.push(last);
       return { content: [{ type: 'text', text: `${markUsed(kept.id)} ${text}` }, ...shots.map(picture)] };
     } finally { lend(id); }
   }
@@ -182,7 +183,7 @@ export function handleUsing(handle: Handle, w: With) {
       go_on: z.boolean().optional().describe('Go on in the copy as the last call left it'),
       page: z.string().optional().describe('Begin at the start of this page instead, like /plan. For a page that only the server can give, ask the person to open it'),
       screen: z.enum(['browser', 'phone']).optional().describe('Begin at the start of the page on a screen of this size'),
-      pictures: z.enum(['last', 'each']).optional().describe('"each" gives a picture after every step, at most 6'),
+      pictures: z.string().optional().describe('Write each to get a picture after every step, at most 6. Leave it out for only the last'),
     }, (a, extra) => answered(() => inTurn(id, () => use(id, a, signalOf(extra)))), { annotations }),
   ] });
   const bridge = new Bridge(w.door, (id) => serve(id).instance);

@@ -124,6 +124,13 @@ export function spot({ do: does, on }: Pick<TryStep, 'do' | 'on'>): Spot | null 
   return null;
 }
 
+/** Whether what the words found is what somebody pointed at as well. Words also stand in a help text, or in a longer name: “lamp” in “Buy a lamp”. */
+export function meant(found: Spot | null, on: string | undefined, at: { x: number; y: number }): boolean {
+  if (!found || found.words) return false;
+  const inside = at.x >= found.left && at.x <= found.left + found.width && at.y >= found.top && at.y <= found.top + found.height;
+  return inside || found.names.includes((on ?? '').replace(/\s+/g, ' ').trim().toLowerCase());
+}
+
 /** Runs inside the page: draws the pointer that does the test, and a frame around what it is about. `null` takes both away. */
 export function pointer(at: (Spot & { tone: 'do' | 'good' | 'bad' }) | null, from: { x: number; y: number } | null): void {
   const w = window as Window & { cairvioPointer?: { box: HTMLElement; arrow: HTMLElement } };

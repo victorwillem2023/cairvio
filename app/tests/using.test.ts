@@ -6,6 +6,7 @@ import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { afterEach, describe, expect, it } from 'vitest';
 import { asksFirst } from '../src/engine/owners';
 import { stepFor } from '../src/engine/steps';
+import { meant } from '../src/main/spot';
 import { Gate, goesAround, heldName, mayOpen, mayStream, mayVisit, ownErrors, report, viteWord } from '../src/engine/using';
 import { Bridge } from '../src/main/bridge';
 import { appTool, markUsed, usedIn, useFault, useSays } from '../src/shared/using';
@@ -128,4 +129,12 @@ it('asks the person about such a command, also when the agent may go on alone', 
   const hook = asksFirst(() => '/p', (c) => goesAround(c, ['POST localhost:4330/api/save'])).hooks[0]!, told = (command: string) => hook({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, tool_use_id: '1', cwd: '/p', session_id: '', transcript_path: '' }, '1', { signal: new AbortController().signal });
   expect(await told('curl -X POST localhost:4330/api/save')).toMatchObject({ hookSpecificOutput: { permissionDecision: 'ask' } });
   expect(await told('curl localhost:4330/')).toEqual({});
+});
+
+it('takes the place when the words only stand in a longer name or a help text', () => {
+  const buy = { x: 50, y: 20, left: 0, top: 10, width: 100, height: 20, names: ['buy a lamp'] }, lamp = { x: 400, y: 300 };
+  expect(meant(buy, 'lamp', lamp)).toBe(false);
+  expect(meant({ ...buy, words: true }, 'buy a lamp', lamp)).toBe(false);
+  expect(meant(buy, 'Buy a  lamp', lamp)).toBe(true);
+  expect(meant(buy, 'lamp', { x: 60, y: 15 })).toBe(true);
 });

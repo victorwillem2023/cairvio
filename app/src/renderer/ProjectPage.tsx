@@ -150,7 +150,7 @@ export function ProjectPage(props: Props) {
       <div className="lookat">
         {!map.now && !map.why ? <p className="thinking soft hollow"><span className="spin" />Opening your project</p>
           : open ? <PartPage key={open} map={map} id={open} sessions={sessions} look={looks[open]} onOpen={openPart} onGone={() => go({ open: '' })} onCode={props.onCode} onSession={onOpen} onStarted={onOpen} onThink={props.onThink} />
-          : look === 'map' ? <PartMap first={at.mark} map={map} name={project.name} sessions={sessions} looks={looks} lies={lies} onLies={go} onOpen={openPart} onSession={onOpen} find={find} whole={at.whole} onWhole={(all) => go({ whole: all })}><PartIdeas map={map} ideas={ideas} busy={now.busy} /></PartMap>
+          : look === 'map' ? <PartMap first={at.mark} onFirst={() => go({ mark: '' })} map={map} name={project.name} sessions={sessions} looks={looks} lies={lies} onLies={go} onOpen={openPart} onSession={onOpen} find={find} whole={at.whole} onWhole={(all) => go({ whole: all })}><PartIdeas map={map} ideas={ideas} busy={now.busy} /></PartMap>
           : look === 'team' ? <TeamView map={map} sessions={sessions} onSession={onOpen} onMark={(mark, part) => go({ look: 'map', layer: part ? map.looked.up(part).at(-1) ?? '' : '', on: '', mark })} />
           : look === 'systems' ? <Suspense fallback={null}><GameMap map={map} onStarted={onOpen} /></Suspense>
           : look === 'next' ? <NextView map={map} find={find} onOpen={openPart} /> : look === 'pairs' ? <TogetherView map={map} find={find} sessions={sessions} looks={looks} onOpen={openPart} onStarted={onOpen} /> : look === 'stages' ? <ByStage map={map} find={find} onOpen={openPart} /> : look === 'days' ? <AllDays map={map} find={find} onOpen={openPart} />

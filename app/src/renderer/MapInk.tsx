@@ -161,7 +161,7 @@ export function CallBox({ game, team, first, about, onCall, onClose }: { team: T
     <form className="callbox" onSubmit={(e) => { e.preventDefault(); if (!sent) void go(); }} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <h2>Who should look at {about ? `“${about}”` : 'the whole map'}?</h2>
       <div role="group" aria-label="Who">{rolesNow(game, team).map(({ id: h, name, does }) => <button key={h} type="button" aria-pressed={h === who} style={hue(h, team)} onClick={() => { setRole(h); if (named) setText(named.words); }}><i /><span>{name}<small>{does}</small></span></button>)}</div>
-      <input autoFocus value={text} maxLength={800} placeholder="Salesperson, help me with a pitch" aria-label="What do you ask?" onChange={(e) => setText(e.target.value)} />
+      <input autoFocus value={text} maxLength={800} placeholder={`${rolesNow(game, team).at(-1)!.name}, what do you think?`} aria-label="What do you ask?" onChange={(e) => setText(e.target.value)} />
       <button className="button main-one" disabled={sent}>Call {helperIn(who, game, team)}</button>
     </form>
   );

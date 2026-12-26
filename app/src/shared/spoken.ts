@@ -52,6 +52,10 @@ function parts(l: Line, r: RegExp): Line[] | null {
   return m.indices!.slice(1).map((i) => (i ? cut(l, at(i[0]), at(i[1])) : { said: [], read: [] }));
 }
 
+const many = (name: string) => plainWords(name).length;
+const longest = (roles: Named[]) => Math.max(2, ...roles.flatMap((r) => [r.name, ...(r.also ?? [])].map(many)));
+/** Whose name the first `n` words are. A longer name isn't said yet by then: “level” alone calls no level designer. */
+const calledBy = (l: Line, n: number, roles: Named[]) => roles.flatMap((r) => { const [name, ...also] = [r.name, ...(r.also ?? [])].filter((x) => many(x) <= n); return name ? [{ r, is: likeness(l.read.slice(0, n).join(' '), { ...r, name, also }) }] : []; }).sort((a, b) => b.is - a.is)[0];
 const IT = /^(?:it|that|this|this one|that one|these|them|those|these two|both|both of them|the same one|here)$/;
 const bareName = (l: Line) => l.said.join(' ').replace(/[.,!?]+$/, '');
 type Found = { ids: string[] } | Exclude<Heard, { is: 'do' }>;
@@ -198,10 +202,9 @@ function one(whole: Line, s: Scene): Heard {
   // an agent by its role
   p = parts(full, /^(?:ask|call|call in|bring in|get|summon|invite|tell|let) (?:the |our |my )?(.+)$/);
   const lead = p ? p[0]! : /^(?:the |our )/.test(reads(full)) ? cut(full, 1) : full;
-  for (const n of [1, 2]) {
-    if (lead.read.length < n) break;
-    const name = lead.read.slice(0, n).join(' '), role = s.roles.map((r) => ({ r, is: likeness(name, r) })).sort((a, b) => b.is - a.is)[0];
-    if (!role || role.is < (p ? 0.8 : 0.88) || (n === 1 && lead.read[1] && s.roles.some((r) => likeness(lead.read.slice(0, 2).join(' '), r) > role.is))) continue;
+  for (let n = 1, long = longest(s.roles); n <= Math.min(long, lead.read.length); n++) {
+    const role = calledBy(lead, n, s.roles);
+    if (!role || role.is < (p ? 0.8 : 0.88) || Array.from({ length: Math.min(long, lead.read.length) - n }, (_, i) => calledBy(lead, n + 1 + i, s.roles)?.is ?? 0).some((is) => is > role.is)) continue;
     let rest = cut(lead, n);
     // without a word like “ask” it only is a call when something is asked: a comma, or a verb right behind the name
     if (!p && !/[,.!:?]$/.test(lead.said[n - 1]!) && !/^(?:please|can|could|would|will|what|how|give|help|think|make|write|look|tell|show|come|say|do|try|check|react|join|find|draw|create|is|are|why|which|where)\b/.test(reads(rest))) continue;

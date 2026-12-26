@@ -98,12 +98,12 @@ export function usePartMap(project: string | undefined, sessions: SessionInfo[])
   const put = ({ piece }: PartNow) => { asked.current += 1; local((n) => ({ ...n, pieces: n.pieces.some((p) => p.key === piece.key) ? n.pieces.map((p) => (p.key === piece.key ? piece : p)) : [...n.pieces, piece] })); };
   const keep = async (change: KeptChange) => { const kept = await run(() => cairvio.map.keep(project!, change)); if (kept) local((n) => ({ ...n, kept })); };
   const tell = (text: string, undo?: () => void) => setTold({ text, ...(undo ? { undo: () => { setTold(null); undo(); } } : {}) });
-  const ink = useMapInk(project, run), { team, sounds, change: changeTeam } = useTeam(project, run, tell, () => setTold(null), pace);
+  const ink = useMapInk(project, run), { change: changeTeam, team, ...ofTeam } = useTeam({ project, run, tell, hush: () => setTold(null), pace });
   const back = async (key: string) => { await run(() => cairvio.map.back(project!, key)); await read(); };
   return {
     project, now, pieces: pieces ?? [], looked, kept: now?.kept ?? NOTHING_KEPT, game: now?.game ?? false, kinds: useMemo(() => kindsOf(now?.game ?? false, now?.kept.groups), [now?.game, now?.kept.groups]),
     next: now?.next ?? null, why, setWhy, told, tell, hush: () => setTold(null), read,
-    keep, back, ink, /** The agents that can be called here. */ team, changeTeam, sounds, /** Undefined as long as it is read. */ content,
+    keep, back, ink, /** The agents that can be called here. */ team, changeTeam, ofTeam, /** Undefined as long as it is read. */ content,
     ...nextOf({ project, now, run, local, setTold }),
     place: (spots: Record<string, Spot>) => { local((n) => ({ ...n, kept: { ...n.kept, at: { ...n.kept.at, ...spots } } })); void keep({ at: spots }); },
     /** `says`: what stands there afterwards, with a way back. */

@@ -31,6 +31,8 @@ const ALSO: Record<Known, string[]> = {
 };
 export const isKnown = (v: unknown): v is Known => (KNOWN as readonly unknown[]).includes(v);
 export const isHelper = (v: unknown): v is Helper => isKnown(v) || (typeof v === 'string' && /^own-[a-z0-9-]{1,40}$/.test(v));
+/** Every word that calls somebody Cairvio brings, so nobody else can have it. */
+export const TAKEN_NAMES: ReadonlySet<string> = new Set([...KNOWN.flatMap((id) => ALSO[id]), 'maker', 'user', 'dreamer', 'doubter', 'salesperson']);
 const own = (h: Helper, team: Team) => team.find((m) => m.id === h);
 /** `play`: it is a game, where the user is a player. */
 export const helperName = (h: Helper, play: boolean, team: Team = []) => (h === 'maker' ? 'The maker' : h === 'seller' ? 'The salesperson' : isKnown(h) ? mindName(h, play) : own(h, team)?.name ?? 'Somebody who left');

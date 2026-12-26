@@ -2,6 +2,30 @@
 
 What changed in each version of the kit, newest first. Build on the latest tag (the README says which).
 
+- **6.10.0**: **Your project as a map, the plan before anything is built, one design from the ideas board, and more to get a game ready for players.**
+  1. *Your project is a map (`app/`)*: every part has a page of its own and a step of its own, and can be opened again at any time. A script ties the parts to your real code and shows which ones meet. Pick a few parts for the next version, and the rest steps back.
+  2. *How it works* is a map of the real code, over every repo of the project, from the whole down to the lines.
+  3. *Plan first*: press it beside the box to see the plan before anything changes. "Change something first" puts a remark at each point.
+  4. *Design*: with "Plan it first", Cairvio asks what sort of design you want before it draws the looks. Show what you like with a picture or a link, or brainstorm about it on the ideas board: what you keep there becomes one design. The first looks are more daring, and "Try it" lets you use them. The page of a part has "Brainstorm about this part" too.
+  5. *Code or a program*: a new game says how it starts, from code or straight in Godot. Cairvio asks before it adds anything. A game can be made both ways, to play beside each other.
+  6. *Real players*: let a real person play your game, and see where they stopped and what they said. For a Godot game, "Make a test version" makes one Windows file to send. Nothing is sent by itself.
+  7. *Games*: Game map shows places, enemies and items from the game's own files. The Sounds page is a film strip of your scenes. The Godot plugin (1.6.0) checks old saves, translations, controllers, speed over time and rough 3D levels, and the new Steam plugin says what your store page and your finished game still miss. Shorts and ads also makes an ad or a trailer.
+  8. *Your projects on every computer*: "Open another project" lists your GitHub too, once you connect it. Under Settings, Other computers, your boards and drawings can come along through a private place on your GitHub. That is off until you turn it on.
+  9. *A Mac app* (macOS 13.5 or newer): make the file yourself on a Mac, with `npm install` and `npm run dmg` in the `app` folder. It has no paid signature, so the first time you choose "Open Anyway" under System Settings, Privacy & Security.
+  10. *Sign in to Claude* with a button wherever Cairvio needs it.
+  11. *Decisions*: every talk knows what you decided in the others, and the Architecture page lists it. `cairvio status` says where the work stands.
+  12. *Faster checks*: a failed check of the usual tools names only what failed, with file and line (`cairvio gate --said tests` shows all of it). The stop points rarely start git anymore, and big projects are read faster.
+  13. *True on the screen*: What's next no longer offers a first card that other work already did, Proof says "no proof yet" and not that nothing was tried, and a check that couldn't read something says "not checked".
+  14. *Gone*: "Change Cairvio" and "Make it my Cairvio".
+  **What may stop you after updating to 6.10.0 (and why):**
+  - **Deleting ten files or more, or a whole table**: a Claude chat in the window asks you first. Other agents only do so when they ask for that command anyway. What tools make again, temporary files and what the agent just made itself don't count, and a script that deletes from the inside isn't seen.
+  - **Your desktop, a program that starts by itself, or a page in your own browser**: when a command of a Claude chat in the window touches one of these, it asks you first.
+  - **Sending what a try held back**: the agent tries your app in a hidden copy that saves and sends nothing. When it wants to send that with a command after all, a Claude chat asks you first.
+  - **A review without a picked reviewer** no longer stops the work: a fresh copy of the agent that builds does it, and that uses your plan with that agent. Pick another one under Settings, Agents. Pi can't do that, so pick a reviewer there.
+  - **Games in Godot, Unity and Unreal**: checks that can't read the game's code now say "off ... (not checked)" where they said "ok". Models, pictures and sounds without a licence entry are counted as not checked. Neither stops you.
+  - **The button is called "Save it"** now, where it said "commit". "commit it" and "done" still work.
+  - **Plugins you have already**: the new parts of Godot, Balance, and Shorts and ads come when you press "Renew" under Settings, Plugins. The plugin is off then, until you switch it on again in each project that uses it. Steam is new: add it there.
+  After updating: first update the `cairvio` command itself, with the Windows installer or `npm install --global <tarball>`. Then run `cairvio update --to 6.10.0` in each project you want to upgrade.
 - **6.9.0**: **Pull requests, a card of its own for each new ask, a wall for ideas, and pages for the characters, sounds and balance of your game.**
   1. *Pull requests*: choose under Settings, Code and cards, that finished work goes through a pull request on GitHub. Straight to main stays the default. An agent merges one only after your "merge it".
   2. *A new ask becomes a card (`app/`)*: something new you bring up in a talk gets a card with a talk of its own, and starts when what it needs is ready. In the bar on Godot, Cairvio asks first, and starts once your open game is on main.

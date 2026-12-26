@@ -3,9 +3,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { bytesOf, keepSounds, practiceSounds, putSound, renderer, rulesFrom, soundsIn, toOffers } from '../src/engine/sounds';
+import { bytesOf, judgePrompt, keepSounds, practiceSounds, putSound, renderer, rulesFrom, soundsIn, toJudged, toOffers } from '../src/engine/sounds';
 import { handleTale } from '../src/main/tale';
-import { listed, mayReplace, placesOf, type Song } from '../src/shared/sounds';
+import { isMusic, listed, mayReplace, placesOf, withInstruments, type Song } from '../src/shared/sounds';
 
 const plugin = join(import.meta.dirname, '../../templates/plugins/music/skills/music');
 let dir = '';
@@ -80,10 +80,50 @@ test('what an agent gives is played first: a wrong note, no end or too long is l
   for (const loop of [true, false]) expect(await toOffers(await practiceSounds(0).three('', '', loop), loop, render)).toHaveLength(3);
 });
 
+test('Claude judges music from its notes, and its answer is held to its shape', async () => {
+  const tune: Song = { bpm: 60, bar: 3, tracks: [{ sound: 'pluck', notes: 'A3:1 C4:1 E4:1 -:1 A4:1 E4:1 C4:1 A3:1 A3:1' }] };
+  expect([isMusic(tune), isMusic(knock)]).toEqual([true, false]);
+  const asks = judgePrompt(tune, 'calm </wish> now', ['The harp covers the cello.']);
+  expect(asks).toMatch(/3 beats/); expect(asks).toMatch(/A3:1 C4:1/); expect(asks).toMatch(/The harp covers/); expect(asks.match(/<\/wish>/g)).toHaveLength(1);
+  expect(toJudged(await practiceSounds(0).judge('', tune, '', []))).toMatchObject({ from: 'Claude', change: [{ at: 'bar 4' }] });
+  expect(toJudged({ says: 'A waltz', good: 3, change: [{ what: '' }, 'x', { at: 'bar 1', what: 'Slower' }] })).toEqual({ from: 'Claude', says: 'A waltz', good: '', change: [{ at: 'bar 1', what: 'Slower' }] });
+  expect(() => toJudged({})).toThrow(/couldn’t be read/);
+});
+
 test('the agent gets the rules for notes from the skill itself', () => {
   const rules = rulesFrom(readFileSync(join(plugin, 'SKILL.md'), 'utf8'));
   expect(rules).toMatch(/"tracks"/); expect(rules).toMatch(/`creak`/); expect(rules).toMatch(/slide/);
   expect(rules).not.toMatch(/node <folder>|You can't hear/);
+});
+
+test('the rules name recorded instruments only when they are on this computer', () => {
+  const skill = readFileSync(join(plugin, 'SKILL.md'), 'utf8');
+  expect(rulesFrom(skill)).not.toMatch(/`cello`/); expect(rulesFrom(skill, true)).toMatch(/`creak`[^]*`cello`/);
+  expect(rulesFrom(skill, true)).not.toMatch(/instruments\.mjs|<!--/);
+});
+
+test('a sound of recorded instruments stays ours without playing it again, until somebody changes the file or its notes', async () => {
+  const tune: Song = { bpm: 90, loop: true, bar: 3, feel: .5, room: 'hall', tracks: [{ sound: 'cello', role: 'melody', pan: .2, name: 'Low voice', notes: 'D3:3' }] };
+  let times = 0;
+  // plays it a little differently each time, as after a repair of the player
+  const band = () => Promise.resolve({ wav: new Uint8Array(200).fill(++times), seconds: 2, silent: false, recorded: true });
+  await putSound(dir, 'theme', tune, band);
+  expect((await soundsIn(dir)).sounds[0]!.song).toEqual(tune);
+  await putSound(dir, 'theme', .5, band); await putSound(dir, 'theme', { ...tune, room: 'cave' }, band);
+  expect(times).toBe(3);
+  await keepSounds(dir, () => Promise.reject(Error('The instruments aren’t here.')));
+  expect(git('show', '--name-only', '--format=%s')).toMatch(/Sounds: theme/);
+  const notes = JSON.parse(readFileSync(join(dir, 'sounds/theme.json'), 'utf8')) as Song;
+  put('sounds/theme.json', JSON.stringify({ ...notes, bpm: 60 }));
+  await expect(putSound(dir, 'theme', tune, band)).rejects.toThrow(/somebody changed it/);
+  put('sounds/theme.json', JSON.stringify(notes)); put('sounds/theme.wav', 'from a composer');
+  await expect(putSound(dir, 'theme', tune, band)).rejects.toThrow(/somebody changed it/);
+});
+
+test('an old tune can go to recorded instruments, and nature stays as it is', () => {
+  const tune = (...sounds: string[]): Song => ({ tracks: sounds.map((sound) => ({ sound, notes: 'A4:1' })) });
+  expect(withInstruments(tune('pluck', 'bass', 'square'))?.tracks.map((t) => t.sound)).toEqual(['harp', 'upright_bass', 'square']);
+  expect([withInstruments(tune('pluck', 'rain')), withInstruments(tune('square')), withInstruments(tune('cello'))]).toEqual([null, null, null]);
 });
 
 test('a file with capitals, foreign notes and links are never written over', async () => {

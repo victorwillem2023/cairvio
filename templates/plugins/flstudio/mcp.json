@@ -1,0 +1,19 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "flstudio": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": [
+        "--exclude-newer",
+        "2026-12-26",
+        "--from",
+        "git+https://github.com/geezoria/FLStudioMCP@b5b31c7a7e622130e8ed2efbbec019845a03f7f9",
+        "flmcp"
+      ],
+      "env": {
+        "FLMCP_DISABLE_TOOLS": "fl_call_raw"
+      }
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "reaper",
+  "version": "1.0.0",
+  "description": "Your agent makes music and sound effects in REAPER, in the project you have open: notes, effects, the mix and the export.",
+  "license": "MIT",
+  "extensions": {
+    "com.cairvio": {
+      "title": "REAPER",
+      "use": "Making music and sound effects",
+      "by": "TwelveTake REAPER MCP 1.17.1, free (MIT)",
+      "web": "https://github.com/TwelveTake-Studios/reaper-mcp",
+      "needs": [
+        {
+          "name": "REAPER",
+          "least": "7",
+          "web": "https://www.reaper.fm/download.php",
+          "programs": [
+            "reaper"
+          ],
+          "places": [
+            "%ProgramFiles%/REAPER (x64)",
+            "%ProgramFiles%/REAPER",
+            "/Applications/REAPER.app"
+          ]
+        },
+        {
+          "name": "uv",
+          "web": "https://docs.astral.sh/uv/",
+          "programs": [
+            "uvx"
+          ]
+        }
+      ],
+      "untried": "On Windows and on a Mac.",
+      "first": "REAPER is a paid program that you can try for 60 days. Your agent helps you connect it the first time.",
+      "when": {
+        "says": "The person makes music or sound in REAPER, or has a project of it here.",
+        "words": [
+          "reaper daw",
+          "in reaper",
+          "with reaper"
+        ],
+        "files": [
+          "*.rpp"
+        ]
+      }
+    }
+  }
+}

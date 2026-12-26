@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import test from 'node:test';
@@ -11,7 +12,11 @@ import { fileURLToPath } from 'node:url';
 import { check, draw, readLevel, readPng, writePng } from '../templates/plugins/levels/skills/levels/level.mjs';
 import { mixes, stepOf, sum } from '../templates/plugins/godot/skills/godot/play.mjs';
 import { filesOf, noted, score, triangles } from '../templates/plugins/scans/skills/scans/scans.mjs';
-import { notesOf, play, wav } from '../templates/plugins/music/skills/music/tune.mjs';
+import { check as checkBand, instruments, playBand } from '../templates/plugins/music/skills/music/band.mjs';
+import { getInstruments, instrumentsFile, instrumentsThere } from '../templates/plugins/music/skills/music/instruments.mjs';
+import { choose, keepKey, listeners, listenTo, smaller } from '../templates/plugins/music/skills/music/listen.mjs';
+import { make, notesOf, play, wav } from '../templates/plugins/music/skills/music/tune.mjs';
+import { readWav, take } from '../templates/plugins/music/skills/music/take.mjs';
 
 const kit = dirname(dirname(fileURLToPath(import.meta.url)));
 const song = (more = {}, track = {}) => ({ bpm: 120, tracks: [{ sound: 'pluck', notes: 'A4:1 -:1 C5+E5:2', ...track }], ...more });
@@ -84,6 +89,81 @@ test('a song can be softer, and a file that repeats says so itself', () => {
 
 test('a song that is wrong says where', () => {
   for (const [bad, why] of [[song({}, { notes: 'H4:1' }), /track 1: "H4" is no note/], [song({}, { notes: 'A4:0' }), /length above 0/], [song({}, { sound: 'flute' }), /no sound "flute"/], [song({ bpm: 0 }), /bpm/], [song({}, { sound: 'drums', notes: 'boom' }), /no drum/], [song({}, { notes: '' }), /should have notes/], [song({}, { notes: 'A4:9999' }), /10 minutes/]]) assert.throws(() => play(bad), why);
+});
+
+test('a song with only the old sounds is made exactly as before', async () => {
+  const old = song({ loop: true }), made = await make(old);
+  assert.deepEqual([Buffer.from(made.wav).equals(wav(play(old).sound, true)), made.seconds, made.recorded], [true, 2, false]);
+  await assert.rejects(make(old, 1), /too long/);
+});
+
+test('recorded instruments play in time, repeat without a tick, and are the same every time', async () => {
+  // one instrument of MuseScore General, so nothing has to be fetched
+  const b = readFileSync(join(import.meta.dirname, 'fixtures/tubular-bells.sf3')), bells = () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+  const tune = { bpm: 120, loop: true, room: 'church', tracks: [{ sound: 'tubular_bells', notes: 'C5:1 E5:1 -:1 C5:1' }] };
+  const one = await playBand(tune, bells()), two = await playBand(tune, bells());
+  assert.deepEqual([one.seconds, one.beats, one.silent, one.says], [2, [4], false, []]);
+  assert.equal(one.wav.length, 44 + 2 * 44100 * 4 + 68);
+  assert.ok(Buffer.from(one.wav).equals(Buffer.from(two.wav)));
+});
+
+test('a song for recorded instruments that is wrong says where, before it costs time', () => {
+  const band = (more, track = {}) => checkBand({ tracks: [{ sound: 'cello', notes: 'D3:1', ...track }], ...more });
+  for (const [bad, why] of [[() => band({}, { sound: 'theremin' }), /no instrument "theremin"/], [() => band({ room: 'moon' }), /no room "moon"/], [() => band({ feel: 2 }), /"feel"/], [() => band({}, { role: 'boss' }), /"role"/], [() => band({}, { notes: 'H4:1' }), /track 1: "H4"/], [() => band({}, { notes: 'D3:9999' }), /10 minutes/]]) assert.throws(bad, why);
+  const skill = readFileSync(join(kit, 'templates/plugins/music/skills/music/SKILL.md'), 'utf8'), rules = skill.slice(skill.indexOf('<!-- rules -->'), skill.indexOf('<!-- end of rules -->'));
+  checkBand(JSON.parse(/```json\n([\s\S]*?)```/.exec(rules)[1]));
+  const named = [...rules.slice(rules.indexOf('- Bowed'), rules.indexOf('- `role`')).matchAll(/`([a-z_]+)`/g)].map(m => m[1]), known = new Set(instruments.map(i => i.id));
+  assert.deepEqual(named.filter(n => !known.has(n) && !/^(kick|snare|hat|open|tom|low|cymbal|ride|shaker|tambourine|clap|rim)$/.test(n)), []);
+});
+
+test('another file than the instruments is never kept, and without them a song says how to get them', async t => {
+  const home = mkdtempSync(join(tmpdir(), 'cairvio-band-')), was = process.env.CAIRVIO_HOME;
+  process.env.CAIRVIO_HOME = home;
+  const server = createServer((_, answer) => answer.end('!<arch>\nnot this one')).listen(0, '127.0.0.1');
+  t.after(() => { server.close(); if (was === undefined) delete process.env.CAIRVIO_HOME; else process.env.CAIRVIO_HOME = was; rmSync(home, { recursive: true, force: true }); });
+  await new Promise(done => server.once('listening', done));
+  await assert.rejects(getInstruments(() => {}, [`http://127.0.0.1:${server.address().port}/a.deb`]), /couldn’t be fetched\. 127\.0\.0\.1/);
+  assert.deepEqual([instrumentsThere(), existsSync(instrumentsFile())], [false, false]);
+  await assert.rejects(make({ tracks: [{ sound: 'cello', notes: 'D3:1' }] }), /aren’t on this computer yet/);
+});
+
+test('each listener gets the sound as one small channel, with the key only in the header, and its answer is held to its shape', async t => {
+  const home = mkdtempSync(join(tmpdir(), 'cairvio-ear-')), names = ['CAIRVIO_HOME', 'GEMINI_API_KEY', 'OPENAI_API_KEY'], was = names.map(n => process.env[n]), got = [];
+  process.env.CAIRVIO_HOME = home; delete process.env.GEMINI_API_KEY; delete process.env.OPENAI_API_KEY;
+  let status = 200, answer = {};
+  const server = createServer((ask, back) => { let body = ''; ask.on('data', d => { body += d; }).on('end', () => { got.push({ headers: ask.headers, body }); back.statusCode = status; back.end(JSON.stringify(answer)); }); }).listen(0, '127.0.0.1');
+  t.after(() => { server.close(); names.forEach((n, i) => { if (was[i] === undefined) delete process.env[n]; else process.env[n] = was[i]; }); rmSync(home, { recursive: true, force: true }); });
+  await new Promise(done => server.once('listening', done));
+  const file = join(home, 'a.wav'), where = `http://127.0.0.1:${server.address().port}/`, whole = wav(play(song()).sound), small = smaller(whole), KEY = 'practice-key-that-is-not-real';
+  writeFileSync(file, whole);
+  assert.deepEqual([small.readUInt32LE(24), Math.abs(small.length * 2 - whole.length) < 100], [22050, true]);
+  const heard = JSON.stringify({ hears: 'A harp', mood: 'calm', good: '', fits: 'maybe', change: [{ at: '00:02', what: 'Softer' }, { at: 3 }] });
+  const ears = {
+    gemini: { said: { steps: [{ type: 'thought' }, { type: 'model_output', content: [{ type: 'text', text: heard }] }] }, key: h => h['x-goog-api-key'], sound: b => b.input[1].data },
+    openai: { said: { output: [{ type: 'reasoning' }, { type: 'message', content: [{ type: 'output_text', text: heard }] }] }, key: h => h.authorization.replace('Bearer ', ''), sound: b => b.input[0].content[0].audio_url.replace('data:audio/wav;base64,', '') },
+  };
+  assert.deepEqual(listeners().all.map(e => e.id).sort(), Object.keys(ears).sort(), 'every listener is tried here');
+  for (const [id, is] of Object.entries(ears)) {
+    const hear = () => listenTo(file, 'calm', id, where);
+    status = 200; answer = is.said; got.length = 0;
+    await assert.rejects(hear(), /There is no key for/);
+    assert.throws(() => keepKey(id, 'two words'), /doesn’t look like a key/);
+    assert.equal(keepKey(id, ` ${KEY} `).all.find(e => e.id === id).has, true);
+    assert.equal(JSON.stringify(listeners()).includes(KEY), false);
+    const { from, ...rest } = await hear();
+    assert.deepEqual([from, rest], [listeners().all.find(e => e.id === id).title, { hears: 'A harp', mood: 'calm', good: '', fits: '', change: [{ at: '00:02', what: 'Softer' }] }]);
+    const body = JSON.parse(got[0].body);
+    assert.deepEqual([is.key(got[0].headers), got[0].body.includes(KEY), body.store, Buffer.from(is.sound(body), 'base64').equals(small)], [KEY, false, false, true]);
+    answer = {}; await assert.rejects(hear(), /couldn’t be read/);
+    status = 400; answer = [{ error: { message: `API key not valid: ${KEY}` } }];
+    await assert.rejects(hear(), e => /doesn’t accept this key/.test(e.message) && !e.message.includes(KEY));
+    status = 429; await assert.rejects(hear(), /reached its limit/);
+    answer = { error: { code: 'insufficient_quota' } }; await assert.rejects(hear(), /no credit left/);
+    assert.equal(listeners().on, id, 'without a choice it is the one with a key');
+    assert.equal(keepKey(id, '').all.find(e => e.id === id).has, false);
+  }
+  assert.equal(choose('openai').on, 'openai'); assert.equal(listeners().on, 'openai');
+  assert.throws(() => choose('../x'), /There is no listener/);
 });
 
 /** A map of 4 by 3 with a wall down the middle; `gap`: a hole in that wall. */
@@ -587,4 +667,42 @@ test('Blender puts a walk in, and everything else in the model stays as it was',
   assert.deepEqual([second.kept, Object.keys(last.moves).sort()], [undefined, ['nod', 'run', 'walk', 'walk_before']]);
   near(last.moves.run['thigh.L'], was.moves.run['thigh.L'], 'run, after the second time');
   near(last.moves.walk_before['thigh.L'], was.moves.walk['thigh.L'], 'the walk from before');
+});
+
+test('a finished sound from another program takes the place of a sketch, and what is the person’s stays', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'cairvio-take-')), sounds = join(dir, 'sounds'), at = f => join(sounds, f), git = (...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a]);
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(sounds); mkdirSync(join(dir, 'music')); git('init', '-q');
+  const notes = song({ loop: true }), done = join(dir, 'done.wav'), next = join(dir, 'next.wav');
+  writeFileSync(at('theme.json'), JSON.stringify(notes)); writeFileSync(at('theme.wav'), (await make(notes)).wav);
+  writeFileSync(done, wav(play(song({ bpm: 90 })).sound)); writeFileSync(next, wav(play(song({ bpm: 80 })).sound));
+  const how = { by: 'Synkopa', project: join(dir, 'music/theme.synkopa'), loop: true };
+  const first = await take(at('theme.wav'), done, how), card = () => JSON.parse(readFileSync(at('theme.from.json'), 'utf8'));
+  assert.equal(first.sketch, true);
+  assert.ok(readWav(readFileSync(at('theme.wav'))).loops);
+  assert.equal(readWav(readFileSync(at('theme.wav'))).frames, readWav(readFileSync(done)).frames);
+  assert.deepEqual([card().by, card().project, card().sketch, existsSync(at('theme.json'))], ['Synkopa', '../music/theme.synkopa', notes, false]);
+  // a newer one from the same program goes over it, and the first notes stay known
+  await take(at('theme.wav'), next, how);
+  assert.deepEqual(card().sketch, notes);
+  // changed by hand since: only after a yes, and only when git has it
+  writeFileSync(at('theme.wav'), wav(play(song({ bpm: 70 })).sound));
+  await assert.rejects(take(at('theme.wav'), done, how), /person's own/);
+  await assert.rejects(take(at('theme.wav'), done, { ...how, replace: true }), /Commit it first/);
+  git('add', '.'); git('commit', '-qm', 'mine');
+  await take(at('theme.wav'), done, { ...how, replace: true });
+  // a sketch that somebody changed is theirs too
+  writeFileSync(at('rock.json'), JSON.stringify(song())); writeFileSync(at('rock.wav'), readFileSync(next));
+  await assert.rejects(take(at('rock.wav'), done, how), /person's own/);
+  assert.ok(existsSync(at('rock.json')));
+  // nothing silent, broken or of another kind gets in
+  writeFileSync(join(dir, 'still.wav'), wav(new Float32Array(500))); writeFileSync(join(dir, 'bad.wav'), 'no sound');
+  await assert.rejects(take(at('new.wav'), join(dir, 'still.wav'), how), /nothing to hear/);
+  await assert.rejects(take(at('new.wav'), join(dir, 'bad.wav'), how), /no WAV/);
+  await assert.rejects(take(at('theme.ogg'), done, how), /should be a .ogg/);
+  await assert.rejects(take(at('Theme 2.wav'), done, how), /small letters/);
+  assert.ok(!existsSync(at('new.wav')));
+  const said = spawnSync(process.execPath, [join(kit, 'templates/plugins/music/skills/music/take.mjs'), at('new.wav'), done, '--from', 'FL', 'Studio', '--loop'], { encoding: 'utf8' });
+  assert.equal(said.status, 0, said.stderr);
+  assert.equal(JSON.parse(readFileSync(at('new.from.json'), 'utf8')).by, 'FL Studio');
 });

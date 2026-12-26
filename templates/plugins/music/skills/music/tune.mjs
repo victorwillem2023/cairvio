@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Turns notes into sound: node tune.mjs song.json song.wav. What a song looks like stands in SKILL.md.
+// The computer tones and the sounds of nature are made here. A song for recorded instruments is played by band.mjs.
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -156,13 +157,30 @@ export function wav(sound, loop = false) {
   return b;
 }
 
+/** Whether a song asks for recorded instruments. One with only the sounds above stays exactly as it was. */
+const recorded = song => Array.isArray(song?.tracks) && song.tracks.some(t => typeof t?.sound === 'string' && !ALL.includes(t.sound));
+/** A song as a file, whoever plays it. With `most`, one of more seconds is refused before it costs time. `says`: what a script notices in it. */
+export async function make(song, most = MOST) {
+  const tooLong = seconds => { if (seconds > most) throw Error('This sound is too long.'); };
+  if (recorded(song)) {
+    const { check, playBand } = await import('./band.mjs'), { readInstruments } = await import('./instruments.mjs');
+    tooLong(check(song).seconds);
+    return { ...await playBand(song, readInstruments()), recorded: true };
+  }
+  const loop = song?.loop === true, beat = 60 / (song?.bpm ?? 120);
+  if (Array.isArray(song?.tracks)) tooLong(Math.max(...song.tracks.map((t, i) => notesOf(t, `track ${i + 1}`).beats)) * beat);
+  const { sound, beats } = play(song);
+  const says = loop && new Set(beats).size > 1 ? ['The tracks aren’t equally long, so a shorter one is silent at the end before it repeats.'] : [];
+  return { wav: new Uint8Array(wav(sound, loop)), seconds: Math.max(...beats) * beat, beats, silent: !sound.some(v => v), says, recorded: false };
+}
+
 // the window of Cairvio loads this file too, and what stands there is then no file
 if (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const [from, to] = process.argv.slice(2);
   try {
     if (!from || !to?.endsWith('.wav')) throw Error('Use it like this: node tune.mjs song.json song.wav');
-    const song = JSON.parse(readFileSync(from, 'utf8').replace(/^\uFEFF/, '')), { sound, beats } = play(song);
-    writeFileSync(to, wav(sound, song.loop === true));
-    console.log(`Made ${to}: ${(sound.length / RATE).toFixed(1)} seconds. Beats of each track: ${beats.join(', ')}.${song.loop && new Set(beats).size > 1 ? ' They differ, so a shorter track is silent at the end before it repeats.' : ''}`);
+    const made = await make(JSON.parse(readFileSync(from, 'utf8').replace(/^\uFEFF/, '')));
+    writeFileSync(to, made.wav);
+    console.log(`Made ${to}: ${made.seconds.toFixed(1)} seconds. Beats of each track: ${made.beats.join(', ')}.${made.says.map(s => ` ${s}`).join('')}`);
   } catch (e) { console.error(e.message); process.exitCode = 1; }
 }

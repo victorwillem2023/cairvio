@@ -4,6 +4,7 @@ import type { Named } from '../shared/sounds-like';
 import type { Do } from '../shared/spoken';
 import { setTo, theBox, useCalled, useTo, useWhere } from './callin';
 import { Everywhere } from './Everywhere';
+import type { WhoPlace } from './who-where';
 import { handsNow, pageHasRoles, useHandsKey } from './hands';
 import type { SessionInfo } from '../shared/types';
 import { Icon } from './Icon';
@@ -44,7 +45,7 @@ const calledIn = (text: string, roles: Named[]) => roles.filter((r) => text.toLo
 
 /** Talking to Cairvio itself, with one button for all of it: it understands by a script, shows what it understood, and one word takes it back. */
 const SOME = 4;
-export function Voice({ sessions, onSession, ...own }: Omit<Orders, 'off' | 'settings'> & { sessions: readonly SessionInfo[]; onSession: (id: string) => void }) {
+export function Voice({ at, sessions, onSession, ...own }: Omit<Orders, 'off' | 'settings'> & { at: WhoPlace; sessions: readonly SessionInfo[]; onSession: (id: string) => void }) {
   const [quiet, setQuiet] = useState(() => localStorage.getItem(NO_TIPS) === '1'), tipsOn = (on: boolean) => { if (on) localStorage.removeItem(NO_TIPS); else localStorage.setItem(NO_TIPS, '1'); setQuiet(!on); };
   const settings = useSettings(own.project, { id: 'tips', name: 'Tips', also: ['hints', 'advice'], options: ON_OFF, now: quiet ? 'off' : 'on', set: (to) => { tipsOn(to === 'on'); return to; } }, { id: 'drawing', name: 'Show me the drawing', also: ['drawing speed', 'the pencil', 'drawing'], options: PACES, now: pacePicked(), set: (to) => { setPace(to as Pace); return pacePicked(); } });
   const stop = useRef(() => {}), orders = useOrders({ ...own, settings, off: () => stop.current() }), { shown, helps, setHelps, hear, scene, setShown } = orders;
@@ -110,7 +111,7 @@ export function Voice({ sessions, onSession, ...own }: Omit<Orders, 'off' | 'set
           <button className="round" disabled={!text.trim()} aria-label="Do it" title="Do it"><Icon name="up" /></button>
         </form>
       </Into>
-      {own.project.path && <Everywhere project={own.project.path} sessions={sessions} page={pageHasRoles()} onSession={onSession} onMap={() => own.onPlace('project')} />}
+      {own.project.path && <Everywhere project={own.project.path} place={at} sessions={sessions} page={pageHasRoles()} onSession={onSession} onMap={() => own.onPlace('project')} />}
       {code && <PhoneMic phone={far.phone} shut={far.shut} onClose={() => setCode(false)} />}
     </aside>
   );

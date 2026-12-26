@@ -2,6 +2,7 @@ import { wantsSet, type Setting } from './spoken-set';
 import { asksClear } from './clear';
 import type { Button } from './pressing';
 import { asksPress, namesButton } from './spoken-press';
+import { boundsOf, type Bound } from './spoken-steps';
 import { ANOTHER, cannot, MAKES, phraseOf, REPEATS, withOn } from './spoken-more';
 import { likeness, namedBy, nearest, plainWords, type Named } from './sounds-like';
 
@@ -23,10 +24,12 @@ export type Heard =
   | { is: 'which'; name: string; of: Named[]; again: string; /** Nothing has that name; these come closest. */ unsure?: true; rest?: string }
   | { is: 'more'; ask: string; again: string; rest?: string }
   /** Probably this, so it is asked. */
-  | { is: 'guess'; all: Do[]; rest?: string }
+  | { is: 'guess'; all: Do[]; /** The sentence it most likely was. */ say?: string; rest?: string }
   | { is: 'none'; name: string; /** The sentence with … where another name goes. */ again?: string }
   /** It is clear what they want, and it can’t be done here. */
   | { is: 'cannot'; why: string; instead?: string }
+  /** One step of several means nothing, and what comes after it does. */
+  | { is: 'missed'; step: string; why?: string; rest: string }
   /** `about`: something here that they did name. */
   | { is: 'unknown'; about?: string };
 export interface Scene {
@@ -41,6 +44,8 @@ export interface Scene {
   buttons?: Button[];
   /** What was done last, for “another one”. */
   before?: Do | null;
+  /** What came to stand there last, however much was done with it since. */
+  made?: Do;
 }
 
 /** The words as they were said, and beside them how they are read. Both have the same places, so a part of one is that part of the other. */
@@ -52,7 +57,7 @@ const titleOf = (l: Line) => wordsOf(l).replace(/(?<!\.)\.$/, '');
 const wordsOf = (l: Line) => { const t = l.said.join(' ').replace(/^[,;:.\-–—\s]+|[,;:\s]+$/g, ''); return t ? t[0]!.toUpperCase() + t.slice(1) : ''; };
 const reads = (l: Line) => l.read.join(' ');
 
-const BEFORE = /^(?:ok|okay|hey|hi|hello|hello there|good (?:morning|afternoon|evening)|so|well|um|uh|uhm|please|now|and|then|also|just|yeah|cairvio|kairvio|can you|could you|would you|will you|i want you to|i would like you to|i d like you to|id like you to|i want to|i would like to|id like to|lets|let us|go ahead and)\s+(?=\S)/;
+const BEFORE = /^(?:ok|okay|hey|hi|hello|hello there|good (?:morning|afternoon|evening)|so|well|um|uh|uhm|please|now|and|then|also|after that|after this|afterwards?|next(?! to\b)|finally|lastly|first(?! one\b)|first of all|just|yeah|cairvio|kairvio|can you|could you|would you|will you|i want you to|i would like you to|i d like you to|id like you to|i want to|i would like to|id like to|lets|let us|go ahead and)\s+(?=\S)/;
 const AFTER = /\s+(?:please|thanks|thank you|for me|now|yeah|ok|okay|right|you know)$/;
 /** Without what is only polite. The last words stay when they can be part of a text. */
 function bare(l: Line): Line {
@@ -140,7 +145,8 @@ export function choiceOf(text: string, of: Named[]): string | null {
 const newPart = (kind: string, text?: Line): Heard => (text?.read.length ? done({ do: 'part', kind, text: titleOf(text) }) : { is: 'more', ask: 'A new part? What should it be called?', again: 'make a part called …' });
 /** Going on from what was done last: another one, that one too, no I meant this one, bigger. */
 function onward(whole: Line, l: Line, s: Scene): Heard | null {
-  const t = reads(l), { before } = s, nameOf = (id: string) => s.things.find((x) => x.id === id)?.name ?? '';
+  // after “draw a boat, make it bigger” another one is another boat, and “again” is bigger once more
+  const t = reads(l), before = s.made && s.before && ['size', 'move'].includes(s.before.do) && /another|one more(?! time)/.test(t) ? s.made : s.before, nameOf = (id: string) => s.things.find((x) => x.id === id)?.name ?? '';
   const last = s.last.filter((id) => s.things.find((x) => x.id === id)?.sort === 'mark');
   let p = parts(l, /^(?:make|draw|get|let|i want|scale)(?: me)? (.+?) (?:a (?:bit|little|lot) |much |way |even )?(bigger|larger|smaller|tinier|twice as big|half as big)$/) ?? parts(l, /^(?:enlarge|grow|blow up)() (.+)$/)?.reverse() ?? parts(l, /^(?:shrink)() (.+)$/)?.reverse() ?? null;
   const to = /small|tin|half|shrink/.test(t) ? 'smaller' as const : 'bigger' as const;
@@ -360,6 +366,19 @@ function repaired(l: Line, s: Scene): Heard | null {
     const words = m[0].trim().split(' ').length, again = one(lineOf(`${to.replace(/\$(\d)/g, (_, n: string) => m[Number(n)] ?? '')} ${own.said.slice(words).join(' ')}`), s);
     if (again.is === 'do' || again.is === 'which' || again.is === 'more') return again;
   }
+  return nearly(l, s);
+}
+
+const STARTS = VERBS.split('|').filter((v) => v.length > 3);
+/** A first word that is no order but sounds like one: that is asked, never just done. A small word in front of a known order is only left out. */
+function nearly(l: Line, s: Scene): Heard | null {
+  if (/^(?:no|now|know|oh|and|an|so|on|or|in|a|the|but)$/.test(l.read[0] ?? '') && l.read.length > 1) { const h = one(cut(l, 1), s); if (['do', 'which', 'more'].includes(h.is)) return h; }
+  const own = closed(bare(l)), first = own.read[0] ?? '';
+  if (own.read.length < 2 || first.length < 3 || STARTS.includes(first)) return null;
+  for (const v of nearest(first, STARTS.map((name) => ({ id: name, name })))) {
+    const say = `${v.id} ${cut(own, 1).said.join(' ')}`.replace(/[.,!?]+$/, ''), h = one(lineOf(say), s);
+    if (h.is === 'do' && !['part', 'idea', 'card', 'type', 'call'].includes(h.all[0]!.do)) return { is: 'guess', all: h.all, say };
+  }
   return null;
 }
 
@@ -368,27 +387,43 @@ export const aboutOf = (d: Do): string[] => (d.do === 'press' ? [] : 'on' in d &
 
 /** Nothing but a filler behind an order. */
 const FILLER = /^(?:(?:yeah|yes|ok|okay|right|um|uh|uhm|so|thanks|thank you|please|you know|there you go|great|nice|perfect|good) ?)*$/;
+const VERB = new RegExp(`^(?:${VERBS}|another)$`);
+const bounds = (l: Line): Bound[] => boundsOf(l.said, l.read, (from) => VERB.test(bare(cut(l, from)).read[0] ?? ''));
+/** The first step of a sentence, and what comes after it. */
+export function firstStep(text: string): { step: string; rest?: string } {
+  const l = lineOf(text), [b] = bounds(l);
+  return b ? { step: cut(l, 0, b.to).said.join(' '), rest: cut(l, b.from).said.join(' ') } : { step: text };
+}
+/** “Draw a boat, then a tree” and “circle the map, then quiet roads”: the verb is only said once. */
+function fuller(rest: string, s: Scene): string {
+  const { step } = firstStep(rest), is = (t: string) => one(lineOf(t), s).is, first = plainWords(step);
+  if (ANOTHER.test(first.join(' ')) || !['unknown', 'none'].includes(is(step))) return rest;
+  if (s.made?.do === 'draw' && /^(?:an?|another)$/.test(first[0] ?? '') && first.length > 1 && first.length < 6) return `draw ${rest}`;
+  return is(`and ${step}`) === 'do' ? `and ${rest}` : rest;
+}
+/** What it was that came to stand there, so “another one” is one of those. */
+const madeBy = (d: Do, s: Scene) => (MAKES.has(d.do) && d.do !== 'tie' ? d : s.made);
 /**
  * Reads what was said in one go. Every step of it is done in order: what can’t be read yet, because it is about something the step before it makes, is given back as `rest`.
- * A step that is a text takes all that follows.
+ * A step that is a text takes all that follows. A step that means nothing is given back by itself, so the ones after it can still be done.
  */
 export function understand(text: string, s: Scene): Heard {
-  const l = lineOf(text), verb = new RegExp(`^(?:${VERBS})$`), read = one(l, s);
+  const l = lineOf(text), all = bounds(l), read = one(l, s);
+  const isPart = read.is === 'do' && read.all[0]!.do === 'part';
   // “add a part and circle the map”: that is no name but the next step
-  const whole: Heard = read.is === 'do' && read.all[0]!.do === 'part' && new RegExp(`^(?:and |then )+(?:${VERBS}) `).test(`${plainWords(read.all[0]!.text).join(' ')} `) ? { is: 'unknown' } : read, takesAll = whole.is === 'do' && ['type', 'card', 'note', 'idea', 'call', 'part', 'press'].includes(whole.all[0]!.do);
-  if (takesAll) return whole;
-  for (let i = 1; i < l.read.length; i++) {
-    const ends = /[.!?]$/.test(l.said[i - 1]!), joins = l.read[i] === 'and' || l.read[i] === 'then';
-    if (!ends && !joins) continue;
-    let from = i;
-    while (['and', 'then', 'also'].includes(l.read[from] ?? '')) from++;
-    if (from >= l.read.length || (!ends && !verb.test(bare(cut(l, from)).read[0] ?? ''))) continue;
-    const a = one(cut(l, 0, i), s), after = cut(l, from), rest = after.said.join(' ');
+  const whole: Heard = isPart && new RegExp(`^(?:and |then )+(?:${VERBS}) `).test(`${plainWords((read.all[0] as { text: string }).text).join(' ')} `) ? { is: 'unknown' } : read;
+  if (whole.is === 'do' && ['type', 'card', 'note', 'idea', 'call', 'part', 'press'].includes(whole.all[0]!.do) && !(isPart && all.some((b) => b.sure))) return whole;
+  let missed: { step: string; why?: string; rest: string } | undefined;
+  for (const { to, from, ends, sure } of all) {
+    const own = cut(l, 0, to), was = one(own, s), a = was.is === 'unknown' ? repaired(own, s) ?? was : was, after = cut(l, from);
     if (ends && FILLER.test(reads(after))) return a.is === 'unknown' ? whole : a;
-    if (a.is === 'which' || a.is === 'more' || a.is === 'guess') { if (whole.is === 'do') continue; return { ...a, rest }; }
-    if (a.is !== 'do') continue;
-    const about = aboutOf(a.all[0]!), makes = a.all.some((d) => MAKES.has(d.do)), b = makes ? null : understand(rest, { ...s, before: a.all.at(-1)!, ...(about.length ? { picked: [], last: about } : {}) });
+    if (a.is === 'which' || a.is === 'more' || a.is === 'guess') { if (whole.is === 'do') continue; return { ...a, rest: after.said.join(' ') }; }
+    if (a.is !== 'do') { if (sure || a.is !== 'unknown') missed ??= { step: own.said.join(' '), rest: after.said.join(' '), ...(a.is === 'cannot' ? { why: a.why } : a.is === 'none' ? { why: `I see nothing here called “${a.name}”` } : {}) }; continue; }
+    const d = a.all.at(-1)!, about = aboutOf(a.all[0]!), made = madeBy(d, s), then: Scene = { ...s, before: d, ...(made ? { made } : {}), ...(about.length ? { picked: [], last: about } : {}) };
+    const rest = fuller(after.said.join(' '), then), b = a.all.some((x) => MAKES.has(x.do)) ? null : understand(rest, then);
     return b?.is === 'do' ? { is: 'do', all: [...a.all, ...b.all], ...(b.rest ? { rest: b.rest } : {}) } : { ...a, rest };
   }
-  return whole.is === 'unknown' || whole.is === 'guess' ? repaired(l, s) ?? whole : whole;
+  const again = whole.is === 'unknown' || whole.is === 'guess' ? repaired(l, s) ?? whole : whole;
+  if (missed && ['unknown', 'none', 'cannot', 'which'].includes(again.is) && understand(missed.rest, s).is !== 'unknown') return { is: 'missed', ...missed };
+  return again;
 }

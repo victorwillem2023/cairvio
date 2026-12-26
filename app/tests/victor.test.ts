@@ -17,8 +17,9 @@ function talk(...lines: string[]) {
   const out: Next[] = [], did: Do[] = [];
   const go = (n: Next) => {
     out.push(n); waits = n.then === 'ask' ? n.asks : null;
+    if (n.then === 'missed') { go(next(n.rest, scene, null)); return; }
     if (n.then !== 'do') return;
-    for (const d of n.all) { did.push(d); if (d.do === 'draw') scene = { ...scene, things: [...scene.things, { id: 'mark new', name: 'boat', sort: 'mark' }], last: ['mark new'] }; if (d.do !== 'undo') scene = { ...scene, before: d }; }
+    for (const d of n.all) { did.push(d); if (d.do === 'draw') scene = { ...scene, things: [...scene.things, { id: 'mark new', name: 'boat', sort: 'mark' }], last: ['mark new'], made: d }; if (d.do !== 'undo') scene = { ...scene, before: d }; }
     if (n.rest) go(next(n.rest, scene, null));
   };
   for (const l of lines) go(next(l, scene, waits));
@@ -105,3 +106,43 @@ test('a whole order is no answer to “what should I draw?”, but it can be wha
   expect(talk('Draw a star', 'The map').did).toEqual([{ do: 'sign', sign: 'star', on: 'map' }]);
 });
 test('what is offered instead always works', () => expect(talk('Turn off S before each step').last).toMatchObject({ then: 'ask', asks: { ask: 'free' } }));
+
+describe('a chain of steps', () => {
+  const boat = { do: 'draw', text: 'Boat' }, bigger = { do: 'size', on: 'mark new', to: 'bigger' };
+  test.each([
+    'draw a boat, then make it bigger, then another one.', 'Draw a boat and then make it bigger and then another one', 'Draw a boat. After that make it bigger. After that another one.',
+    'First draw a boat, make it bigger, another one', 'Can you draw a boat, then can you make it bigger, and then draw another one please?', 'Draw a boat then make it bigger then one more',
+  ])('%s', (t) => expect(talk(t).did).toEqual([boat, bigger, boat]));
+  test('four and five steps', () => {
+    expect(talk('Draw a boat, make it smaller, put it next to quiet roads, then circle the map').did).toEqual([boat, { ...bigger, to: 'smaller' }, { do: 'move', on: 'mark new', to: { by: 'roads' } }, { do: 'ring', on: ['map'] }]);
+    expect(talk('Circle the map, then draw a star on it, then draw a boat, after that connect it to quiet roads, and finally zoom out').did).toEqual([{ do: 'ring', on: ['map'] }, { do: 'sign', sign: 'star', on: 'map' }, boat, { do: 'tie', a: 'mark new', b: 'roads' }, { do: 'zoom', to: 'out' }]);
+  });
+  test('the verb is said once', () => {
+    expect(talk('Draw a boat, then a tree').did).toEqual([boat, { do: 'draw', text: 'Tree' }]);
+    expect(talk('Circle the map, then quiet roads').did).toEqual([{ do: 'ring', on: ['map'] }, { do: 'ring', on: ['roads'] }]);
+  });
+  test('“again” is the last step, “another one” the last thing', () => expect(talk('Draw a boat, then make it bigger, then again').did).toEqual([boat, bigger, bigger]));
+  test('a new part keeps its own name', () => expect(talk('Make a part called rope bridge, then circle the map').did).toEqual([{ do: 'part', kind: '', text: 'Rope bridge' }, { do: 'ring', on: ['map'] }]));
+  test('a step nobody understands leaves the others', () => {
+    const t = talk('Circle the map, then sing a song about tomorrow, then zoom out');
+    expect(t.did).toEqual([{ do: 'ring', on: ['map'] }, { do: 'zoom', to: 'out' }]);
+    expect(t.out).toContainEqual({ then: 'missed', step: 'sing a song about tomorrow,', rest: 'zoom out' });
+    expect(talk('Make the map red, then circle quiet roads').out[0]).toMatchObject({ then: 'missed', why: 'I can’t give things a colour here.' });
+  });
+  test('a text keeps its commas, and thinking aloud stays one text', () => {
+    expect(talk('Put a note on the map saying first the boat, then the bridge').did).toMatchObject([{ do: 'note', on: 'map' }]);
+    expect(talk('I was thinking about the weather, then about the birds').last).toMatchObject({ then: 'ask', asks: { ask: 'free' } });
+  });
+});
+
+test('a small wrong word in front breaks no order', () => {
+  for (const t of ['No another one.', 'Now another one', 'And another one', 'Know another one']) expect(talk('Draw a boat', t).did, t).toHaveLength(2);
+  expect(talk('No circle the map').did).toEqual([{ do: 'ring', on: ['map'] }]);
+});
+test('a first word that sounds like an order is asked', () => {
+  const t = talk('Conned the map with quiet roads');
+  expect(t.did).toEqual([]);
+  expect(t.last).toMatchObject({ then: 'ask', asks: { ask: 'sure', say: 'connect the map with quiet roads' } });
+  expect(talk('Conned the map with quiet roads', 'Yes').did).toEqual([{ do: 'tie', a: 'map', b: 'roads' }]);
+  expect(talk('Something about the weather tomorrow').last).toMatchObject({ asks: { ask: 'free' } });
+});

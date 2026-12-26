@@ -10,10 +10,10 @@ export type Asks = { rest?: string } & (
   | { ask: 'which'; name: string; of: Named[]; again: string; unsure?: true; /** Nothing has that name, so this is all there is. */ none?: true }
   | { ask: 'more'; say: string; again: string }
   /** `hard`: a bare yes isn't enough. */
-  | { ask: 'sure'; all: Do[]; hard: boolean }
+  | { ask: 'sure'; all: Do[]; hard: boolean; /** What was most likely said. */ say?: string }
   /** Nobody knows what to do with it: then the person says so. `about`: what they named in it. */
   | { ask: 'free'; text: string; about?: string });
-export type Next = { then: 'do'; all: Do[]; rest?: string } | { then: 'ask'; asks: Asks } | { then: 'none'; name: string } | { then: 'cannot'; why: string; instead?: string } | { then: 'unknown' } | { then: 'let go'; rest?: string };
+export type Next = { then: 'do'; all: Do[]; rest?: string } | { then: 'ask'; asks: Asks } | { then: 'none'; name: string } | { then: 'cannot'; why: string; instead?: string } | { then: 'unknown' } | /** One step of several: the rest can still be done. */ { then: 'missed'; step: string; why?: string; rest: string } | { then: 'let go'; rest?: string };
 
 /** What can't be taken back, or goes out of Cairvio, is always asked first. What was only drawn comes back with one press. */
 const HARD: Do['do'][] = ['drop', 'send'], FIRST: Do['do'][] = [...HARD, 'card', 'clear'];
@@ -25,16 +25,17 @@ const withRest = <T extends object>(x: T, rest?: string): T => (rest ? { ...x, r
 const FEW = 5;
 function weigh(h: Heard, s: Scene, text = ''): Next {
   if (h.is === 'do') { const asks = h.all.filter((d) => (FIRST.includes(d.do) && !isDrawn(d, s)) || (d.do === 'press' && careFor(d, s) !== 'free') || (d.do === 'set' && s.settings?.some((x) => x.id === d.what && x.first))); return asks.length ? { then: 'ask', asks: withRest({ ask: 'sure' as const, all: h.all, hard: asks.some((d) => HARD.includes(d.do) || careFor(d, s) === 'hard') }, h.rest) } : withRest({ then: 'do' as const, all: h.all }, h.rest); }
-  if (h.is === 'guess') return { then: 'ask', asks: withRest({ ask: 'sure' as const, all: h.all, hard: false }, h.rest) };
+  if (h.is === 'guess') return { then: 'ask', asks: withRest({ ask: 'sure' as const, all: h.all, hard: h.all.some((d) => HARD.includes(d.do) || careFor(d, s) === 'hard'), ...(h.say ? { say: h.say } : {}) }, h.rest) };
   if (h.is === 'which') return { then: 'ask', asks: withRest({ ask: 'which' as const, name: h.name, of: h.of, again: h.again, ...(h.unsure ? { unsure: true as const } : {}) }, h.rest) };
   if (h.is === 'more') return { then: 'ask', asks: withRest({ ask: 'more' as const, say: h.ask, again: h.again }, h.rest) };
   // only what really can be done is offered instead
   if (h.is === 'cannot') return !h.instead ? { then: 'cannot', why: h.why } : understand(h.instead, s).is === 'do' ? { then: 'cannot', why: h.why, instead: h.instead } : { then: 'ask', asks: { ask: 'free', text } };
+  if (h.is === 'missed') { const { is: _is, ...m } = h; return { then: 'missed', ...m }; }
   if (h.is === 'none') {
     const near = s.things.filter((t) => t.sort !== 'mark').map((t) => ({ t, is: likeness(h.name, t) })).sort((a, b) => b.is - a.is).map((x) => x.t);
     return h.again && near.length ? { then: 'ask', asks: { ask: 'which', name: h.name, of: near.slice(0, FEW), again: h.again, unsure: true, none: true } } : { then: 'none', name: h.name };
   }
-  return plainWords(text).length < 2 ? { then: 'unknown' } : { then: 'ask', asks: { ask: 'free', text, ...(h.about ? { about: h.about } : {}) } };
+  return plainWords(text).length < 2 ? { then: 'unknown' } : { then: 'ask', asks: { ask: 'free', text, ...('about' in h && h.about ? { about: h.about } : {}) } };
 }
 const LEAD = '(?:(?:yes|yeah|no|ok|okay|please|just|then|well|uh|um|you can|lets) )*', TAIL = '(?: (?:please|then|thanks|for now))*';
 const KEEP = new RegExp(`^${LEAD}(?:(?:keep|save|store|hang|put|write|leave)(?: (?:it|that|this))?(?: (?:up|down))?(?: (?:as|on|with)(?: an?| the| my)?(?: ideas?| map| board| note| ideas board))?|(?:as )?an idea|(?:the )?(?:first|1|one)(?: one)?|(?:its|make it) an idea)${TAIL}$`);

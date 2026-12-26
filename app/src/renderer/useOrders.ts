@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { answers } from '../shared/clear';
 import { forPrompt, wantsPrompt } from '../shared/prompting';
 import { plainWords, type Named } from '../shared/sounds-like';
-import type { Do, Scene } from '../shared/spoken';
+import { firstStep, type Do, type Scene } from '../shared/spoken';
+import { bareStep, leans, missedSays, type Missed } from '../shared/spoken-steps';
 import { isNothing, lastOf, next, pick, type Asks, type Next } from '../shared/talking';
 import type { Setting } from '../shared/spoken-set';
 import type { Project } from '../shared/types';
@@ -60,9 +61,9 @@ const THERE = 1500;
 /** What was heard becomes what is done: one order after the other, each with its way back. */
 export function useOrders({ project, places, onPlace, goes, settings: { all: settings, set: setIt }, off }: Orders) {
   const [shown, setShown] = useState<Shown | null>(null), [helps, setHelps] = useState(false);
-  const waits = useRef<Asks | null>(null), last = useRef<string[]>([]), before = useRef<Do | undefined>(undefined), back = useRef<Done[]>([]), queue = useRef(Promise.resolve());
+  const waits = useRef<Asks | null>(null), last = useRef<string[]>([]), before = useRef<Do | undefined>(undefined), madeBy = useRef<Do | undefined>(undefined), back = useRef<Done[]>([]), queue = useRef(Promise.resolve());
   const pages: Named[] = places.flatMap((id) => { const m = MENUS.find((x) => x[0] === id); return m ? [{ id, name: m[2], ...(ALSO[id] ? { also: ALSO[id] } : {}) }] : []; }), names = [...pages, ...goes.filter((g) => !pages.some((x) => x.name === g.name && g.id.startsWith('settings ')))];
-  const scene = (): Scene => { const h = handsNow(); return { things: h?.things ?? [], places: names, settings: settingsNow(settings), buttons: buttonsNow(), roles: h?.roles ?? [], ...(h?.kinds ? { kinds: h.kinds } : {}), picked: h?.picked ?? [], last: last.current.filter((id) => h?.things.some((t) => t.id === id)), ...(before.current ? { before: before.current } : {}) }; };
+  const scene = (): Scene => { const h = handsNow(); return { things: h?.things ?? [], places: names, settings: settingsNow(settings), buttons: buttonsNow(), roles: h?.roles ?? [], ...(h?.kinds ? { kinds: h.kinds } : {}), picked: h?.picked ?? [], last: last.current.filter((id) => h?.things.some((t) => t.id === id)), ...(before.current ? { before: before.current } : {}), ...(madeBy.current ? { made: madeBy.current } : {}) }; };
   const nameOf = (id: string) => { const t = handsNow()?.things.find((x) => x.id === id); return t?.sort === 'mark' ? t.show ?? t.name : `“${t?.name ?? names.find((n) => n.id === id)?.name ?? buttonsNow().find((b) => b.id === id)?.name ?? id}”`; };
 
   const one = async (d: Do): Promise<Done | null> => {
@@ -88,15 +89,14 @@ export function useOrders({ project, places, onPlace, goes, settings: { all: set
 
   /** Does all of it in order. What was done is said, and what wasn’t is said too. One Undo takes all of it back. */
   const go = async (first: Next, heard: string): Promise<void> => {
-    const says: string[] = [], undos: Done[] = [];
-    let n = first, typed = false;
+    const says: string[] = [], undos: Done[] = [], missed: Missed[] = [];
+    let n = first, typed = false, lost = false;
     const show = (more: Omit<Shown, 'heard'>) => {
-      const undo = undos.length > 0, all = [...says, ...(more.says ? [more.says] : [])];
+      const undo = undos.length > 0, all = [...new Set([...says, ...missedSays(missed), ...(more.says ? [more.says] : [])])];
       if (undo) back.current = [...back.current, { say: '', undo: async () => { for (const u of undos.toReversed()) await u.undo!(); } }].slice(-30);
       const text = all.map((s) => (/[.!?”…]$/.test(s) && !s.endsWith('”') ? s : `${s}.`)).join(' ');
-      setShown(all.length || more.asks ? { heard, ...more, ...(all.length ? { says: text } : {}), ...(undo ? { undo: true as const } : {}), ...(typed ? { typed: true as const } : {}) } : null);
+      setShown(all.length || more.asks ? { heard, ...(missed.length ? { tone: 'no' as const } : {}), ...more, ...(all.length ? { says: text } : {}), ...(undo ? { undo: true as const } : {}), ...(typed ? { typed: true as const } : {}) } : null);
     };
-    const left = (rest: string | undefined) => (rest ? ` I didn’t do the rest: “${rest}”` : '');
     for (;;) {
       waits.current = null;
       // no question about a prompt that is empty
@@ -106,10 +106,11 @@ export function useOrders({ project, places, onPlace, goes, settings: { all: set
       if (n.then === 'cannot') return show({ says: n.why, tone: 'no', ...(n.instead ? { instead: n.instead } : {}) });
       if (n.then === 'unknown') return show({ says: 'I didn’t catch that', tone: 'no' });
       let rest = n.rest;
-      if (n.then === 'let go') { if (!rest) return show({ says: 'Never mind then' }); }
+      if (n.then === 'missed') { missed.push({ step: n.step, ...(n.why ? { why: n.why } : {}) }); lost = true; }
+      else if (n.then === 'let go') { if (!rest) return show({ says: 'Never mind then' }); }
       else {
         setShown({ heard, tone: 'busy' });
-        for (const [i, d] of n.all.entries()) {
+        for (const d of n.all) {
           try {
             const done = await one(d);
             if (!done) continue;
@@ -118,10 +119,13 @@ export function useOrders({ project, places, onPlace, goes, settings: { all: set
             if (done.made) await there(done.made);
             last.current = done.made ? [done.made] : lastOf([d], last.current);
             if (!['undo', 'type', 'send', 'clear', 'go', 'set', 'press'].includes(d.do)) before.current = d;
-            typed = d.do === 'type';
-          } catch (e) { return show({ says: `${said(e)}${n.all.length > i + 1 && !rest ? ' The steps after it weren’t done either' : ''}${left(rest)}`, tone: 'no' }); }
+            if (['draw', 'part', 'idea'].includes(d.do)) madeBy.current = d;
+            typed = d.do === 'type'; lost = false;
+          } catch (e) { missed.push({ step: '', why: said(e) }); lost = true; if (d.do === 'undo') return show({}); }
         }
       }
+      // what is about a step that wasn’t done can’t be done either
+      while (lost && rest) { const one = firstStep(rest); if (!leans(one.step)) break; missed.push({ step: one.step, leans: true }); rest = one.rest; }
       if (!rest) return show({});
       n = next(rest, scene(), null);
     }
@@ -159,10 +163,10 @@ export function useOrders({ project, places, onPlace, goes, settings: { all: set
     return [...after, ...(typed ? [{ id: 'clear', label: 'Clear all', to: CLEAR }] : []), ...(instead ? [{ id: 'instead', label: `Try “${instead}”`, to: next(instead, scene(), null) }] : [])];
   };
   /** The words of the question that is open. */
-  const question = ({ asks, heard }: Shown): string => (!asks ? '' : asks.ask === 'which' ? (asks.none ? `I see nothing called “${asks.name}”. Did you mean one of these?` : asks.unsure ? 'Did you mean this?' : 'Which one?') : asks.ask === 'sure' ? asksSure(asks.all, nameOf, scene().settings) : asks.ask === 'more' ? asks.say : `${plainWords(asks.text).join() === plainWords(heard).join() ? 'I don’t know what to do with that' : `I don’t know what to do with “${asks.text}”`}.${theBox() ? ' Is it for your prompt?' : ''}`);
+  const question = ({ asks, heard }: Shown): string => (!asks ? '' : asks.ask === 'which' ? (asks.none ? `I see nothing called “${asks.name}”. Did you mean one of these?` : asks.unsure ? 'Did you mean this?' : 'Which one?') : asks.ask === 'sure' ? (asks.say ? `Did you mean “${asks.say}”?` : '') || asksSure(asks.all, nameOf, scene().settings) : asks.ask === 'more' ? asks.say : `${plainWords(asks.text).join() === plainWords(heard).join() ? 'I don’t know what to do with that' : `I don’t know what to do with “${bareStep(asks.text)}”`}.${theBox() ? ' Is it for your prompt?' : ''}`);
 
   // another project has other things to take back
-  useEffect(() => { back.current = []; last.current = []; before.current = undefined; waits.current = null; setShown(null); }, [project.path]);
+  useEffect(() => { back.current = []; last.current = []; before.current = madeBy.current = undefined; waits.current = null; setShown(null); }, [project.path]);
   // what was done stays a while, a question stays until it is answered
   useEffect(() => { if (!shown || shown.asks || shown.tone === 'busy') return; const t = setTimeout(() => setShown(null), 9000); return () => clearTimeout(t); }, [shown]);
 

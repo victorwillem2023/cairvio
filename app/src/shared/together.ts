@@ -5,7 +5,10 @@ import { isBack, stageOf, usesOf, type Meet, type NextVersion, type Piece } from
 
 /** What a player does and what runs below. A place or a person is where such parts meet. */
 const RULES = new Set(['mechanic', 'system', 'action']);
-export const isRule = (p: Piece) => RULES.has(p.kind);
+/** A group that may say its parts can meet other rules. */
+export interface MeetGroup { key: string; meets?: true }
+/** Whether a part can meet others: built-in rules, or an own group set to meet. */
+export const isRule = (p: Piece, groups: readonly MeetGroup[] = []) => RULES.has(p.kind) || groups.some((g) => g.key === p.kind && g.meets === true);
 
 export interface Pair {
   id: string; a: Piece; b: Piece;
@@ -24,8 +27,9 @@ export interface Pair {
 export const pairId = (a: string, b: string) => (a < b ? `${a} ${b}` : `${b} ${a}`);
 
 export interface Pairs { rules: Piece[]; pairs: Pair[]; /** Answers about a part that is gone. */ left: { holder: Piece; meet: Meet }[] }
-export function pairsOf(pieces: readonly Piece[]): Pairs {
+export function pairsOf(pieces: readonly Piece[], groups: readonly MeetGroup[] = []): Pairs {
   const of = new Map(pieces.map((p) => [p.key, p])), found = new Map<string, Pair>(), left: Pairs['left'] = [];
+  const rule = (p: Piece) => isRule(p, groups);
   const holds = (a: Piece, b: Piece) => { const seen = new Set<string>(); for (let up = b.within; up && !seen.has(up); up = of.get(up)?.within) { if (up === a.key) return true; seen.add(up); } return false; };
   const pair = (x: Piece, y: Piece): Pair | null => {
     const id = pairId(x.key, y.key), had = found.get(id);
@@ -37,8 +41,8 @@ export function pairsOf(pieces: readonly Piece[]): Pairs {
     return now;
   };
   for (const p of pieces) {
-    const its = usesOf(p).flatMap((k) => { const u = k === p.key ? undefined : of.get(k); return u && isRule(u) ? [u] : []; });
-    its.forEach((x, i) => { for (const y of its.slice(0, i)) pair(x, y)?.via.push(p); if (isRule(p)) { const now = pair(p, x); if (now) now.direct = true; } });
+    const its = usesOf(p).flatMap((k) => { const u = k === p.key ? undefined : of.get(k); return u && rule(u) ? [u] : []; });
+    its.forEach((x, i) => { for (const y of its.slice(0, i)) pair(x, y)?.via.push(p); if (rule(p)) { const now = pair(p, x); if (now) now.direct = true; } });
   }
   for (const p of pieces) for (const m of p.meets ?? []) {
     const other = of.get(m.with), now = other && pair(p, other);
@@ -49,7 +53,7 @@ export function pairsOf(pieces: readonly Piece[]): Pairs {
     now.old = [p, other].filter((x) => x.rounds.some((r, i) => i > 0 && r.at > m.at && isBack(x.rounds[i - 1]!.step, r.step)));
     now.moved = [p, other].filter((x, i) => m.prints?.[i] !== '-' && isMoved(m.prints?.[i], x.real));
   }
-  return { rules: pieces.filter(isRule), pairs: [...found.values()], left };
+  return { rules: pieces.filter(rule), pairs: [...found.values()], left };
 }
 
 export type Kind = 'bad' | 'old' | 'open' | 'done';
@@ -66,8 +70,8 @@ export function inOrder(pairs: readonly Pair[], next: NextVersion | null): Pair[
 /** So many rules before it is worth a view of its own. A guess, not tested with anyone. */
 export const ENOUGH_RULES = 5;
 /** A pair that somebody can meet already, and nobody said what happens then. */
-export function worthAsking(pieces: readonly Piece[], next: NextVersion | null): Pair | undefined {
-  const { rules, pairs } = pairsOf(pieces);
+export function worthAsking(pieces: readonly Piece[], next: NextVersion | null, groups: readonly MeetGroup[] = []): Pair | undefined {
+  const { rules, pairs } = pairsOf(pieces, groups);
   return rules.length < ENOUGH_RULES ? undefined : inOrder(pairs, next).find((p) => !p.meet && p.via.length && stageOf(p.a.step) > 0 && stageOf(p.b.step) > 0);
 }
 /** The rules that meet others most, for a square that still fits on a screen. */

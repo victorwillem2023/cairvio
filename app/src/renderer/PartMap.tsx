@@ -17,6 +17,7 @@ import './partmap.css';
 
 export interface Lies { layer: string; on: string }
 interface Props {
+  /** The mark that is open from the start. */ first?: string | undefined;
   map: PartMapNow; name: string; sessions: SessionInfo[]; looks: Record<string, Look | null>;
   /** In which part they are, and which card is picked. */
   lies: Lies; onLies: (to: Lies) => void;
@@ -31,7 +32,7 @@ interface Props {
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** Every part of one layer, where the person put it. */
-export function PartMap({ map, name, sessions, looks, lies: { layer, on }, onLies, onOpen, onSession, find, whole: every, onWhole, children }: Props) {
+export function PartMap({ first, map, name, sessions, looks, lies: { layer, on }, onLies, onOpen, onSession, find, whole: every, onWhole, children }: Props) {
   const { looked, kept, kinds, pieces } = map, here = looked.in(layer);
   const [folds, setFolds] = useState<string[]>([]);
   const [linking, setLinking] = useState(false);
@@ -51,7 +52,7 @@ export function PartMap({ map, name, sessions, looks, lies: { layer, on }, onLie
   // a suggestion or a search can lead to a card that is out of sight
   const wanted = useRef('');
   useEffect(() => { const s = spots[on]; if (!on || !cam || wanted.current === `${layer} ${on}`) return; wanted.current = `${layer} ${on}`; if (s && (s[0] * cam.k + cam.x < 0 || s[1] * cam.k + cam.y < 0 || (s[0] + CARD.wide) * cam.k + cam.x > size.width || (s[1] + CARD.high) * cam.k + cam.y > size.height - 130)) camera.to(s[0] + CARD.wide / 2, s[1] + CARD.high / 2); }, [on, layer, !cam]);
-  const ink = useInkOnMap({ map, here, spots, layer, cam, size, box: camera.box, onTake: () => setLinking(false), picked: looked.on(on, layer) ? on : '' });
+  const ink = useInkOnMap({ first, map, here, spots, layer, cam, size, box: camera.box, onTake: () => setLinking(false), picked: looked.on(on, layer) ? on : '' });
   useMapHands({ map, here, spots, layer, picked: looked.on(on, layer) ? on : '', camera, onPick: (key) => onLies({ layer, on: key }), onOpen: ink.show });
   const q = find.trim().toLowerCase(), hits = (p: Piece): boolean => p.name.toLowerCase().includes(q) || looked.in(p.key).some(hits);
   const pick = looked.of.get(on);

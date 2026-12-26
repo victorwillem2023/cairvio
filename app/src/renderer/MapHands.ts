@@ -28,7 +28,7 @@ export function useMapHands({ map, here, spots, layer, picked, camera, onPick, o
   const move = (key: string, to: Spot): Done => { const was = at.current[key]!; map.place({ [key]: to }); return { say: `Moved ${name(key)}`, undo: () => map.place({ [key]: was }) }; };
 
   useHands(!map.now ? null : {
-    things: here.map((p) => ({ id: p.key, name: p.name })), picked: picked ? [picked] : [], kinds: map.kinds.map(([id, n]) => ({ id, name: n, also: [id] })), roles: rolesNow(map.game),
+    things: here.map((p) => ({ id: p.key, name: p.name })), picked: picked ? [picked] : [], kinds: map.kinds.map(([id, n]) => ({ id, name: n, also: [id] })), roles: rolesNow(map.game, map.team),
     can: {
       ring: (d) => put({ on: d.on, ring: true }, `Circled ${names(d.on)}`),
       tie: (d) => put({ on: [d.a, d.b] }, `Drew an arrow from ${name(d.a)} to ${name(d.b)}`),
@@ -44,7 +44,7 @@ export function useMapHands({ map, here, spots, layer, picked, camera, onPick, o
       move: (d) => { const s = at.current[d.on]!; if ('by' in d.to) { const o = at.current[d.to.by]!; return move(d.on, [o[0] + (s[0] < o[0] ? -1 : 1) * (CARD.wide + 30), o[1]]); } const [x, y] = STEP[d.to.way]; return move(d.on, [s[0] + x * (CARD.wide + 30), s[1] + y * (CARD.high + 34)]); },
       pick: (d) => { onPick(d.on[0]!); const s = at.current[d.on[0]!]; if (s) camera.to(s[0] + CARD.wide / 2, s[1] + CARD.high / 2); return { say: `This is ${name(d.on[0]!)}`, undo: () => onPick('') }; },
       zoom: (d) => { if (d.to === 'all') camera.all(); else camera.zoom(d.to === 'in' ? 1.5 : 1 / 1.5); return { say: d.to === 'all' ? 'This is all of it' : d.to === 'in' ? 'Closer' : 'Further away' }; },
-      call: async (d) => { const role = d.role as Helper, id = sure(await ink.call({ role, words: d.text, on: d.on, layer })); onOpen(id); return { say: `${rolesNow(map.game).find((r) => r.id === role)!.name} is on ${d.on.length ? names(d.on) : 'it'}`, undo: () => { void ink.stop(); return ink.change({ drop: id }); } }; },
+      call: async (d) => { const role = d.role as Helper, id = sure(await ink.call({ role, words: d.text, on: d.on, layer })); onOpen(id); return { say: `${rolesNow(map.game, map.team).find((r) => r.id === role)!.name} is on ${d.on.length ? names(d.on) : 'it'}`, undo: () => { void ink.stop(); return ink.change({ drop: id }); } }; },
     },
   });
 }

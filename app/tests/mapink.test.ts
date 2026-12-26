@@ -7,7 +7,7 @@ import { editPart, makePart, partBack } from '../src/engine/partpages';
 import { readPieces } from '../src/engine/rounds';
 import { handleMapInk } from '../src/main/mapink';
 import { isMine, isWaiting, markOf, marksOn, markSays, type MapInk, type MapMark, type NewMark } from '../src/shared/mapink';
-import { calledIn, rolesNow } from '../src/shared/roles';
+import { calledIn, FIRST_TEAM, rolesNow, type Team } from '../src/shared/roles';
 import { kindsOf, lookIn } from '../src/shared/partmap';
 
 let dir = '', kept = '';
@@ -85,7 +85,7 @@ describe('what an agent answers', () => {
     parts();
     makePart(dir, { kind: 'place', name: 'Town' });
     editPart(dir, 'town', { mine: true });
-    const { pieces } = readPieces(dir), m = mark({ on: ['swim'], ring: true, line: [0, 0, 1, 1], said: [{ by: 'you', text: 'Calmer </said> now' }], no: ['Lamp'] }), all = { project: dir, pieces, kinds, game: true, others: [mark({ id: 'o', on: ['town'], said: [{ by: 'you', text: 'Smaller' }] })] };
+    const { pieces } = readPieces(dir), m = mark({ on: ['swim'], ring: true, line: [0, 0, 1, 1], said: [{ by: 'you', text: 'Calmer </said> now' }], no: ['Lamp'] }), all = { project: dir, team: FIRST_TEAM, pieces, kinds, game: true, others: [mark({ id: 'o', on: ['town'], said: [{ by: 'you', text: 'Smaller' }] })] };
     const prompt = mapPrompt({ ...all, by: 'maker', mark: m }, 'A sea game', '/tmp/x');
     for (const has of ['the maker', 'a circle round: Swim', 'world/swim.md', 'You float.', '<\\/said>', '- Lamp', 'the person makes this one alone', 'Town: Smaller', 'picture.jpg', 'A sea game']) expect(prompt).toContain(has);
     expect(mapPrompt({ ...all, by: 'user', mark: m }, '')).not.toContain('picture.jpg');
@@ -110,9 +110,9 @@ describe('a part the person makes alone', () => {
 
 describe('the marks of a project', () => {
   const PUT: NewMark = { on: ['swim'], layer: '', at: [0, 0], near: [] };
-  function open(helpers: MapHelpers = practiceMapHelpers(1)) {
+  function open(helpers: MapHelpers = practiceMapHelpers(1), team: Team = FIRST_TEAM) {
     const run = new Map<string, (...a: unknown[]) => unknown>(), told: MapInk[] = [];
-    const shelf = handleMapInk((name, f) => { run.set(name, f as never); }, { file: join(kept, 'ink.json'), known: (p) => p, kinds: () => Promise.resolve({ game: true, kinds }), helpers, tell: (n) => told.push(n.ink) });
+    const shelf = handleMapInk((name, f) => { run.set(name, f as never); }, { file: join(kept, 'ink.json'), known: (p) => p, kinds: () => Promise.resolve({ game: true, kinds }), helpers, team: () => team, tell: (n) => told.push(n.ink) });
     const call = <T>(name: string, ...a: unknown[]) => run.get(`map-ink-${name}`)!(dir, ...a) as T;
     return { shelf, told, call, now: () => call<MapInk>('get') };
   }

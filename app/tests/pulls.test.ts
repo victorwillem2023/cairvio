@@ -239,6 +239,11 @@ describe('a merge request on GitLab', () => {
     expect(await state({ draft: true, detailed_merge_status: 'draft_status' })).toBe('draft');
     expect(await state({ state: 'merged' })).toBe('merged');
     expect(await state({ state: 'closed' })).toBe('closed');
+    expect(await state({ head_pipeline: null, detailed_merge_status: 'ci_must_pass' })).toBe('held');
+    expect(await state({ head_pipeline: null, detailed_merge_status: 'ci_still_running' })).toBe('busy');
+    const withCi = folder();
+    writeFileSync(join(withCi, '.gitlab-ci.yml'), 'test:\n  script: npm test\n');
+    expect((await readMerge(lab({ head_pipeline: null, detailed_merge_status: 'ci_still_running' }), withCi, at, false)).state).toBe('busy');
   });
   it('counts somebody else who saw the newest version', async () => {
     const by = (username: string, approved_at: string) => [{ user: { username }, approved_at }];

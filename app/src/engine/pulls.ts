@@ -91,8 +91,8 @@ export async function readPull(ask: Gh, project: string, url: string, approval: 
 const RAN: Record<string, string> = { success: 'SUCCESS', failed: 'FAILURE', canceled: 'CANCELLED', canceling: 'CANCELLED', skipped: 'SKIPPED' };
 /** Where a merge request stands, in the words of `pullFrom`. */
 const MERGES: Record<string, Pick<Seen, 'mergeable' | 'mergeStateStatus'>> = {
-  conflict: { mergeable: 'CONFLICTING' }, need_rebase: { mergeStateStatus: 'BEHIND' }, ...Object.fromEntries(['mergeable', 'not_approved', 'requested_changes', 'draft_status', 'ci_must_pass', 'ci_still_running'].map((s) => [s, {}])),
-  ...Object.fromEntries(['checking', 'unchecked', 'preparing', 'approvals_syncing'].map((s) => [s, { mergeable: 'UNKNOWN' }])),
+  conflict: { mergeable: 'CONFLICTING' }, need_rebase: { mergeStateStatus: 'BEHIND' }, ...Object.fromEntries(['mergeable', 'not_approved', 'requested_changes', 'draft_status'].map((s) => [s, {}])),
+  ...Object.fromEntries(['checking', 'unchecked', 'preparing', 'approvals_syncing', 'ci_still_running'].map((s) => [s, { mergeable: 'UNKNOWN' }])),
 };
 /** The same from GitLab, for a merge request. */
 export async function readMerge(ask: Gh, project: string, url: string, approval: boolean): Promise<Pull> {

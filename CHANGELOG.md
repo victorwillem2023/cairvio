@@ -2,6 +2,19 @@
 
 What changed in each version of the kit, newest first. Build on the latest tag (the README says which).
 
+- **6.11.0**: **Drawing on your ideas wall and project map, team and studio tools, starting in any engine plugin, sound programs, a safer Save button, and talking to Cairvio (try-out).**
+  1. *Draw on the wall and the map (`app/`)*: sketch circles, lines and notes straight onto the ideas board and the project part map, and talk to your team roles right on the map and in the Godot bar. Follow your project's history on the Journey page.
+  2. *Voice (try-out)*: talk to Cairvio from your computer or your phone, with local speech recognition. Nothing listens until you press Talk. Voice is marked as a try-out in 6.11 while the full voice flow is built for 6.12.
+  3. *Better idea reading and any engine plugin*: Cairvio reads your new-project idea more accurately before building, asks before adding Godot, and lets plugins start a project in other engines — starting with the free LÖVE plugin.
+  4. *Teams and studios*: GitLab merge requests (with pipeline checks and team approvals), shared team decisions and project rules, story line IDs with translations and voice-recording tracking, asset size and licence checks, Unity/Godot/Unreal game checks, and read-only Jira and Linear plugins.
+  5. *Music and sound programs*: Sound Lab with recorded instruments and AI listening, plus plugins for FL Studio, Synkopa, REAPER, FMOD and Wwise, and smoother syncing across computers.
+  6. *Safer Save button and first save*: pressing "Save it" only allows saving the exact work shown on screen (plus its normal doc and note updates), waits until the second reviewer finishes before showing "Save it" or "Needs you", gives clear first-save steps on a brand-new project, and keeps a yes in one project from counting in another.
+  **What may stop you after updating to 6.11.0 (and why):**
+  - **Games in Unity, Godot or Unreal**: `cairvio sync` now recognises a Unity, Godot or Unreal game automatically, and then needs `cairvio gate --ok-loosened` once in your own terminal.
+  - **Team projects using `assets` or story `#id:` tags**: the `assets` setting and `#id:` tags in a story need Cairvio 6.11.0 on every computer of the team.
+  - **Projects upgraded from an earlier version**: run `cairvio sync` (or `cairvio update --to 6.11.0`) once in each project after updating `cairvio`.
+  - **Pressing "Save it"**: a Save button yes only covers the exact work shown when you pressed it (and normal finish notes/docs). Changes made afterwards or commits in another project wait for a new yes in that project.
+  After updating: first update the `cairvio` command itself, with the Windows installer or `npm install --global <tarball>`. Then run `cairvio update --to 6.11.0` (or `cairvio sync`) in each project you want to upgrade.
 - **6.10.0**: **Your project as a map, the plan before anything is built, one design from the ideas board, and more to get a game ready for players.**
   1. *Your project is a map (`app/`)*: every part has a page of its own and a step of its own, and can be opened again at any time. A script ties the parts to your real code and shows which ones meet. Pick a few parts for the next version, and the rest steps back.
   2. *How it works* is a map of the real code, over every repo of the project, from the whole down to the lines.

@@ -63,11 +63,16 @@ test('summaryItems omits unanswered sections and returns no empty rows', () => {
   expect(rows[0]!.summary).toBe('Our house');
   expect(rows[1]!.summary).toBe('Shared storage · House code');
 
-  // Unanswered big choices or busy weighing never create an empty Big choices row
+  // Unanswered big choices or busy weighing never create an empty Big choices row (even after a failed reweigh)
   const weighing = base({ answers: ALL, weighed: { busy: true, big: [], small: [] } });
   expect(summaryItems(weighing).map((r) => r.id)).toEqual(['answers', 'fits']);
   const openBig = base({ answers: ALL, weighed: { big: [bigChoice()], small: [] } });
   expect(summaryItems(openBig).map((r) => r.id)).toEqual(['answers', 'fits']);
+  const openBigFailed = base({ answers: ALL, weighed: { big: [bigChoice()], small: [], failed: true } });
+  expect(summaryItems(openBigFailed).map((r) => r.id)).toEqual(['answers', 'fits']);
+  // Only when there are no big choices at all does failed: true summarize as "Skipped for now"
+  const skippedBig = base({ answers: ALL, weighed: { big: [], small: [], failed: true } });
+  expect(summaryItems(skippedBig).find((r) => r.id === 'choices')).toMatchObject({ label: 'Big choices', summary: 'Skipped for now', defaultOpen: false });
 });
 
 test('summaryItems groups all six setup sections with calm defaults and concise 1-line summaries', () => {

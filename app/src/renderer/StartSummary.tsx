@@ -11,7 +11,6 @@ import { BriefLines } from './Brief';
 import { BigGiven } from './Choices';
 import { GivenAnswers } from './GivenAnswers';
 import { Icon, type IconName } from './Icon';
-import './start-summary.css';
 
 const AT: Record<Place, [x: number, y: number]> = { screens: [10, 34], rules: [262, 34], data: [514, 34], copy: [262, 146], people: [514, 146] };
 const [WIDE, TALL] = [196, 58];
@@ -95,8 +94,10 @@ function choicesSummary(s: Start): string {
   if (!w) return '';
   const given = w.big.filter((b) => b.picked !== undefined);
   if (given.length) return given.map((b) => choseOf(b)).join(' · ');
-  if (w.failed) return 'Skipped for now';
-  if (!w.big.length) return w.small.length ? `None to choose · ${w.small.length === 1 ? '1 small choice' : `${w.small.length} small choices`}` : 'None needed';
+  if (!w.big.length) {
+    if (w.failed) return 'Skipped for now';
+    return w.small.length ? `None to choose · ${w.small.length === 1 ? '1 small choice' : `${w.small.length} small choices`}` : 'None needed';
+  }
   if (w.small.length) return w.small.length === 1 ? '1 small choice made' : `${w.small.length} small choices made`;
   return choicesChanged(s).length ? 'Open again' : '';
 }

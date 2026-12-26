@@ -36,18 +36,32 @@ export const SKILLS: Skill[] = [
   { name: 'setup', about: 'A tour of Cairvio in this project' },
 ];
 
+/** One rare Cairvio job offered in Search. `needsOrchestrator`: only shown when the project uses that orchestrator. */
+export interface Errand {
+  about: string;
+  text: string;
+  needsOrchestrator?: string;
+}
 /** What Cairvio can do that hardly ever comes up, so it has no button of its own: only Search finds it. Nothing changes before the person's yes. */
-const errand = (about: string, what: string, first = 'Tell me in plain words what will change, and wait for my yes before you change anything.') => ({ about, text: `${what} ${first}` });
-export const ERRANDS = [
+const errand = (about: string, what: string, first = 'Tell me in plain words what will change, and wait for my yes before you change anything.', needsOrchestrator?: string): Errand => ({
+  about, text: `${what} ${first}`, ...(needsOrchestrator ? { needsOrchestrator } : {}),
+});
+export const ERRANDS: Errand[] = [
   errand('Make a new version of the app', 'Make a new version of this project with `cairvio release`.'),
   errand('Tell my users what is new', 'Write what is new for the people who use my app with `cairvio changelog`.', 'Show me the text first, and wait for my yes before you put it anywhere.'),
   errand('Prove that a backup can be put back', 'Put a backup back in a place of its own with `cairvio drill`, to prove that it works. Never touch the real data.'),
   errand('Try it with many visitors at once', 'Find out how many visitors at once my app can take with `cairvio load`. Never do that to the app people use now.'),
-  errand('Let something run by itself on set days', 'Look with me at the jobs that run by themselves with `cairvio schedule`, and ask me what should run and when.'),
+  errand('Let something run by itself on set days', 'Look with me at the jobs that run by themselves with `cairvio schedule`, and ask me what should run and when.', undefined, 'orca'),
   errand('Move this project to a newer Cairvio', 'Move this project to a newer version of Cairvio with `cairvio update`.'),
   errand('Bring back files from a Cairvio backup', 'Bring back what Cairvio replaced from its backup with `cairvio restore`.'),
   errand('Take Cairvio out of this project', 'Take Cairvio out of this project with `cairvio eject`.'),
 ];
+
+/** The rare jobs Search offers for a project, leaving out any that need an orchestrator the project doesn't use. */
+export function errandsFor(project?: { orchestrator?: string }): Errand[] {
+  const orch = project?.orchestrator?.toLowerCase();
+  return ERRANDS.filter((e) => !e.needsOrchestrator || orch === e.needsOrchestrator.toLowerCase());
+}
 
 const cut = (s: string) => (s.length > 60 ? `${s.slice(0, 59)}…` : s);
 /** What starts a skill: the words for the agent, and what the session is called in the list. */

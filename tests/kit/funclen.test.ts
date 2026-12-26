@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { deepFunctions, functionsIn, longFunctions } from '../../payload/workflow/tools/lib/funclen.mjs';
 import { analyzeFile } from '../../payload/workflow/tools/lib/gatecache.mjs';
+import { badCsharpNames } from '../../payload/workflow/tools/lib/naming.mjs';
 
 const body = (n: number) => Array.from({ length: n }, (_, i) => `  const v${i} = { a: ${i} };`).join('\n');
 const files = (o: Record<string, string>) => new Map(Object.entries(o));
@@ -50,5 +51,27 @@ describe('function length', () => {
 `;
     assert.equal(analyzeFile('Assets/Grid.cs', cs).funcs.find((f) => f.name === 'Scan')?.depth, 5);
     assert.equal(deepFunctions(files({ 'Assets/Grid.cs': cs }), 4)['Assets/Grid.cs:Scan'], 5);
+  });
+  it('C# block comments and casts before lambdas are not matched as methods, while tuple returns still are', () => {
+    const cs = `public class Player
+{
+    /*
+       calls update() before rendering the frame
+    */
+    public void Render()
+    {
+        (Target) dispatch(() =>
+        {
+            Draw();
+        });
+    }
+    public (int, string) GetPair()
+    {
+        return (1, "a");
+    }
+}
+`;
+    assert.deepEqual(functionsIn('Assets/Player.cs', cs).map((f) => f.name), ['Render', 'GetPair']);
+    assert.deepEqual(badCsharpNames('Assets/Player.cs', cs), []);
   });
 });

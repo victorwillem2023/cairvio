@@ -12,20 +12,22 @@ const STARTS = [
 // C#: attributes, words like public, a type (which can hold <>, [] and a tuple's brackets), the name, then (. A constructor has no type,
 // so it needs at least one of the words. The body may start lines further down, and `=> x;` has none
 const CS_WORDS = '(?:public|private|protected|internal|static|async|override|virtual|sealed|abstract|new|extern|unsafe|partial|readonly)\\s+';
-const CS_TYPE = '(?!(?:return|await|throw|new|else|using|yield|var|case|goto|in|out|is|as|when|where|delegate|class|struct|interface|record|enum|namespace)\\b)(?:\\([^()=]*\\)|\\w[\\w.:]*(?:<[^=;{}]*>)?)[?*]?(?:\\[[,\\s]*\\]\\??)*\\s+';
+const CS_TYPE = '(?!(?:return|await|throw|new|else|using|yield|var|case|goto|in|out|is|as|when|where|delegate|class|struct|interface|record|enum|namespace)\\b)(?:\\([^()=]*,[^()=]*\\)|\\w[\\w.:]*(?:<[^=;{}]*>)?)[?*]?(?:\\[[,\\s]*\\]\\??)*\\s+';
 const CSHARP = new RegExp(`^\\s*(?:\\[[^\\]]*\\]\\s*)*(?:(?:${CS_WORDS})*${CS_TYPE}(?:[\\w.]+(?:<[^()=;]*>)?\\.)?|(?:${CS_WORDS})+)(\\w+)\\s*(?:<[^()=;]*>)?\\s*\\((?!.*\\)\\s*;\\s*$)`);
 const startsIn = (file) => (file.endsWith('.cs') ? [CSHARP] : STARTS);
 const NOT = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'function', 'else', 'do', 'try', 'match', 'loop', 'constructor', 'foreach', 'lock', 'using', 'fixed', 'base', 'this', 'nameof', 'typeof', 'sizeof']);
 // what is inside quotes or after // does not count as a brace
 const bare = (line) => line.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '').replace(/\/\/.*$/, '');
+/** Blank out block comments while keeping line numbers intact, ignoring comment markers inside strings or // comments. */
+const noBlockComments = (text) => text.replace(/("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|\/\/[^\n]*)|\/\*[\s\S]*?\*\//g, (m, keep) => keep ?? m.replace(/[^\n]/g, ' '));
 
 /** The line a function that starts on line `i` ends on, or -1 when it has no body in braces (a declaration, a one-line arrow). */
-function endOf(lines, i) {
+function endOf(lines, i, inParens = false) {
   let depth = 0, parens = 0, opened = false;
   for (let j = i; j < lines.length && j < i + 2000; j++) {
     for (const ch of bare(lines[j])) {
-      if (ch === '{') { depth++; opened = true; }
-      else if (ch === '}') depth--;
+      if (ch === '{') { if (opened || inParens || parens <= 0) { depth++; opened = true; } }
+      else if (ch === '}') { if (opened) depth--; }
       else if (ch === '(') parens++;
       else if (ch === ')') parens--;
       // a statement ends before any body opened: a declaration or a one-line arrow
@@ -57,11 +59,11 @@ export function functionsIn(file, text) {
     }
     return out;
   }
-  const starts = startsIn(file);
-  for (let i = 0; i < lines.length; i++) {
-    const name = starts.map((re) => re.exec(lines[i])?.[1]).find(Boolean);
+  const starts = startsIn(file), clean = noBlockComments(text).split('\n');
+  for (let i = 0; i < clean.length; i++) {
+    const name = starts.map((re) => re.exec(clean[i])?.[1]).find(Boolean);
     if (!name || NOT.has(name)) continue;
-    const end = endOf(lines, i);
+    const end = endOf(clean, i);
     if (end >= 0) out.push({ name, from: i, to: end });
   }
   return out;
@@ -144,7 +146,7 @@ export function copiedTests(files, minLines = 6) {
     for (let i = 0; i < lines.length; i++) {
       const m = /^\s*(?:it|test)(?:\.\w+)?\(\s*(["'`])(.*?)\1/.exec(lines[i]);
       if (!m) continue;
-      const end = endOf(lines, i);
+      const end = endOf(lines, i, true);
       if (end < 0 || end - i + 1 < minLines) continue;
       const body = lines.slice(i + 1, end).join('\n').replace(/(["'`])(?:\\.|(?!\1).)*\1/g, 'S').replace(/\b\d[\d_.]*\b/g, 'N').replace(/\s+/g, ' ').trim();
       if (!byBody.has(body)) byBody.set(body, []);

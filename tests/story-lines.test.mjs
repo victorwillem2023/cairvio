@@ -65,6 +65,11 @@ test('names each line once, in the place where Ink reads it, and changes nothing
   run('give');
   assert.equal(idOf('Rich!'), id);
   assert.ok(idOf('Richer!') && idOf('Richer!') !== id);
+  // also when the duplicate id ends with a hyphen
+  put('story/story.ink', '-> a\n=== a ===\nFirst. #id:intro-\nSecond. #id:intro-\n-> END\n');
+  run('give');
+  assert.equal(idOf('First.'), 'intro-');
+  assert.ok(idOf('Second.') && idOf('Second.') !== 'intro-');
 });
 
 test('non-ASCII scene names keep a single #id across repeated give runs', (t) => {

@@ -101,7 +101,7 @@ export function linesOf(game, mark = false, lost = () => '') {
         const old = id, had = lost(scene, plain(it.text));
         if (had && !used.has(had) && !inkFiles.some(([, t]) => t.includes(`id:${had}`))) id = had;
         else do id = `${scene || 'start'}_${Array.from({ length: 4 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[randomInt(31)]).join('')}`; while (used.has(id) || inkFiles.some(([, t]) => t.includes(id)));
-        row = old ? row.replace(new RegExp(`(#\\s*id:\\s*)${old}\\b`, 'i'), `$1${id}`) : `${row.slice(0, it.at)} #id:${id}${row.slice(it.at)}`;
+        row = old ? row.replace(new RegExp(`(#\\s*id:\\s*)${old.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_-])`, 'iu'), `$1${id}`) : `${row.slice(0, it.at)} #id:${id}${row.slice(it.at)}`;
         rows[i] = row + (raw.endsWith('\r') ? '\r' : '');
       }
       // two lines with one name: the second has none of its own yet

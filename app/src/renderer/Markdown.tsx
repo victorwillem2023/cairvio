@@ -1,30 +1,43 @@
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
 import { useMemo, useState, type MouseEvent } from 'react';
-import { faceOf, type LinkFace } from '../shared/links';
+import { faceOf, isSafeHref, LOCAL, type LinkFace, type LinkKind } from '../shared/links';
 import { iconHtml, type IconName } from './Icon';
 import { PeekCard, useHover, type Leaf } from './Peek';
 
-/** The app that was just built, on this computer. A click on it opens the app beside the timeline. */
-export const LOCAL = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?:[:/]|$)/;
+export { LOCAL };
 
 /** What an agent writes can hold anything, so only plain formatting gets through. */
-const clean = (pages: boolean) => ({
+export const clean = (pages: boolean) => ({
   ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'del', 'code', 'pre', 'ul', 'ol', 'li', 'a', 'blockquote', 'h1', 'h2', 'h3', 'h4', 'hr', 'table', 'thead', 'tbody', 'tr', 'th', 'td'],
   ALLOWED_ATTR: ['href'],
   // a page of the docs also links to its neighbours
-  ALLOWED_URI_REGEXP: new RegExp(`^https://|${LOCAL.source}${pages ? '|^[^:]*$' : ''}`),
+  ALLOWED_URI_REGEXP: new RegExp(`^https://[^/?#@]+(?:[/?#]|$)|${LOCAL.source}${pages ? '|^(?![/\\\\]{2})[^:]*$' : ''}`),
 });
 
-const ICONS: Record<LinkFace['kind'], IconName> = { app: 'app', work: 'fork', page: 'docs', web: 'web' };
+/** Icon shown inside each inline link pill. */
+export const ICONS: Record<LinkKind, IconName> = {
+  pr: 'pull',
+  issue: 'issue',
+  discussion: 'talk',
+  commit: 'commit',
+  release: 'tag',
+  checks: 'checks',
+  diff: 'diff',
+  file: 'code',
+  repo: 'fork',
+  app: 'app',
+  page: 'docs',
+  web: 'web',
+};
 
 /** Every link becomes a bubble with a picture and a name, never a bare address. */
-function bubbles(html: string): string {
+function bubbles(html: string, pages: boolean): string {
   const t = document.createElement('template');
   t.innerHTML = html;
   for (const a of t.content.querySelectorAll('a')) {
     const href = a.getAttribute('href');
-    if (!href) { a.replaceWith(...a.childNodes); continue; }
+    if (!href || (!href.startsWith('#') && !isSafeHref(href, pages))) { a.replaceWith(...a.childNodes); continue; }
     if (href.startsWith('#')) continue;
     const face = faceOf(href, a.textContent ?? '');
     a.className = face.kind;
@@ -35,7 +48,8 @@ function bubbles(html: string): string {
 }
 
 export function Markdown({ text, onPage, onPeek }: { text: string; onPage?: (link: string) => void; onPeek?: (link: string) => Promise<Leaf | null> }) {
-  const html = useMemo(() => bubbles(DOMPurify.sanitize(marked.parse(text, { async: false, breaks: !onPage }), clean(Boolean(onPage)))), [text, Boolean(onPage)]);
+  const pages = Boolean(onPage);
+  const html = useMemo(() => bubbles(DOMPurify.sanitize(marked.parse(text, { async: false, breaks: !pages }), clean(pages)), pages), [text, pages]);
   const [at, setAt] = useState<{ link: string; face: LinkFace; box: DOMRect } | null>(null);
   const hover = useHover((a) => {
     const link = a?.getAttribute('href') ?? '';

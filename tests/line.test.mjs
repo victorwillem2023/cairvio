@@ -104,3 +104,18 @@ test('a teammate opens a line that is online', t => {
   const at = join(temp, 'kim-release-1.0');
   assert.deepEqual([readFileSync(join(at, 'src/jump.txt'), 'utf8'), git(at, 'branch', '--show-current'), git(at, 'rev-parse', '--abbrev-ref', '@{u}'), git(at, 'status', '--porcelain')], ['high\n', 'release-1.0', 'origin/release-1.0', '']);
 });
+
+test('a new release line in a pull-request project with a push guard can be published once, then refuses direct pushes', t => {
+  const { top, line } = game(t);
+  const cfg = JSON.parse(readFileSync(join(top, 'cairvio.json'), 'utf8'));
+  writeFileSync(join(top, 'cairvio.json'), `${JSON.stringify({ ...cfg, profile: 'team', session: { flow: 'pr' } }, null, 2)}\n`);
+  git(top, 'add', 'cairvio.json'); git(top, 'commit', '-qm', 'pr flow'); git(top, 'push', '-q', 'origin', 'main');
+  ok(cairvio(top, 'protect', '--local'));
+  ok(cairvio(top, 'line', '--new', '1.0', '--from', 'HEAD'));
+  const first = spawnSync('git', ['push', '-u', 'origin', 'release-1.0'], { cwd: line, encoding: 'utf8', windowsHide: true });
+  assert.equal(first.status, 0, first.stdout + first.stderr);
+  save(line, 'src/jump.txt', 'higher\n', 'Direct edit');
+  const second = spawnSync('git', ['push', 'origin', 'release-1.0'], { cwd: line, encoding: 'utf8', windowsHide: true });
+  assert.notEqual(second.status, 0);
+  assert.match(second.stdout + second.stderr, /works with pull requests/);
+});

@@ -610,7 +610,7 @@ describe('a plan without a card', () => {
   };
   it('waits for nobody anymore once the work started, and never claims a yes the person didn’t give', () => {
     const t = says(empty(), PLAN);
-    expect(plan(starts(youSaid(t, 'yes, but only on the list')))).toMatchObject({ state: 'approved' });
+    expect(plan(starts(youSaid(t, 'yes, but only on the list')))).toMatchObject({ state: 'older' });
     expect(plan(starts(t))).toMatchObject({ state: 'older' });
   });
   it('is no plan the person refused, or only asked about', () => {

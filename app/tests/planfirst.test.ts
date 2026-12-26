@@ -100,7 +100,7 @@ describe('seeing the plan first', () => {
     const asked = [me(withPlanFirst('Add a map')), it_(plan)];
     expect(states(go(...asked))).toEqual(['approved', 'open']);
     expect(states(go(...asked, me('yes')))).toEqual(['approved', 'approved']);
-    expect(states(go(...asked, me('Yes, but keep it small'), edit))).toEqual(['approved', 'approved']);
+    expect(states(go(...asked, me('Yes, but keep it small'), edit))).toEqual(['approved', 'older']);
     expect(states(go(...asked, me('No, leave it'), edit))).toEqual(['approved', 'older']);
     expect(go(...asked, me('yes')).wantsPlan).toBe(false);
   });

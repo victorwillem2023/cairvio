@@ -22,6 +22,7 @@ test('the parts are a small choice Cairvio made itself, and stand in the project
   const files = areaFiles(s);
   expect(Object.keys(files)).toEqual(['.cairvio/arch-modules.json', 'src/core/orders/CLAUDE.md', 'src/core/stock/CLAUDE.md', 'src/core/bills/CLAUDE.md']);
   expect(files['src/core/orders/CLAUDE.md']).toContain('May use: stock');
+  expect(files['src/core/orders/CLAUDE.md']).toContain('`cairvio arch --propose`');
   expect(architecturePage(s)).toContain('| Orders | src/core/orders | what Orders decides | Stock |');
   expect(piecesOf(s).find((p) => p.id === 'rules')).toMatchObject({ name: '3 parts', does: 'Orders, Stock, Bills' });
   // in Godot scenes and scripts stand together, in names Godot uses itself
@@ -39,6 +40,8 @@ test('more than one thing can come first, and the rest is kept as an idea', () =
   expect(page).toContain('## What comes first\n- Take an order\n- Count the stock\n- Something of my own\n');
   expect(page).toContain('## Ideas for later\n- Send a bill\n');
   expect(page).not.toContain('smallest');
-  expect(plainCards(s).map((c) => c.title)).toEqual(['Take an order', 'Count the stock', 'Something of my own']);
+  expect(plainCards(s).map((c) => c.title)).toEqual(['Take an order', 'Count the stock', 'Something of my own', 'Keep a copy of what is in it']);
+  // what the answers ask for stays, however much comes first
+  expect(plainCards({ ...s, answers: { ...s.answers, offline: 'yes' } }).map((c) => c.title)).toContain('Use it without internet');
   expect(piecesOf(s).find((p) => p.id === 'rules')?.name).toBe('2 parts');
 });

@@ -235,7 +235,11 @@ async function callModel(s: AiSettings, q: Ask<z.ZodType>, model: string, canary
         if (!signal.aborted) continue;
       }
       const err = new AiRefused(timeout || signal.aborted ? 'timeout' : 'failed', 'This did not work just now. Try again in a moment.');
-      done(err.reason, { error: (e as Error)?.name, attempts: attempt + 1, ...(billedIn || billedOut ? { inputTokens: billedIn, outputTokens: billedOut } : {}) });
+      done(err.reason, {
+        error: (e as Error)?.name,
+        attempts: attempt + 1,
+        ...(billedIn || billedOut ? { inputTokens: billedIn, outputTokens: billedOut } : {}),
+      });
       throw Object.assign(err, { billedIn, billedOut });
     }
   }
@@ -360,9 +364,7 @@ export function anthropicProvider(client = new Anthropic({ maxRetries: 0 })): Pr
         data = null;
       }
     }
-    const schemaFailed =
-      (r.stop_reason as string) === 'schema_enforcement_failed' ||
-      (!refused && data === null);
+    const schemaFailed = (r.stop_reason as string) === 'schema_enforcement_failed' || (!refused && data === null);
     return {
       data,
       text,

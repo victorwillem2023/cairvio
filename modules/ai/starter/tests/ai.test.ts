@@ -208,14 +208,17 @@ describe('the hard stop, retries and the rate limit', () => {
   });
   it('uses messages.create with real Anthropic SDK and bills every attempt on partial text, wrong fields, empty answer, max_tokens and schema_enforcement_failed', async () => {
     const sdkResponse = (body: Record<string, unknown>) =>
-      new Response(JSON.stringify({
-        id: 'msg_test',
-        type: 'message',
-        role: 'assistant',
-        model: 'test-model',
-        stop_sequence: null,
-        ...body,
-      }), { status: 200, headers: { 'content-type': 'application/json' } });
+      new Response(
+        JSON.stringify({
+          id: 'msg_test',
+          type: 'message',
+          role: 'assistant',
+          model: 'test-model',
+          stop_sequence: null,
+          ...body,
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
 
     const clientWith = (replies: Array<Record<string, unknown>>) => {
       let idx = 0;

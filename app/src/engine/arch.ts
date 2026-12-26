@@ -62,7 +62,8 @@ export function approveProposal(project: string, n: number, shown?: unknown): 'a
   }
   for (const x of (staleNotes as (m: unknown, r: (f: string) => string | null) => { folder: string; file: string; module: unknown }[])(p.map, read)) {
     mkdirSync(join(project, x.folder), { recursive: true });
-    writeFileSync(join(project, x.file), (withModuleNote as (cur: string | null, mod: unknown, m: unknown, folder: string) => string)(read(x.file), x.module, p.map, x.folder));
+    const note = (withModuleNote as (cur: string | null, mod: unknown, m: unknown, folder: string) => string)(read(x.file), x.module, p.map, x.folder);
+    writeFileSync(join(project, x.file), standalone ? note.replaceAll('`npm run arch -- ', '`cairvio arch ') : note);
   }
   if (looser.length) {
     const okRel = standalone ? '.cairvio/loosened-ok.json' : (OK_FILE as string);

@@ -46,26 +46,35 @@ function movedFrom(base, tree) {
   return out;
 }
 
+/** Whether the checks read a file as the project's code: in its `roots`. A Godot script counts wherever it stands, since a game's folders come and go. */
+export const inProject = (f, roots, engine) => roots.some((r) => f.startsWith(`${r}/`)) || (engine === 'Godot' && f.endsWith('.gd'));
+
 /**
  * The code before this change: `files` under the names they have now, `renamed` the ones that got another name (a move to another
- * folder is none). No `files` while the project is still in its first version. `texts`: the
+ * folder is none), `paths` every file's name, also outside the code. No `files` while the project is still in its first version. `texts`: the
  * stylesheets and pages the size check reads beside the code.
  */
-export function codeBefore({ base, tree, roots, skip, isCode, isTest, texts: read, from = HELD_FROM }) {
-  const blobs = blobsAt(base, (f) => roots.some((r) => f.startsWith(`${r}/`)) && !skip(f) && (isCode(f) || read.has(f)));
-  if ([...blobs.keys()].filter((f) => isCode(f) && !isTest(f)).length < from) return {};
+export function codeBefore({ base, tree, roots, engine, skip, isCode, isTest, texts: read, from = HELD_FROM }) {
   const now = new Map([...movedFrom(base, tree)].map(([to, from]) => [from, to]));
+  const all = blobsAt(base, (f) => !skip(f)), paths = [...all.keys()].map((f) => now.get(f) ?? f);
+  const blobs = new Map([...all].filter(([f]) => inProject(f, roots, engine) && (isCode(f) || read.has(now.get(f) ?? f))));
+  if ([...blobs.keys()].filter((f) => isCode(f) && !isTest(f)).length < from) return {};
   const texts = textsOf(blobs.values());
   const last = (f) => f.split('/').pop();
-  return { files: new Map([...blobs].map(([f, id]) => [now.get(f) ?? f, texts.get(id)])), renamed: new Set([...now].filter(([a, b]) => last(a) !== last(b)).map(([, b]) => b)) };
+  return { paths, files: new Map([...blobs].map(([f, id]) => [now.get(f) ?? f, texts.get(id)])), renamed: new Set([...now].filter(([a, b]) => last(a) !== last(b)).map(([, b]) => b)) };
 }
 
 const nameOf = (key) => key.slice(key.lastIndexOf(':') + 1).replace(/#\d+$/, '');
-/** The numbers a function may have: what it had, and for one moved to another file what the one of its name had. */
+/** The numbers a function may have: what it had, and for one moved to another file what the one of its name had that is gone from its old place. */
 function allowedFor(now, before, grow) {
-  const byName = new Map();
-  for (const [key, n] of Object.entries(before)) byName.set(nameOf(key), Math.max(byName.get(nameOf(key)) ?? 0, n));
-  return Object.fromEntries(Object.entries(now).flatMap(([key, n]) => (key in before ? [[key, grow ? Math.max(n, before[key]) : before[key]]] : (byName.get(nameOf(key)) ?? 0) >= n ? [[key, n]] : [])));
+  const gone = Object.entries(before).filter(([key]) => !(key in now)).sort((a, b) => a[1] - b[1]);
+  return Object.fromEntries(Object.entries(now).flatMap(([key, n]) => {
+    if (key in before) return [[key, grow ? Math.max(n, before[key]) : before[key]]];
+    const i = gone.findIndex(([was, most]) => nameOf(was) === nameOf(key) && most >= n);
+    if (i < 0) return [];
+    gone.splice(i, 1); // one that is gone makes room for one
+    return [[key, n]];
+  }));
 }
 /** The groups (circles, copies) that are, or are part of, one from before. */
 const partOf = (now, before, split) => now.filter((line) => before.some((group) => split(line).every((x) => group.includes(x))));
@@ -74,7 +83,7 @@ const partOf = (now, before, split) => now.filter((line) => before.some((group) 
  * The baseline in which everything from before this change may stay, for one check: what then still fails is this change's own.
  * `grow`: a big thing from before may grow too, where the check only advises. `found`: what the check finds now; `before`: codeBefore's answer.
  */
-export function heldBaseline(name, { baseline, before: { files, renamed }, found, config, matches, count, limit, aliases, isCode, grow }) {
+export function heldBaseline(name, { baseline, before: { files, paths, renamed }, found, config, matches, count, limit, aliases, isCode, grow }) {
   const only = (globs) => new Map([...files].filter(([f]) => matches(f, globs ?? [])));
   const more = (key, extra) => ({ ...baseline, [key]: Array.isArray(extra) ? [...(baseline[key] ?? []), ...extra] : { ...baseline[key], ...extra } });
   const { include, maxLines, maxDepth } = config.functions ?? {};
@@ -83,7 +92,7 @@ export function heldBaseline(name, { baseline, before: { files, renamed }, found
     case 'functions': return more('functions', allowedFor(found, longFunctions(only(include), maxLines), grow));
     case 'nesting': return more('depths', allowedFor(found, deepFunctions(only(include), maxDepth), grow));
     case 'naming': {
-      const was = new Set(namingProblems(config.naming, [...files.keys()], files, matches).map((n) => n.key));
+      const was = new Set(namingProblems(config.naming, paths, files, matches).map((n) => n.key));
       const placed = (key) => /^(?:file|export)\|/.test(key);
       return more('naming', found.map((n) => n.key).filter((key) => !placed(key) || (was.has(key) && !(key.startsWith('file|') && renamed.has(key.slice(5))))));
     }
@@ -104,12 +113,12 @@ export function heldBaseline(name, { baseline, before: { files, renamed }, found
  * `unrecorded`: what to say when no baseline holds the code from before yet. Then a check that stops lets that code be as well,
  * so a project that comes in with years of code is not stopped by it at its first check.
  */
-export function holder({ found, unrecorded, config, base, tree, advised, level, matches, isCode, isTest, texts, limit, aliases }) {
+export function holder({ found, unrecorded, engine, config, base, tree, advised, level, matches, isCode, isTest, texts, limit, aliases }) {
   const before = {}; // read once each, and only when one of these checks has something to say
   return (name, check, baseline, put) => {
     const old = unrecorded && level(name) === 'fail';
     if (!found[name] || !(old || advised(name))) return null;
-    const was = before[old] ??= codeBefore({ base, tree: tree(), roots: config.roots, skip: (f) => matches(f, config.skipFiles), isCode, isTest, texts, ...(old ? { from: 1 } : {}) });
+    const was = before[old] ??= codeBefore({ base, tree: tree(), roots: config.roots, engine, skip: (f) => matches(f, config.skipFiles), isCode, isTest, texts, ...(old ? { from: 1 } : {}) });
     if (!was.files) return null;
     put(heldBaseline(name, { baseline, before: was, found: found[name], config, matches, count: byKind(measureOf(baseline), isCode), limit, aliases, isCode, grow: !old }));
     try {

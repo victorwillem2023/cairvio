@@ -113,3 +113,62 @@ test('a game that comes in with old code is not stopped by it, and new code is',
   assert.equal(recorded.status, 0, recorded.out);
   assert.doesNotMatch(recorded.out, /not recorded yet/);
 });
+
+const lines = (n, line) => Array.from({ length: n }, (_, i) => line(i)).join('\n');
+const GODOT = { 'project.godot': '[application]\nrun/main_scene="res://main.tscn"\n', 'main.tscn': '[gd_scene]\n' };
+const parts = (folder) => Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`${folder}/part_${i}.gd`, 'extends Node\n']));
+const gdLong = (name) => `extends Node\n\n\nfunc ${name}() -> void:\n${lines(70, (i) => `\tprint(${i})`)}\n`;
+
+test('a Godot script counts wherever it stands: beside project.godot, and in a folder made later', t => {
+  const { put, gate } = project(t, 'godot', { ...GODOT, ...parts('player'), 'Player.gd': 'extends Node\n' });
+  put({ 'player/tiny.gd': 'extends Node\n' });
+  const fine = gate();
+  assert.equal(fine.status, 0, fine.out);
+  assert.doesNotMatch(fine.out, /This change adds it/, 'an old name beside project.godot is not new');
+  put({ 'enemies/boss.gd': gdLong('attack') });
+  assert.match(gate().out, /^FAIL functions[^]*enemies\/boss\.gd:attack is 71 lines/m);
+  put({ 'enemies/boss.gd': 'extends Node\n', 'second.gd': gdLong('attack') });
+  assert.match(gate().out, /^FAIL functions[^]*second\.gd:attack is 71 lines/m);
+});
+
+test('an old long function makes no room for a new one of the same name, only for itself when it moves', t => {
+  const { put, git, gate, root } = project(t, 'godot', { ...GODOT, ...parts('player'), 'player/old.gd': gdLong('_process') });
+  put({ 'player/fresh.gd': gdLong('_process') });
+  const { out } = gate();
+  assert.match(out, /^FAIL functions[^]*player\/fresh\.gd:_process is 71 lines/m);
+  assert.doesNotMatch(out, /player\/old\.gd:_process is/);
+  rmSync(join(root, 'player/fresh.gd'));
+  put({ 'player/old.gd': 'extends Node\n\nvar speed := 4\n', 'player/part_1.gd': gdLong('_process') });
+  assert.match(gate().out, /^adv  functions/m, 'it moved to another file');
+  git('checkout', '-q', '.');
+});
+
+test('a stylesheet from before may move', t => {
+  const { git, run, gate, root } = project(t, 'typescript', few(12, { 'src/style.css': `${lines(900, (i) => `.a${i} { color: red; }`)}\n` }));
+  const size = JSON.parse(readFileSync(join(root, 'cairvio.json'), 'utf8')).project?.size ?? {};
+  const set = run('config', 'set', 'project.size', JSON.stringify({ maxLines: 400, ...size, include: ['src/**/*.ts', 'src/**/*.css'] }));
+  assert.equal(set.status, 0, set.stdout + set.stderr);
+  git('commit', '-qam', 'styles too'); git('branch', '-f', 'main'); mkdirSync(join(root, 'src/look'));
+  git('mv', 'src/style.css', 'src/look/style.css');
+  assert.match(gate().out, /^adv  size/m);
+});
+
+test('a game recorded before its scripts could be read is recorded without a reason, once', t => {
+  const { put, git, run, root } = project(t, 'godot', { ...GODOT, 'player/BigOld.gd': gdLong('old_one') });
+  git('checkout', '-q', 'main');
+  assert.equal(run('gate', '--update-baseline').status, 0);
+  const file = join(root, '.cairvio/baseline.json'), { reads, functions, naming, ...older } = JSON.parse(readFileSync(file, 'utf8'));
+  assert.ok(reads && Object.keys(functions).length && naming.length && 'cycles' in older);
+  writeFileSync(file, JSON.stringify({ ...older, functions: {}, naming: [] })); git('add', '-A'); git('commit', '-qm', 'older');
+  const again = run('gate', '--update-baseline');
+  assert.equal(again.status, 0, again.stdout + again.stderr);
+  git('commit', '-qam', 'recorded');
+  put({ 'player/more.gd': gdLong('more') });
+  assert.equal(run('gate', '--update-baseline').status, 1, 'after that growing needs a reason');
+});
+
+test('the style check of a new app reads its code, and not the files Cairvio writes', () => {
+  const { includes } = JSON.parse(readFileSync(join(import.meta.dirname, '../templates/checks/biome.json'), 'utf8')).files;
+  assert.deepEqual(includes.filter((x) => !x.startsWith('!')), ['src/**', 'tests/**', 'scripts/**']);
+  assert.ok(includes.includes('!**/*.md'), 'the notes in a part\'s folder are written by Cairvio');
+});

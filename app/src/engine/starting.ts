@@ -115,8 +115,8 @@ export function plainCards(s: Start): FirstCard[] {
     { title: first, what: 'The first screen works with what you put in it.', size: 'Medium' as const },
     ...others.map((title) => ({ title, what: 'You can try this one too.', size: 'Medium' as const })),
     ...(!keeps ? [] : [answerOf(s, 'who') === 'me' ? { title: 'Keep a copy of what is in it', what: 'You can save everything to a file and put it back.', size: 'Small' as const } : { title: 'Share it with the others', what: 'Someone else opens it and sees the same as you.', size: 'Medium' as const }]),
-    ...(answerOf(s, 'offline') === 'yes' ? [{ title: 'Use it without internet', what: `It opens without a connection${keeps ? ' and catches up later' : ''}.`, size: 'Medium' as const }] : next ? [{ title: next.label, what: `The app also has a ${next.part.toLowerCase()}.`, size: 'Medium' as const }] : []),
-  ].slice(0, Math.max(3, others.length + 1));
+    ...(answerOf(s, 'offline') === 'yes' ? [{ title: 'Use it without internet', what: `It opens without a connection${keeps ? ' and catches up later' : ''}.`, size: 'Medium' as const }] : next && !others.length ? [{ title: next.label, what: `The app also has a ${next.part.toLowerCase()}.`, size: 'Medium' as const }] : []),
+  ];
 }
 
 const isUnsure = (s: Start, q: About) => s.answers[q] === UNSURE;

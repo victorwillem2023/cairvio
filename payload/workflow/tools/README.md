@@ -88,8 +88,9 @@ Quiet on success (one line per check); after the checks one `advice:` line per c
   UI framework `/ui` draws its variants A, B, C there as real components; once the pick is built they are deleted.
 - **budget** (when `budget` is in the config): `{ "CLAUDE.md": 14000 }` in bytes. A rules file over its budget fails: every agent
   reads it in every chat, so a new rule becomes a check or replaces a line.
-- **lint** (TypeScript, a `checks` entry): Biome's recommended rules and its formatter on `src` and `tests` (`biome.json`;
-  `npx biome check --write src tests` fixes what it can).
+- **lint** (TypeScript, a `checks` entry): Biome's recommended rules and its formatter on the code in `src`, `tests` and `scripts`
+  (`biome.json` says which). It reads the files a change touches, and in production all of them. `npx biome check --write <file>`
+  fixes what it can.
 - **copies** (when `copies` is in the config): two functions with the same body (`copies.minLines` lines or more, 6 by default)
   fail with both names, unless the pair is in the baseline: keep one and call it from both places. With `copies.tests` (globs),
   tests that are the same once their texts and numbers are blanked fail too: make it one test over a list of cases.

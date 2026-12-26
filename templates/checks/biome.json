@@ -1,6 +1,6 @@
 {
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  "files": { "includes": ["**", "!.cairvio", "!.claude", "!.codex", "!docs"] },
+  "files": { "includes": ["src/**", "tests/**", "scripts/**", "!**/*.md", "!**/*.css"] },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 140 },
   "javascript": { "formatter": { "quoteStyle": "single" } },
   "linter": { "rules": { "preset": "recommended", "style": { "noNonNullAssertion": "off", "useTemplate": "off" } } }

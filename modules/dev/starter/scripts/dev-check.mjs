@@ -4,9 +4,9 @@
 //   2. nothing already listens on the server's port (an earlier start.cmd or dev window still open).
 // Exit code 0: go on. 1: npm install failed. 2: the port is taken.
 import '../workflow/tools/lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
 import { connect } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,7 +48,10 @@ export function serverPort(root, env = process.env) {
 export function portBusy(port, host = '127.0.0.1', timeoutMs = 800) {
   return new Promise((done) => {
     const s = connect({ port, host });
-    const end = (busy) => { s.destroy(); done(busy); };
+    const end = (busy) => {
+      s.destroy();
+      done(busy);
+    };
     s.setTimeout(timeoutMs, () => end(false));
     s.once('connect', () => end(true));
     s.once('error', () => end(false));
@@ -62,12 +65,17 @@ async function main() {
     // a fixed command; the shell is needed on Windows, where npm is a .cmd file
     // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true
     const r = spawnSync('npm', ['install'], { cwd: root, stdio: 'inherit', shell: true });
-    if (r.status !== 0) { console.error('npm install failed: fix that and run dev.cmd again.'); process.exit(1); }
+    if (r.status !== 0) {
+      console.error('npm install failed: fix that and run dev.cmd again.');
+      process.exit(1);
+    }
     markDeps(root);
   }
   const port = serverPort(root);
   if (await portBusy(port)) {
-    console.error(`\nSomething already runs on port ${port}: probably start.cmd or another dev.cmd window.\nClose that window first (Ctrl+C), then run dev.cmd again.`);
+    console.error(
+      `\nSomething already runs on port ${port}: probably start.cmd or another dev.cmd window.\nClose that window first (Ctrl+C), then run dev.cmd again.`,
+    );
     process.exit(2);
   }
 }

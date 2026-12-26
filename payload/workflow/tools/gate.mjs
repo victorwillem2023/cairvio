@@ -48,7 +48,7 @@ import { codeTest } from './lib/lang.mjs';
 import { copiedTests } from './lib/funclen.mjs';
 import { folderCycles, groupKey, importCycles, untestedDiagnostic, untestedFiles } from './lib/structure.mjs'; import { appSteps } from './lib/apps.mjs';
 import { clashAdvice, clashes, claimOf, stackOf } from './lib/claims.mjs'; import { changedIn, mainOf, neverIn, sessionClaims, specOf } from './lib/sessionclaims.mjs'; import { settleAhead } from './lib/ahead.mjs'; import { gatePassAdvice, gatePassOf, isTreeish, recordGatePass, recordShipPass, recordShipTime, shipPassAdvice, shipPassOf, takePasses, treeOf, unchanged, untrackedInputs } from './lib/shippass.mjs'; import { onlyCheck, onlyFiles } from './lib/only.mjs'; import { longRowLine, longRuleRows, newLongRuleRows, ruleTestProblems } from './lib/rulerows.mjs';
-import { parseScore, qualityVerdict } from './lib/quality.mjs'; import { unreadIn } from './lib/unread.mjs'; import { holder } from './lib/newcode.mjs'; import { onlyFailed } from './lib/onlyfailed.mjs'; import { allSaid, sayFailed } from './lib/said.mjs';
+import { parseScore, qualityVerdict } from './lib/quality.mjs'; import { unreadIn } from './lib/unread.mjs'; import { holder, inProject } from './lib/newcode.mjs'; import { onlyFailed } from './lib/onlyfailed.mjs'; import { allSaid, sayFailed } from './lib/said.mjs';
 import { countPatterns, risen } from './lib/ratchet.mjs';
 import { doorRules, seamRatchets, sharedNames } from './lib/seams.mjs';
 import { contractProblems, contractsOf } from './lib/contracts.mjs';
@@ -168,7 +168,7 @@ if (!process.env.CI && quickKey && !flag('--fresh')) {
 const said = []; // the advice this run says, kept with its pass so a skipped run says it again
 function listFiles() {
   const all = git('ls-files', '--cached', '--others', '--exclude-standard').split('\n').filter(Boolean);
-  return all.filter((f) => config.roots.some((r) => f.startsWith(r + '/')) && !matchesAny(f, config.skipFiles) && existsSync(f));
+  return all.filter((f) => inProject(f, config.roots, standalone?.engine) && !matchesAny(f, config.skipFiles) && existsSync(f));
 }
 
 function changedFiles() {
@@ -276,6 +276,7 @@ const freshComments = () => {
 // the generated lines are left out: facts the kit writes, which a project cannot shorten)
 const overBudget = config.budget ? docFiles.map((f) => [f, Object.entries(config.budget).find(([g]) => matchesAny(f, [g]))?.[1], Buffer.byteLength(bare(readFileSync(f, 'utf8').replace(/\r\n/g, '\n')))]).filter(([, max, size]) => max && size > max) : [];
 
+const notHeld = standalone?.engine && !recorded.reads && `not recorded yet: ${cmd('gate --update-baseline')}`; // a game from before Cairvio could read its code
 const listing = flag('--unrecorded'); // the count --update-baseline would write, compared with the baseline: nothing refused, nothing written
 if (flag('--update-baseline') || listing) {
   let reason = listing ? 'listing' : null;
@@ -292,7 +293,7 @@ if (flag('--update-baseline') || listing) {
   // the very first baseline of a project takes what is there (a framework starter's long demo function, say); after that only shrinking is free
   // (not CLAUDE.md's budget: a rules file every agent reads in every chat starts within it, or with a reason the owner gives)
   const owned = reason;
-  if (!reason && !('cycles' in baseline)) reason = 'the first baseline';
+  if (!reason && (notHeld || !('cycles' in baseline))) reason = 'the first baseline';
   // counted as work lines from now on: the switch needs no reason, also for a file under the old line limit that joins the list
   const upd = switchToWork(oversize(sizeFiles, limitOf(config.size), byKind(workLineCount, isCode)), baseline, new Map([...sizeFiles].map(([f, t]) => [f, lineCount(t)])), config.size.maxLines, reasonFor('sizes'));
   if (!upd.ok) {
@@ -814,8 +815,7 @@ const slowLines = () => testTimeLines(suiteSeconds, config.testSeconds, suiteCro
  */
 // what this change itself adds stops where the phase only advises, once the project is built on (lib/newcode.mjs)
 const found = { size: sizes, functions: funcs, nesting: depths, naming, copies, circles: { files: cycles, folders: folderLoops.map((l) => l.folders.join(' <-> ')) } };
-const notHeld = standalone?.engine && !recorded.reads && `not recorded yet: ${cmd('gate --update-baseline')}`; // a game from before Cairvio could read its code
-const newlyBroken = holder({ found, unrecorded: notHeld, level: (name) => levelOf(levels, name), config, base, tree: () => gateStartTree ?? treeOf('.'), advised: (name) => !levels.own.includes(name) && levelOf(levels, name) === 'advise', matches: matchesAny, isCode, isTest, texts: textFiles, limit: SIZE_LIMIT, aliases: projectAliases(config.apps, readIf) });
+const newlyBroken = holder({ found, unrecorded: notHeld, engine: standalone?.engine, level: (name) => levelOf(levels, name), config, base, tree: () => gateStartTree ?? treeOf('.'), advised: (name) => !levels.own.includes(name) && levelOf(levels, name) === 'advise', matches: matchesAny, isCode, isTest, texts: textFiles, limit: SIZE_LIMIT, aliases: projectAliases(config.apps, readIf) });
 function runSteps(steps) {
   if (levels.problems.length) { console.log(`FAIL levels\n${levels.problems.join('\n')}`); process.exit(1); }
   const advised = [], adviseOf = [], ran = {};

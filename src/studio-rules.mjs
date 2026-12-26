@@ -16,10 +16,12 @@ const NAME = /^[a-z0-9][a-z0-9.-]{0,63}$/, PRINT = /^[0-9a-f]{64}$/;
 
 /** The rules as they were written. What can't be understood is an error, and never no rule. */
 function rulesIn(text) {
-  const doc = JSON.parse(text.replace(/^\uFEFF/, '')), r = doc?.rules;
+  const doc = JSON.parse(text.replace(/^\uFEFF/, ''));
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) throw Error('the rules can\'t be read');
+  const r = doc.rules;
   if (r === undefined) return { ...NONE };
   const list = r?.plugins ?? null;
-  const right = r && typeof r === 'object' && [undefined, true, false].includes(r.offline)
+  const right = r && typeof r === 'object' && !Array.isArray(r) && [undefined, true, false].includes(r.offline)
     && (list === null || (typeof list === 'object' && !Array.isArray(list) && Object.entries(list).every(([n, v]) => NAME.test(n) && (v === 'cairvio' || PRINT.test(v)))));
   if (!right) throw Error('the rules can\'t be read');
   return { offline: r.offline === true, plugins: list && { ...list } };

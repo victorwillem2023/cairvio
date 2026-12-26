@@ -46,7 +46,7 @@ test('rules that can\'t be understood lift nothing, and another studio brings it
   const { folder, sam, kim } = await team(), file = join(folder, 'cairvio-studio.json');
   setRules(sam, r => ({ ...r, offline: true }));
   await followRules(kim);
-  for (const text of ['{ half', '{ "rules": { "offline": "no" } }', '{ "rules": { "offline": false, "plugins": ["jira"] } }', '{ "rules": null }']) {
+  for (const text of ['{ half', 'null', '[]', '""', '42', '{ "rules": [] }', '{ "rules": { "offline": "no" } }', '{ "rules": { "offline": false, "plugins": ["jira"] } }', '{ "rules": null }']) {
     writeFileSync(file, text);
     assert.equal(await followRules(kim), false, text);
     assert.equal(studioRules(kim).offline, true, text);

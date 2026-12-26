@@ -423,15 +423,26 @@
         ".cs",
         ".mjs"
       ],
+      "skipFiles": [
+        "**/Plugins/**",
+        "**/ThirdParty/**",
+        "**/Third Party/**",
+        "**/TextMesh Pro/**",
+        "**/TutorialInfo/**"
+      ],
       "tests": "tests/**/*.test.mjs",
       "testPicking": false,
       "size": {
         "maxLines": 400,
-        "include": []
+        "include": [
+          "**/*.cs"
+        ]
       },
       "functions": {
         "maxLines": 60,
-        "include": [],
+        "include": [
+          "**/*.cs"
+        ],
         "maxDepth": 4
       },
       "map": {
@@ -454,7 +465,15 @@
         ]
       },
       "naming": {
-        "files": []
+        "files": [
+          {
+            "glob": "**/*.cs",
+            "style": "pascal"
+          }
+        ],
+        "exports": [
+          "**/*.cs"
+        ]
       }
     }
   },

@@ -14,7 +14,7 @@ import { allowanceUsed, byKind, limitOf, lineCount, measureOf, readsFile, workLi
 const READERS = ['gatecache.mjs', 'funclen.mjs', 'graph.mjs', 'size.mjs'];
 const MAX_ENTRIES = 20_000;
 const CONTROL = /^\s*(?:\}\s*)?(?:else\s+)?(?:if|for|while|switch|match|loop|try|with)\b/;
-const NON_JS = /\.(?:rs|py|go|gd)$/;
+const NON_JS = /\.(?:rs|py|go|gd|cs)$/;
 
 const hash = (text) => createHash('sha1').update(text).digest('hex');
 const VERSION = hash(READERS.map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\0'));
@@ -168,7 +168,7 @@ export function buildGraphFromCache(codePaths, others, { aliases = [], keepBrace
       if (file.endsWith('.rs')) {
         for (const to of resolveRust(file, text, known)) { resolved.push(to); link(file, to); }
         uses.set(file, rustUses(text).filter((u) => !/^(?:crate|super|self)\b/.test(u)));
-      } else if (file.endsWith('.gd')) uses.set(file, []); // which script loads which is not read
+      } else if (/\.(?:gd|cs)$/.test(file)) uses.set(file, []); // which script loads which is not read
       else {
         const r = file.endsWith('.py') ? resolvePython(file, text, known) : resolveGo(file, text, known);
         for (const to of r.files) { resolved.push(to); link(file, to); }

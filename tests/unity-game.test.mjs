@@ -5,6 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import test from 'node:test';
+import { functionsIn } from '../payload/workflow/tools/lib/funclen.mjs';
 import { compileErrors, readByUnity, readReport, verdict } from '../payload/workflow/tools/lib/unity.mjs';
 
 const bin = join(import.meta.dirname, '..', 'bin', 'cairvio.mjs');
@@ -97,4 +98,36 @@ test('what Unity says is read as it is meant', () => {
   assert.equal(verdict({ code: 6, out: 'crashed' }, null).ok, false);
   assert.equal(verdict({ code: 0, out: 'Assets/B.cs(1,1): error CS1002: ; expected' }, readReport(REPORT(false))).ok, false);
   assert.ok(readByUnity('my game/Assets/a.cs', 'my game') && !readByUnity('docs/a.md', '.'));
+});
+
+test('the methods of a C# file are found, however they are written', () => {
+  const text = `public class Player : MonoBehaviour
+{
+    [SerializeField] private float speed = 3f;
+    public Player(int a) : base(a)
+    {
+    }
+    void Update()
+    {
+        foreach (var hit in hits) { Take(hit); }
+        if (Input.GetKey(KeyCode.Space))
+        {
+            Jump(2);
+        }
+        return Go(3);
+    }
+    [ContextMenu("Go")] public static async Task<List<(int, string)>> LoadAll<T>(string from, int[] of) where T : class {
+    }
+    IEnumerator IRunner.Run()
+    {
+    }
+    public int Lives => Count(3);
+    public abstract void Later(int a);
+    private int[] Sorted(
+        int a,
+        int b)
+    {
+    }
+}`;
+  assert.deepEqual(functionsIn('Player.cs', text).map((f) => f.name), ['Player', 'Update', 'LoadAll', 'Run', 'Sorted']);
 });

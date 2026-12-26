@@ -9,7 +9,13 @@ const STARTS = [
   /^\s*func\s+(?:\([^)]*\)\s*)?(\w+)/, // Go: func name(
   /^\s+(?:(?:public|private|protected|static|async|override|readonly|abstract|final)\s+)*([\w$]+)\s*(?:<[^>]*>)?\([^;{}]*\)\s*(?::\s*[^{;]+|->\s*[^{;]+)?\{\s*$/, // a method
 ];
-const NOT = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'function', 'else', 'do', 'try', 'match', 'loop', 'constructor']);
+// C#: attributes, words like public, a type (which can hold <>, [] and a tuple's brackets), the name, then (. A constructor has no type,
+// so it needs at least one of the words. The body may start lines further down, and `=> x;` has none
+const CS_WORDS = '(?:public|private|protected|internal|static|async|override|virtual|sealed|abstract|new|extern|unsafe|partial|readonly)\\s+';
+const CS_TYPE = '(?!(?:return|await|throw|new|else|using|yield|var|case|goto|in|out|is|as|when|where|delegate|class|struct|interface|record|enum|namespace)\\b)(?:\\([^()=]*\\)|\\w[\\w.:]*(?:<[^=;{}]*>)?)[?*]?(?:\\[[,\\s]*\\]\\??)*\\s+';
+const CSHARP = new RegExp(`^\\s*(?:\\[[^\\]]*\\]\\s*)*(?:(?:${CS_WORDS})*${CS_TYPE}(?:[\\w.]+(?:<[^()=;]*>)?\\.)?|(?:${CS_WORDS})+)(\\w+)\\s*(?:<[^()=;]*>)?\\s*\\((?!.*\\)\\s*;\\s*$)`);
+const startsIn = (file) => (file.endsWith('.cs') ? [CSHARP] : STARTS);
+const NOT = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'function', 'else', 'do', 'try', 'match', 'loop', 'constructor', 'foreach', 'lock', 'using', 'fixed', 'base', 'this', 'nameof', 'typeof', 'sizeof']);
 // what is inside quotes or after // does not count as a brace
 const bare = (line) => line.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '').replace(/\/\/.*$/, '');
 
@@ -51,8 +57,9 @@ export function functionsIn(file, text) {
     }
     return out;
   }
+  const starts = startsIn(file);
   for (let i = 0; i < lines.length; i++) {
-    const name = STARTS.map((re) => re.exec(lines[i])?.[1]).find(Boolean);
+    const name = starts.map((re) => re.exec(lines[i])?.[1]).find(Boolean);
     if (!name || NOT.has(name)) continue;
     const end = endOf(lines, i);
     if (end >= 0) out.push({ name, from: i, to: end });

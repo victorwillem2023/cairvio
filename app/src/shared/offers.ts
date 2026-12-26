@@ -1,5 +1,7 @@
 import type { Named } from './sounds-like';
-import type { Scene } from './spoken';
+
+/** What of the screen an offer checks its ids and kinds against. */
+export interface Screen { things: Named[]; places: Named[]; roles: Named[]; staff?: Named[]; kinds?: Named[]; buttons?: Named[]; fields?: Named[]; settings?: Named[]; picked: string[]; last: string[] }
 
 // One place where everything that can be asked of Cairvio is said by whoever can do it: a page, a plugin or a connected program.
 // Nobody keeps a list. An offer has the shape of an MCP tool, so a program needs no code in Cairvio. A model only picks from what is
@@ -92,7 +94,7 @@ export interface Register {
   /** The owners, with what they say they are. */
   owners: () => { owner: string; about: string; from: From['from'] }[];
   /** Does it. The fields are checked once more against what is offered at that moment. */
-  run: (full: string, fields: Record<string, unknown>, s: Scene) => Promise<Done>;
+  run: (full: string, fields: Record<string, unknown>, s: Screen) => Promise<Done>;
   /** Tells when something came or went. */
   listen: (f: () => void) => () => void;
 }
@@ -139,8 +141,8 @@ export function makeRegister(): Register {
 
 /** What came of an earlier step in the same answer: `$1` is what the first one made. */
 const MADE = /^\$([1-9])$/;
-const lists = (s: Scene): Record<Is, Named[] | undefined> => ({ thing: s.things, place: s.places, agent: s.roles, member: s.staff, kind: s.kinds, button: s.buttons, field: s.fields, setting: s.settings });
-function valueOf(f: Field, v: unknown, s: Scene, step: number): { v: unknown } | null {
+const lists = (s: Screen): Record<Is, Named[] | undefined> => ({ thing: s.things, place: s.places, agent: s.roles, member: s.staff, kind: s.kinds, button: s.buttons, field: s.fields, setting: s.settings });
+function valueOf(f: Field, v: unknown, s: Screen, step: number): { v: unknown } | null {
   const is = f['x-is'];
   if (is) return typeof v === 'string' && (lists(s)[is]?.some((x) => x.id === v) || (is === 'thing' && Number(MADE.exec(v)?.[1] ?? 99) < step)) ? { v } : null;
   if (f.enum) { const one = f.enum.find((x) => x === v || String(x).toLowerCase() === String(v).toLowerCase()); return one === undefined ? null : { v: one }; }
@@ -155,7 +157,7 @@ function valueOf(f: Field, v: unknown, s: Scene, step: number): { v: unknown } |
  * The fields as they may go to whoever does it, or why not. Only what the offer names gets through, each checked against its schema
  * and, where it holds an id, against the screen. One field that is given and can't be read stops all of it. `step`: its place in the answer, so `$1` can only be an earlier one.
  */
-export function checked(o: Offer, raw: unknown, s: Scene, step: number): { fields: Record<string, unknown> } | { why: string } {
+export function checked(o: Offer, raw: unknown, s: Screen, step: number): { fields: Record<string, unknown> } | { why: string } {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>, { properties, required } = o.inputSchema, fields: Record<string, unknown> = {};
   // most orders say “on” for what they are about, so a model writes that where the field is called otherwise too
   const about = 'on' in properties ? undefined : required[0] ?? Object.keys(properties)[0];
@@ -173,7 +175,7 @@ export function checked(o: Offer, raw: unknown, s: Scene, step: number): { field
 export const idFields = (o: Offer): string[] => Object.entries(o.inputSchema.properties).flatMap(([k, f]) => (f['x-is'] || f.items?.['x-is'] ? [k] : []));
 
 /** What a model picked: `{"do":"krita.brush","size":4}`. Only something that was offered at this moment can be picked. */
-export function used(raw: unknown, offered: Listed[], s: Scene, step: number): { name: string; fields: Record<string, unknown> } | { why: string } {
+export function used(raw: unknown, offered: Listed[], s: Screen, step: number): { name: string; fields: Record<string, unknown> } | { why: string } {
   const r = (raw ?? {}) as Record<string, unknown>, o = offered.find((x) => x.full === r.do);
   if (!o) return { why: 'That isn’t something Cairvio can do' };
   const ok = checked(o, r, s, step);
@@ -196,7 +198,7 @@ export function careOf(o: Listed): Care {
 }
 
 /** The kinds of what is picked or what the last turn was about, in the words the screen list uses. */
-export const kindsNow = (s: Scene): string[] => [...new Set(s.things.filter((t) => s.picked.includes(t.id) || s.last.includes(t.id)).map((t) => t.kind ?? (t.sort === 'group' ? 'group' : t.sort === 'mark' ? 'drawing' : 'part')))];
+export const kindsNow = (s: Screen): string[] => [...new Set(s.things.filter((t) => s.picked.includes(t.id) || s.last.includes(t.id)).map((t) => t.kind ?? (t.sort === 'group' ? 'group' : t.sort === 'mark' ? 'drawing' : 'part')))];
 /** A program with more than this to offer shows its list only when it is named. */
 export const MOST_SHOWN = 12;
 export interface Moment { kinds: string[]; /** What was said now and in the turn before, to hear a program's name in. */ said: string; /** Programs whose whole list is wanted. */ opened?: string[] }

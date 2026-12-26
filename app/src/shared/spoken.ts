@@ -1,4 +1,5 @@
 import type { WindowDoes } from './hear';
+import type { Fitting, Listed } from './offers';
 import { wantsSet, type Setting } from './spoken-set';
 import { asksClear } from './clear';
 import { teamOrder } from './spoken-team';
@@ -25,7 +26,9 @@ export type Do =
   /** An agent is called by its role. `on`: what it is about, empty when nothing was named or picked. */
   | { do: 'call'; role: string; text: string; on: string[] }
   /** Somebody new in the team, from what was said about them. */
-  | { do: 'agent'; text: string } | { do: 'staff'; role: string; to: 'pause' | 'wake' | 'out' | 'rename'; name?: string };
+  | { do: 'agent'; text: string } | { do: 'staff'; role: string; to: 'pause' | 'wake' | 'out' | 'rename'; name?: string }
+  /** An offer from a page, plugin or connected program. */
+  | { do: 'use'; name: string; fields: Record<string, unknown> };
 export interface Field { id: string; name: string; now: string; /** For a number: what it can be. */ between?: string }
 /** `again`: the sentence that would say the same with the missing part in it, `…` where it belongs. */
 export type Heard =
@@ -58,6 +61,8 @@ export interface Scene {
   before?: Do | null;
   /** What came to stand there last, however much was done with it since. */
   made?: Do;
+  /** What pages, plugins and connected programs offer at this moment. */
+  offers?: Listed[]; others?: Fitting['others'];
 }
 
 /** The words as they were said, and beside them how they are read. Both have the same places, so a part of one is that part of the other. */

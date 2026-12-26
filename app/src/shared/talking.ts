@@ -1,3 +1,4 @@
+import { careOf } from './offers';
 import { likeness, plainWords, type Named } from './sounds-like';
 import { aboutOf, choiceOf, understand, type Do, type Heard, type Scene } from './spoken';
 import { nameOnly } from './spoken-more';
@@ -23,13 +24,17 @@ const HARD: Do['do'][] = ['drop', 'send'], FIRST: Do['do'][] = [...HARD, 'card',
 const isMark = (d: Do, s: Scene) => d.do === 'drop' && s.things.find((t) => t.id === d.on)?.sort === 'mark';
 const isDrawn = (d: Do, s: Scene, all: Do[]) => isMark(d, s) && all.filter((x) => x.do === 'drop').length === 1 && s.things.find((t) => d.do === 'drop' && t.id === d.on)?.kind !== 'note';
 const isHard = (d: Do, s: Scene) => (HARD.includes(d.do) && !isMark(d, s)) || careFor(d, s) === 'hard';
-/** A button nobody knows any more is asked too. */
-const careFor = (d: Do, s: Scene) => (d.do === 'press' ? s.buttons?.find((b) => b.id === d.on)?.care ?? 'ask' : 'free');
+/** A button or offer nobody knows any more is asked too. */
+const careFor = (d: Do, s: Scene) => {
+  if (d.do === 'press') return s.buttons?.find((b) => b.id === d.on)?.care ?? 'ask';
+  if (d.do === 'use') { const o = s.offers?.find((x) => x.full === d.name); return o ? careOf(o) : 'hard'; }
+  return 'free';
+};
 const withRest = <T extends object>(x: T, rest?: string): T => (rest ? { ...x, rest } : x);
 /** So few that all of them can be shown. */
 const FEW = 5;
 function weigh(h: Heard, s: Scene, text = ''): Next {
-  if (h.is === 'do') { const asks = h.all.filter((d) => (FIRST.includes(d.do) && !isDrawn(d, s, h.all)) || (d.do === 'window' && d.to === 'close') || (d.do === 'press' && careFor(d, s) !== 'free') || (d.do === 'set' && s.settings?.some((x) => x.id === d.what && x.first))); return asks.length ? { then: 'ask', asks: withRest({ ask: 'sure' as const, all: h.all, hard: asks.some((d) => isHard(d, s)) }, h.rest) } : withRest({ then: 'do' as const, all: h.all }, h.rest); }
+  if (h.is === 'do') { const asks = h.all.filter((d) => (FIRST.includes(d.do) && !isDrawn(d, s, h.all)) || (d.do === 'window' && d.to === 'close') || ((d.do === 'press' || d.do === 'use') && careFor(d, s) !== 'free') || (d.do === 'set' && s.settings?.some((x) => x.id === d.what && x.first))); return asks.length ? { then: 'ask', asks: withRest({ ask: 'sure' as const, all: h.all, hard: asks.some((d) => isHard(d, s)) }, h.rest) } : withRest({ then: 'do' as const, all: h.all }, h.rest); }
   if (h.is === 'guess') return { then: 'ask', asks: withRest({ ask: 'sure' as const, all: h.all, hard: h.all.some((d) => isHard(d, s)), ...(h.say ? { say: h.say } : {}) }, h.rest) };
   if (h.is === 'which') return { then: 'ask', asks: withRest({ ask: 'which' as const, name: h.name, of: h.of, again: h.again, ...(h.unsure ? { unsure: true as const } : {}) }, h.rest) };
   if (h.is === 'more') return { then: 'ask', asks: withRest({ ask: 'more' as const, say: h.ask, again: h.again }, h.rest) };

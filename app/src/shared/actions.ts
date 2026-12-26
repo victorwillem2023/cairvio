@@ -1,5 +1,6 @@
 import { WINDOW_DOES } from './hear';
 import { isHue } from './colours';
+import { used } from './offers';
 import type { Named } from './sounds-like';
 import { SIGNS, type Do, type Scene } from './spoken';
 
@@ -51,8 +52,8 @@ export const ACTIONS: Record<Do['do'], Action | null> = {
   off: { does: 'stop listening', takes: {} },
   window: { does: 'what the window of Cairvio itself does, like the three buttons in its top corner: as big as the screen, small again, put away, the whole screen, or close Cairvio', takes: { to: WINDOW_DOES } },
   help: { does: 'show what can be said', takes: {} },
-  // answers to a question of the script itself, which never go past a model
-  yes: null, no: null,
+  // answers to a question of the script itself, and offers (which use their dotted name), never go past a model as these names
+  yes: null, no: null, use: null,
 };
 
 type Raw = Record<string, unknown>;
@@ -60,7 +61,9 @@ type Raw = Record<string, unknown>;
 export const MADE = /^\$([1-9])$/;
 /** An order that really can be done with what is here, or why it can't. Nothing a model makes up gets further than this. */
 export function taken(raw: unknown, s: Scene, step: number): Do | { why: string } {
-  const r = { ...(raw ?? {}) as Raw }, name = String(r.do) as Do['do'], action = Object.hasOwn(ACTIONS, name) ? ACTIONS[name] : null;
+  const r = { ...(raw ?? {}) as Raw }, rawName = String(r.do);
+  if (rawName.includes('.')) { const u = used(r, s.offers ?? [], s, step); return 'why' in u ? u : { do: 'use', ...u }; }
+  const name = rawName as Do['do'], action = Object.hasOwn(ACTIONS, name) ? ACTIONS[name] : null;
   if (!action) return { why: 'That isn’t something Cairvio can do' };
   const has = (all: Named[] | undefined, id: unknown) => typeof id === 'string' && Boolean(all?.some((x) => x.id === id));
   const thing = (id: unknown) => has(s.things, id) || (typeof id === 'string' && Number(MADE.exec(id)?.[1] ?? 99) < step);

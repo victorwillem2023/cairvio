@@ -18,6 +18,7 @@ import { useAhead } from './useAhead';
 import { begun, changed, ready, understood } from './times';
 import { fieldsNow, fill } from './fields';
 import { lightUp } from './lights';
+import { offers, withOffers } from './offers';
 import { buttonsNow, nudge, press, textNow, setHere, settingsNow } from './on-screen';
 import { clear, EMPTY, send, type } from './prompt-box';
 import { namedIn, settled, THERE } from './settled';
@@ -47,7 +48,7 @@ export function useOrders(own: Orders) {
   const [shown, setShown] = useState<Shown | null>(null), [helps, setHelps] = useState(false), same = useRef({ text: '', at: 0 });
   const waits = useRef<Asks | null>(null), last = useRef<string[]>([]), before = useRef<Do | undefined>(undefined), madeBy = useRef<Do | undefined>(undefined), back = useRef<Done[]>([]), turns = useRef<Turn[]>([]), queue = useRef(Promise.resolve()), waiting = useRef(0), reads = useRef(false);
   const pages: Named[] = places.flatMap((id) => { const m = MENUS.find((x) => x[0] === id); return m ? [{ id, name: m[2], ...(ALSO[id] ? { also: ALSO[id] } : {}) }] : []; }), names = [...pages, ...goes.filter((g) => !pages.some((x) => x.name === g.name && g.id.startsWith('settings ')))];
-  const scene = (): Scene => { const h = handsNow(); return { things: h?.things ?? [], places: names, settings: settingsNow(settings), buttons: buttonsNow(), fields: fieldsNow(), reads: textNow(), roles: h?.roles ?? [], ...(h?.staff ? { staff: h.staff } : {}), ...(h?.kinds ? { kinds: h.kinds } : {}), picked: h?.picked ?? [], last: last.current.filter((id) => h?.things.some((t) => t.id === id)), ...(before.current ? { before: before.current } : {}), ...(madeBy.current ? { made: madeBy.current } : {}) }; };
+  const scene = (said = ''): Scene => { const h = handsNow(); return withOffers({ things: h?.things ?? [], places: names, settings: settingsNow(settings), buttons: buttonsNow(), fields: fieldsNow(), reads: textNow(), roles: h?.roles ?? [], ...(h?.staff ? { staff: h.staff } : {}), ...(h?.kinds ? { kinds: h.kinds } : {}), picked: h?.picked ?? [], last: last.current.filter((id) => h?.things.some((t) => t.id === id)), ...(before.current ? { before: before.current } : {}), ...(madeBy.current ? { made: madeBy.current } : {}) }, turns.current, said); };
   const nameOf = (id: string) => { const t = handsNow()?.things.find((x) => x.id === id); return t?.sort === 'mark' ? t.show ?? t.name : `“${t?.name ?? names.find((n) => n.id === id)?.name ?? buttonsNow().find((b) => b.id === id)?.name ?? id}”`; };
 
   const kindOf = (id: string) => { const t = handsNow()?.things.find((x) => x.id === id); return t?.kind ?? (t?.sort === 'mark' ? 'drawing' : 'part'); };
@@ -68,6 +69,7 @@ export function useOrders(own: Orders) {
     if (d.do === 'send') return send();
     if (d.do === 'card') { const l = await cairvio.addCard(project.path, { title: d.text, kind: 'feature' }); if (!l.ok) throw Error('The card couldn’t be made.'); return { say: 'The card is on your board' }; }
     if (d.do === 'remark') { await cairvio.hear.keep(d.text); return { say: 'Kept on this computer, with what you think of Cairvio' }; }
+    if (d.do === 'use') return offers.run(d.name, d.fields, scene());
     if (d.do === 'try') { await cairvio.begin({ project: latest.current.project.path, text: d.text }); return { say: 'The maker is working on it. You find it with your sessions' }; }
     const all = handsNow()?.can, can = all?.[d.do] as ((d: Do) => Promise<Done> | Done) | undefined;
     if (can) return can(d);
@@ -166,7 +168,7 @@ export function useOrders(own: Orders) {
   const ahead = useAhead({ busy: () => waiting.current > 0, waits: () => waits.current, reads: () => reads.current, scene, turns: () => turns.current });
   /** What Claude makes of it. It only picks from the list; everything it picks is checked and done here. */
   const mean = async (text: string, heard = text, so?: SoFar): Promise<void> => {
-    const s = scene(), open = waits.current, prompt = promptOf(text, s, turns.current), known = ahead(prompt);
+    const s = scene(text), open = waits.current, prompt = promptOf(text, s, turns.current), known = ahead(prompt);
     setShown({ heard, tone: 'busy' });
     if (!so) lightUp(namedIn(text, s), 'about');
     let m: Meant;
@@ -186,11 +188,11 @@ export function useOrders(own: Orders) {
     if (exact?.is === 'no') return go({ then: 'let go', ...(open?.rest ? { rest: open.rest } : {}) }, text);
     // what can't be taken back needs more than a yes, because that is misheard too easily
     if (exact?.is === 'yes' && open?.ask === 'sure') return go(!open.hard || exact.sure ? { then: 'do', all: open.all, ...(open.rest ? { rest: open.rest } : {}) } : { then: 'ask', asks: open }, text);
-    if (exact?.is === 'do') return go(weighed([exact.d], scene()), text);
+    if (exact?.is === 'do') return go(weighed([exact.d], scene(text)), text);
     if (theBox() && wantsPrompt(text)) { setTo('prompt'); setShown({ heard: text, says: 'What you say now is for your prompt. Say “back to the board” to stop.' }); return; }
-    const plain = open ? null : surely(text, scene());
-    if (plain) return go(weighed(plain, scene()), text);
-    return reads.current ? mean(text) : go(next(text, scene(), open), text);
+    const plain = open ? null : surely(text, scene(text));
+    if (plain) return go(weighed(plain, scene(text)), text);
+    return reads.current ? mean(text) : go(next(text, scene(text), open), text);
   };
   /** One after the other, so the second sentence finds what the first one made. */
   const hear = (text: string, spoken = false) => {

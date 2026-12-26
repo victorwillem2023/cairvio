@@ -6,14 +6,14 @@
 // Sizes and rules are those of itch.io/docs in December 2026.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { basename, extname, join, resolve } from 'node:path';
+import { basename, extname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { finished, sizeOf } from '../steam/steam.mjs';
 
 const MB = 1e6, MADE = [/win/, /linux/, /mac|osx/, /android/];
 /** What itch.io takes for a game that is played in the browser. */
 const WEB = { files: 1000, path: 240, all: 500 * MB, one: 200 * MB };
-const inside = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name).slice(dir.length + 1).replaceAll('\\', '/'));
+const inside = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => relative(dir, join(f.parentPath, f.name)).replaceAll('\\', '/'));
 
 /** What stops a game in the browser on itch.io: it stands in a folder there, on a server that tells capitals apart. */
 export function web(dir) {

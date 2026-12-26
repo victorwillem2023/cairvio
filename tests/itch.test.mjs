@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import test from 'node:test';
 import { commands, named, page, web } from '../templates/plugins/steam/skills/itch/itch.mjs';
 
@@ -15,6 +15,7 @@ const png = (w, h) => { const b = Buffer.alloc(40); b.writeUInt32BE(0x89504e47, 
 test('names what would stop a game in the browser', t => {
   const good = project(t, { 'index.html': '<link href="style.css?v=2"><script src="./game.js"></script><a href="https://x.org">x</a><img src="data:image/png;base64,AA">', 'style.css': 'a{background:url("img/Boat.png")}', 'game.js': '', 'img/Boat.png': '' });
   assert.deepEqual(web(good), { out: [], notes: [] });
+  assert.deepEqual(web(`${good}${sep}`), { out: [], notes: [] });
   put(good, { 'index.html': '<script src="/game.js"></script><img src="img/boat.png"><img src="http://x.org/a.png"><script>const GODOT_THREADS_ENABLED = true;</script>' });
   const { out, notes } = web(good);
   assert.deepEqual([out.length, notes.length], [3, 1], out.join('\n'));
@@ -30,6 +31,7 @@ test('looks at the names and the page', t => {
   assert.equal(named({ game: 'Ana/Boat', builds: [{ channel: 'Windows' }, { channel: 'demo' }, { channel: 'demo' }] }).length, 5);
   const root = project(t, { 'cover.png': png(630, 500), 'screenshots/1.png': png(9, 9), 'screenshots/2.png': png(9, 9), 'screenshots/3.png': png(9, 9), 'short.txt': 'a', 'about.txt': 'b', 'ai.txt': 'None.' });
   assert.deepEqual(page(root), []);
+  assert.deepEqual(page(`${root}${sep}`), []);
   put(root, { 'cover.png': png(500, 500), 'ai.txt': ' ' });
   assert.deepEqual(page(root).map(l => l.split(' ')[0]), ['cover.png', 'ai.txt']);
   assert.equal(page(join(root, 'none')).length, 5);

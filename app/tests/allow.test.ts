@@ -304,6 +304,8 @@ describe('a change that reaches further', () => {
     expect(reachQuestion(r(['a.gpx']), look)).toBeNull();
     expect(reachLine(r(['a.gpx']), look)).toMatchObject([{ tone: 'look', more: 'Its licence isn’t checked yet' }]);
     expect(reachQuestion(r(['a.gpx'], true), look)).toMatchObject({ title: 'This data may not be used in your app' });
+    expect(reachQuestion(r(['a.ttf']), [])).toMatchObject({ title: 'Nobody checked if you may use this font' });
+    expect(reachQuestion(r(['a.ttf', 'b.gpx']), [])).toMatchObject({ title: 'Nobody checked if you may use this data' });
     const own = answeredKeys(reachQuestion(r(['a.gpx']), [])!.ask, 'yes');
     expect(reachLine(r(['a.gpx']), own)).toMatchObject([{ tone: 'good' }]);
     expect(reachQuestion(r(['a.gpx', 'b.gpx']), own)!.ask).toMatchObject({ files: ['b.gpx'] });

@@ -129,14 +129,17 @@ const asksOf = (r: Reach, done: (key: string) => boolean): ReachAsk[] => {
     .filter((a) => (a.what === 'data' ? a.files.length > 0 : !done(keysOf(a)[0]!)));
 };
 
+/** What was brought in, by the kind of file: two names say little to who never saw them. */
+const thisData = (files: string[]) => (files.every((f) => /\.(?:ttf|otf|woff2?)$/i.test(f)) ? (files.length > 1 ? 'These fonts' : 'This font') : 'This data');
+
 /** `unseen`: the person allowed the looser rules, and Cairvio still finds some that aren't accepted. */
 export function reachQuestion(r: Reach | undefined, heeded: string[], unseen = false): Extract<Question, { kind: 'reach' }> | null {
   const ask = r && asksOf(r, (k) => ['', ' out', ' look'].some((how) => heeded.includes(`${k}${how}`)))[0];
   if (!ask) return null;
   const q = { kind: 'reach' as const, id: `r${keysOf(ask).join(' ')} ${unseen ? 'unseen' : ''}`, ask };
   if (ask.what === 'host') return { ...q, title: 'This now talks to a new service. Allow it?', choices: [{ key: 'out', label: 'Take it out' }, { key: 'yes', label: 'Allow it', main: true }] };
-  if (ask.what === 'data') return { ...q, ...(ask.no ? { title: 'This data may not be used in your app', choices: [{ key: 'own', label: 'I made it myself' }, { key: 'look', label: 'Look it up again' }, { key: 'out', label: 'Take it out', main: true }] }
-    : { title: 'Nobody checked if you may use this data', choices: [{ key: 'out', label: 'Take it out' }, { key: 'own', label: 'I made it myself' }, { key: 'look', label: 'Look it up for me', main: true }] }) };
+  if (ask.what === 'data') return { ...q, ...(ask.no ? { title: `${thisData(ask.files)} may not be used in your app`, choices: [{ key: 'own', label: 'I made it myself' }, { key: 'look', label: 'Look it up again' }, { key: 'out', label: 'Take it out', main: true }] }
+    : { title: `Nobody checked if you may use ${thisData(ask.files).toLowerCase()}`, choices: [{ key: 'out', label: 'Take it out' }, { key: 'own', label: 'I made it myself' }, { key: 'look', label: 'Look it up for me', main: true }] }) };
   if (unseen) return { ...q, title: 'That didn’t work: some rules are still not accepted', choices: [{ key: 'out', label: 'Put it back' }, { key: 'type', label: 'Try again', main: true }] };
   return { ...q, title: ask.rules.length === 1 ? 'This makes a rule looser' : `This makes ${ask.rules.length} rules looser`, choices: [{ key: 'type', label: 'Allow it' }, { key: 'out', label: 'Put it back', main: true }] };
 }

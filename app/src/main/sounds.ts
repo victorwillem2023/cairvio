@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { bandOf } from '../engine/band';
-import { bytesOf, keepSounds, putSound, renderer, rulesFrom, soundsIn, toOffers, type SoundMaker } from '../engine/sounds';
+import { earOf } from '../engine/ear';
+import { bytesOf, fileOf, keepSounds, putSound, renderer, rulesFrom, soundsIn, toOffers, type SoundMaker } from '../engine/sounds';
 import type { Offer, Song } from '../shared/sounds';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
@@ -12,6 +13,7 @@ export function handleSounds(handle: Handle, { folder, maker, known, mayChange }
 }) {
   const script = join(folder, 'tune.mjs'), render = renderer(script);
   const band = bandOf(join(folder, 'instruments.mjs'));
+  const ear = earOf(join(folder, 'listen.mjs'));
   const makes = maker(() => rulesFrom(readFileSync(join(dirname(script), 'SKILL.md'), 'utf8'), band.now().there));
   /** The same question twice at once is one question: it costs some of the person's plan. */
   const asked = new Map<string, Promise<Offer[]>>();
@@ -20,6 +22,9 @@ export function handleSounds(handle: Handle, { folder, maker, known, mayChange }
   const last = new Map<string, Promise<unknown>>();
   const inTurn = <T>(project: string, run: () => Promise<T>): Promise<T> => { const now = (last.get(project) ?? Promise.resolve()).then(run, run); last.set(project, now); return now; };
 
+  handle('sounds-ear', () => ear.can());
+  handle('sounds-ear-key', (key: string) => ear.key(String(key ?? '')));
+  handle('sounds-listen', (project: string, name: string, wish: string) => ear.listen(fileOf(known(project), String(name)), String(wish ?? '').slice(0, 1000)));
   handle('sounds-band', () => band.look());
   handle('sounds-band-get', () => band.get());
   handle('sounds', (project: string) => soundsIn(known(project)));

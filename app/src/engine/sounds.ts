@@ -101,10 +101,14 @@ export async function soundsIn(project: string): Promise<Shelf> {
     silent: (tale?.scenes ?? []).filter((s) => s.hear && !s.sound && (!s.under || s.under === 'none') && !s.own).map(({ key, title, hear }) => ({ key, title, hear })), ...(why ? { why } : {}),
   };
 }
-export function bytesOf(project: string, name: string): Uint8Array {
+/** The file of a sound, inside the project. */
+export function fileOf(project: string, name: string): string {
   const is = filesIn(project).find((f) => f.name === name);
   if (!is) throw Error('There is no file for this sound yet.');
-  const file = at(project, is.file);
+  return at(project, is.file);
+}
+export function bytesOf(project: string, name: string): Uint8Array {
+  const file = fileOf(project, name);
   if (statSync(file).size > LARGEST) throw Error('This sound is too large to play here.');
   return readFileSync(file);
 }

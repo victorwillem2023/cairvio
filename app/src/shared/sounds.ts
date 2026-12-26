@@ -33,7 +33,15 @@ export const withInstruments = (song: Song): Song | null => (song.tracks.every((
 /** Whether real instruments play it: it names at least one that is no tone or sound of nature. */
 export const isRecorded = (song: Song, all: Player[]) => song.tracks.some((t) => !REAL[t.sound] && t.sound !== 'square' && all.some((p) => p.id === t.sound));
 
+/** What another AI heard in a sound. `at`: the moment, or empty for all of it. */
+export interface Listened { hears: string; mood: string; good: string; fits: string; change: { at: string; what: string }[] }
+
 export interface SoundsApi {
+  /** Whether there is a key for Gemini on this computer. The key itself never comes back to the window. */
+  canListen(): Promise<boolean>;
+  listenKey(key: string): Promise<boolean>;
+  /** Sends the sound to Google, and gives what Gemini heard. `wish`: what the person wants it to be. */
+  listen(project: string, name: string, wish: string): Promise<Listened>;
   band(): Promise<Band>;
   /** Fetches the instruments. It is done when they are here. */
   getBand(): Promise<Band>;

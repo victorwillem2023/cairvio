@@ -14,6 +14,7 @@ import { mixes, stepOf, sum } from '../templates/plugins/godot/skills/godot/play
 import { filesOf, noted, score, triangles } from '../templates/plugins/scans/skills/scans/scans.mjs';
 import { check as checkBand, instruments, playBand } from '../templates/plugins/music/skills/music/band.mjs';
 import { getInstruments, instrumentsFile, instrumentsThere } from '../templates/plugins/music/skills/music/instruments.mjs';
+import { canListen, keepKey, listenTo, smaller } from '../templates/plugins/music/skills/music/listen.mjs';
 import { make, notesOf, play, wav } from '../templates/plugins/music/skills/music/tune.mjs';
 
 const kit = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -123,6 +124,30 @@ test('another file than the instruments is never kept, and without them a song s
   await assert.rejects(getInstruments(() => {}, [`http://127.0.0.1:${server.address().port}/a.deb`]), /couldn’t be fetched\. 127\.0\.0\.1/);
   assert.deepEqual([instrumentsThere(), existsSync(instrumentsFile())], [false, false]);
   await assert.rejects(make({ tracks: [{ sound: 'cello', notes: 'D3:1' }] }), /aren’t on this computer yet/);
+});
+
+test('Gemini gets the sound as one small channel, with the key only in the header, and its answer is held to its shape', async t => {
+  const home = mkdtempSync(join(tmpdir(), 'cairvio-ear-')), was = [process.env.CAIRVIO_HOME, process.env.GEMINI_API_KEY], got = [];
+  process.env.CAIRVIO_HOME = home; delete process.env.GEMINI_API_KEY;
+  let status = 200, answer = {};
+  const server = createServer((ask, back) => { let body = ''; ask.on('data', d => { body += d; }).on('end', () => { got.push({ key: ask.headers['x-goog-api-key'], body }); back.statusCode = status; back.end(JSON.stringify(answer)); }); }).listen(0, '127.0.0.1');
+  t.after(() => { server.close(); ['CAIRVIO_HOME', 'GEMINI_API_KEY'].forEach((n, i) => { if (was[i] === undefined) delete process.env[n]; else process.env[n] = was[i]; }); rmSync(home, { recursive: true, force: true }); });
+  await new Promise(done => server.once('listening', done));
+  const file = join(home, 'a.wav'), where = `http://127.0.0.1:${server.address().port}/`, whole = wav(play(song()).sound), hear = () => listenTo(file, 'calm', where);
+  writeFileSync(file, whole);
+  await assert.rejects(hear(), /no key for Gemini/);
+  assert.throws(() => keepKey('two words'), /doesn’t look like a key/);
+  keepKey(' practice-key-that-is-not-real '); assert.equal(canListen(), true);
+  const small = smaller(whole);
+  assert.deepEqual([small.readUInt32LE(24), Math.abs(small.length * 2 - whole.length) < 100], [22050, true]);
+  answer = { steps: [{ type: 'thought' }, { type: 'model_output', content: [{ type: 'text', text: JSON.stringify({ hears: 'A harp', mood: 'calm', good: '', fits: 'maybe', change: [{ at: '00:02', what: 'Softer' }, { at: 3 }] }) }] }] };
+  assert.deepEqual(await hear(), { hears: 'A harp', mood: 'calm', good: '', fits: '', change: [{ at: '00:02', what: 'Softer' }] });
+  const { store, input } = JSON.parse(got[0].body);
+  assert.deepEqual([got[0].key, got[0].body.includes('practice-key'), store, input[1].mime_type, Buffer.from(input[1].data, 'base64').equals(small)], ['practice-key-that-is-not-real', false, false, 'audio/wav', true]);
+  status = 400; answer = [{ error: { message: 'API key not valid: practice-key-that-is-not-real' } }];
+  await assert.rejects(hear(), e => /doesn’t accept this key/.test(e.message) && !e.message.includes('practice-key'));
+  status = 429; await assert.rejects(hear(), /reached its limit/);
+  keepKey(''); assert.equal(canListen(), false);
 });
 
 /** A map of 4 by 3 with a wall down the middle; `gap`: a hole in that wall. */

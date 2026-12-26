@@ -30,7 +30,7 @@ A note is its name and octave, then how many beats it takes. `+` plays notes tog
   { "sound": "creak", "volume": 0.4, "slide": -7, "notes": "-:.2 E3:.5" } ] }
 ```
 
-6. You can't hear it. Say so, and ask the person to listen. Keep the JSON beside the WAV, so one word from them ("calmer", "less bass") changes it.
+6. You can't hear it yourself. Say so, and ask the person to listen. Keep the JSON beside the WAV, so one word from them ("calmer", "less bass") changes it.
 
 ## Recorded instruments
 
@@ -53,6 +53,12 @@ A song with recorded instruments is written the same way, with a few more things
 - Good music has one clear melody that breathes, with rests in it and a shape that comes back a little changed. Give each track its own height, move the chords by small steps, and use 3 to 6 tracks.
 - Don't put `wind`, `water`, `rain` and the others above in the same song. They are a sound of their own.
 <!-- end of rules -->
+
+## Listen before you say it is done
+
+- `tune.mjs` measures music of recorded instruments and says it: who covers the melody and in which bars, who is hardly heard, whether it grows, and whether it jumps where it repeats. Repair what isn't meant.
+- `node <folder>/listen.mjs sounds/theme.wav "calm, a little sad, night at sea"` lets Gemini hear it, with the person's own key, and says what it heard and what it would change. It costs them about a cent, so do it once you think it is good and at most twice for a sound. The sound goes to Google. Without a key it says so: then go on without it, and never ask for a key in a talk.
+- Gemini is good at mood, instruments and balance, and poor at exact notes and chords: trust your own notes there. When it and the measurements differ, say both. The person's ears decide.
 
 ## One name for each sound
 

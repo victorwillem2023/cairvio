@@ -4,6 +4,7 @@ import { fixed, type Placed } from '../shared/tale';
 import { Face } from './Face';
 import { hear, hush, useNow } from './hear';
 import { Icon } from './Icon';
+import { Ear } from './SoundEar';
 import { Players } from './SoundBand';
 import { Before, Choice, Three, useKeys, type Sounds } from './SoundPick';
 import type { Part } from './SoundStrip';
@@ -61,6 +62,7 @@ export function SoundStage({ s, project, x, onClose }: { s: Sounds; project: str
       {mayReplace(x) ? <Three key={round} project={project} of={`sound ${x.name}`} words="" loop={loop} onWhy={s.setWhy} uses={[{ say: where.length > 1 ? 'Change it everywhere' : 'Use this one', use: (o: Offer) => void s.keep(x.name, o.song).then(done) }, ...(x.file ? [{ say: 'Keep both', use: (o: Offer) => void s.keep(fixed(x.name, s.shelf!.sounds.map((y) => y.name), 'sound'), o.song).then(done) }] : [])]} />
         : !x.file ? <p><button className="button main" onClick={() => void s.keep(x.name, x.song!, true)}>Make it from its notes</button></p>
         : <p className="soft">This is your own file. It wasn’t made here, so Cairvio leaves it alone. Look yourself whether you may sell a game with it.</p>}
+      {x.file && <Ear key={`ear ${x.name} ${x.mark!}`} project={project} name={x.name} mark={x.mark!} />}
       <Before s={s} />
     </Stage>
   );

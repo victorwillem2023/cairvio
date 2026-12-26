@@ -31,3 +31,10 @@ export function StudioRules({ project, folder }: { project: string; folder: stri
     </div>
   );
 }
+
+/** Says why plugins are missing, on the page of the plugins. */
+export function StudioChose({ project }: { project: string }) {
+  const [only, setOnly] = useState(false);
+  useEffect(() => { let here = true; cairvio.studioRules.now(project).then((r) => { if (here) setOnly(r.only); }, () => undefined); return () => { here = false; }; }, [project]);
+  return only && <p className="soft">Your studio chose which plugins you can use. You find them in Collection, All my apps.</p>;
+}

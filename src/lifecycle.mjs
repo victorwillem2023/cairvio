@@ -129,9 +129,9 @@ export async function runInitCli(args, context, answered = null) {
     // the project would be made without any stop points otherwise
     if (opts.agents.length && !opts.dryRun) checkComputer(opts.agents, context.runtimeRoot);
   }
-  const { language, setup, more = {} } = whatIsHere(root, opts, { start: answered?.start, known: answered?.start ? [] : madeInOn(context) });
+  const { language, setup } = whatIsHere(root, opts, { start: answered?.start, known: answered?.start ? [] : madeInOn(context) });
   const app = language === 'typescript' ? js.readJsProject(root) : null;
-  const commands = setup ? setup.commands : { ...detectCommands(app, language), ...more };
+  const commands = setup ? setup.commands : detectCommands(app, language);
   if (opts.testCmd) {
     commands.test = opts.testCmd;
     const run = js.nodeRun(opts.testCmd);

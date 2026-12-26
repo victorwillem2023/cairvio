@@ -1,7 +1,7 @@
 // How a plugin says what a project is made in: com.cairvio/start/start.json, with the files of a new one beside it in `files/`.
 //   { "title": "LÖVE", "kind": "game", "in": ["main.lua"], "code": [".lua"], "skip": [...], "test": "...", "typecheck": "..." }
 // `in` and `code` say how such a project is known and which files are its code. With "language": "python" (or typescript, go, rust) the
-// checks of that language hold for it, and `in` and `code` are left out. `test` and `typecheck` run at every check of a project it
+// checks of that language hold for it, and all but the title and kind is left out. `test` and `typecheck` run at every check of a project it
 // started, so they are shown word for word before the owner says yes. `{{name}}` in a file is the name of the project.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -23,8 +23,8 @@ function wrongStart(s) {
   if (s.skip !== undefined && !(Array.isArray(s.skip) && s.skip.length <= 20 && s.skip.every(g => typeof g === 'string' && /^\*\*\/[\w .-]+\/\*\*$/.test(g)))) return '"skip" should be folders, such as "**/build/**"';
   if (s.language === undefined) return wrongMadeWith({ title: s.title, code: s.code, ...(s.kind ? { kind: s.kind } : {}), ...(s.in ? { in: s.in } : {}) });
   if (!LANGUAGES.includes(s.language)) return `"language" should be ${LANGUAGES.join(', ')}, or left out`;
-  // Cairvio knows what the code of these is, and a plugin may not make that less
-  const own = ['in', 'code', 'skip'].find(k => s[k] !== undefined);
+  // Cairvio knows the code of these and how it is checked, and a plugin may not make that less
+  const own = ['in', 'code', 'skip', 'test', 'typecheck'].find(k => s[k] !== undefined);
   return own ? `"${own}" is only for something Cairvio has no language for` : wrongMadeWith({ title: s.title, code: ['.x'], ...(s.kind ? { kind: s.kind } : {}) });
 }
 

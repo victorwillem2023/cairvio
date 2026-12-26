@@ -71,8 +71,17 @@ cairvio plugin off recipes
 | `skills/<name>/SKILL.md` | Instructions for the agent |
 | `mcp.json` | Tools: a program here, or a service online |
 | `com.cairvio/parts/` | Parts of an app |
+| `com.cairvio/start/` | An engine or language to start a project in: `start.json`, and the files of a new project in `files/` |
 
 `cairvio plugin new recipes` makes an empty one, and says which folder it is in. Use that folder with `cairvio plugin add`. The format is the open [Agent Plugins](https://agent-plugins.org), which other agents use too. `cairvio plugin on` takes `--everywhere` for all projects.
+
+A `start.json` says how a project is known, which files are its code, and what checks it. `{{name}}` in a file becomes the name of the project.
+
+```json
+{ "title": "Wren", "kind": "game", "in": ["main.wren"], "code": [".wren"], "test": "npm test", "typecheck": "node tools/check.mjs" }
+```
+
+For something in Python, Go, Rust or TypeScript, such as Bevy, write only `{ "title": "Bevy", "kind": "game", "language": "rust" }`. All checks of that language then count. Start one with `cairvio new my-game --with NAME`, or pick it on the page of a new project.
 
 </details>
 

@@ -25,7 +25,7 @@ function madeWithSaid({ madeWith: title, code }) {
 /** What one of its plugins says a project is made in (`start`), as the settings of that project. */
 function startSetup(root, start, language, ownTest) {
   const extra = { ...(start.typecheck ? { typecheck: start.typecheck } : {}) };
-  if (start.language) return { language, more: { ...(start.test ? { test: start.test } : {}), ...extra } };
+  if (start.language) return { language, setup: null };
   const setup = otherSetup(root, start, ownTest ?? start.test ?? null);
   return { language: 'other', setup: { ...setup, commands: { ...setup.commands, ...extra } } };
 }

@@ -67,6 +67,7 @@ test('what a start may not bring is said, and then there is no start', t => {
   for (const f of ['.claude/settings.json', '.git/hooks/pre-commit', 'cairvio.json', '.cairvio/levels.json', 'CLAUDE.md', 'game/AGENTS.md', '.github/workflows/a.yml', '.npmrc']) assert.match(wrong(START, { [f]: 'x' }), /only Cairvio or you/, f);
   assert.match(wrong({ ...START, skip: ['**'] }), /"skip"/);
   assert.match(wrong({ ...START, language: 'rust' }), /only for something/);
+  assert.match(wrong({ title: 'Bevy', language: 'rust', typecheck: 'node -e 1' }), /"typecheck" is only for something/);
   assert.match(wrong({ ...START, test: 'a\nb' }), /one command/);
   assert.match(wrong({ ...START, levels: {} }), /does not belong/);
   assert.match(reach(readPlugin(put('q', plugin(START)))).join(' '), /Can start a new project in Wren.*Runs at each check of such a project: “node -e 1”/);

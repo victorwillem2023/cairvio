@@ -171,6 +171,7 @@ For levels, models and animation you use the real program, and your agent works 
 | `blender` | 3D models, with [MCP for Blender](https://github.com/ahujasid/mcp-for-blender) | Yes, on Linux |
 | `unity` | 2D and 3D games, with [Unity's own CLI](https://docs.unity.com/en-us/unity-cli/unity-cli) | Its connection, on Windows |
 | `unreal` | Large 3D games, with [Unreal's own server](https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor) | Yes, on Windows |
+| `love` | Small 2D games in [LÖVE](https://love2d.org/), which also play in the browser | On Linux, with a small game |
 | `scans` | Free 3D models, surfaces and skies from [Poly Haven](https://polyhaven.com) | Yes |
 | `levels` | 2D maps for [Tiled](https://www.mapeditor.org) | Yes |
 | `music` | Music and sounds as WAV files | Yes, but nobody has judged the sound |
@@ -190,4 +191,5 @@ For a video of a web app or a game in the browser, there is also [`shorts`](CONT
 - **Unity:** on Windows, Cairvio can install Unity's CLI for you. Unity itself you get from Unity. Before work is finished, Unity compiles your code and runs its EditMode tests. Without Unity, or while the game is open there, Cairvio says "not checked".
 - **Models, pictures and sound:** the check names what is far too big before it ends up in the game, and files with a note that says you may not sell them. The page "What your app is built on" shows in which folders nobody has looked at that yet. How many triangles an `.fbx` has, Cairvio can't read, so it says "not measured".
 - **A game you already have:** Cairvio sees that it is a Godot, Unity or Unreal game and gives it quick checks for missing and broken files. Only the engine can say whether the code works, and so far Cairvio only asks Unity. It also reads the scripts of Godot and Unity games for names, long files, long methods and copies. Every computer that works on such a game needs a Cairvio that knows this, so update it there first.
+- **Another engine or language:** Cairvio checks what it can read, such as very long files, and says "not checked" for the rest. It knows GameMaker, Defold, LÖVE, Roblox, Ren'Py and PICO-8 by their files. For anything else: `cairvio init --made-with "Name" --code .abc`. A plugin can also [start a project in one](EXTRAS.md).
 - **Your own 3D models:** put a `.glb` of at most 30 MB in `~/.cairvio/models`. Use only letters, digits, hyphens and underscores in its name. Export it without compression. The Studio finds it by name, and shows it without its animation.

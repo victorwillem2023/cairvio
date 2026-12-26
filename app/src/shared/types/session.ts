@@ -3,8 +3,9 @@ import type { Pull } from '../pull-types';
 import type { Agent, BuildJob, BuildPart, Card, CardKey, Changes, Effect, Effort, Guarded, Intent, Leg, Made, PromiseView, Promises, Reach, Reviewer, Stage, Story, Swap, Trouble, TryTest } from './core';
 import type { Brief, ChatCard, FindKind, Item, Looked, MadeWith, Outcome, Question, Remark, Reuse, Said, Second, Seen, SessionState, Tries, Wanted } from './studio';
 
-/** A talk whose work isn't in the project's last commit. */
-export interface Newer { id: string; title: string }
+interface Named { id: string; title: string }
+/** What an app that opened from the project doesn't show. */
+export interface NotIn { /** Something was committed after it opened. */ old: boolean; /** Work in folders of its own, the newest first. */ work: Named[]; /** The project's folder holds something that isn't committed. `by`: a talk that worked there. */ open?: { by?: Named } }
 
 export interface SessionInfo {
   /** Its agent set itself an alarm or watches something, which only goes on while its program runs. */

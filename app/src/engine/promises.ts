@@ -61,14 +61,6 @@ export const sturdy = (query: OneShot, env?: Record<string, string | undefined>)
 
 export const withAlso = (list: Promised[], also: string[][]): Promised[] => list.map((p, i) => (also[i]?.length ? { ...p, also: also[i]! } : p));
 
-const LEFT_OUT = /\b(?:not|no|never|without|later|instead|skip|leave|leaves|left)\b|n['’]t\b/i;
-const bigWords = (s: string) => s.toLowerCase().match(/[\p{L}\d]{4,}/gu) ?? [];
-/** One line of the plan has all its words, and leaves nothing out: then the plan does have it, whatever the reader said. */
-function standsIn(plan: string, say: string): boolean {
-  const mine = bigWords(say);
-  return mine.length > 2 && !LEFT_OUT.test(say) && plan.split('\n').some((l) => { const has = new Set(bigWords(l)); return !LEFT_OUT.test(l) && mine.every((w) => has.has(w)); });
-}
-
 /** Only promises that say something, each once. Without a plan nothing can be missing from it. */
 export function toPromises(out: unknown, plan: string): Promised[] {
   const points = pointsOf(plan);
@@ -78,7 +70,7 @@ export function toPromises(out: unknown, plan: string): Promised[] {
     if (!say || seen.has(say.toLowerCase())) return [];
     seen.add(say.toLowerCase());
     const point = typeof r.point === 'number' ? points[r.point - 1] : undefined;
-    return [{ say, ...(plan && r.from === 'asked' && !standsIn(plan, say) ? { asked: true as const } : point ? { point } : {}) }];
+    return [{ say, ...(plan && r.from === 'asked' ? { asked: true as const } : point ? { point } : {}) }];
   }).slice(0, plan ? MOST : 3).map((p, i) => ({ id: `p${i + 1}`, ...p }));
 }
 
@@ -94,10 +86,14 @@ ${numbered(wishes)}
 
 ${fence('plan', plan.slice(0, 20_000))}`;
 const flatly = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const LEFT_OUT = /\b(?:not|no|never|without|later|instead|skip|nothing|nobody|none|only|except|unless|(?:leave|leaves|left) out)\b|n['’]t\b/i;
+const sentences = (s: string) => s.split(/(?<=[.!?])\s+|\n/).filter((l) => flatly(l));
+/** Each sentence of these words stands in one of the plan, and that one leaves nothing out. */
+const saysIt = (said: string, plan: string) => flatly(said).length > 11 && sentences(said).every((x) => sentences(plan).some((l) => !LEFT_OUT.test(l) && ` ${flatly(l)} `.includes(` ${flatly(x)} `)));
 /** A wish that turns out to stand in the plan is no gap. Only words that are really there count. */
 export function withFound(all: Promised[], out: unknown, plan: string): Promised[] {
-  const gaps = all.filter((p) => p.asked), there = flatly(plan);
-  const found = new Set(rows(out).flatMap((r) => { const said = flatly(words(r.words, 400)), p = typeof r.wish === 'number' ? gaps[r.wish - 1] : undefined; return p && said.length > 11 && there.includes(said) ? [p.id] : []; }));
+  const gaps = all.filter((p) => p.asked);
+  const found = new Set(rows(out).flatMap((r) => { const p = typeof r.wish === 'number' ? gaps[r.wish - 1] : undefined; return p && saysIt(words(r.words, 400), plan) ? [p.id] : []; }));
   return all.map(({ asked, ...p }) => (asked && !found.has(p.id) ? { ...p, asked } : p));
 }
 

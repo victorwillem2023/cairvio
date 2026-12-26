@@ -141,12 +141,12 @@ export function Checks({ checks, tries, view }: { checks: Check[]; tries: number
   );
 }
 
-const SAYS = { ok: 'Fine', failed: 'Failed', advice: 'Tip', old: 'Not in this change', part: 'Not all checked', unread: 'Not checked', off: 'Switched off' } as const;
-const TONE = { ok: 'green', failed: 'red', advice: 'amber', old: 'dim', part: 'amber', unread: 'dim', off: 'dim' } as const;
+const SAYS = { ok: 'Fine', failed: 'Failed', advice: 'Tip', old: 'Not in this change', part: 'Not all checked', unread: 'Not checked', skipped: 'Didn’t run', off: 'Switched off' } as const;
+const TONE = { ok: 'green', failed: 'red', advice: 'amber', old: 'dim', part: 'amber', unread: 'dim', skipped: 'dim', off: 'dim' } as const;
 /** One that wasn't looked at has no colour of its own. */
-const DOT = { ok: 'ok', failed: 'failed', advice: 'advice', old: 'old', part: 'off', unread: 'off', off: 'off' } as const;
+const DOT = { ok: 'ok', failed: 'failed', advice: 'advice', old: 'old', part: 'off', unread: 'off', skipped: 'off', off: 'off' } as const;
 /** What asks for an eye stands on top. */
-const ORDER = ['failed', 'advice', 'part', 'old', 'unread', 'ok', 'off'];
+const ORDER = ['failed', 'advice', 'part', 'old', 'unread', 'ok', 'skipped', 'off'];
 
 /** What a check that stops nothing found: why it matters, and what solves it. What the check printed itself waits behind a press. */
 export function TipText({ check, titled, onSolve }: { check: Check; titled?: boolean; onSolve?: (() => void) | undefined }) {

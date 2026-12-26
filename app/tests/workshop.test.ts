@@ -7,7 +7,7 @@ import { folderOf, readChanges } from '../src/engine/changes';
 import { answers } from '../src/engine/live';
 import { withBeside, withoutPointed, withPointed } from '../src/engine/pointed';
 import { Session, type AgentQuery, type Tools } from '../src/engine/session';
-import { freshen, unsavedIn } from '../src/engine/freshen';
+import { freshen, isBehind, unsavedIn } from '../src/engine/freshen';
 import { houseRules, isCairvio, linkPackages, makeFolder, saidAddresses, wayOf, Workshop } from '../src/engine/workshop';
 import { pack, unpack } from '../src/shared/pack';
 
@@ -56,34 +56,32 @@ describe('a talk beside the open app', () => {
     const { folder } = await makeFolder(dir, 'cccc0000');
     expect(readFileSync(join(folder, '.env'), 'utf8')).toBe('KEY=1\r\nLAST=2');
   });
-  it('brings an unused folder up to date, and leaves one with work in it alone', async () => {
+  it('brings an unused folder up to date, and never throws away what was changed there', async () => {
     const dir = project({ scripts: { dev: 'x' } });
+    for (const [f, t] of [['bowl.png.import', 'loop=false'], ['a.gd', 'one']] as const) writeFileSync(join(dir, f), t);
+    git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'b');
     const { folder } = await makeFolder(dir, 'dddd0000');
+    const mine = { 'mine.txt': '1', 'bowl.png.import': 'loop=true', 'customers.import': 'me', 'export_presets.cfg': 'Web', 'a.gd.uid': 'uid://1' };
+    for (const [f, t] of Object.entries(mine)) writeFileSync(join(folder, f), t);
+    const kept = () => Object.fromEntries(Object.keys(mine).map((f) => [f, readFileSync(join(folder, f), 'utf8')]));
+    // nothing new in the project: it is the newest already
+    expect([await isBehind(dir, folder), await freshen(dir, folder)]).toEqual([false, true]);
     writeFileSync(join(dir, 'new.txt'), '1'); git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'c');
-    writeFileSync(join(folder, 'mine.txt'), '1');
-    expect(await freshen(dir, folder)).toBe(false);
-    expect(existsSync(join(folder, 'new.txt'))).toBe(false);
-    rmSync(join(folder, 'mine.txt'));
+    expect(await isBehind(dir, folder)).toBe(true);
     expect(await freshen(dir, folder)).toBe(true);
-    expect(existsSync(join(folder, 'new.txt'))).toBe(true);
+    expect([existsSync(join(folder, 'new.txt')), kept()]).toEqual([true, mine]);
+    // what is new there would write over what was made here
+    writeFileSync(join(dir, 'mine.txt'), 'theirs'); git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'd');
+    expect(await freshen(dir, folder)).toBe(false);
+    expect([kept(), await isBehind(dir, folder)]).toEqual([mine, true]);
   });
-  it('brings a game up to date that Godot wrote its own files beside', async () => {
+  it('knows what isn’t saved in a folder, and leaves out what is no part of the project', async () => {
     const dir = project({ scripts: { dev: 'x' } });
-    mkdirSync(join(dir, 'a b')); writeFileSync(join(dir, 'a b', 'bowl.png.import'), 'old'); git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'b');
-    const { folder } = await makeFolder(dir, 'dddd1111');
-    for (const [f, t] of [['a b/bowl.png.import', 'by Godot'], ['a b/é.gd.uid', 'uid://1'], ['export_presets.cfg', 'Web']] as const) writeFileSync(join(folder, f), t);
-    // the project has some of those itself by now
-    writeFileSync(join(dir, 'a b', 'é.gd.uid'), 'uid://2'); writeFileSync(join(dir, 'supper.gd'), 'push the bowl'); git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'c');
-    expect(await unsavedIn(folder)).toBe(false);
-    expect(await freshen(dir, folder)).toBe(true);
-    expect([existsSync(join(folder, 'supper.gd')), readFileSync(join(folder, 'a b', 'é.gd.uid'), 'utf8'), readFileSync(join(folder, 'a b', 'bowl.png.import'), 'utf8')]).toEqual([true, 'uid://2', 'old']);
-    // what the project says itself isn't thrown away
-    writeFileSync(join(dir, 'export_presets.cfg'), 'mine'); git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'd');
-    expect(await freshen(dir, folder)).toBe(true);
-    writeFileSync(join(folder, 'export_presets.cfg'), 'changed by hand');
-    expect(await unsavedIn(folder)).toBe(true);
-    expect(await freshen(dir, folder)).toBe(false);
-    expect(readFileSync(join(folder, 'export_presets.cfg'), 'utf8')).toBe('changed by hand');
+    writeFileSync(join(dir, 'bowl.png.import'), 'loop=false'); git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'b');
+    mkdirSync(join(dir, '.godot')); writeFileSync(join(dir, '.godot', 'cache'), '1'); writeFileSync(join(dir, 'a.gd.uid'), 'uid://1');
+    expect(await unsavedIn(dir)).toBe(false);
+    writeFileSync(join(dir, 'bowl.png.import'), 'loop=true');
+    expect(await unsavedIn(dir)).toBe(true);
   });
   it('links packages once the main folder has them', async () => {
     const dir = project({ name: 'shop', version: '1.0.0' });

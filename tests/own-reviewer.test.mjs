@@ -17,6 +17,7 @@ bindProject({ home, root: main, projectRoot: main });
 
 test('the agent at work is the reviewer nobody had to pick, with the model it takes itself', () => {
   assert.equal(ownReviewer({}), null);
+  assert.deepEqual(reviewerCommand({ ...ownReviewer({ CLAUDECODE: '1' }), agent: 'opencode' }), { bin: 'opencode', args: ['run', '--agent', 'plan'] });
   assert.deepEqual([ownReviewer({ CODEX_THREAD_ID: 'x' }).agent, ownReviewer({ PI_SESSION_ID: 'x' })], ['codex', null]);
   const claude = reviewerCommand(ownReviewer({ CLAUDECODE: '1' }));
   assert.equal(claude.bin, 'claude');

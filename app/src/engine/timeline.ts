@@ -1,4 +1,4 @@
-import { editsByCommand } from './by-command';
+import { editsByCommand, filesByCommand } from './by-command';
 import { changesFiles, filesOf, keptBehind, looksAt, outcome, type Afar } from './afar';
 import { isAside, isText } from './beside-work';
 import { onCard } from './chatcards';
@@ -304,6 +304,14 @@ const stepOf = (t: Timeline, { command, edits, path, byCommand }: Call): Lap['at
 /** A page of text changes nothing in how the app works, and a try-out goes away again. */
 const isSince = (t: Timeline, path: string) => t.stages.includes('commit') && !isText(path) && !isSpike(t.topics.at(-1));
 
+/** What a command changed after the commit isn't saved yet. Installed packages are no part of the work. */
+const changedAfter = (files: string[], aside: (file: string) => boolean) => {
+  const own = files.filter((f) => !aside(f) && !/(?:^|[\\/])node_modules[\\/]/.test(f));
+  // which files it were can be unknown, and then it counts
+  if (files.length && !own.length) return {};
+  return { loose: true, fresh: false, reviewed: false, ...(!files.length || own.some((f) => !isText(f)) ? { since: true as const } : {}) };
+};
+
 /** What a call can change counts from its start: a program that stops halfway never says how it ended. */
 function begun(t: Timeline, call: Call): Timeline {
   const step = stepOf(t, call);
@@ -351,7 +359,7 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean, ru
   const before = { loose: Boolean(t.loose), ran: call.after && Boolean(t.ran) };
   if (call.acts) t = { ...t, ran: true };
   if (call.moves) { const to = call.moves === 'in' ? pathsIn(textOf(content)).filter((p) => /worktrees/.test(p)) : []; t = { ...t, went: call.moves === 'in' && !to.length ? [UNSURE] : to }; if (call.moves === 'in') t = at(t, t.went!); }
-  if (call.ran) t = { ...t, fails: counted(t.fails, call, textOf(content), failed), ...(call.byCommand && !failed ? { edits: t.edits + 1, ...(t.stages.includes('commit') && !isSpike(t.topics.at(-1)) ? { loose: true, since: true as const, fresh: false, reviewed: false } : {}) } : {}) };
+  if (call.ran) t = { ...t, fails: counted(t.fails, call, textOf(content), failed), ...(call.byCommand && !failed ? { edits: t.edits + 1, ...(t.stages.includes('commit') && !isSpike(t.topics.at(-1)) ? changedAfter(filesByCommand(call.ran), (f) => isAside(f, t.home, t.topics)) : {}) } : {}) };
   // what it writes beside the project changes nothing in it
   if (call.edits && !failed && !isPointed(call.path)) t = { ...(isAside(call.path, t.home, t.topics) ? t : mended(t)), edits: t.edits + 1, ...(isAside(call.path, t.home, t.topics) ? {} : { loose: true, ...(isSince(t, call.path) ? { since: true as const } : {}), fresh: false, reviewed: false }) };
   const { command } = call;

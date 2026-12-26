@@ -365,6 +365,8 @@ export function reviewerCommand(pick) {
     if (!pi.ok) throw Error(pi.reason);
     return { bin: 'pi', args: ['--print', '--no-session', '--no-mcp', '--no-extensions', '--no-skills', '--no-prompt-templates', '--no-tools', '--model', pi.ref, ...(pi.variant ? ['--thinking', pi.variant] : [])] };
   }
+  // without a model it takes the one it takes by itself
+  if (pick.own) return { bin: 'opencode', args: ['run', '--agent', 'plan'] };
   const target = pick.opencode ? pick : { ...pick, opencode: pick.model?.includes('/') ? pick.model : pick.opencode };
   const host = hostModelRef(target);
   if (!host.ok) throw Error('OpenCode review target needs a supported model mapping: ' + host.reason);

@@ -39,9 +39,9 @@ export const untried = (tests: TryTest[], rows: PromiseRow[] = []): number[] =>
   tests.flatMap((t, n) => (t.run || (t.proves?.length && t.proves.every((id) => rows.some((r) => r.id === id && isProven(r)))) ? [] : [n]));
 
 /** The checks as the person needs them: what stops the work, what this change should tidy up, what was there before it, and the rest. */
-export function gateOf(view: Pick<SessionView, 'items' | 'verdict'>): { stops: Check[]; warns: Check[]; before: Check[]; fine: Check[]; off: number; /** They ran, and can't read the code of this game. */ unread: Check[]; /** They found nothing wrong, and didn't look at everything. */ part: Check[] } {
+export function gateOf(view: Pick<SessionView, 'items' | 'verdict'>): { stops: Check[]; warns: Check[]; before: Check[]; fine: Check[]; off: number; /** They ran, and can't read the code of this game. */ unread: Check[]; /** They found nothing wrong, and didn't look at everything. */ part: Check[]; /** They had nothing to do, or couldn't run here. */ skipped: Check[] } {
   const checks = view.items.findLast((it) => it.kind === 'checks')?.checks ?? [], of = (as: SeenAs) => checks.filter((c) => seenAs(c) === as);
-  return { stops: of('failed'), warns: of('advice'), before: of('old'), fine: of('ok'), off: of('off').length, unread: of('unread'), part: of('part') };
+  return { stops: of('failed'), warns: of('advice'), before: of('old'), fine: of('ok'), off: of('off').length, unread: of('unread'), part: of('part'), skipped: of('skipped') };
 }
 /** What a check looks for, in everyday words. */
 export const catches = (c: Check): string | undefined => CHECKS[c.name]?.catches;

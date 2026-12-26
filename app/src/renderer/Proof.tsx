@@ -84,7 +84,7 @@ function Shown({ view, busy, row, onRow, onWatch }: Opened & { view: SessionView
 
 /** The gate: what stops the work stands open, and all else waits for a press. */
 function Checked({ view, onAct }: { view: SessionView; onAct: (what: FlowAct) => void }) {
-  const { stops, warns, before, fine, off, unread, part } = gateOf(view), repair = repairOf(view);
+  const { stops, warns, before, fine, off, unread, part, skipped } = gateOf(view), repair = repairOf(view);
   const lines = linesOf(view, 'checks').filter((l) => (l.id !== 'checks' || !stops.length) && !(l.id === 'tests' && l.tone === 'note' && [...warns, ...before].some((c) => c.name === 'untested')));
   const worse = view.items.flatMap((it) => (it.kind === 'effect' && gotWorse(it.effect) ? [it.effect] : []));
   // its own card says more than the line
@@ -103,6 +103,7 @@ function Checked({ view, onAct }: { view: SessionView; onAct: (what: FlowAct) =>
       {fine.length + good.length > 0 && <details><summary><span className="green"><Icon name="ok" size={15} /></span>{fine.length + good.length} are fine<Icon name="down" size={14} /></summary>{good.length > 0 && <Told lines={good} />}<ul className="fine">{fine.map((c) => <li key={c.name}>{c.label}</li>)}</ul></details>}
       {part.length > 0 && <details><summary><span className="dim"><Icon name="more" size={15} /></span>{part.length === 1 ? '1 check' : `${part.length} checks`} didn’t look at everything<Icon name="down" size={14} /></summary>{part.map((c) => <p key={c.name} className="soft">{c.label}: {c.note}</p>)}</details>}
       {unread.length > 0 && <details><summary><span className="dim"><Icon name="more" size={15} /></span>{unread.length === 1 ? '1 check' : `${unread.length} checks`} can’t read the code of this game yet<Icon name="down" size={14} /></summary><p className="soft">Nobody looked at these: {unread.map((c) => c.label.toLowerCase()).join(', ')}.</p></details>}
+      {skipped.length > 0 && <p className="soft nothing">{skipped.length === 1 ? '1 check' : `${skipped.length} checks`} didn’t run: {skipped.map((c) => c.label.toLowerCase()).join(', ')}.</p>}
       {off > 0 && <p className="soft nothing">{off === 1 ? '1 check is' : `${off} checks are`} switched off for this project.</p>}
     </div>
   );

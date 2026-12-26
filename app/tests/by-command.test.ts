@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { editsByCommand } from '../src/engine/by-command';
+import { editsByCommand, filesByCommand } from '../src/engine/by-command';
 import { readCommand } from '../src/engine/steps';
 import { applyLine, empty, type Running, type Timeline } from '../src/engine/timeline';
 
@@ -46,4 +46,15 @@ it('says that something isn’t saved yet when a command changed it after the co
   expect(run(kept, "sed -i 's/a/b/' a.css", '').t).toMatchObject({ loose: true, since: true, reviewed: false });
   expect(run(kept, "sed -n 1,5p a.css", '').t.loose).toBe(false);
   expect(run(kept, "sed -i 's/a/b/' a.css", 'no such file', true).t.loose).toBe(false);
+});
+
+it('knows which files a command changes, and leaves out what is no part of the work', () => {
+  expect(filesByCommand("cd app && sed -i -e 's/a b/c/' 'src/my look.css' b.ts | cat")).toEqual(['src/my look.css', 'b.ts']);
+  expect(filesByCommand("sed -E -i.bak 's/a/b/' a.ts; perl -pi -e 's/a/b/' c.ts")).toEqual(['a.ts', 'c.ts']);
+  const kept = { ...empty(), stages: ['build', 'check', 'commit'] as Timeline['stages'], loose: false, reviewed: true, home: '/p/shop' };
+  for (const f of ['~/.claude/plans/x.md', 'node_modules/x/a.js']) expect(run(kept, `sed -i 's/a/b/' ${f}`, '').t).toMatchObject({ loose: false, reviewed: true });
+  expect(run(kept, "grep -rl a src | xargs sed -i 's/a/b/'", '').t.loose).toBe(true);
+  // a page of text isn't saved either, and changes nothing in how the app works
+  const text = run(kept, "sed -i 's/a/b/' README.md", '').t;
+  expect([text.loose, text.since]).toEqual([true, undefined]);
 });

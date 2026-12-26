@@ -29,11 +29,6 @@ describe('where promises come from', () => {
   it('ties each to its point of the plan, and says what the plan misses', () => {
     const out = { points: [{ say: 'The best is on top', point: 1, from: 'plan' }, { say: 'the BEST is on top', point: 1, from: 'plan' }, { say: 'It is on the map', point: 0, from: 'asked' }, { say: '', point: 2, from: 'plan' }] };
     expect(toPromises(out, PLAN)).toEqual([{ id: 'p1', say: 'The best is on top', point: 'The best one stays on top.' }, { id: 'p2', say: 'It is on the map', asked: true }]);
-    // the reader missed it, and the plan has it in so many words
-    const says = (plan: string) => toPromises({ points: [{ say: 'Every photo shows who sent it', point: 0, from: 'asked' }] }, plan)[0]!.asked;
-    expect(says('## Plan\nThe week page: every photo shows the name of who sent it.')).toBeUndefined();
-    expect(says('Every photo shows the date. Who sent it comes later.')).toBe(true);
-    expect(says('Every photo shows the date.\nSomeone sent it.')).toBe(true);
   });
   it('misses nothing when there is no plan, and keeps to three', () => {
     const list = toPromises({ points: 'abcd'.split('').map((say) => ({ say, point: 0, from: 'asked' })) }, '');
@@ -401,4 +396,9 @@ it('believes that a wish stands in the plan only by words that are really there'
   const out = { points: [{ wish: 1, words: '“she pushes her bowl away, gets up and  walks out”' }, { wish: 2, words: 'Snow falls all evening' }, { wish: 3, words: 'dark' }, { wish: 9, words: 'The water comes in' }] };
   expect(withFound(wishes, out, plan).map((p) => [p.id, p.asked])).toEqual([['p1', undefined], ['p2', undefined], ['p3', true], ['p4', true]]);
   expect(withFound(wishes, null, plan)).toEqual(wishes);
+  // a sentence that says it won't come is no proof that it does
+  const only = (line: string, said: string) => withFound([wishes[1]!], { points: [{ wish: 1, words: said }] }, line)[0]!.asked;
+  expect(only('We will not build a share button now.', 'build a share button')).toBe(true);
+  expect(only('A guest can edit nothing. The owner can change dishes.', 'The owner can change dishes.')).toBeUndefined();
+  expect(only('You push the bowl. Then you walk out.', 'You push the bowl. Then you walk out.')).toBeUndefined();
 });

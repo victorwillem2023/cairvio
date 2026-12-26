@@ -2,7 +2,7 @@ import { partQuestion } from '../shared/think';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Look } from '../shared/cast';
 import { BLOCKS, blocksOf, kindName, STEP_NAMES, stepName, type Block, type BlockKey, type PartNow } from '../shared/partmap';
-import { changedBelow, codeMoved, dreamWithCode, leaning, names, PART_STEPS, type Piece } from '../shared/rounds';
+import { changedBelow, codeMoved, dreamWithCode, hasCode, leaning, names, PART_STEPS, type Piece } from '../shared/rounds';
 import { withPart, without } from '../shared/nextversion';
 import type { SessionInfo } from '../shared/types';
 import { Icon } from './Icon';
@@ -75,7 +75,7 @@ function WhyNow({ far, onKeep }: { far: number; onKeep: (why: string) => void })
 /** Gives the part to an agent: with the words of the person, or for a dream a first version to try. */
 function Work({ project, p, now, game, busy: taken, onStarted }: { project: string; p: Piece; /** An agent works on it already. */ busy: boolean; now: PartNow; game: boolean; onStarted: (session: string) => void }) {
   const [text, setText] = useState(''), [busy, setBusy] = useState(false), [why, setWhy] = useState('');
-  const words = text.trim(), first = !taken && (!p.step || p.step === 'dream') && !p.real?.files.length, file = `${p.kind === 'character' ? 'characters' : 'world'}/${p.key}.md`;
+  const words = text.trim(), first = !taken && (!p.step || p.step === 'dream') && !hasCode(p), file = `${p.kind === 'character' ? 'characters' : 'world'}/${p.key}.md`;
   const about = [`This is about one part of the project: “${p.name}”. Its page is ${file}. Read that page first, also what it must not become.`, `Say on top of that page, in the yaml behind "code:", which files or folders make this part, with commas between them, so Cairvio can follow them.`, 'Leave the step on that page as it is, because I choose that myself. When you made or learned something about this part, add it there under “Made of”, “Needs”, “Versions” or “Open questions”.'].join(' ');
   const start = async (ask: string, title: string) => {
     setBusy(true); setWhy('');

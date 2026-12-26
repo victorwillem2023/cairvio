@@ -3,9 +3,9 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { firstRules } from '../engine/quick';
 import { bringIn, Settling } from '../engine/fresh';
-import { freshen, unsavedIn } from '../engine/freshen';
-import { newerThan } from '../engine/newer';
-import { houseRules, isCairvio, linkPackages, makeFolder, standsStill, wayOf, type Workshop } from '../engine/workshop';
+import { isBehind, reopen, unsavedIn } from '../engine/freshen';
+import { notIn } from '../engine/newer';
+import { houseRules, isCairvio, makeFolder, standsStill, wayOf, type Workshop } from '../engine/workshop';
 import { runsIn } from '../engine/whose';
 import { RULES_FILE } from '../engine/onward';
 import type { SessionInfo } from '../shared/types';
@@ -57,10 +57,7 @@ export function handleBeside(handle: Handle, w: With) {
     if (empty) {
       const { folder } = empty.beside!;
       // one that can't be brought up to date would show an old app as if it were this one
-      if (await freshen(from, folder).catch(() => false)) {
-        await linkPackages(from, folder).catch(() => undefined);
-        return empty.id;
-      }
+      if (await reopen(from, folder, empty.id, w.shop).catch(() => false)) return empty.id;
     }
     const id = crypto.randomUUID();
     w.add(from, UNNAMED, id, await makeFolder(from, id, w.folder(from) ?? undefined));
@@ -68,7 +65,7 @@ export function handleBeside(handle: Handle, w: With) {
   };
   handle('live-can', (project: string) => ({ open: wayOf(w.known(project)) !== null }));
   handle('live-begin', begin);
-  handle('live-newer', (id: string) => newerThan(w.info(id), w.sessions(), { onMain: w.onMain, unsaved: unsavedIn }));
+  handle('live-not-in', (id: string) => notIn(w.info(id), w.sessions(), { onMain: w.onMain, unsaved: unsavedIn, behind: isBehind }));
 
   const wayIn = (id: string) => { const { beside } = w.info(id); const way = beside && wayOf(beside.folder); return beside && way ? { ...beside, way } : null; };
   const fresh = new Settling(async (id, from) => {

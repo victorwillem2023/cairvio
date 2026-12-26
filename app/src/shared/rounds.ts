@@ -71,8 +71,10 @@ export function leaning(all: readonly Piece[], key: string): Piece[] {
 /** What it uses that was worked on after somebody last tried it. It is worked out each time, so it can't be out of date itself. */
 export const changedBelow = (all: readonly Piece[], p: Piece): Piece[] => (rank(p) < 3 || !p.tested ? [] : usesOf(p).flatMap((k) => { const u = k === p.key ? undefined : lookIn(all).of.get(k); return u && (u.rounds.at(-1)?.at ?? '') > p.tested! ? [u] : []; }));
 
+/** Something of it is made: a list of what it should hold is no code yet. */
+export const hasCode = (p: Piece) => Boolean(p.real?.files.some((f) => !/\.(?:json5?|jsonc|csv|tsv|ya?ml|toml|mdx?|txt)$/i.test(f.path)));
 /** Its page still calls it a dream, and there is code for it. How far that is, only the person says. */
-export const dreamWithCode = (p: Piece) => p.step === 'dream' && Boolean(p.real?.files.length);
+export const dreamWithCode = (p: Piece) => p.step === 'dream' && hasCode(p);
 /** Somebody found it good or ready to try, and its own code is different now. */
 export const codeMoved = (p: Piece) => rank(p) >= 3 && isMoved(p.seen, p.real);
 

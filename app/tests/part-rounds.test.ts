@@ -67,8 +67,10 @@ test('what helps most is what others stand on, then what changed below, then wha
   const all = [piece('fish', 'test'), piece('sail', 'good', ['wind'], { tested: '2026-12-02 09:00' }), piece('wind', 'shape', [], round('2026-12-02 10:00')), piece('tide', 'try'), piece('pier', 'shape', ['tide']), piece('idea', 'dream')];
   expect(changedBelow(all, all[1]!).map((p) => p.key)).toEqual(['wind']);
   expect(adviceOf(all, true).map((a) => [a.id, a.part])).toEqual([['first', 'tide'], ['again', 'sail'], ['test', 'fish'], ['dream', 'idea']]);
-  const made = { ...piece('supper', 'dream'), real: { files: [{ file: 'supper.gd' }], how: 'name', gone: [], uses: [], print: 'x' } } as unknown as (typeof all)[number];
+  const made = { ...piece('supper', 'dream'), real: { files: [{ folder: '', path: 'supper.gd' }], how: 'name', gone: [], uses: [], print: 'x' } } as unknown as (typeof all)[number];
   expect(adviceOf([made], true)).toMatchObject([{ title: 'Say how far “supper” is' }]);
+  const listed = { ...made, real: { ...made.real!, files: [{ folder: '', path: 'data/supper.json' }] } };
+  expect(adviceOf([listed], true)[0]!.title).toBe('Make a rough version of “supper”');
   expect(adviceOf(all, true)[0]!.title).toBe('Find out if “tide” is fun');
   expect(JSON.stringify(adviceOf(all, false))).not.toMatch(/fun|play/);
 });

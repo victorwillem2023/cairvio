@@ -214,7 +214,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
         // at the end the browser must not hold on to a card that moves up: that looks like the person scrolling up
         el.style.overflowAnchor = follow.current ? 'none' : '';
       }}>
-        {live && !view.items.length && <div className="column soft"><p>Your app is open here. Say what you want to change, or press Point and click it.</p><p>What the agent changes shows here a moment later, and it sees what you see.</p>{!view.first && <NotInHere session={view.id} now={sessions.map((s) => `${s.id}${s.state}`).join()} onSession={onSession} />}</div>}
+        {live && !view.items.length && <div className="column soft"><p>Your app is open here. Say what you want to change, or press Point and click it.</p><p>What the agent changes shows here a moment later, and it sees what you see.</p>{!view.first && <NotInHere session={view.id} project={view.project} now={sessions.map((s) => `${s.id}${s.state}`).join()} onSession={onSession} />}</div>}
         <ol className="column timeline" ref={list} onClick={(e) => {
           const link = (e.target as Element).closest('a');
           if (link && LOCAL.test(link.href)) { e.preventDefault(); setPage({ url: link.href }); setPanel(null); setAsked(turn); setApp(true); }

@@ -879,7 +879,7 @@ const projectPage = handleProjectPage(handle, {
 const stormFolder = join(app.getPath('userData'), 'storm'), stormShelf = new StormShelf(stormFolder), looseBoards = new LooseBoards(stormFolder, stormShelf);
 const board = stormBoard({
   shelf: stormShelf, known: (project) => { if (!isLoose(project)) return known(project); if (!looseBoards.has(project)) throw Error('This board isn’t there anymore.'); return project; },
-  changed: (now) => { win?.webContents.send('storm', now); if (isLoose(now.project)) looseWall.settle(); }, page: (project, at) => `${DRAWING}://${CONCEPT}/${encodeURIComponent(Buffer.from(project).toString('base64url'))}?at=${at}`,
+  changed: (now) => { win?.webContents.send('storm', now); if (isLoose(now.project)) looseWall.settle(); }, team: readTeam, page: (project, at) => `${DRAWING}://${CONCEPT}/${encodeURIComponent(Buffer.from(project).toString('base64url'))}?at=${at}`,
 });
 const conceptAt = (path: string) => { const project = Buffer.from(decodeURIComponent(path.slice(1)), 'base64url').toString(); return conceptPage(stormShelf.get(project).concept?.html); };
 const appNow = async (project: string) => {

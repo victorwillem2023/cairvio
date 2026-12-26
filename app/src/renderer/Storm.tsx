@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { isGameIdea } from '../shared/starting';
-import { boxOf, comingBox, isLoose, makeIt, MIND_DOES, mindName, MINDS, settle, TALL, WIDE, type Box, type Coming, type Goes, type How, type Mind, type Spot, type Storm as Board, type Thought, type Topic } from '../shared/storm';
+import { boxOf, comingBox, isAwake, isLoose, makeIt, settle, TALL, WIDE, type Box, type Coming, type Goes, type How, type Spot, type Storm as Board, type Thought, type Topic } from '../shared/storm';
 import type { Drawing, Project, SessionInfo, SpikeRow } from '../shared/types';
 import { ask } from '../shared/skills';
 import { lookLines } from '../shared/think';
@@ -227,7 +227,7 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing,
     if (asking) { setAsking(false); return run(cairvio.storm.players(project.path, text)); }
     if (changing) { setChanging(null); return wild(noting ? 'answer' : 'change', [changing], text); }
     // the words are on the board at once; what the three make of it comes after
-    return run(cairvio.storm.add(project.path, text, at, topic).then((id) => { setMix(null); setPicked(null); if (board!.off.length < MINDS.length) void wild('wild', [id]); }));
+    return run(cairvio.storm.add(project.path, text, at, topic).then((id) => { setMix(null); setPicked(null); if (isAwake(board!)) void wild('wild', [id]); }));
   };
   const addPicture = (f: File | undefined) => {
     const el = stage.current!;
@@ -279,7 +279,7 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing,
     began.current = true;
     const there = 'say' in about ? thoughts.find((t) => t.text === about.say) : of.get(about.id);
     if (there) show([boxOf(there), ...thoughts.filter((t) => t.from.includes(there.id)).map(boxOf)], false, 0.65);
-    if ('say' in about) { if (!there) void add(about.say); } else if (about.fresh && board!.off.length < MINDS.length) void wild('wild', [about.id]);
+    if ('say' in about) { if (!there) void add(about.say); } else if (about.fresh && isAwake(board!)) void wild('wild', [about.id]);
   }, [ready]);
   const start = () => { run(onStart!()); }, change = changing ? of.get(changing) : undefined;
   const empty = ready && !boxes.length;
@@ -304,12 +304,12 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing,
             {thoughts.flatMap((t) => t.from.flatMap((f) => { const from = of.get(f); return from && f !== first ? [<Thread key={`${f} ${t.id}`} a={atOf(f, from)} b={atOf(t.id, t)} wide={WIDE} />] : []; }))}
             {coming.flatMap((c) => c.spots.flatMap((s, i) => c.from.flatMap((f) => { const from = of.get(f); return from && f !== first ? [<Thread key={`${c.key} ${f} ${i}`} a={atOf(f, from)} b={s} wide={WIDE} busy />] : []; })))}
           </svg>
-          {coming.flatMap((c) => c.spots.map((s, i) => <ComingCard key={`${c.key} ${i}`} zoom={view.k} mind={c.mind} about={c.about} part={live[c.key]?.[i]} draws={live[c.key]?.length === i + 1} play={play} topic={c.from.map((f) => of.get(f)?.topic).find(Boolean)} style={style('', s)} />))}
+          {coming.flatMap((c) => c.spots.map((s, i) => <ComingCard key={`${c.key} ${i}`} zoom={view.k} guests={board?.guests} mind={c.mind} about={c.about} part={live[c.key]?.[i]} draws={live[c.key]?.length === i + 1} play={play} topic={c.from.map((f) => of.get(f)?.topic).find(Boolean)} style={style('', s)} />))}
           {thoughts.map((t) => (
             <WallCard
-              key={t.id} t={t} play={play} drawing={t.drawing ? drawings.find((x) => x.id === t.drawing) : undefined} went={wentOf(t)} pressed={picked === t.id} fresh={t.at > opened.current}
+              key={t.id} t={t} guests={board?.guests} play={play} drawing={t.drawing ? drawings.find((x) => x.id === t.drawing) : undefined} went={wentOf(t)} pressed={picked === t.id} fresh={t.at > opened.current}
               state={`${picked === t.id ? 'picked' : ''} ${drag?.id === t.id ? 'lifted' : ''} ${drag?.over === t.id || mix?.includes(t.id) ? 'both' : ''}`}
-              style={style(t.id, t, { '--hue': hueOf(t) } as CSSProperties)} onKeys={(e) => keys(e, t.id)} onFocus={(e) => follow(e.currentTarget)} onKeep={(on) => { run(cairvio.storm.keep(project.path, t.id, on)); }} onAnswer={(a) => { run(cairvio.storm.answer(project.path, t.id, a)); }} onSession={onSession}
+              style={style(t.id, t, { '--hue': hueOf(t, board?.guests) } as CSSProperties)} onKeys={(e) => keys(e, t.id)} onFocus={(e) => follow(e.currentTarget)} onKeep={(on) => { run(cairvio.storm.keep(project.path, t.id, on)); }} onAnswer={(a) => { run(cairvio.storm.answer(project.path, t.id, a)); }} onSession={onSession}
             />
           ))}
           {pen.layer}

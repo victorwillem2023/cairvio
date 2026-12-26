@@ -39,7 +39,8 @@ function usePen({ map, spots, layer, cam, box, onTake }: Use, onPut: (id: string
   const put = async (m: NewMark) => { const id = await change({ put: m }); if (id) { onDrawn(id); onPut(id); setDid((d) => [...d, id]); } };
   const note = (key: string) => put({ on: [key], layer, at: [0, 0], near: [] });
   const off = () => { line.stop(); setOn(false); setDid([]); };
-  const still = (e: { target: EventTarget }) => (e.target as Element).closest('[data-still]') !== null;
+  /** Not for the pen: what stays still on the map, and what the map put in the bar, because React tells the map about that too. */
+  const still = (e: { target: EventTarget }) => !box.current?.contains(e.target as Node) || (e.target as Element).closest('[data-still]') !== null;
   const hold = on && cam ? {
     onPointerDownCapture: (e: PointerEvent) => { if (e.button || still(e)) return; e.stopPropagation(); onPut(''); e.currentTarget.setPointerCapture(e.pointerId); line.down(e, (e.target as Element).closest<HTMLElement>('[data-part]')?.dataset.part ?? null); },
     onPointerMoveCapture: (e: PointerEvent) => { if (still(e)) return; e.stopPropagation(); line.move(e); },

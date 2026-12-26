@@ -53,7 +53,7 @@ const literal = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(
 export function calledIn(text: string, team: Team = FIRST_TEAM): { role: Helper; words: string } | null {
   const said = text.trim(), names = here(team).flatMap(({ id }) => (isKnown(id) ? [callName(id, false), callName(id, true), ...ALSO[id]] : [callName(id, false, team)]).map((n) => ({ id, n }))).sort((a, b) => b.n.length - a.n.length);
   for (const { id, n } of names) {
-    const m = new RegExp(`^(?:(?:hey|hi|ok|okay)[ ,]+)?(?:(?:ask|call)(?: in)? )?@?(?:the |my )?${literal(n)}(?:\\s*[,:]\\s*|\\s+(?=(?:${ASKS})\\b)|(?<=^(?:ask|call)\\b.*)\\s+|\\s*$)`, 'i').exec(said);
+    const m = new RegExp(`^(?:(?:hey|hi|ok|okay)[ ,]+)?(?:(?:ask|call)(?: in)? )?@?(?:the |my )?${literal(n)}(?:\\s*[,:]\\s*|\\s+(?=(?:${ASKS})\\b)|(?<=^(?:ask|call)\\b.*|@.*)\\s+|\\s*$)`, 'i').exec(said);
     if (m) return { role: id, words: said.slice(m[0].length).trim() };
   }
   return null;

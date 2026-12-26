@@ -12,10 +12,10 @@
     "app/src/engine/session.ts": 1272,
     "app/src/engine/starting.ts": 650,
     "app/src/engine/studio.ts": 242,
-    "app/src/main/atop.ts": 417,
+    "app/src/main/atop.ts": 425,
     "app/src/main/copy.ts": 354,
     "app/src/main/game.ts": 409,
-    "app/src/main/index.ts": 1230,
+    "app/src/main/index.ts": 1231,
     "app/src/main/live.ts": 323,
     "app/src/main/touch.ts": 252,
     "app/src/preload/index.ts": 482,
@@ -74,7 +74,7 @@
     "app/src/engine/session.ts:take": 118,
     "app/src/engine/style-page.ts:readStyle": 70,
     "app/src/engine/unlink.ts:unlink": 72,
-    "app/src/main/atop.ts:handleAtop": 507,
+    "app/src/main/atop.ts:handleAtop": 514,
     "app/src/main/backup.ts:handleBackup": 70,
     "app/src/main/beside.ts:handleBeside": 68,
     "app/src/main/bin.ts:handleBin": 123,
@@ -116,7 +116,7 @@
     "app/src/renderer/Game.tsx:FeelPanel": 71,
     "app/src/renderer/Ideas.tsx:Ideas": 77,
     "app/src/renderer/Live.tsx:Live": 157,
-    "app/src/renderer/MapHands.ts:useMapHands": 98,
+    "app/src/renderer/MapHands.ts:useMapHands": 99,
     "app/src/renderer/MapInk.tsx:useInkOnMap": 64,
     "app/src/renderer/PartMap.tsx:PartMap": 62,
     "app/src/renderer/Parts.tsx:Parts": 85,
@@ -266,6 +266,7 @@
     "the pen on the ideas board is one thing in one file, and the board itself only hands it the pointer",
     "One sentence is read by one list of patterns, in the order in which they go before each other; the message box got a microphone",
     "One place knows who is being listened to: a box, the window or the phone",
-    "The spoken orders are one list that is read in order, so they stay in one file; the cycle is types only. The map, the voice bar and its hands each got one more thing to show."
+    "The spoken orders are one list that is read in order, so they stay in one file; the cycle is types only. The map, the voice bar and its hands each got one more thing to show.",
+    "Calling an agent in Godot's bar belongs to the bar's own flow; what could stand apart is in engine/atop-who.ts"
   ]
 }

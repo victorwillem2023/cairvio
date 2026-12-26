@@ -5,6 +5,7 @@ import type { PartCode } from '../shared/partcode';
 import type { NextVersion, Piece } from '../shared/rounds';
 import type { SessionInfo } from '../shared/types';
 import { said } from './Notes';
+import { useMapInk } from './useMapInk';
 
 const { cairvio } = window;
 /** What just happened, and how to take it back. */
@@ -95,11 +96,12 @@ export function usePartMap(project: string | undefined, sessions: SessionInfo[])
   const local = (how: (n: MapNow) => MapNow) => setAt((a) => (a && a.of === project ? { ...a, now: how(a.now) } : a));
   const put = ({ piece }: PartNow) => { asked.current += 1; local((n) => ({ ...n, pieces: n.pieces.some((p) => p.key === piece.key) ? n.pieces.map((p) => (p.key === piece.key ? piece : p)) : [...n.pieces, piece] })); };
   const keep = async (change: KeptChange) => { const kept = await run(() => cairvio.map.keep(project!, change)); if (kept) local((n) => ({ ...n, kept })); };
+  const ink = useMapInk(project, run);
   const back = async (key: string) => { await run(() => cairvio.map.back(project!, key)); await read(); };
   return {
     project, now, pieces: pieces ?? [], looked, kept: now?.kept ?? NOTHING_KEPT, game: now?.game ?? false, kinds: useMemo(() => kindsOf(now?.game ?? false, now?.kept.groups), [now?.game, now?.kept.groups]),
     next: now?.next ?? null, why, setWhy, told, tell: (text: string, undo?: () => void) => setTold({ text, ...(undo ? { undo: () => { setTold(null); undo(); } } : {}) }), hush: () => setTold(null), read,
-    keep, back, /** Undefined as long as it is read. */ content,
+    keep, back, ink, /** Undefined as long as it is read. */ content,
     ...nextOf({ project, now, run, local, setTold }),
     place: (spots: Record<string, Spot>) => { local((n) => ({ ...n, kept: { ...n.kept, at: { ...n.kept.at, ...spots } } })); void keep({ at: spots }); },
     /** `says`: what stands there afterwards, with a way back. */

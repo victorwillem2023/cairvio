@@ -1,3 +1,4 @@
+import type { Mark } from './ink';
 import { FIND_KINDS, type FindKind, type Shown } from './finds';
 
 /** The three that think along on the wall, each with a voice of its own. */
@@ -11,8 +12,10 @@ export const mindName = (m: Mind, play = false, topic?: Topic) => (topic ? AT_LO
 export const MIND_DOES: Record<Mind, string> = { dreamer: 'Takes it somewhere new', user: 'Thinks as someone using it', doubter: 'Finds what goes wrong, and a way out' };
 export const FIND_NAMES: Record<FindKind, string> = { colours: 'Colours', light: 'Light', mood: 'Mood', movement: 'Movement', made: 'How it’s made', idea: 'The idea in it' };
 export const isFindKind = (v: unknown): v is FindKind => FIND_KINDS.some((k) => k === v);
-/** What one of the three stuck on somebody's idea. */
-export interface Remark { by: Mind; text: string }
+/** A note on an idea: from one of the three, or from the person to them. */
+export interface Remark { by: Mind | 'you'; text: string }
+export const MOST_NOTES = 5, NOTE_WORDS = 300;
+export const noteFrom = (by: Remark['by'], play = false, topic?: Topic) => (by === 'you' ? 'You' : mindName(by, play, topic));
 
 /** Where a card comes from: what players say about a game. `said`: in so many of the `of` reviews that were read. */
 export interface Source { name: string; link: string; side: 'praise' | 'complaint'; said: number; of: number }
@@ -50,8 +53,8 @@ export interface Thought {
   went?: { as: Goes; session: string };
 }
 export type Goes = 'try' | 'real' | 'keep';
-/** `wild`: all three answer; `wilder`: further than this one; `more`: close to it; `mix`: out of two; `change`: the same one, with something different. */
-export type How = 'wild' | 'wilder' | 'more' | 'mix' | 'change';
+/** `wild`: all three answer; `wilder`: further than this one; `more`: variations of it, or on from what several have in common; `mix`: out of two or more; `change`: the same one, with something different; `answer`: to a note of the person on it. */
+export type How = 'wild' | 'wilder' | 'more' | 'mix' | 'change' | 'answer';
 export interface Spot { x: number; y: number }
 /** Asked for, and not here yet. Without `from` it starts from the app itself. */
 export interface Coming { key: string; how: How; from: string[]; spots: Spot[]; /** Missing: it looks for ideas in a picture, or in what players say. */ mind?: Mind; about?: 'players' }
@@ -61,7 +64,7 @@ export interface Live { project: string; key: string; parts: Part[] }
 /** One small thing to try, made out of what was kept. `of`: the thoughts it came from; `page`: where it stands, once it is made. */
 export interface Concept { of: string[]; at: number; name: string; say: string; page?: string; /** So many lines are written. */ lines?: number }
 /** `spots`: where the person put an idea that was tried and has no thought here, by its session or its page. */
-export interface Storm { thoughts: Thought[]; spots: Record<string, Spot>; coming: Coming[]; /** These don't think along now. */ off: Mind[]; concept?: Concept; /** The thought that was dropped last can come back. */ back?: true }
+export interface Storm { thoughts: Thought[]; spots: Record<string, Spot>; coming: Coming[]; /** These don't think along now. */ off: Mind[]; concept?: Concept; /** The thought that was dropped last can come back. */ back?: true; /** What the person drew on it. */ marks?: Mark[]; /** What the person connected. */ ties?: [string, string][] }
 
 export interface StormApi {
   get(project: string): Promise<Storm>;
@@ -74,8 +77,13 @@ export interface StormApi {
   move(project: string, id: string, to: Spot): Promise<void>;
   drop(project: string, id: string): Promise<void>;
   undrop(project: string): Promise<void>;
-  /** Lets them think along. It uses a little of the person's plan. `words`: what should be different, for a change. */
-  wild(project: string, how: How, from: string[], words?: string): Promise<void>;
+  /** Lets them think along. It uses a little of the person's plan. `words`: what should be different, for a change. `seen`: a small jpg of these thoughts with what the person drew on them. */
+  wild(project: string, how: How, from: string[], words?: string, seen?: string): Promise<void>;
+  /** Keeps a line the person drew. `round`: what it goes round. Gives its name. */
+  mark(project: string, m: Omit<Mark, 'id'>, round: string[]): Promise<string>;
+  unmark(project: string, ids: string[]): Promise<void>;
+  /** Connects two thoughts, or not anymore. */
+  tie(project: string, a: string, b: string, on: boolean): Promise<void>;
   /** Stops everything that is on its way. */
   stop(project: string): Promise<void>;
   keep(project: string, id: string, on: boolean): Promise<void>;
@@ -117,16 +125,19 @@ export interface Given {
   kept: { text: string; more: string; art?: string; source?: Pick<Source, 'name' | 'link' | 'side'> }[];
   /** They didn't want these. */
   gone: string[];
+  /** The names of ideas they connected. */
+  ties?: [string, string][];
   concept?: { name: string; say: string; html: string };
   /** `words`: how the person says it there, which can be other words than on the board. */
   start?: { id: string; words: string };
 }
 const line = (t: string) => t.replace(/\s+/g, ' ').trim();
 /** The board in words, for everyone who thinks along on the project. `words`: what they have already. */
-export function givenText(g: Pick<Given, 'said' | 'kept' | 'gone'> & { concept?: { name: string; say: string } | undefined }, words = ''): string {
+export function givenText(g: Pick<Given, 'said' | 'kept' | 'gone' | 'ties'> & { concept?: { name: string; say: string } | undefined }, words = ''): string {
   const said = g.said.filter((s) => !words.includes(s));
   const all = [
     ...(g.kept.length ? ['I kept these ideas. Build on them:', ...g.kept.map((k) => `- ${line(k.text)}${k.more ? `: ${line(k.more)}` : ''}${k.source ? ` (what players of ${line(k.source.name)} ${k.source.side === 'praise' ? 'like' : 'complain about'}, and what I take from it)` : ''}`)] : []),
+    ...(g.ties?.length ? ['I connected these, because they belong together:', ...g.ties.map(([a, b]) => `- ${line(a)} + ${line(b)}`)] : []),
     ...(said.length ? ['I also threw in:', ...said.map((s) => `- ${line(s)}`)] : []),
     ...(g.concept ? [`I brought it together in one small sketch to try, "${line(g.concept.name)}": ${line(g.concept.say)}`] : []),
     ...(g.gone.length ? ['I dropped these, so leave them out:', ...g.gone.map((t) => `- ${line(t)}`)] : []),
@@ -137,7 +148,9 @@ export function givenText(g: Pick<Given, 'said' | 'kept' | 'gone'> & { concept?:
 /** How big a card is at least taken to be when a place for the next one is looked for. */
 export const WIDE = 260, TALL = 104;
 const /** Two lines that say where it is from. */ SOURCE = 40, /** One answer to choose. */ ANSWER = 42, SKETCH = 164, AIR = 26, /** The notes stick out at the side. */ NOTES = 48, /** Under a thought of the person's own there is room for three. */ NOTE = 66, /** What a tried idea can need, where its words aren't known. */ TRIED = 250, /** And what is still to be thought up. */ COMES = 292;
-export const COUNT: Record<Exclude<How, 'wild'>, number> = { wilder: 2, more: 2, mix: 1, change: 1 };
+/** So many thoughts can be taken together. */
+export const MOST_TOGETHER = 8;
+export const COUNT: Record<Exclude<How, 'wild'>, number> = { wilder: 2, more: 3, mix: 1, change: 1, answer: 1 };
 export interface Box extends Spot { tall: number }
 /** How tall a card gets with these words, rather a line too many than one too few. */
 export const tallOf = (text = '', more = '') => Math.max(TALL, 54 + Math.ceil(text.length / 27) * 20 + (more ? 6 + Math.ceil(more.length / 34) * 19 : 0));

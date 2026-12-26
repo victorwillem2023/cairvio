@@ -24,6 +24,8 @@ import { conceptPage, handleConcept, handleLoose } from '../src/main/storm-loose
 import { handleWall } from '../src/main/storm-wall';
 import { boxOf, freeSpot, givenText, hits, isLoose, makeIt, settle, spread, TALL, tallOf, WIDE, type Given, type How, type Live, type Spot, type Storm } from '../src/shared/storm';
 import type { Start } from '../src/shared/types';
+import { outlineOf } from '../src/shared/outline';
+import { meant, toLine, type Lying } from '../src/shared/ink';
 
 const folder = () => mkdtempSync(join(tmpdir(), 'cairvio-storm-'));
 const P = '/p';
@@ -109,12 +111,14 @@ describe('the ideas board', () => {
     expect(order).toEqual(['dreamer 1', 'user 1', 'doubter 5']);
     expect(thoughts.flatMap((t) => t.notes ?? []).map((n) => n.by).sort()).toEqual(['doubter', 'dreamer', 'user']);
     expect(thoughts.find((t) => t.notes?.some((n) => n.by === 'doubter'))).toMatchObject({ by: 'claude', mind: expect.not.stringMatching('doubter') });
-    expect(b.live.length).toBe(3);
+    // each of the three shows its sketches while they grow
+    expect(new Set(b.live.map((l) => l.key)).size).toBe(3);
+    expect(b.live.at(-1)!.parts.at(-1)!.art).toContain('</svg>');
     // the first round brings two of each, and after that one is enough
     await b.wild('wild', await b.add('Rain'));
     expect((await b.now()).thoughts.filter((t) => t.by === 'claude')).toHaveLength(9);
     await b.wild('more', ideas[0]!.id);
-    expect((await b.now()).thoughts.filter((t) => t.from[0] === ideas[0]!.id).map((t) => t.mind)).toEqual([ideas[0]!.mind, ideas[0]!.mind]);
+    expect((await b.now()).thoughts.filter((t) => t.from[0] === ideas[0]!.id).map((t) => t.mind)).toEqual([ideas[0]!.mind, ideas[0]!.mind, ideas[0]!.mind]);
   });
   it('asks only who isn’t quiet, and says so when all three are', async () => {
     const b = board();
@@ -609,5 +613,81 @@ describe('where the board stands', () => {
     expect(top(whole)).toBeGreaterThanOrEqual(40);
     expect(end(whole)).toBeLessThan(700);
     expect([big.k, top(big)]).toEqual([0.65, 40]);
+  });
+});
+
+describe('what the person draws on the board', () => {
+  const card = (id: string, x: number, y = 0): Lying => ({ id, x, y, wide: 260, tall: 220 });
+  const round = (cx: number, cy: number, rx: number, ry: number) => Array.from({ length: 40 }, (_, i) => ({ x: cx + Math.cos(i * 0.155) * rx, y: cy + Math.sin(i * 0.155) * ry }));
+  const straight = (x1: number, y1: number, x2: number, y2: number) => Array.from({ length: 20 }, (_, i) => ({ x: x1 + ((x2 - x1) * i) / 19, y: y1 + ((y2 - y1) * i) / 19 }));
+  const all = [card('a', 0), card('b', 400), card('c', 800)];
+
+  it('tells a circle round ideas from a line between two and a drawing on one', () => {
+    expect(meant(round(130, 110, 170, 150), all)).toEqual({ as: 'ring', ids: ['a'] });
+    expect(meant(round(330, 110, 380, 180), all)).toEqual({ as: 'ring', ids: ['a', 'b'] });
+    expect(meant(straight(130, 110, 930, 110), all)).toEqual({ as: 'tie', a: 'a', b: 'c' });
+    // round one detail of it, and a cross on it
+    expect(meant(round(130, 110, 40, 30), all)).toEqual({ as: 'ink', on: 'a' });
+    expect(meant(straight(420, 20, 620, 200), all)).toEqual({ as: 'ink', on: 'b' });
+    expect(meant(straight(0, 600, 200, 700), all)).toEqual({ as: 'ink' });
+    expect(toLine(straight(10, 10, 30, 30), { x: 10, y: 10 }).slice(0, 2)).toEqual([0, 0]);
+    expect(toLine(Array.from({ length: 5000 }, (_, i) => ({ x: i, y: 0 })))).toHaveLength(600);
+  });
+
+  it('keeps what is circled or connected, takes a line back, and hides it with its idea', async () => {
+    const b = board(), id = await b.add('Bike loops');
+    await b.wild('wild', id);
+    const [one, two, three] = (await b.now()).thoughts.filter((t) => t.by === 'claude' && !t.asks);
+    const ring = await b.call<string>('storm-mark', P, { line: [0, 0, 9, 9], on: one!.id, ring: true }, [one!.id]);
+    await b.call('storm-tie', P, two!.id, three!.id, true);
+    let now = await b.now();
+    expect(now.thoughts.filter((t) => t.kept).map((t) => t.id).sort()).toEqual([one!.id, two!.id, three!.id].sort());
+    expect(now.ties).toEqual([[two!.id, three!.id]]);
+    expect(givenText(await b.call<Given>('storm-given', P))).toContain(`${two!.text} + ${three!.text}`);
+    await b.call('storm-drop', P, two!.id);
+    expect((await b.now()).ties).toBeUndefined();
+    await b.call('storm-undrop', P);
+    await b.call('storm-tie', P, three!.id, two!.id, false);
+    await b.call('storm-unmark', P, [ring]);
+    now = await b.now();
+    expect([now.ties, now.marks]).toEqual([undefined, undefined]);
+    await expect(b.call('storm-tie', P, one!.id, one!.id, true)).rejects.toThrow('another');
+    await expect(b.call('storm-mark', P, { line: [1, 'x'] }, [])).rejects.toThrow('Draw it again');
+    expect(toKept({ thoughts: [], marks: [{ line: [1] }, { line: [1, 2, 3, 4], on: 'q' }], ties: [['a', 'a'], ['a', 'b'], 7] })).toMatchObject({ marks: [{ on: 'q' }], ties: [['a', 'b']] });
+  });
+
+  it('answers a note on its spot, gives three variations, and goes on from several together', async () => {
+    const asked: Asked[] = [], b = board(async (a) => { asked.push(a); return { on: 'somebody else', says: 'Good point', parts: Array.from({ length: a.count }, (_, i) => ({ text: `Idea ${asked.length}.${i}`, more: 'It does something', art: SVG })) }; });
+    const id = await b.add('Bike loops');
+    await b.wild('wild', id);
+    const [one, two, three] = (await b.now()).thoughts.filter((t) => t.by === 'claude');
+    await b.call('storm-wild', P, 'answer', [one!.id], 'Would my father get this?');
+    const after = (await b.now()).thoughts;
+    expect(after.find((t) => t.id === one!.id)!.notes!.slice(-2)).toEqual([{ by: 'you', text: 'Would my father get this?' }, { by: one!.mind, text: 'Good point' }]);
+    expect(after.at(-1)!.from).toEqual([one!.id]);
+    expect(mindPrompt(asked.at(-1)!)).toMatch(/<note>\nWould my father get this\?\n<\/note>/);
+    await b.wild('more', one!.id);
+    expect(asked.at(-1)!.count).toBe(3);
+    expect(mindPrompt(asked.at(-1)!)).toContain('<drawing>');
+    asked.length = 0;
+    await b.wild('more', one!.id, two!.id, three!.id);
+    expect(asked.map((a) => [a.mind, a.count, a.from.length])).toEqual([['dreamer', 1, 3], ['user', 1, 3], ['doubter', 1, 3]]);
+    asked.length = 0;
+    await b.wild('mix', one!.id, two!.id, three!.id);
+    expect(asked).toHaveLength(1);
+    // no words: then the drawing says it
+    await b.call('storm-wild', P, 'change', [two!.id], undefined, 'data:image/jpeg;base64,/9j/4AAQ');
+    expect(asked.at(-1)).toMatchObject({ drawn: true, how: 'change' });
+    expect(mindPrompt(asked.at(-1)!)).toMatch(/with what the person drew on it by hand/);
+  });
+
+  it('knows the outline of each shape an agent draws, for the pencil that follows it', () => {
+    const of = (name: string, traits: Record<string, string>) => outlineOf(name, (t) => traits[t] ?? null);
+    expect(of('path', { d: 'M0 0h9' })).toBe('M0 0h9');
+    expect(of('rect', { width: '100%', height: '100%' })).toBe('M0 0h320v200h-320z');
+    expect(of('circle', { cx: '10', cy: '20', r: '5' })).toBe('M5 20a5 5 0 1 1 10 0a5 5 0 1 1 -10 0');
+    expect(of('polygon', { points: '0,0 10,0 10,10' })).toBe('M0 0 10 0 10 10z');
+    expect(of('text', { x: '100', y: '50', 'font-size': '20', 'text-anchor': 'middle' })).toBe('M76 50h48');
+    expect([of('circle', { r: '0' }), of('stop', {}), of('rect', {})]).toEqual(['', '', '']);
   });
 });

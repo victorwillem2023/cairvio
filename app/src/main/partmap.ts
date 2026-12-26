@@ -60,7 +60,7 @@ export class MapShelf {
 interface Needs { file: string; written: string; known: (project: string) => string; mayChange: (project: string) => string; words: (project: string) => string | undefined; /** The project with the repos it is built on. */ family: (project: string) => Promise<Parameters<typeof codeOfParts>[1]>; game: (project: string) => Promise<boolean>; think: PartFinder }
 
 /** The map of a project and the pages of its parts. */
-export function handlePartMap(handle: Handle, { file, written, known, mayChange, words, game: files, think, family }: Needs): MapShelf {
+export function handlePartMap(handle: Handle, { file, written, known, mayChange, words, game: files, think, family }: Needs) {
   // the parts say it best: a game doesn't turn into an app when it gets more files
   const byParts = (project: string) => { const kinds = new Set(readPieces(project).pieces.map((p) => p.kind)); return ['mechanic', 'place', 'quest'].some((k) => kinds.has(k)) || (['action', 'page'].some((k) => kinds.has(k)) ? false : null); };
   const game = async (project: string) => byParts(project) ?? (isGameIdea(words(project) ?? '') || files(project).catch(() => false));
@@ -96,5 +96,5 @@ export function handlePartMap(handle: Handle, { file, written, known, mayChange,
     return now;
   });
   handle('map-leave', (project: string) => keepParts(mayChange(project)));
-  return shelf;
+  return { forget: (project: string) => shelf.forget(project), kinds: async (project: string) => { const g = await game(project); return { game: g, kinds: kindsOf(g, shelf.of(project).groups) }; } };
 }

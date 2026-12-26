@@ -1,11 +1,13 @@
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { isOld, kindName, NEEDS, type Spot } from '../shared/partmap';
 import { changedBelow, codeMoved, inside, leaning, names, usedBy, usesOf, type Piece } from '../shared/rounds';
+import { isMine } from '../shared/mapink';
 import type { Look } from '../shared/cast';
 import type { SessionInfo } from '../shared/types';
 import { Icon } from './Icon';
 import { isOnlySaid } from './PartBlocks';
 import { PartFace, StepDot, workOn } from './PartFace';
+import { mineOf, useInkOnMap } from './MapInk';
 import { InNext } from './PartPage';
 import { areaOf, CARD, placed } from './partlayout';
 import { inSight, useCamera } from './useCamera';
@@ -48,15 +50,16 @@ export function PartMap({ map, name, sessions, looks, lies: { layer, on }, onLie
   // a suggestion or a search can lead to a card that is out of sight
   const wanted = useRef('');
   useEffect(() => { const s = spots[on]; if (!on || !cam || wanted.current === `${layer} ${on}`) return; wanted.current = `${layer} ${on}`; if (s && (s[0] * cam.k + cam.x < 0 || s[1] * cam.k + cam.y < 0 || (s[0] + CARD.wide) * cam.k + cam.x > size.width || (s[1] + CARD.high) * cam.k + cam.y > size.height - 130)) camera.to(s[0] + CARD.wide / 2, s[1] + CARD.high / 2); }, [on, layer, !cam]);
+  const ink = useInkOnMap({ map, here, spots, layer, cam, size, box: camera.box, onTake: () => setLinking(false), picked: looked.on(on, layer) ? on : '' });
   const q = find.trim().toLowerCase(), hits = (p: Piece): boolean => p.name.toLowerCase().includes(q) || looked.in(p.key).some(hits);
   const pick = looked.of.get(on);
   const press = (key: string, twice: boolean) => {
     if (linking && pick && key !== on) { setLinking(false); const has = pick.uses.includes(key), other = looked.of.get(key)!.name; if (!has && pick.real?.uses.includes(key)) { map.tell(`The code of “${pick.name}” uses “${other}”, so this line stays as long as that is so.`); return; } void map.edit(on, { uses: has ? pick.uses.filter((u) => u !== key) : [...pick.uses, key] }, has ? `“${pick.name}” doesn’t use “${other}” anymore.` : `“${pick.name}” uses “${other}” now.`); return; }
     if (twice) { if (looked.in(key).length) go(key); else onOpen(key); } else onLies({ layer, on: key });
   };
-  const keys = (e: KeyboardEvent) => { if (e.key !== 'Escape' || (e.target as Element).closest('input, textarea')) return; e.stopPropagation(); if (linking) setLinking(false); else if (on) onLies({ layer, on: '' }); else leave(); };
+  const keys = (e: KeyboardEvent) => { if (e.key !== 'Escape' || (e.target as Element).closest('input, textarea')) return; e.stopPropagation(); if (ink.close()) return; if (linking) setLinking(false); else if (on) onLies({ layer, on: '' }); else leave(); };
   return (
-    <div className={`pmap ${drag ? 'moves' : ''} ${linking ? 'linking' : ''} ${cam && cam.k < .66 ? 'away' : ''}`} ref={camera.box} tabIndex={-1} onKeyDown={keys} {...camera.hold} onPointerOver={(e) => setNear((e.target as Element).closest<HTMLElement>('[data-part]')?.dataset.part ?? '')} onPointerLeave={() => setNear('')} onClick={(e) => { if (on && !(e.target as Element).closest('button, input, [data-still], [data-part]')) onLies({ layer, on: '' }); }}>
+    <div className={`pmap ${drag ? 'moves' : ''} ${linking ? 'linking' : ''} ${ink.look} ${cam && cam.k < .66 ? 'away' : ''}`} ref={camera.box} tabIndex={-1} onKeyDown={keys} {...camera.hold} {...ink.hold} onPointerOver={(e) => setNear((e.target as Element).closest<HTMLElement>('[data-part]')?.dataset.part ?? '')} onPointerLeave={() => setNear('')} onClick={(e) => { if (on && !(e.target as Element).closest('button, input, [data-still], [data-part]')) onLies({ layer, on: '' }); }}>
       <div className="pworld" style={camera.world}>
         <Zones here={here} spots={spots} kinds={kinds} hold={hold} />
         <Lines here={here} spots={spots} looked={looked} pieces={pieces} layer={layer} on={on || near} />
@@ -64,12 +67,15 @@ export function PartMap({ map, name, sessions, looks, lies: { layer, on }, onLie
           <PartCard key={p.key} p={p} spot={spots[p.key]!} mark={`${p.key === on ? 'on' : ''} ${pick && p.key !== on && (usesOf(pick).includes(p.key) || usesOf(p).includes(on)) ? 'beside' : ''} ${steps && !chosen.has(p.key) ? 'waits' : ''} ${q && !hits(p) ? 'miss' : ''} ${over === p.key ? 'into' : ''} ${drag?.keys.includes(p.key) ? 'up' : ''}`} old={isOld(pieces, p)} work={workOn(p.key, kept, sessions)} look={looks[p.key]} kids={looked.in(p.key)} open={folds.includes(p.key)} hold={hold}
             onPress={press} onFold={(k) => setFolds((f) => (f.includes(k) ? f.filter((x) => x !== k) : [...f, k]))} onOpen={onOpen} onAdd={(within, text) => void map.make({ kind: p.kind === 'character' ? 'other' : p.kind, name: text, within })} />
         ))}
+        {ink.drawing}
       </div>
+      {ink.over}
       {!here.length && <p className="hollow soft">Nothing lies in “{looked.of.get(layer)?.name}” yet. Press New part, or drop a card on it one layer up.</p>}
       {layer && <Crumb looked={looked} layer={layer} name={name} onGo={go} />}
       {layer && <Outside looked={looked} pieces={pieces} layer={layer} here={here} onGo={(k) => go(looked.up(k).at(-1) ?? '', k)} />}
-      {pick && looked.on(on, layer) && <Picked map={map} p={pick} sessions={sessions} linking={linking} onLink={() => setLinking(!linking)} onIn={() => go(on)} onOpen={() => onOpen(on)} onSession={onSession} />}
+      {pick && looked.on(on, layer) && <Picked map={map} p={pick} sessions={sessions} linking={linking} onLink={() => { ink.away(); setLinking(!linking); }} onIn={() => go(on)} onOpen={() => onOpen(on)} onSession={onSession} onNote={() => ink.note(on)} />}
       {children}
+      {ink.bar}
       <div className="pzoom" data-still>
         {chosen.size > 0 && <button className="pm-only" aria-pressed={steps} title={steps ? 'Show what can wait as clearly as the rest' : 'Let what can wait step back'} onClick={() => onWhole(steps)}>Next version</button>}
         <button aria-label="Further away" onClick={() => camera.zoom(1 / 1.3)}><Icon name="less" size={14} /></button>
@@ -145,7 +151,7 @@ function PartCard({ p, spot, mark, old, work, look, kids, open, hold, onPress, o
       <button className="pbody" title={kids.length ? 'Press twice to go inside' : 'Press twice to open its page'} aria-pressed={mark.startsWith('on')} onClick={(e) => onPress(p.key, e.detail >= 2)} onKeyDown={(e) => { if (e.key === 'Enter' && mark.startsWith('on')) { e.preventDefault(); onPress(p.key, true); } }} {...hold({ part: p.key })}>
         <PartFace p={p} mine={work.mine} look={look} />
         <strong><StepDot p={p} /><span>{p.name}</span></strong>
-        {work.waits ? <small className="amber">It waits for you</small> : old ? <small className="amber">Look at it again</small> : work.runs ? <small className="green">An agent is on it</small> : p.step && !/^(dream|try|shape|test|good)$/.test(p.step) ? <small className="soft">{p.step}</small> : null}
+        {work.waits ? <small className="amber">It waits for you</small> : old ? <small className="amber">Look at it again</small> : work.runs ? <small className="green">An agent is on it</small> : isMine(p) ? <small className="mine">You’re on this</small> : p.step && !/^(dream|try|shape|test|good)$/.test(p.step) ? <small className="soft">{p.step}</small> : null}
       </button>
       <button className={`pfold ${kids.length ? '' : 'none'}`} aria-expanded={open} aria-label={open ? `Close ${p.name}` : `What is inside ${p.name}`} onClick={() => onFold(p.key)}>{open ? '−' : kids.length || '+'}</button>
       {open && <div className="pkids" data-still>
@@ -173,7 +179,7 @@ function Outside({ looked, pieces, layer, here, onGo }: { looked: PartMapNow['lo
 }
 
 /** The card they picked, in short. */
-function Picked({ map, p, sessions, linking, onLink, onIn, onOpen, onSession }: { map: PartMapNow; p: Piece; sessions: SessionInfo[]; linking: boolean; onLink: () => void; onIn: () => void; onOpen: () => void; onSession: (id: string) => void }) {
+function Picked({ map, p, sessions, linking, onLink, onIn, onOpen, onSession, onNote }: { onNote: () => void; map: PartMapNow; p: Piece; sessions: SessionInfo[]; linking: boolean; onLink: () => void; onIn: () => void; onOpen: () => void; onSession: (id: string) => void }) {
   const { pieces, kinds, kept, looked } = map, [is, setIs] = useState<string | null>(null), old = changedBelow(pieces, p), kids = inside(pieces, p.key).length, far = leaning(pieces, p.key).length, uses = usesOf(p).filter((u) => looked.of.has(u)).length, { waits, runs } = workOn(p.key, kept, sessions);
   useEffect(() => { let here = true; setIs(null); window.cairvio.map.part(map.project!, p.key).then((n) => { if (here) setIs(n.more.is); }, () => undefined); return () => { here = false; }; }, [p.key, p]);
   return (
@@ -187,6 +193,8 @@ function Picked({ map, p, sessions, linking, onLink, onIn, onOpen, onSession }: 
         {kids > 0 && <button className="button" onClick={onIn}>Go inside<small>{kids}</small></button>}
         <button className={`button ${waits || runs || kids ? '' : 'main-one'}`} onClick={onOpen}>Open its page</button>
         {pieces.length > 1 && <button className="button" aria-pressed={linking} onClick={onLink}>{linking ? 'Press the part it uses' : 'Connect'}</button>}
+        <button className="button" onClick={onNote}>Leave a note</button>
+        <button className="button" aria-pressed={isMine(p)} onClick={() => void mineOf(map, p)}>{isMine(p) ? 'Let agents work on it again' : 'I’ll do this myself'}</button>
         {map.next?.parts.length ? <InNext map={map} p={p} /> : null}
       </div>
     </section>

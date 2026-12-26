@@ -10,7 +10,7 @@ export function LookBoard({ s, wall, onBack, onDesign }: { s: Start; wall: Wall;
   return (
     <Suspense>
       <Storm project={{ path: wall.key, name: s.name || 'New project', cairvio: false }} topic="look" about={wall} sessions={NOBODY} onBack={onBack} onSession={nothing} onPage={nothing} onDrawing={nothing}
-        onStart={async () => { onDesign(lookLines((await window.cairvio.storm.get(wall.key)).thoughts)); }} />
+        onStart={async () => { const { thoughts, ties } = await window.cairvio.storm.get(wall.key); onDesign(lookLines(thoughts, ties)); }} />
     </Suspense>
   );
 }

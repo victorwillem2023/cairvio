@@ -1,5 +1,6 @@
 import { isPhoto, spotOf, thoughtOf } from '../engine/storm';
 import { boxOf, freeSpot, hits, triedBox, type Goes, type Spot, type Topic } from '../shared/storm';
+import { handleInk } from './storm-ink';
 import { wordsOf, type Handle, type StormBoard } from './storm-board';
 
 const AS: Goes[] = ['try', 'real', 'keep'];
@@ -9,6 +10,7 @@ export const placeOf = (v: Spot) => { const s = spotOf(v); if (!s) throw Error('
 export function handleStorm(handle: Handle, board: StormBoard, draw: (project: string, words: string) => string) {
   const { now, known, change, one, find, said, taken, room, dropped } = board;
 
+  handleInk(handle, board);
   handle('storm', (project: string) => now(known(project)));
   handle('storm-add', (project: string, text: string, to: Spot, topic?: Topic) => {
     room(board.kept(known(project)), 1);

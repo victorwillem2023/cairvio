@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { MIND_DOES, mindName, MINDS, type Coming, type Mind, type Storm as Board, type Topic } from '../shared/storm';
 import { Icon } from './Icon';
 import { HUES } from './WallCard';
@@ -24,10 +24,11 @@ export function WallTop({ topic, own, board, coming, play, kept, same, ready, on
   );
 }
 
-export const Zoom = ({ none, onZoom, onAll }: { none: boolean; onZoom: (by: number) => void; onAll: () => void }) => (
+export const Zoom = ({ none, onZoom, onAll, children }: { children: ReactNode; none: boolean; onZoom: (by: number) => void; onAll: () => void }) => (
     <div className="tools corner" role="group" aria-label="Zoom">
       <button className="tool" aria-label="Zoom out" onClick={() => onZoom(1 / 1.25)}><Icon name="less" size={15} /></button>
       <button className="tool" aria-label="Zoom in" onClick={() => onZoom(1.25)}><Icon name="plus" size={15} /></button>
       <button className="button quiet" disabled={none} onClick={onAll}>Show all</button>
+      {children}
     </div>
 );

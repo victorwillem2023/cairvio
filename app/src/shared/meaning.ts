@@ -1,21 +1,23 @@
 import { ACTIONS, taken } from './actions';
 import { sameName } from './meaning-ids';
+import type { Named } from './sounds-like';
 import type { Do, Scene } from './spoken';
 
 // What a small model gets to read, and what may come out of it. It only picks from the list; it never does anything and never says that something was done.
 
 /** One turn of the talk: what was said, and what came of it in the words of the script. */
 export interface Turn { said: string; came: string }
-export interface Meant { do: Do[]; /** Steps that can't be done, with why. */ not: string[]; ask?: string; /** What the question is between. */ of?: string[] }
+export interface Meant { do: Do[]; /** Steps that can't be done, with why. */ not: string[]; ask?: string; /** What the question is between. */ of?: string[]; /** Words for what comes on a page they go to first: it is read again there. */ later?: string }
 
 const takes = (t: Record<string, unknown>) => Object.entries(t).map(([k, v]) => `${k}: ${Array.isArray(v) ? (v as string[]).map((x) => `"${x}"`).join('|') : v}`).join(', ');
 export const LIST = Object.entries(ACTIONS).flatMap(([name, a]) => (a ? [`- ${name} {${takes(a.takes)}}: ${a.does}`] : [])).join('\n');
 
 export const RULES = `You turn what a person says out loud to the app Cairvio into actions from a fixed list. A speech model wrote the words down, so some are wrong: read what they most likely meant, with what is on the screen. A name on the screen that sounds like a word wins over a word that fits nothing. Leave out small words that mean nothing, such as "uh", "no," or "now" in front of an order.
 
-Answer with one JSON object and nothing else: {"do":[...],"not":[...],"ask":"...","of":[...]}. Leave out what is empty.
+Answer with one JSON object and nothing else: {"do":[...],"later":"...","not":[...],"ask":"...","of":[...]}. Leave out what is empty.
 - "do": the actions, in the order they were asked, each like {"do":"ring","on":["p1"]}. Use only ids that stand on the screen list. "$1" is the thing that your first action makes, "$2" the second, and so on, for "it" or "the new one" in the same sentence.
-- "not": what they asked that no action can do, each as a few plain words that finish the sentence "Cairvio can't ... yet", such as "change colours". Still give the other steps.
+- "later": when they first go to another page, and then want something that is on that page, this holds the rest of their words, from there on. You can't see that page yet, so it is read again there. Going to more pages one after the other needs no "later": give each its own "go".
+- "not": what they want from Cairvio itself that no action does, each as a few plain words that finish the sentence "Cairvio can't ... yet", such as "play music". Work on their project that no action does is never "not": use "try". Still give the other steps. When an action does only a part of what they asked, put the part it leaves out here too.
 - "ask": one short question, only when you really can't tell what they mean and a wrong guess would matter. "of": the ids it is between. Don't ask whether to remove or send something: the app does that itself.
 - When words are only meant for the prompt, use "type" with those words. When somebody only talks and asks nothing, give {"ask":"Is that for your prompt?"}.
 
@@ -23,6 +25,7 @@ How to read it:
 - Kinds count as names: "the notes" are all notes, "the drawings" all drawings, "the last one" the newest, "mine" what "you" made. "All" and a plural mean every one of them, so give one action for each.
 - "It", "that" and "this" are what was selected or what the last turn was about.
 - "Another one" makes one more of what was made last; "again" does the last action once more.
+- After "go to", "take me to" and "back to", a name is a page when a page has it, also when a part has the same name.
 - When a question stands open, what they say is most likely the answer to it.
 - When they name something that isn't there, take the closest that fits the action, and never offer parts of the project when they mean loose notes or drawings. When nothing of that kind is there, use "not" with "find any notes: there are 2 drawings and a circle", with what is really there.
 - Two things that already belong together, such as a part and its own group, are not connected: ask what else it should be connected with.
@@ -35,8 +38,8 @@ ${LIST}`;
 export function screenOf(s: Scene): { text: string; scene: Scene } {
   const { scene } = sameName(s), out: string[] = [], line = (id: string, sort: string, name: string, more = '') => out.push(`${id} ${sort} "${name.slice(0, 80)}"${more}`);
   for (const t of scene.things) line(t.id, t.kind ?? (t.sort === 'group' ? 'group' : t.sort === 'mark' ? 'drawing' : 'part'), t.name, t.about ? `, ${t.about}` : '');
-  const lists: [string, { id: string; name: string }[] | undefined][] = [['Pages, sessions and projects', scene.places], ['Agents', scene.roles], ['Kinds of parts', scene.kinds]];
-  const rest = lists.filter(([, l]) => l?.length).map(([h, l]) => `${h}: ${l!.map((x) => `${x.id} "${x.name.slice(0, 60)}"`).join(', ')}`);
+  const lists: [string, Named[] | undefined][] = [['Pages, sessions and projects', scene.places], ['Agents', scene.roles], ['Kinds of parts', scene.kinds]];
+  const rest = lists.filter(([, l]) => l?.length).map(([h, l]) => `${h}: ${l!.map((x) => `${x.id} "${x.name.slice(0, 60)}"${x.also?.length ? ` (or ${x.also.slice(0, 3).join(', ')})` : ''}`).join(', ')}`);
   if (scene.settings?.length) rest.push(`Settings: ${scene.settings.map((x) => `${x.id} "${x.name}" (${x.options.slice(0, 12).map((o) => `${o.id || '""'}${o.name.toLowerCase() === o.id ? '' : ` = ${o.name}`}`).join(', ')}; now ${x.now || 'the first'})`).join(', ')}`);
   // a card, a mark and an agent can be pressed too, but they stand on the list already
   const listed = (n: string) => scene.things.some((t) => t.name === n) || scene.roles.some((r) => n === r.name || n.startsWith(`${r.name}: `)) || / mark$/.test(n), buttons = scene.buttons?.filter((b) => !listed(b.show ?? b.name) && !listed(b.name)) ?? [];
@@ -76,5 +79,6 @@ export function meantBy(answer: string, s: Scene): Meant {
     place.set(i + 1, did.length);
   }
   const ask = typeof r.ask === 'string' ? r.ask.trim().slice(0, 200) : '', of = (Array.isArray(r.of) ? r.of : []).flatMap((id) => { const x = typeof id === 'string' && scene.things.some((t) => t.id === id) ? back({ do: 'keep', on: id }) as { on: string } : null; return x ? [x.on] : []; });
-  return { do: did, not: [...new Set(not)], ...(ask ? { ask } : {}), ...(ask && of.length ? { of } : {}) };
+  const later = typeof r.later === 'string' ? r.later.trim().slice(0, 1500) : '';
+  return { do: did, ...(later ? { later } : {}), not: [...new Set(not)], ...(ask ? { ask } : {}), ...(ask && of.length ? { of } : {}) };
 }

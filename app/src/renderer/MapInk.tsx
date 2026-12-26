@@ -12,7 +12,9 @@ import { Into } from './slots';
 import { useLit } from './lights';
 import { arrowTo, circleRound } from './map-lines';
 import { mapPicture } from './map-picture';
-import { DrawnLine, Pencil } from './Pencil';
+import { recoloured, type Coloured } from '../shared/colours';
+import { DrawnLine, GrowingLine, Pencil, Stretches } from './Pencil';
+import { useSketches } from './sketch';
 import { CARD, placed } from './partlayout';
 import type { Camera } from './useCamera';
 import { useLine } from './useLine';
@@ -129,13 +131,16 @@ function lineOf(m: MapMark, all: Record<string, Spot>, here: ReadonlySet<string>
 }
 /** Everything that is drawn on this layer. What comes in while the person looks, and wasn't drawn by their own hand, draws itself. */
 function InkLines({ team, marks, spots, zoom, here, open, drawing, writing, seen }: { team: Team; /** Those that lay there already, or were drawn by the person's own hand. */ seen: { has: (id: string) => boolean; add: (id: string) => void }; /** The parts that lie on this layer. */ here: ReadonlySet<string>; /** Where an agent is answering now. */ writing: { id: string; by: Helper; at: Spot }[]; marks: MapMark[]; spots: Record<string, Spot>; zoom: number; open: string; drawing: { x: number; y: number }[] }) {
-  const lit = useLit();
+  const lit = useLit(), coming = useSketches(), grows = (m: MapMark) => m.line && coming.some((s) => s.as === m.line!.join());
   return (
     <svg className="inklines" aria-hidden="true">
       {marks.map((m) => {
-        const d = lineOf(m, spots, here), hue = hueOf(m.by ?? 'you', team), look = lit.ids.has(`mark ${m.id}`) ? lit.how : m.id === open ? 'on' : undefined;
+        if (grows(m)) return null;
+        const d = lineOf(m, spots, here), hue = m.hue ?? hueOf(m.by ?? 'you', team), look = lit.ids.has(`mark ${m.id}`) ? lit.how : m.id === open ? 'on' : undefined;
+        if (d && m.parts && m.line && (seen.has(m.id) || !drawsItself(m.line))) return <Stretches key={m.id} points={drawnAt(m, spots)} own={hue} look={look} {...m} />;
         return d && (seen.has(m.id) || (m.line && !drawsItself(m.line)) ? <path key={m.id} className={look} style={{ stroke: hue }} d={d} /> : <DrawnLine key={m.id} className={look} hue={hue} zoom={zoom} d={d} onDone={() => seen.add(m.id)} />);
       })}
+      {coming.map((s) => <GrowingLine key={`grows ${s.n}`} sketch={s} hue={hueOf('you', team)} zoom={zoom} onDone={() => { const m = marks.find((x) => x.line?.join() === s.as); if (m) seen.add(m.id); }} />)}
       {writing.map(({ id, by, at: [x, y] }) => <Pencil key={id} at={{ x: x + 26 / zoom, y: y - 8 / zoom }} hue={hueOf(by, team)} zoom={zoom} />)}
       {drawing.length > 1 && <><path d={pathOf(drawing)} /><Pencil at={drawing.at(-1)} hue={hueOf('you', team)} zoom={zoom} /></>}
     </svg>
@@ -168,6 +173,7 @@ function InkBox({ map, m, name, at, onAsk, onKeep, onClose }: { map: PartMapNow;
           <div><button className="button main-one" disabled={sent} onClick={() => { setSent(true); void onKeep(m, offer).finally(() => setSent(false)); }}>Keep it</button><button className="button" onClick={() => void change({ refuse: m.id })}>No</button></div>
         </div>}
         {m.made && looked.of.has(m.made) && <p className="green">“{name(m.made)}” came out of this.</p>}
+        {(m.line || m.ring || m.on.length === 2) && !m.said.length && <InkColours m={m} onPick={(to) => void change({ lay: { ...m, ...to } })} />}
         {busy && <p className="soft"><span className="spin" />{helperName(busy.by, game, team)} {busy.runs ? 'reads and answers' : 'comes here next'}</p>}
         {failed && !busy && <p className="amber" role="alert">{failed}</p>}
         <div ref={end} />
@@ -187,3 +193,15 @@ function InkBox({ map, m, name, at, onAsk, onKeep, onClose }: { map: PartMapNow;
 
 /** The person takes a part, or gives it back. It is written on the page of the part. */
 export const mineOf = (map: PartMapNow, p: Piece) => map.edit(p.key, { mine: !isMine(p) }, isMine(p) ? `Agents may work on “${p.name}” again.` : `“${p.name}” is yours. Its page tells agents to leave it alone.`);
+
+const PENS = [['Amber', '#e5ae52'], ['Red', '#e0645c'], ['Pink', '#e58ac0'], ['Purple', '#a98be0'], ['Blue', '#5b9be8'], ['Teal', '#45d3bf'], ['Green', '#6cc06f'], ['White', '#f2f2f4']] as const;
+/** The colour of a drawing, or of one part of it. */
+function InkColours({ m, onPick }: { m: MapMark; onPick: (to: Coloured) => void }) {
+  const [part, setPart] = useState(''), names = [...new Set((m.parts ?? []).map((p) => p.name))], now = part ? m.parts?.find((p) => p.name === part)?.hue ?? m.hue : m.hue;
+  return (
+    <div className="inkhues">
+      {names.length > 1 && <select aria-label="Which part gets the colour" value={part} onChange={(e) => setPart(e.target.value)}><option value="">All of it</option>{names.map((n) => <option key={n} value={n}>{n.replace(/^./, (c) => c.toUpperCase())}</option>)}</select>}
+      <span role="group" aria-label="Colour">{PENS.map(([name, hue]) => <button key={hue} type="button" aria-label={name} title={name} aria-pressed={now === hue} style={{ background: hue }} onClick={() => { const to = recoloured(m, hue, part); if (to) onPick(to); }} />)}</span>
+    </div>
+  );
+}

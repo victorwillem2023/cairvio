@@ -3,6 +3,7 @@ import type { Lying, Mark } from './ink';
 import { meant, pointsOf, toLine } from './ink';
 import type { Helper } from './roles';
 import type { Looked, Spot } from './partmap';
+import type { Part } from './colours';
 
 export interface Word { by: Helper | 'you'; text: string; /** It is a question, with answers to pick from. */ ask?: string[] }
 /** A part somebody suggests. It is nothing in the project until the person keeps it. `uses`: keys of parts. */
@@ -19,6 +20,10 @@ export interface MapMark {
   whole?: true;
   /** What was drawn, counted from the first part. Without a line the window draws it: a circle for a ring, and an arrow from the first part to the second for two. */
   line?: number[]; ring?: true;
+  /** What it is, when somebody asked for it by a word. */
+  name?: string;
+  /** Its colours. Without them it has the colour of whoever made it. `parts`: which points are what, such as the roof. */
+  hue?: string; parts?: Part[];
   said: Word[];
   offer?: Suggested;
   /** Names of parts the person didn't want here. */
@@ -26,7 +31,7 @@ export interface MapMark {
   /** The part that came out of it. */
   made?: string;
 }
-export type NewMark = Pick<MapMark, 'on' | 'layer' | 'at' | 'near' | 'line' | 'ring' | 'whole'>;
+export type NewMark = Pick<MapMark, 'on' | 'layer' | 'at' | 'near' | 'line' | 'ring' | 'whole' | 'name' | 'hue' | 'parts'>;
 export interface Busy { by: Helper; /** Missing: it waits until another one is done. */ runs?: true }
 export interface MapInk {
   marks: MapMark[];
@@ -84,7 +89,7 @@ export const marksOn = (marks: readonly MapMark[], looked: Looked, layer: string
   const on = m.on.filter((k) => looked.of.has(k)), lies = on[0] ? looked.up(on[0]).at(-1) ?? '' : m.layer;
   if ((m.on.length && !on.length) || lies !== layer || (m.layer && !on.length && !looked.of.has(m.layer))) return [];
   // its points are counted from a part that is gone, so what was drawn has no place anymore
-  const { line, ...bare } = m;
+  const { line, parts: _of, ...bare } = m;
   return [on.length === m.on.length ? m : { ...(on[0] === m.on[0] || !line ? m : bare), on }];
 });
 /** The points of a mark on the map, from where its first part lies now. */

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { copyFileSync } from 'node:fs';
 import { markOf as lineOf } from '../engine/ink';
+import { isHue, partsIn } from '../shared/colours';
 import type { MapHelpers } from '../engine/mapink';
 import { readPieces } from '../engine/rounds';
 import { isPhoto } from '../engine/storm';
@@ -21,8 +22,8 @@ function markOf(v: unknown): MapMark | null {
   if (!isObject(v)) return null;
   const at = Array.isArray(v.at) && v.at.length === 2 && v.at.every((n) => typeof n === 'number' && Math.abs(n) < 1e6) ? [Math.round(v.at[0] as number), Math.round(v.at[1] as number)] as [number, number] : null;
   if (!at) return null;
-  const line = lineOf({ line: v.line })?.line, offer = offerOf(v.offer), made = text(v.made, 60);
-  return { id: text(v.id, 60) || randomUUID(), ...(isHelper(v.by) ? { by: v.by } : {}), on: texts(v.on, 60), layer: text(v.layer, 60), at, near: texts(v.near, 4), ...(line ? { line } : {}), ...(v.ring === true ? { ring: true as const } : {}), ...(v.whole === true ? { whole: true as const } : {}), said: (Array.isArray(v.said) ? v.said : []).flatMap(wordOf).slice(-40), ...(offer ? { offer } : {}), no: texts(v.no, 20), ...(made ? { made } : {}) };
+  const line = lineOf({ line: v.line })?.line, offer = offerOf(v.offer), made = text(v.made, 60), name = text(v.name, 60), parts = partsIn(v.parts, (line?.length ?? 0) / 2);
+  return { id: text(v.id, 60) || randomUUID(), ...(isHelper(v.by) ? { by: v.by } : {}), on: texts(v.on, 60), layer: text(v.layer, 60), at, near: texts(v.near, 4), ...(line ? { line } : {}), ...(name ? { name } : {}), ...(isHue(v.hue) ? { hue: v.hue } : {}), ...(parts.length ? { parts } : {}), ...(v.ring === true ? { ring: true as const } : {}), ...(v.whole === true ? { whole: true as const } : {}), said: (Array.isArray(v.said) ? v.said : []).flatMap(wordOf).slice(-40), ...(offer ? { offer } : {}), no: texts(v.no, 20), ...(made ? { made } : {}) };
 }
 
 /** What was marked on the map of each project. It is Cairvio's own: nothing of it stands in the project until a part is kept. */
@@ -69,7 +70,7 @@ function inkOf(file: string, tell: Needs['tell']) {
 /** One thing the person did on the map. Gives the id of a new mark. */
 function changed({ add, lay, edit, now, without }: ReturnType<typeof inkOf>, project: string, c: InkChange): string {
   let id = '';
-  if ('put' in c) { const { on, layer, at, near, line, ring, whole } = c.put as NewMark; id = add(project, [{ on, layer, at, near, said: [], ...(whole ? { whole } : {}), ...(line ? { line } : {}), ...(ring ? { ring } : {}) }]); }
+  if ('put' in c) { const { on, layer, at, near, line, ring, whole, name, hue, parts } = c.put as NewMark; id = add(project, [{ on, layer, at, near, said: [], ...(name ? { name } : {}), ...(hue ? { hue } : {}), ...(parts ? { parts } : {}), ...(whole ? { whole } : {}), ...(line ? { line } : {}), ...(ring ? { ring } : {}) }]); }
   else if ('lay' in c) { const m = markOf(c.lay); if (!m) throw Error('That mark can’t be put back.'); id = lay(project, m); }
   else if ('drop' in c) { edit(project, c.drop, () => null); const n = now(project); n.failed = without(n.failed, c.drop); }
   else if ('say' in c) {

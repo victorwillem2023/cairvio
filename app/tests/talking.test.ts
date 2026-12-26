@@ -2,7 +2,10 @@ import { expect, test } from 'vitest';
 import { lineIn, practiceDraws } from '../src/engine/spoken-draw';
 import { signLine } from '../src/shared/sign-lines';
 import { SIGNS, type Scene } from '../src/shared/spoken';
-import { isNothing, next, pick, type Asks } from '../src/shared/talking';
+import { onDark, recoloured, stretches } from '../src/shared/colours';
+import { drawnIn } from '../src/shared/strokes';
+import { surely } from '../src/shared/sure';
+import { isFiller, isNothing, next, pick, type Asks } from '../src/shared/talking';
 
 const scene: Scene = { things: [{ id: 'boat', name: 'The boat that sings' }, { id: 'broken', name: 'Boat with a broken mast' }, { id: 'market', name: 'Night market' }], places: [], roles: [], kinds: [{ id: 'place', name: 'Places' }, { id: 'character', name: 'Characters' }], picked: [], last: [] };
 /** A whole talk: what every sentence leads to. */
@@ -47,12 +50,42 @@ test('a new part, in the group that was named', () => {
 test('a hum is nothing', () => { expect(isNothing('Um.')).toBe(true); expect(isNothing('Undo')).toBe(false); });
 test('every sign is one line that fits on its card', () => { for (const s of SIGNS) { const line = signLine(s, { wide: 172, tall: 116 }); expect(line.length).toBeGreaterThan(10); expect(line.length).toBeLessThanOrEqual(600); expect(Math.max(...line)).toBeLessThan(200); expect(Math.min(...line)).toBeGreaterThan(-20); } });
 test('only a real line of an agent is drawn', () => {
-  expect(() => lineIn([{ x: 1, y: 2 }])).toThrow();
-  expect(lineIn(Array.from({ length: 20 }, (_, i) => ({ x: i * 10, y: -5 }))).every((n) => n >= 0 && n <= 100)).toBe(true);
+  expect(() => lineIn('I can’t draw that, sorry. 1,2')).toThrow();
+  const { line } = lineIn(Array.from({ length: 20 }, (_, i) => `${i * 7},${(i * 13) % 100}`).join(' '));
+  expect(line.length).toBeGreaterThan(40);
+  expect(line.length).toBeLessThanOrEqual(600);
+  expect(line.every((n) => n >= 0 && n <= 100)).toBe(true);
+});
+test('a drawing has parts with a colour, that begin where they were said to', () => {
+  const said = '[walls] 10,90 10,45 90,45 90,90 10,90 [roof #c0392b] 10,45 50,8 90,45 10,45 40,45', raw = drawnIn(said, true), { line, parts } = lineIn(said);
+  expect(raw.parts).toEqual([{ name: 'walls', from: 0 }, { name: 'roof', from: 5, hue: '#c0392b' }]);
+  expect(parts![1]!.from).toBeGreaterThan(5);
+  expect(line.slice(parts![1]!.from * 2, parts![1]!.from * 2 + 2)).toEqual([10, 45]);
+  // half a point and half a name wait for the rest
+  expect(drawnIn('[walls] 10,90 10,4').line).toEqual([10, 90]);
+  expect(drawnIn('[walls] 10,90 [ro')).toEqual({ line: [10, 90], parts: [{ name: 'walls', from: 0 }] });
+});
+test('a colour goes to all of it, or to one part', () => {
+  const house = { parts: [{ name: 'walls', from: 0, hue: '#111111' }, { name: 'left window', from: 9 }] };
+  expect(recoloured(house, '#5fae62')).toEqual({ hue: '#5fae62', parts: [{ name: 'walls', from: 0 }, { name: 'left window', from: 9 }] });
+  expect(recoloured(house, '#5fae62', 'windows')?.parts?.[1]).toEqual({ name: 'left window', from: 9, hue: '#5fae62' });
+  expect(recoloured(house, '#5fae62', 'chimney')).toBeNull();
+  expect(stretches([0, 1, 2, 3, 4], { parts: [{ name: 'a', from: 0 }, { name: 'b', from: 3, hue: 'red' }] }, 'own')).toEqual([{ points: [0, 1, 2], hue: 'own' }, { points: [2, 3, 4], hue: 'red' }]);
+  expect(onDark('#5fae62')).toBe('#5fae62');
+  expect(onDark('#000000')).not.toBe('#000000');
 });
 test('practice never calls a boat something else', async () => {
-  await expect(practiceDraws()('', 'A lighthouse')).rejects.toThrow('only draw a boat');
-  expect((await practiceDraws()('', 'A little boat')).length).toBeGreaterThan(16);
+  await expect(practiceDraws()('A lighthouse', () => undefined)).rejects.toThrow('only draw a boat');
+  expect((await practiceDraws()('A little boat', () => undefined)).line.length).toBeGreaterThan(16);
+});
+test('what is said to nobody is no order', () => { for (const t of ['Okay.', 'Yeah, right.', 'Thank you']) expect(isFiller(t)).toBe(true); for (const t of ['Okay, undo', 'Circle it', '']) expect(isFiller(t)).toBe(false); });
+test('only what is plain in every word is done without Claude', () => {
+  const s: Scene = { things: [{ id: 'm', name: 'The map' }, { id: 'q', name: 'Quiet roads' }], places: [{ id: 'project', name: 'Project', also: ['map'] }, { id: 'studio', name: 'Studio' }], picked: [], last: [], roles: [] };
+  expect(surely('Circle quiet roads.', s)).toEqual([{ do: 'ring', on: ['q'] }]);
+  expect(surely('Go back to the map', s)).toEqual([{ do: 'go', to: 'project' }]);
+  expect(surely('Go to the Studio', s)).toEqual([{ do: 'go', to: 'studio' }]);
+  expect(surely('Draw a sailing boat', s)).toMatchObject([{ do: 'draw' }]);
+  for (const t of ['Circle quiet roads and the map', 'Circle the quiet road that is new', 'Take me to the Studio and back to the map', 'Draw a green house with a red roof', 'Why is it not green?', 'Circle it']) expect(surely(t, s)).toBeNull();
 });
 test('a new name wins over what the one before it was asked', () => {
   const s: Scene = { things: [], places: [], picked: [], last: [], roles: [{ id: 'dreamer', name: 'Dreamer' }, { id: 'doubter', name: 'Doubter' }] }, waits = { ask: 'more' as const, say: 'What should the dreamer do?', again: 'ask the Dreamer to …' };

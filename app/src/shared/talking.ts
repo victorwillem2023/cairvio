@@ -18,7 +18,7 @@ export type Asks = { rest?: string } & (
 export type Next = { then: 'do'; all: Do[]; rest?: string } | { then: 'ask'; asks: Asks } | { then: 'none'; name: string } | { then: 'cannot'; why: string; instead?: string } | { then: 'unknown' } | /** One step of several: the rest can still be done. */ { then: 'missed'; step: string; why?: string; rest: string } | { then: 'let go'; rest?: string } | /** These words are said for the person who presses them. */ { then: 'say'; text: string };
 
 /** What can't be taken back, or goes out of Cairvio, is always asked first. What was only drawn comes back with one press. */
-const HARD: Do['do'][] = ['drop', 'send'], FIRST: Do['do'][] = [...HARD, 'card', 'clear'];
+const HARD: Do['do'][] = ['drop', 'send'], FIRST: Do['do'][] = [...HARD, 'card', 'clear', /* it uses the person's plan, and can change the project */ 'try'];
 /** One line on the map. What somebody wrote, or more than one at once, is asked. */
 const isMark = (d: Do, s: Scene) => d.do === 'drop' && s.things.find((t) => t.id === d.on)?.sort === 'mark';
 const isDrawn = (d: Do, s: Scene, all: Do[]) => isMark(d, s) && all.filter((x) => x.do === 'drop').length === 1 && s.things.find((t) => d.do === 'drop' && t.id === d.on)?.kind !== 'note';
@@ -90,3 +90,5 @@ export function pick(id: string, s: Scene, waits: Extract<Asks, { ask: 'which' }
 export const lastOf = (all: Do[], was: string[]) => all.map(aboutOf).findLast((x) => x.length) ?? was;
 /** So short that it is mostly a cough or a hum. */
 export const isNothing = (text: string) => { const w = plainWords(text); return !w.length || (w.length === 1 && /^(?:um+|uh+|hm+|mm+|ah|oh|eh|the|a|you|so|and)$/.test(w[0]!)); };
+/** Said between two orders, to nobody. When a question stands open it can be the answer, so then it counts. */
+export const isFiller = (text: string) => /^(?:(?:ok|okay|yes|yeah|yep|right|all right|alright|well|so|now|good|great|nice|cool|perfect|thanks|thank you|um|uh|hmm|mm|oh|ah|let me see|lets see|hello|hi|hey) ?)+$/.test(plainWords(text).join(' '));

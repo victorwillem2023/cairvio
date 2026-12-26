@@ -11,7 +11,7 @@ import './whoishere.css';
 
 const FACES = 4, FIRST = ['busy', 'next', 'asks', 'offers'];
 export interface WhoProps {
-  map: PartMapNow; sessions: readonly SessionInfo[];
+  map: Pick<PartMapNow, 'team' | 'game' | 'pieces'> & { ink: Pick<PartMapNow['ink'], 'ink'>; looked: Pick<PartMapNow['looked'], 'of'>; ofTeam: Pick<PartMapNow['ofTeam'], 'ready'> }; sessions: readonly SessionInfo[];
   /** What the person does now. */ you: string;
   /** Calls somebody. */ onCall: (id: Helper) => void;
   /** Opens what it says. */ onMark: (mark: NonNullable<AgentNow['mark']>) => void;

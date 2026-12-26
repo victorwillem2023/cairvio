@@ -12,8 +12,10 @@ export type Sign = (typeof SIGNS)[number];
 export type Way = 'left' | 'right' | 'up' | 'down';
 export type Do =
   | { do: 'go'; to: string } | { do: 'idea' | 'card' | 'type'; text: string } | { do: 'note'; on: string; text: string } | { do: 'part'; kind: string; text: string }
-  | { do: 'ring' | 'pick' | 'think'; on: string[] } | { do: 'tie'; a: string; b: string } | { do: 'sign'; sign: Sign; on: string } | { do: 'draw'; text: string; on?: string; /** Beside it, on a free spot. */ by?: string }
+  | { do: 'ring' | 'pick' | 'think'; on: string[] } | { do: 'tie'; a: string; b: string } | { do: 'sign'; sign: Sign; on: string } | { do: 'draw'; text: string; /** What it is, without its colours. */ name?: string; on?: string; /** Beside it, on a free spot. */ by?: string }
   | { do: 'keep' | 'drop' | 'open' | 'enter' | 'mine'; on: string } | { do: 'size'; on: string; to: 'bigger' | 'smaller' } | { do: 'into'; on: string; to: string } | { do: 'uses'; a: string; b: string } | { do: 'move'; on: string; to: { way: Way } | { by: string } }
+  | { do: 'colour'; on: string; hue: string; name: string; /** Only this part of the drawing. */ part?: string }
+  | /** An agent with tools works it out in the background. */ { do: 'try'; text: string } | /** What they think of Cairvio itself, or miss in it. */ { do: 'remark'; text: string }
   | { do: 'set'; what: string; to: string } | { do: 'press'; on: string } | { do: 'zoom'; to: 'in' | 'out' | 'all' } | { do: 'send' | 'undo' | 'off' | 'help' | 'no' | 'leave' | 'look' | /** Empties the box with words. */ 'clear' } | { do: 'yes'; /** With what it is about: a yes alone is too easily misheard for what can't be taken back. */ sure?: true }
   /** An agent is called by its role. `on`: what it is about, empty when nothing was named or picked. */
   | { do: 'call'; role: string; text: string; on: string[] };

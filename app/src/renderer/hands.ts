@@ -24,9 +24,16 @@ export function useHands(hands: Hands | null) {
 }
 const tells = new Set<() => void>();
 /** Changes when something else stands on the page, or something else is picked. */
-export const useHandsKey = () => useSyncExternalStore((f) => { tells.add(f); return () => { tells.delete(f); }; }, () => { const h = handsNow(); return h ? `${h.picked.join()} ${h.things.map((t) => t.name).join()}` : ''; });
+export const useHandsKey = () => useSyncExternalStore((f) => { tells.add(f); return () => { tells.delete(f); }; }, () => { const h = handsNow(); return h ? `${h.roles?.length ?? 0} ${pageHasRoles()} ${h.picked.join()} ${h.things.map((t) => t.name).join()}` : ''; });
+let base: Hands | null = null;
+/** What works on every page of a project. A page that says it itself goes first. */
+export function useBaseHands(hands: Hands | null) {
+  useEffect(() => { base = hands; for (const f of tells) f(); });
+  useEffect(() => () => { base = null; }, []);
+}
 /** The page on top. */
-export const handsNow = (): Hands | null => open.at(-1)?.now ?? null;
+export const handsNow = (): Hands | null => { const page = open.at(-1)?.now; return page && base ? { ...base, ...page, can: { ...base.can, ...page.can } } : page ?? base; };
+export const pageHasRoles = () => Boolean(open.at(-1)?.now.roles);
 
 /** Lines that a script drew because somebody asked for them out loud: the pencil draws those in sight. */
 const asked = new Set<string>();

@@ -22,7 +22,7 @@ export function usePhoneTalk(orders: AllOrders) {
     else if (what.is === 'talks') { setOn(what.on); setWords(''); if (what.on && !shown?.asks) setShown(null); }
     else if (what.is === 'words') setWords(what.text);
     else if (what.is === 'to') setTo(what.to);
-    else if (what.is === 'said') { setWords(''); hear(what.text); }
+    else if (what.is === 'said') { setWords(''); hear(what.text, true); }
     else if (shown) { const it = choices(shown).find((p) => p.id === what.id)?.to; if (it) void go(it, shown.heard); }
   }), []);
   const { shown } = orders;

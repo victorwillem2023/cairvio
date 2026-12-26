@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Agents, Phase, Project, Rules } from '../../shared/types';
 import { ask } from '../../shared/skills';
 import { Icon } from '../Icon';
+import { PACES, pacePicked, setPace } from '../sketch';
 import { later, Line, nameOfPhase, PHASES, Pick, Toggle, type Edit } from './rows';
 
 const { cairvio } = window;
@@ -11,6 +12,13 @@ export const AsksFirst = ({ agents, onAgents }: { agents: Agents; onAgents: (a: 
     <Toggle label="Ask before each step" on={agents.asks} onChange={(on) => void cairvio.asks(on).then(onAgents)} />
   </Line>
 );
+
+/** Belongs to the person, not to the project, so it counts at once. */
+function Drawing() {
+  const [pace, set] = useState(pacePicked);
+  useEffect(() => { const read = () => set(pacePicked()); window.addEventListener('settings-said', read); return () => window.removeEventListener('settings-said', read); }, []);
+  return <Line name="Show me the drawing" about="How fast the pencil draws what you ask for. It never makes you wait: your next order finishes it."><span className="switch" role="group" aria-label="Show me the drawing">{PACES.map((p) => <button key={p.id} aria-pressed={p.id === pace} onClick={() => setPace(p.id)}>{p.name}</button>)}</span></Line>;
+}
 
 /** `grew`: the later phase that was just saved. */
 export function General({ project, read, rules, onRules, agents, onAgents, grew, onSession }: Edit & { agents: Agents | null; onAgents: (a: Agents) => void; grew: Phase | null; onSession: (id: string) => void }) {
@@ -26,6 +34,7 @@ export function General({ project, read, rules, onRules, agents, onAgents, grew,
         {!further && grew === phase && <Now project={project} phase={phase} onSession={onSession} />}
         <Pick name="How it talks to you" value={rules.replies} normal="Everyday words" options={[['technical', 'With some technical words'], ['detailed', 'With every detail']]}
           onPick={(v) => { const { replies: _was, ...rest } = rules; onRules({ ...rest, ...(v ? { replies: v } : {}) } as Rules); }} />
+        <Drawing />
         {agents && <AsksFirst agents={agents} onAgents={onAgents} />}
       </ul>
     </>

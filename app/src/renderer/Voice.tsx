@@ -3,7 +3,9 @@ import { allTips, tipsNow } from '../shared/spoken-tips';
 import type { Named } from '../shared/sounds-like';
 import type { Do } from '../shared/spoken';
 import { setTo, theBox, useCalled, useTo, useWhere } from './callin';
-import { handsNow, useHandsKey } from './hands';
+import { Everywhere } from './Everywhere';
+import { handsNow, pageHasRoles, useHandsKey } from './hands';
+import type { SessionInfo } from '../shared/types';
 import { Icon } from './Icon';
 import { Menu } from './Menu';
 import { NeedsModel } from './NeedsModel';
@@ -13,6 +15,7 @@ import { useHearing, useListening } from './talk';
 import type { Shown } from './spoken-answers';
 import { useOrders, type Orders } from './useOrders';
 import { usePhoneTalk } from './usePhoneTalk';
+import { PACES, pacePicked, setPace, type Pace } from './sketch';
 import { ON_OFF, useSettings } from './useSettings';
 import './voice.css';
 
@@ -40,11 +43,11 @@ function useMic(orders: ReturnType<typeof useOrders>, near: ReturnType<typeof us
 const calledIn = (text: string, roles: Named[]) => roles.filter((r) => text.toLowerCase().startsWith(`@${r.name.toLowerCase()}`)).sort((a, b) => b.name.length - a.name.length)[0];
 
 /** Talking to Cairvio itself, with one button for all of it: it understands by a script, shows what it understood, and one word takes it back. */
-export function Voice(own: Omit<Orders, 'off' | 'settings'>) {
+export function Voice({ sessions, onSession, ...own }: Omit<Orders, 'off' | 'settings'> & { sessions: readonly SessionInfo[]; onSession: (id: string) => void }) {
   const [quiet, setQuiet] = useState(() => localStorage.getItem(NO_TIPS) === '1'), tipsOn = (on: boolean) => { if (on) localStorage.removeItem(NO_TIPS); else localStorage.setItem(NO_TIPS, '1'); setQuiet(!on); };
-  const settings = useSettings(own.project, { id: 'tips', name: 'Tips', also: ['hints', 'advice'], options: ON_OFF, now: quiet ? 'off' : 'on', set: (to) => { tipsOn(to === 'on'); return to; } });
+  const settings = useSettings(own.project, { id: 'tips', name: 'Tips', also: ['hints', 'advice'], options: ON_OFF, now: quiet ? 'off' : 'on', set: (to) => { tipsOn(to === 'on'); return to; } }, { id: 'drawing', name: 'Show me the drawing', also: ['drawing speed', 'the pencil', 'drawing'], options: PACES, now: pacePicked(), set: (to) => { setPace(to as Pace); return pacePicked(); } });
   const stop = useRef(() => {}), orders = useOrders({ ...own, settings, off: () => stop.current() }), { shown, helps, setHelps, hear, scene, setShown } = orders;
-  const hearing = useHearing(), [asksModel, setAsksModel] = useState(false), near = useListening(hear, orders.onPage), talk = useMic(orders, near), { far, mic, on } = talk, to = useTo(), bar = useSlot('bar');
+  const hearing = useHearing(), [asksModel, setAsksModel] = useState(false), near = useListening((t) => hear(t, true), orders.onPage), talk = useMic(orders, near), { far, mic, on } = talk, to = useTo(), bar = useSlot('bar');
   const [code, setCode] = useState(false), [text, setText] = useState(''), field = useRef<HTMLInputElement>(null);
   useWhere(); useHandsKey();
   stop.current = () => { if (far.on) far.listen(false); near.stop(); };
@@ -76,7 +79,7 @@ export function Voice(own: Omit<Orders, 'off' | 'settings'>) {
     <button type="button" className="talkbutton" aria-pressed={on} style={{ '--loud': mic === 'pc' ? near.loud : on ? .4 : 0 } as CSSProperties} onClick={turn} title={`${on ? 'Stop listening' : 'Talk to Cairvio'} (Ctrl Space)`}><Icon name={mic === 'phone' ? 'phone' : 'mic'} size={18} />{on ? 'Listening' : 'Talk'}</button>
     <Menu label="Which microphone" className="mics" value={mic} items={[{ value: 'pc', label: 'This computer', mark: <Icon name="mic" size={16} /> }, far.phone ? { value: 'phone', label: `Your ${far.phone}`, mark: <Icon name="phone" size={16} /> } : { value: 'code', label: 'Your phone', hint: 'Scan a code, and talk into your phone', mark: <Icon name="phone" size={16} />, act: true }, ...(far.phone ? [{ value: 'code', label: 'Another phone, or disconnect', act: true, apart: true }] : [])]} onPick={(v) => { if (v === 'code') { if (ready()) setCode(true); } else talk.pick(v as Mic); }}><Icon name="down" size={14} /></Menu>
   </span>;
-  const live = talk.words, still = on && !live && !shown, faint = near.faint && mic === 'pc' && !live;
+  const live = talk.words, still = on && !live && !shown, /** When it was understood, it was loud enough. */ faint = near.faint && mic === 'pc' && !live && (!shown || shown.tone === 'no' || shown.asks?.ask === 'free' || shown.asks?.ask === 'open');
   /** Everything Cairvio says back. It stands above the bar, where it covers nothing. */
   const says = (live || shown || near.why || asksModel || helps || talk.says || still || faint) && <>
     {helps && <div className="voicehelp"><header><strong>You can say</strong><button className="tool" aria-label="Close" onClick={() => setHelps(false)}><Icon name="close" size={14} /></button></header>{orders.claude && <p className="soft">Say it in your own words. These are only examples.</p>}<ul>{allTips(now, can).map((s) => <li key={s}>{s}</li>)}</ul>{quiet && <button className="link" onClick={() => tipsOn(true)}>Show tips again</button>}</div>}
@@ -101,6 +104,7 @@ export function Voice(own: Omit<Orders, 'off' | 'settings'>) {
           <button className="round" disabled={!text.trim()} aria-label="Do it" title="Do it"><Icon name="up" /></button>
         </form>
       </Into>
+      {own.project.path && <Everywhere project={own.project.path} sessions={sessions} page={pageHasRoles()} onSession={onSession} onMap={() => own.onPlace('project')} />}
       {code && <PhoneMic phone={far.phone} shut={far.shut} onClose={() => setCode(false)} />}
     </aside>
   );

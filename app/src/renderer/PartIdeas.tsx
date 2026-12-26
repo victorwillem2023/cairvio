@@ -1,7 +1,9 @@
+import { useEffect, useRef, useState } from 'react';
 import { sizeOf } from '../shared/gamemap';
 import { mostIdeas, offerName, offerOf, VIEW_SAYS, type ViewKey } from '../shared/partmap';
 import { adviceOf } from '../shared/rounds';
 import type { Next } from './landing';
+import { useSketches } from './sketch';
 import type { PartMapNow } from './usePartMap';
 
 /** One thing that could help now, with its reason. */
@@ -23,11 +25,19 @@ export function ideasOf(map: PartMapNow, { next, onNext, onNextLater, onNextDone
 
 /** Lies over the bottom of the map. */
 export function PartIdeas({ map, ideas, busy }: { map: PartMapNow; ideas: Idea[]; busy: boolean }) {
+  const box = useRef<HTMLElement>(null), [covers, setCovers] = useState(false), [anyway, setAnyway] = useState(false), marks = map.ink.ink.marks, drawing = useSketches().length;
+  // it steps aside for what was drawn or put under it, until the person opens it again
+  useEffect(() => {
+    if (anyway) return;
+    const look = () => { const b = box.current?.getBoundingClientRect(); if (b && [...document.querySelectorAll('.inklines > path, .pcard, .inkpin')].some((e) => { const r = e.getBoundingClientRect(); return r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top; })) setCovers(true); };
+    const t = setTimeout(look, 350);
+    return () => clearTimeout(t);
+  }, [marks, drawing, anyway, ideas.length]);
   if (!ideas.length) return null;
-  if (map.kept.quiet) return <button className="button small ideas-off" data-still onClick={() => void map.keep({ quiet: false })}>What could help now<small>{ideas.length}</small></button>;
+  if (map.kept.quiet || (covers && !anyway)) return <button className="button small ideas-off" data-still onClick={() => { setAnyway(true); if (map.kept.quiet) void map.keep({ quiet: false }); }}>What could help now<small>{ideas.length}</small></button>;
   return (
-    <section className={`ideas-now of-${ideas.length}`} data-still aria-label="What could help now">
-      <header><h2>What could help now</h2><button className="link" onClick={() => void map.keep({ quiet: true })}>Hide</button></header>
+    <section ref={box} className={`ideas-now of-${ideas.length}`} data-still aria-label="What could help now">
+      <header><h2>What could help now</h2><button className="link" onClick={() => { setAnyway(false); void map.keep({ quiet: true }); }}>Hide</button></header>
       {ideas.map((s) => (
         <article key={s.id} className={s.tone ?? ''}>
           <div>{s.tag && <p className="why">{s.tag}</p>}<h3>{s.title}</h3>{s.why && <p className="soft">{s.why}</p>}</div>

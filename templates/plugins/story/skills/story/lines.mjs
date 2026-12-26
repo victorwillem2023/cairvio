@@ -42,16 +42,19 @@ export function wordsIn(line, block = '') {
   if (choice) while (eat(/^\{[^{}|]*\}\s*/));
   const go = spot(body, '->', from), end = go < 0 ? body.trimEnd().length : go;
   const open = choice ? spot(body.slice(0, end), '[', from) : -1, shut = open < 0 ? -1 : spot(body.slice(0, end), ']', open);
-  let inside = [from, end];
+  let inside = [from, end], tail = '';
   if (open >= 0 && shut >= 0) {
-    const around = `${body.slice(from, open)}${body.slice(shut + 1, end).split('#')[0]}`.trim();
+    const after = body.slice(shut + 1, end), afterTag = spot(after, '#');
+    const around = `${body.slice(from, open)}${afterTag < 0 ? after : after.slice(0, afterTag)}`.trim();
     if (around) return { loose: body.trim() };
     inside = [open + 1, shut];
+    if (afterTag >= 0) tail = after.slice(afterTag + 1);
   }
   const part = body.slice(...inside), tag = spot(part, '#'), text = (tag < 0 ? part : part.slice(0, tag)).trim();
   if (!text || /^[{}]+$/.test(text)) return null;
   if (!whole(text)) return { loose: body.trim() };
-  return { text, choice, tags: tag < 0 ? [] : part.slice(tag + 1).split('#').map((t) => t.trim()), at: inside[0] + part.trimEnd().length };
+  const tags = [...(tag < 0 ? [] : part.slice(tag + 1).split('#')), ...(tail ? tail.split('#') : [])].map((t) => t.trim()).filter(Boolean);
+  return { text, choice, tags, at: inside[0] + part.trimEnd().length };
 }
 
 /** story.ink and every file it takes in, each once: [[path, text]]. */

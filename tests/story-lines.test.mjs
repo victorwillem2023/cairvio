@@ -70,6 +70,12 @@ test('names each line once, in the place where Ink reads it, and changes nothing
   run('give');
   assert.equal(idOf('First.'), 'intro-');
   assert.ok(idOf('Second.') && idOf('Second.') !== 'intro-');
+  // a choice with #id after ] keeps its tag and does not get a second one inside []
+  const afterChoice = '-> a\n=== a ===\n+ [Pay] #id:the_bell_1234 -> END\n';
+  assert.deepEqual(wordsIn('+ [Pay] #id:the_bell_1234 -> END').tags, ['id:the_bell_1234']);
+  put('story/story.ink', afterChoice);
+  run('give');
+  assert.equal(text('story/story.ink'), afterChoice);
 });
 
 test('non-ASCII scene names keep a single #id across repeated give runs', (t) => {

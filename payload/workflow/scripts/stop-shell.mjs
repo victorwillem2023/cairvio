@@ -53,13 +53,30 @@ const GIT_TO = `git(?:\\.exe)?["']?(?:\\s+(?:-(?:[Cc]|WorkingDirectory|WindowSty
 // where a command starts: also in a PowerShell block ({git push}), by its full path, and after Start-Process or cmd /c
 const START = `(?:^|[;&|({\\n])\\s*(?:(?:start-process|saps|start)\\s+(?:-FilePath\\s+)?|cmd(?:\\.exe)?\\s+/c\\s+)?(?:"[^"\\n]*[\\\\/]|'[^'\\n]*[\\\\/]|["']|[^\\s"';&|({]*[\\\\/])?`;
 
+const API_ARG = /^(?:-[XfFHqtRp]|--(?:method|field|raw-field|input|form|header|jq|template|repo|hostname|cache|preview))$/i;
+/** Normalizes shell quotes, backslash escapes, %2F/%20 and double slashes in a gh/glab api call. */
+const apiNorm = (s) => s.replace(/["']+/g, '').replace(/\\([^\s])/g, '$1').replace(/%2f/gi, '/').replace(/%20/gi, ' ').replace(/(?<!:)\/{2,}/g, '/');
+/** Each `gh api` / `glab api` call in a command with its normalized endpoint, raw slice and whether the target ends in a shell variable. */
+function apiCalls(c, tool) {
+  const re = new RegExp(`(?:^|[;&|({\\s])(?:[^\\s"']*[/\\\\])?${tool}(?:\\.exe)?["']?(?:\\s+(?:-R|--repo|--hostname)[\\s=]+\\S+)*\\s+["']?api\\b([^\\n]*)`, 'gi');
+  return [...c.matchAll(re)].map((m) => {
+    const raw = m[1].replace(/[;&|].*$/, ''), toks = raw.match(/(?:"[^"]*"|'[^']*'|\\.|[^\s"'<>|;&()])+/g) ?? [], pos = [];
+    for (let i = 0; i < toks.length; i++) { if (toks[i].startsWith('-')) { if (API_ARG.test(toks[i])) i++; continue; } pos.push(apiNorm(toks[i])); }
+    const ep = pos[0] ?? '', tail = ep.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').at(-1) ?? '';
+    return { raw, norm: apiNorm(raw), ep, unclear: !ep || /[$`]/.test(tail) };
+  });
+}
+const API_LIST = '(?:\\/(?![\\w$])|(?!\\/[\\w$]|[\\w-]))';
+const API_SENDS = /\s(?:-f|-F|--field|--raw-field|--input|--form)\b|(?:-X|--method)[\s=]*["']?(?:POST|PUT|DELETE|PATCH)\b/i;
+
 /** The same for a merge request through glab, GitLab's command line. */
 function labWord(c) {
   const glab = (rest) => new RegExp(`(?:\\b|${START})glab(?:\\.exe)?["']?(?:\\s+(?:-R|--repo|--hostname)[\\s=]+\\S+)*\\s+["']?${rest}`, 'i').test(c);
   const mr = (verbs) => glab(`mr["']?(?:\\s+(?:-R|--repo)[\\s=]+\\S+)*\\s+["']?(?:${verbs})(?![\\w-])`);
-  const api = glab('api\\b'), sends = /\s(?:-f|-F|--field|--raw-field|--input|--form)\b|(?:-X|--method)[\s=]*["']?(?:POST|PUT|DELETE)\b/i.test(c);
-  if (mr('merge|accept') || (api && ((/\bmerge_requests\/[^\s/"']+\/merge(?![\w-])/i.test(c) && sends) || /\bmergeRequestAccept\b/.test(c)))) return 'merge';
-  if (mr('create|new|for|reopen|rebase') || (mr('update') && /\s(?:--ready|-r)\b/.test(c)) || (api && ((/\/(?:merge_requests|repository\/(?:commits|branches|files\/[^\s"'?#]+))\/?(?=[?#"'\s)}]|$)/i.test(c) && sends) || /\bmergeRequestCreate\b/.test(c)))) return 'push';
+  const calls = apiCalls(c, 'glab');
+  if (mr('merge|accept') || calls.some(({ raw, norm, ep }) => (/(?:^|\/)merge_requests\/[^/]+\/merge(?![\w-])/i.test(ep) && API_SENDS.test(raw)) || /\bmergeRequestAccept\b/.test(norm))) return 'merge';
+  if (mr('create|new|for|reopen|rebase') || (mr('update') && /\s(?:--ready|-r)\b/.test(c))
+    || calls.some(({ raw, norm, ep, unclear }) => (API_SENDS.test(raw) && (unclear || new RegExp(`(?:^|\\/)(?:merge_requests|repository\\/(?:commits|branches|files\\/[^\\s?#]+))${API_LIST}`, 'i').test(ep))) || /\bmergeRequestCreate\b/.test(norm))) return 'push';
   return null;
 }
 
@@ -70,13 +87,14 @@ function pullWord(c) {
   const lab = labWord(c);
   if (lab) return lab;
   const pr = (verbs) => gh(`pr["']?(?:\\s+(?:-R|--repo)[\\s=]+\\S+)*\\s+["']?(?:${verbs})(?![\\w-])`);
-  const api = gh('api\\b');
-  // a list of pull requests is only read; fields or a method make one
-  const sends = /\s(?:-f|-F|--field|--raw-field|--input)\b|(?:-X|--method)[\s=]*["']?(?:POST|PATCH)\b/.test(c);
-  if (pr('merge') || (api && (/\bpulls\/(?:\$\([^)]*\)|[^\s/"'])+\/merge\b/i.test(c) && /(?:-X|--method)[\s=]*["']?PUT\b/i.test(c) || (/\brepos\/[^\s"']+\/merges\/?(?=[?#"'\s)}]|$)/i.test(c) && sends) || /\b(?:merge|enqueue)PullRequest\b|\benablePullRequestAutoMerge\b/.test(c)))) return 'merge';
+  const calls = apiCalls(c, 'gh');
+  const get = (raw) => /(?:-X|--method)[\s=]*["']?GET\b/i.test(raw);
+  const put = (raw) => /(?:-X|--method)[\s=]*["']?PUT\b/i.test(raw);
+  const sends = (raw) => !get(raw) && (/\s(?:-f|-F|--field|--raw-field|--input)\b|(?:-X|--method)[\s=]*["']?(?:POST|PATCH)\b/i.test(raw));
+  if (pr('merge') || calls.some(({ raw, norm, ep, unclear }) => (put(raw) && (unclear || /(?:^|\/)pulls\/[^/]+\/merge(?![\w-])/i.test(ep))) || (sends(raw) && new RegExp(`(?:^|\\/)repos\\/[^\\s]+\\/merges${API_LIST}`, 'i').test(ep)) || /\b(?:merge|enqueue)PullRequest\b|\benablePullRequestAutoMerge\b/.test(norm))) return 'merge';
   // a branch moved straight on GitHub is a push
-  if (api && /\bgit\/refs\/heads\//i.test(c) && (sends || /(?:-X|--method)[\s=]*["']?(?:PUT|DELETE)\b/i.test(c))) return 'push';
-  if (pr('create|new|ready|reopen|revert') || (api && ((/\brepos\/[^\s"']+\/pulls\/?(?=[?#"'\s)}]|$)/i.test(c) && sends && !/(?:-X|--method)[\s=]*["']?GET\b/i.test(c)) || /\b(?:createPullRequest|markPullRequestReadyForReview)\b/.test(c)))) return 'push';
+  if (calls.some(({ raw, ep }) => /(?:^|\/)git\/refs\/heads\//i.test(ep) && (sends(raw) || /(?:-X|--method)[\s=]*["']?(?:PUT|DELETE)\b/i.test(raw)))) return 'push';
+  if (pr('create|new|ready|reopen|revert') || calls.some(({ raw, norm, ep, unclear }) => (sends(raw) && (unclear || new RegExp(`(?:^|\\/)repos\\/[^\\s]+\\/pulls${API_LIST}`, 'i').test(ep))) || /\b(?:createPullRequest|markPullRequestReadyForReview)\b/.test(norm))) return 'push';
   return null;
 }
 
@@ -111,7 +129,14 @@ export function needsWords(command) {
 /** Whether a gh command (its words, from its first own one) approves a pull request. */
 function approves(toks, from, seg, command) {
   const group = toks[from]?.toLowerCase();
-  if (group === 'api') return (/\bpulls\/[^\s/]+\/reviews\b/i.test(seg) || /PullRequestReview\b/.test(seg)) && (/\bAPPROVE\b/.test(command) || /\s--input\b/.test(seg)); // what a file holds can't be seen here
+  if (group === 'api') {
+    const body = apiNorm(command);
+    return apiCalls(seg, 'gh').some(({ raw, norm, ep, unclear }) => {
+      const review = /(?:^|\/)pulls\/[^/]+\/reviews(?![\w-])/i.test(ep);
+      return (review || /PullRequestReview\b/.test(norm) || unclear)
+        && (/\bAPPROVE\b/i.test(body) || /\s--input\b/i.test(raw) || (review && /\bevent\s*=\s*[^-\s]*[$`]/i.test(norm)));
+    });
+  }
   let i = from + 1;
   while (toks[i]?.startsWith('-')) i += /^(?:-R|--repo)$/.test(toks[i]) ? 2 : 1;
   // short options can stand together: -ab "fine"
@@ -177,7 +202,10 @@ export function deniedShell(command, { standalone = false, pulls = false } = {},
       continue;
     }
     if (GLAB_CMD.test(seg)) {
-      if (/\smr["']?(?:\s+(?:-R|--repo)[\s=]+\S+)*\s+["']?approve(?![\w-])/i.test(seg) || (/\sapi\b/i.test(seg) && /\/approve(?=[/?#"'\s)}]|$)|\bmergeRequestApprove\b/i.test(seg))) return 'approving a merge request is for a person, never for an agent';
+      if (/\smr["']?(?:\s+(?:-R|--repo)[\s=]+\S+)*\s+["']?approve(?![\w-])/i.test(seg)
+        || apiCalls(seg, 'glab').some(({ raw, norm, ep, unclear }) => /(?:^|\/)approve(?![\w-])/i.test(ep) || /\bmergeRequestApprove\b/.test(norm) || (unclear && API_SENDS.test(raw)))) {
+        return 'approving a merge request is for a person, never for an agent';
+      }
       continue;
     }
     if (GH_CMD.test(seg)) {

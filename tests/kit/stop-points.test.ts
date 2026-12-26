@@ -181,11 +181,65 @@ describe("the owner's own sign-off record", () => {
 
 describe('commands that get around the plain spelling', () => {
   it('opening a pull request waits for "push", landing one for a word of its own, and an agent never approves', () => {
-    for (const c of ['gh pr create --fill', 'gh -R me/app pr create', 'gh pr ready 7', 'gh api repos/me/app/pulls -f title=x', 'gh api -X POST repos/me/app/pulls --input a.json', 'gh api -X POST "repos/me/app/pulls?title=x&head=a&base=main"', 'gh api -X POST repos/me/app/pulls/ -f title=x', 'gh pr new --fill', 'gh pr revert 5', 'cd app && gh.exe pr reopen 7']) assert.equal(needsWord(c), 'push', c);
-    for (const c of ['gh pr merge 7 --auto', 'gh pr -R me/app merge 7', 'gh api -X PUT repos/me/app/pulls/7/merge', 'gh api --method=PUT repos/me/app/pulls/7/merge', 'gh api repos/me/app/merges -f base=main -f head=x', 'gh api -X POST repos/me/app/merges/ -f base=main -f head=x', "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'", 'cairvio session --merge tiles', 'node workflow/scripts/session.mjs --merge tiles']) assert.equal(needsWord(c), 'merge', c);
-    for (const c of ['gh pr view 7 --json state', 'gh pr checks 7', 'gh pr list', 'gh api repos/me/app/pulls', 'gh api -X GET repos/me/app/pulls -f state=open', 'gh api repos/me/app/pulls/7/merge', 'gh pr checkout 7', 'grep "gh pr create" a.md']) assert.equal(needsWord(c), null, c);
-    for (const c of ['gh pr review 7 --approve', 'gh pr review -a 7', 'gh pr review 7 -ab ok', 'gh pr -R me/app review 7 --approve', 'gh api -X POST repos/me/app/pulls/7/reviews -f event=APPROVE']) assert.match(deniedShell(c) ?? '', /for a person/, c);
-    assert.equal(deniedShell('gh pr review 7 --comment -b "x"'), null);
+    for (const c of [
+      'gh pr create --fill', 'gh -R me/app pr create', 'gh pr ready 7', 'gh api repos/me/app/pulls -f title=x',
+      'gh api -X POST repos/me/app/pulls --input a.json', 'gh api -X POST "repos/me/app/pulls?title=x&head=a&base=main"',
+      'gh api -X POST repos/me/app/pulls/ -f title=x',
+      'gh api -X POST repos/me/app/pulls>o -f title=x',
+      'gh api -X POST repos/me/app/pulls\\?a=1 -f title=x',
+      'gh api -X POST repos/me/app/pulls$Q -f title=x',
+      'gh api -X POST repos/me/app/pulls%20 -f title=x',
+      'gh api -X POST repos/me/app/pul""ls -f title=x',
+      'gh api -X POST repos/me/app/pulls] -f title=x',
+      'gh api -X POST repos/me/app/pulls#x -f title=x',
+      'gh api -X POST repos/me/app/pulls;echo -f title=x',
+      'gh api -X POST repos/me/app/pulls& -f title=x',
+      'gh api -X POST repos/me/app/pulls|cat -f title=x',
+      'gh api -X POST repos/me/app//pulls// -f title=x',
+      'gh api -X POST repos/me/app/PULLS -f title=x',
+      'gh api -X POST repos/me/app%2Fpulls -f title=x',
+      'gh api -X POST https://api.github.com/repos/me/app/pulls -f title=x',
+      'gh api -X POST "$URL" -f title=x',
+      'gh api -X POST $EP -f title=x',
+      'gh pr new --fill', 'gh pr revert 5', 'cd app && gh.exe pr reopen 7',
+    ]) assert.equal(needsWord(c), 'push', c);
+    for (const c of [
+      'gh pr merge 7 --auto', 'gh pr -R me/app merge 7', 'gh api -X PUT repos/me/app/pulls/7/merge',
+      'gh api --method=PUT repos/me/app/pulls/7/merge', 'gh api repos/me/app/merges -f base=main -f head=x',
+      'gh api -X POST repos/me/app/merges/ -f base=main -f head=x',
+      'gh api -X POST repos/me/app/merges>o -f base=main -f head=x',
+      'gh api -X POST repos/me/app/merges\\?a=1 -f base=main -f head=x',
+      'gh api -X POST repos/me/app/merges$Q -f base=main -f head=x',
+      'gh api -X POST repos/me/app/mer""ges -f base=main -f head=x',
+      'gh api -X POST repos/me/app//merges// -f base=main -f head=x',
+      'gh api -X POST repos/me/app%2Fmerges -f base=main -f head=x',
+      'gh api -X POST https://api.github.com/repos/me/app/MERGES -f base=main -f head=x',
+      'gh api -X PUT repos/me/app/pulls/7/merge>o',
+      'gh api -X PUT repos/me/app/pulls/7/mer""ge',
+      'gh api -X PUT "$URL"',
+      "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'",
+      'cairvio session --merge tiles', 'node workflow/scripts/session.mjs --merge tiles',
+    ]) assert.equal(needsWord(c), 'merge', c);
+    for (const c of [
+      'gh pr view 7 --json state', 'gh pr checks 7', 'gh pr list', 'gh api repos/me/app/pulls',
+      'gh api -X GET repos/me/app/pulls -f state=open', 'gh api repos/me/app/pulls/7/merge',
+      'gh api -X POST repos/me/app/pulls/3/comments -f body=hi',
+      'gh api -X POST "repos/$O/$R/pulls/$PR/comments" -f body=hi',
+      'gh pr checkout 7', 'grep "gh pr create" a.md',
+    ]) assert.equal(needsWord(c), null, c);
+    for (const c of [
+      'gh pr review 7 --approve', 'gh pr review -a 7', 'gh pr review 7 -ab ok', 'gh pr -R me/app review 7 --approve',
+      'gh api -X POST repos/me/app/pulls/7/reviews -f event=APPROVE',
+      'gh api -X POST repos/me/app/pulls/7/reviews>o -f event=APPROVE',
+      'gh api -X POST repos/me/app/pulls/7/rev""iews -f event=APP""ROVE',
+      'gh api -X POST repos/me/app/pulls/7%2Freviews -f event=APPROVE',
+      'gh api -X POST repos/me/app/pulls/7//reviews -f event=APPROVE',
+      'gh api -X POST https://api.github.com/repos/me/app/pulls/7/REVIEWS -f event=APPROVE',
+      'gh api -X POST "$URL" -f event=APPROVE',
+      'gh api -X POST "$URL" --input review.json',
+      'gh api -X POST repos/me/app/pulls/7/reviews -f event=$EV',
+    ]) assert.match(deniedShell(c) ?? '', /for a person/, c);
+    for (const c of ['gh pr review 7 --comment -b "x"', 'gh api -X POST repos/me/app/pulls/3/comments -f body=hi']) assert.equal(deniedShell(c), null, c);
     for (const c of ['cairvio code --work main --commit', 'node bin/cairvio.mjs --project ../b code --work pull-request --approval no']) assert.match(deniedShell(c) ?? '', /the owner's to choose/, c);
     assert.equal(deniedShell('cairvio code --json'), null);
   });

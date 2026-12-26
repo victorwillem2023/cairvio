@@ -1,3 +1,4 @@
+import { writtenOf } from '../shared/strokes';
 import { drawingTo } from './drawn-said';
 import { useRef } from 'react';
 import { drawnAt, type MapMark, type NewMark } from '../shared/mapink';
@@ -135,8 +136,7 @@ export function useMapHands({ map, here, spots, layer, picked, camera, onPick, o
         const m = markAt(d.on), what = m.name ?? words.get(m.id), called = name(d.on);
         if (!m.line || !what) throw Error(`${called.replace(/^./, (c) => c.toUpperCase())} wasn’t drawn from words, so say what it should be: “draw a …”.`);
         const lies = m.on.length ? now.current.spots[m.on[0]!] ?? [0, 0] : [0, 0], b = pointsBox(m.line), big = Math.max(b.right - b.left, b.bottom - b.top), there = (l: number[]) => fitted(l, b.left, b.top, big), seen = (l: number[]) => shifted(there(l), lies[0]!, lies[1]!);
-        const hues = [...(m.hue ? [`all of it ${m.hue}`] : []), ...(m.parts ?? []).flatMap((p) => (p.hue ? [`${p.name} ${p.hue}`] : []))];
-        const ask = `A ${what}.${hues.length ? ` Its colours: ${hues.join(', ')}.` : ''} They weren’t happy with the earlier drawing${d.text ? ` and said: ${JSON.stringify(d.text.slice(0, 240))}` : ''}.`;
+        const ask = `A ${what}. They weren’t happy with the drawing${d.text ? ` and said: ${JSON.stringify(d.text.slice(0, 240))}` : ''}. This is how it looks now: ${writtenOf(m.line, m.parts, m.hue)}`;
         await ink.change({ drop: m.id });
         try {
           const s = await sketched(ask, seen, true), line = there(s.line), { parts: _p, hue: _h, ...rest } = m;

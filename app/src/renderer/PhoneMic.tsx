@@ -17,7 +17,7 @@ export function PhoneMic({ phone, shut, onClose }: { phone: string | null; shut:
   return (
     <dialog className="trycard scan phonemic" ref={box} aria-label="Your phone as the microphone" onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === box.current) onClose(); }}>
       <h2><Icon name="phone" />Your phone as the microphone</h2>
-      <p className="soft">Point your phone’s camera at this code. Your phone has to be on the same Wi-Fi.</p>
+      <p className="soft">Talking to Cairvio is a try-out. Point your phone’s camera at this code. Your phone has to be on the same Wi-Fi.</p>
       {why && <p className="notice" role="alert">{why}</p>}
       {way?.qr && <div className="way"><img src={way.qr} alt="The code for your phone" />
         <div><p>The first time, your phone warns that it doesn’t know this address. That is your own computer, so you can go on:</p>

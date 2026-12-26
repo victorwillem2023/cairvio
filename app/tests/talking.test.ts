@@ -3,6 +3,7 @@ import { lineIn, practiceDraws } from '../src/engine/spoken-draw';
 import { signLine } from '../src/shared/sign-lines';
 import { SIGNS, type Scene } from '../src/shared/spoken';
 import { onDark, PLAIN, recoloured, stretches } from '../src/shared/colours';
+import { writtenOf } from '../src/shared/strokes';
 import { drawnIn } from '../src/shared/strokes';
 import { surely } from '../src/shared/sure';
 import { isFiller, isNothing, next, pick, type Asks } from '../src/shared/talking';
@@ -58,7 +59,10 @@ test('only a real line of an agent is drawn', () => {
 });
 test('a drawing has parts with a colour, that begin where they were said to', () => {
   const said = '[walls] 10,90 10,45 90,45 90,90 10,90 [roof #c0392b] 10,45 50,8 90,45 10,45 40,45', raw = drawnIn(said, true), { line, parts } = lineIn(said);
-  expect(raw.parts).toEqual([{ name: 'walls', from: 0 }, { name: 'roof', from: 5, hue: '#c0392b' }]);
+  expect(raw.parts).toEqual([{ name: 'walls', from: 0 }, { name: 'roof', from: 5, hue: '#c0392b', up: true }]);
+  // each part is a stroke of its own: no line runs from the walls to the roof, and each closes on itself
+  expect(stretches([[0, 0], [9, 0], [9, 9], [0, 0], [50, 50], [60, 50]], { parts: [{ name: 'a', from: 0, hue: 'red' }, { name: 'b', from: 4, up: true }] }, 'own').map((x) => x.points.length)).toEqual([4, 2]);
+  expect(writtenOf([100, 100, 200, 100, 200, 300], [{ name: 'a', from: 0 }, { name: 'b', from: 2, hue: '#ff0000' }])).toBe('[a] 0,0 50,0 [b #ff0000] 50,100');
   expect(parts![1]!.from).toBeGreaterThan(5);
   expect(line.slice(parts![1]!.from * 2, parts![1]!.from * 2 + 2)).toEqual([10, 45]);
   // half a point and half a name wait for the rest

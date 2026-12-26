@@ -1,7 +1,7 @@
 // The colours of a drawing: one for all of it, and one for each part that has a name.
 
 /** A part of a line, from this point on. */
-export interface Part { name: string; from: number; hue?: string }
+export interface Part { name: string; from: number; hue?: string; /** The pencil came up before it: no line runs to it from the part before. */ up?: true }
 export interface Coloured { hue?: string; parts?: Part[] }
 export const MOST_PARTS = 24;
 export const isHue = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
@@ -18,19 +18,19 @@ export function onDark(hue: string): string {
 }
 /** Only what really is a part of this line. `points`: how many it has. */
 export function partsIn(v: unknown, points: number): Part[] {
-  const all = (Array.isArray(v) ? v : []).flatMap((p: unknown): Part[] => { const r = (p ?? {}) as Partial<Part>, name = typeof r.name === 'string' ? r.name.trim().slice(0, 40) : ''; return name && Number.isInteger(r.from) && r.from! >= 0 && r.from! < points ? [{ name, from: r.from!, ...(isHue(r.hue) ? { hue: r.hue } : {}) }] : []; });
+  const all = (Array.isArray(v) ? v : []).flatMap((p: unknown): Part[] => { const r = (p ?? {}) as Partial<Part>, name = typeof r.name === 'string' ? r.name.trim().slice(0, 40) : ''; return name && Number.isInteger(r.from) && r.from! >= 0 && r.from! < points ? [{ name, from: r.from!, ...(isHue(r.hue) ? { hue: r.hue } : {}), ...(r.up === true ? { up: true as const } : {}) }] : []; });
   return all.slice(0, MOST_PARTS).sort((a, b) => a.from - b.from);
 }
-/** The line in stretches of one colour. The way to the next part belongs to the one before it, so nothing is open between them. */
+/** The line in stretches of one colour. The way to the next part belongs to the one before it, so nothing is open between them, unless the pencil came up there. */
 /** A drawing in colours they asked for shows the rest in plain ink, so the colour of who drew it doesn't look like one more colour. */
 export const PLAIN = '#d9d4c7';
 const asked = ({ hue, parts = [] }: Coloured) => Boolean(hue) || parts.some((p) => p.hue);
 /** `full`: this stretch has a colour they asked for and comes back to where it began, so it can be coloured inside. */
 export function stretches<P>(points: P[], all: Coloured, by: string): { points: P[]; hue: string; full?: true }[] {
-  const { hue, parts = [] } = all, own = asked(all) ? PLAIN : by, at = (p: P) => (Array.isArray(p) ? p : [(p as { x: number }).x, (p as { y: number }).y]) as number[];
+  const { hue, parts = [] } = all as { hue?: string; parts?: Part[] }, own = asked(all) ? PLAIN : by, at = (p: P) => (Array.isArray(p) ? p : [(p as { x: number }).x, (p as { y: number }).y]) as number[];
   const round = (some: P[]) => { const xs = some.map((p) => at(p)[0]!), ys = some.map((p) => at(p)[1]!), big = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)), a = at(some[0]!); /* the way on to the next part may hang behind it, so any return to the start counts */ return some.slice(3).some((p) => Math.hypot(a[0]! - at(p)[0]!, a[1]! - at(p)[1]!) < big * .15); };
-  const cuts = [...(parts[0]?.from ? [{ from: 0, hue: undefined }] : []), ...(parts.length ? parts : [{ from: 0, hue: undefined }])];
-  return cuts.flatMap((c, i) => { const some = points.slice(c.from, (cuts[i + 1]?.from ?? points.length) + 1); const inked = c.hue ?? hue; return some.length > 1 ? [{ points: some, hue: inked ?? own, ...(inked && round(some) ? { full: true as const } : {}) }] : []; });
+  const cuts: { from: number; hue?: string | undefined; up?: true }[] = [...(parts[0]?.from ? [{ from: 0, hue: undefined }] : []), ...(parts.length ? parts : [{ from: 0, hue: undefined }])];
+  return cuts.flatMap((c, i) => { const next = cuts[i + 1], some = points.slice(c.from, (next?.from ?? points.length) + (next?.up ? 0 : 1)); const inked = c.hue ?? hue; return some.length > 1 ? [{ points: some, hue: inked ?? own, ...(inked && round(some) ? { full: true as const } : {}) }] : []; });
 }
 const same = (a: string, b: string) => a === b || a === `${b}s` || b === `${a}s`;
 /** Another colour, for all of it or for one part. Nothing: it has no part with that name. */

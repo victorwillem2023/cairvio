@@ -1,7 +1,7 @@
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { saidInPrompt } from '../../payload/workflow/scripts/owner-words.mjs';
-import { agreed, plainYes } from '../src/engine/ask';
+import { agreed, askFrom, plainYes } from '../src/engine/ask';
 import { readPlanReply } from '../src/engine/own-words';
 import { saidYes, startsBuild } from '../src/engine/goahead';
 import { practiceSignIn } from '../src/engine/practice';
@@ -32,7 +32,6 @@ const ANSWERS: Case[] = [
   { text: 'sure, go for it', group: 'yes', note: 'sure + go for it' },
   { text: 'all good, proceed', group: 'yes', note: 'all good + proceed' },
   { text: 'yes, go ahead and build it', group: 'yes', note: 'and + approval verb' },
-  { text: 'yes, with 1', group: 'yes', note: 'numbered choice' },
 
   // Clear Dutch yeses (including modal particle "maar")
   { text: 'ja', group: 'yes', note: 'bare Dutch yes' },
@@ -166,11 +165,35 @@ describe('script reading of answers to an open plan (without AI)', () => {
     }
   });
 
-  it('keeps choice-picking yeses working as before', () => {
-    expect(agreed('yes, with 1', false)).toBe(true);
-    expect(agreed('Yes, in my browser', true)).toBe(true);
-    expect(agreed('Yes, in red', false)).toBe(false);
-    expect(agreed('Yes, in red', true)).toBe(false);
+  it('only counts a choice when it was really offered, never by the form of the words', () => {
+    const planWithWays = 'You type the total, and the page says what each person pays.\n\n1. **In your browser (my advice).** You just open the page.\n2. **In a file on this computer.** You start a small program each time.\n\nNeeded from you: a yes to this plan, with the last bill kept in your browser or in a file.';
+    const withButtons = `${planWithWays}\n\n\`\`\`cairvio-actions\n${JSON.stringify({ title: 'Build this plan?', actions: [{ kind: 'reply', label: 'Yes, in my browser', main: true }, { kind: 'reply', label: 'Yes, in a file' }, { kind: 'reply', label: 'Change the plan first' }] })}\n\`\`\``;
+    const offeredQ = askFrom(withButtons, 'q');
+    const leaks = ['yes in the red version', 'yes, in a red boat', 'ja, in een rode boot', 'Yes, in red'];
+    for (const text of leaks) {
+      expect([text, agreed(text, false)]).toEqual([text, false]);
+      expect([text, agreed(text, true)]).toEqual([text, false]);
+      expect([text, agreed(text, true, offeredQ)]).toEqual([text, false]);
+      expect([text, agreed(text, true, planWithWays)]).toEqual([text, false]);
+      expect([text, planState(startsBuildStage(youSaid(says(empty(), withButtons), text)))]).toEqual([text, 'older']);
+      expect([text, settlesOnEdit(text)]).toEqual([text, 'older']);
+    }
+    // without knowing what was offered, a choice is never a yes
+    expect(agreed('Yes, in my browser', true)).toBe(false);
+    expect(agreed('yes, with 1', false)).toBe(false);
+    // when it really was offered in the talk (as a button or numbered way), it counts
+    expect(agreed('Yes, in my browser', true, offeredQ)).toBe(true);
+    expect(agreed('Yes, in my browser', true, planWithWays)).toBe(true);
+    expect(agreed('Yes, in a file', false, offeredQ)).toBe(true);
+    expect(agreed('yes, with 1', false, planWithWays)).toBe(true);
+    expect(agreed('yes, with 3', false, planWithWays)).toBe(false);
+    expect(agreed('Change the plan first', true, offeredQ)).toBe(false);
+    const openPlan = says(empty(), withButtons);
+    expect(planState(youSaid(openPlan, 'Yes, in my browser'))).toBe('approved');
+    expect(planState(startsBuildStage(youSaid(openPlan, 'Yes, in my browser')))).toBe('approved');
+    expect(planState(startsBuildStage(youSaid(says(empty(), planWithWays), 'Yes, in my browser')))).toBe('approved');
+    expect(planState(startsBuildStage(youSaid(says(empty(), planWithWays), 'yes, with 1')))).toBe('approved');
+    expect(planState(startsBuildStage(youSaid(openPlan, 'Change the plan first')))).toBe('older');
   });
 
   it('sends what the person typed word for word, and preserves saidInPrompt for every answer', async () => {

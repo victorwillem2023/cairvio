@@ -1,7 +1,10 @@
 import type { Asks, Choice, Question } from '../shared/types';
 import { actionsFrom, besides, isYes, stripActions } from './actions';
-import { isChoiceYes, readPlanReply } from './own-words';
+import { matchesOffered, offeredFrom, readPlanReply, type Offered } from './own-words';
 export { ACTIONS_HINT, runReplyAction, stripActions } from './actions';
+export type { Offered } from './own-words';
+/** Choices really offered by an agent turn: yes-buttons on its question and numbered ways in its text. */
+export const offeredIn = (text: string): Offered => offeredFrom(text, askFrom(text, ''));
 
 const plain = (s: string) => stripActions(s).replace(/[*_`]/g, '').replace(/^>\s?/gm, '').trim();
 
@@ -222,11 +225,13 @@ function yesNo(ask: string, act: string): boolean {
 
 /** A plain yes, and nothing more: "yes, but smaller" is not one. */
 export const plainYes = (text: string) => readPlanReply(text) === 'yes';
-/** Whether what the person said about a plan can be the yes to it. `told`: the agent said so itself when it started. */
-export function agreed(text: string, told: boolean): boolean {
+/** Whether what the person said about a plan can be the yes to it. A choice only counts when `offered` shows it really stood in the plan or its buttons. */
+export function agreed(text: string, _told: boolean, offered?: Offered | Question | string | null): boolean {
   const reply = readPlanReply(text);
   if (reply === 'yes') return true;
-  return reply === 'unsure' && told && isChoiceYes(text);
+  if (!offered) return false;
+  const choices = typeof offered === 'string' ? offeredFrom(offered, askFrom(offered, '')) : 'kind' in offered ? offeredFrom('', offered) : offered;
+  return matchesOffered(text, choices);
 }
 
 const BUILD = new RegExp(String.raw`^(?:(?:go ahead|proceed|start|begin|continue)(?: with (?:it|this|that|the plan|the changes?))?$|(?:build|make|implement|apply|do|add|change|fix|start on)\s+(?:it|this|that|these|them|the (?:plan|changes?|fix|feature))\b)`);

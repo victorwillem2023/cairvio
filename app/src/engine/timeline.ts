@@ -5,7 +5,7 @@ import { onCard } from './chatcards';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { basename } from 'node:path/posix';
 import type { Changes, Check, Drifted, Effect, Heed, Item, Lap, Picture, Point, Pointed, ReviewRound, Second, Seen, Stage, Step } from '../shared/types';
-import { agreed, asksToBuild, plainYes, withoutAsk } from './ask';
+import { agreed, asksToBuild, offeredIn, withoutAsk, type Offered } from './ask';
 import { stripActions } from './actions';
 import { readDrift, readHeed } from './health';
 import { checksOf, showsPart, gatePassed, isRemembered, readReview, UNFINISHED } from './report';
@@ -35,6 +35,8 @@ export interface Timeline {
   topics: string[];
   /** The person wants to see the plan first, and said no yes to one yet. Then a plan has its card also halfway the work. */
   wantsPlan?: boolean;
+  /** Choices offered by the currently open plan, read from its buttons and numbered ways. */
+  planChoices?: Offered;
   /** What the approved plan said it would touch. */
   touches: string[];
   /** What Cairvio warned about when the agent read the card, and the values the last checks found outside the style. */
@@ -126,7 +128,7 @@ export function add(t: Timeline, item: Item): Timeline {
 
 const answered = (t: Timeline, state: 'approved' | 'older'): Timeline => {
   const at = t.items.findLastIndex((it) => it.kind === 'plan' && it.state === 'open');
-  return at < 0 ? t : { ...t, ...(t.wantsPlan ? { wantsPlan: false } : {}), items: t.items.with(at, { ...(t.items[at] as Extract<Item, { kind: 'plan' }>), state }) };
+  return at < 0 ? t : { ...t, planChoices: undefined, ...(t.wantsPlan ? { wantsPlan: false } : {}), items: t.items.with(at, { ...(t.items[at] as Extract<Item, { kind: 'plan' }>), state }) };
 };
 
 /** The agent changes something while a plan the person asked for still stands open: what they said last decides whether that was their yes. */
@@ -134,11 +136,11 @@ function settled(t: Timeline): Timeline {
   const at = t.wantsPlan ? t.items.findLastIndex((it) => it.kind === 'plan' && it.state === 'open') : -1;
   if (at < 0) return t;
   const said = t.items.slice(at).findLast((it) => it.kind === 'you');
-  return answered(t, said?.kind === 'you' && agreed(said.text, true) ? 'approved' : 'older');
+  return answered(t, said?.kind === 'you' && agreed(said.text, true, t.planChoices ?? (t.items[at] as Extract<Item, { kind: 'plan' }>).text) ? 'approved' : 'older');
 }
 
-/** A plain yes right after the plan is the yes to that plan. */
-export const youSaid = (t: Timeline, text: string, pointed: Pointed[] = []) => add({ ...(plainYes(text) && t.items.findLast((it) => it.kind === 'say' || it.kind === 'plan')?.kind === 'plan' ? answered(t, 'approved') : t), fails: {}, at: undefined }, { id: newId('y'), kind: 'you', text, ...(pointed.length ? { pointed } : {}) });
+/** A plain yes (or a real offered choice) right after the plan is the yes to that plan. */
+export const youSaid = (t: Timeline, text: string, pointed: Pointed[] = []) => add({ ...(((last) => (last?.kind === 'plan' && last.state === 'open' && agreed(text, false, t.planChoices ?? last.text) ? answered(t, 'approved') : t))(t.items.findLast((it) => it.kind === 'say' || it.kind === 'plan'))), fails: {}, at: undefined }, { id: newId('y'), kind: 'you', text, ...(pointed.length ? { pointed } : {}) });
 
 /** Cairvio sent it back by itself. */
 export const sentBack = (t: Timeline, facts: string[], repair = false) => add({ ...t, at: 'build' }, { id: newId('b'), kind: 'back', facts, ...(repair ? { repair: true as const } : {}) });
@@ -265,7 +267,7 @@ function reach(t: Timeline, stage: Stage): Timeline {
   if (plan >= 0) {
     // Without a card nothing saves the plan, and the work just starts. A plan the person never said yes to isn't called approved.
     const said = t.items.slice(plan).findLast((it) => it.kind === 'you' && !onCard(it.text));
-    next = answered(next, said?.kind === 'you' && agreed(said.text, stage === 'plan' || stage === 'build') ? 'approved' : 'older');
+    next = answered(next, said?.kind === 'you' && agreed(said.text, stage === 'plan' || stage === 'build', t.planChoices ?? (t.items[plan] as Extract<Item, { kind: 'plan' }>).text) ? 'approved' : 'older');
     if (stage === 'plan') return next;
   }
   if (stage === 'check' && t.items.some((it) => it.kind === 'checks')) return next;
@@ -282,7 +284,7 @@ function said(t: Timeline, text: string): Timeline {
   if (!asks || (!asks.sure && t.items.some((it) => it.kind === 'plan' && it.state === 'open'))) return add(t, { id: newId('a'), kind: 'say', text: stripActions(text) });
   // halfway the work the plan before it still says what was agreed
   const items = t.items.map((it) => (it.kind === 'plan' && !(t.stages.length && it.state === 'approved') ? { ...it, state: 'older' as const } : it));
-  return add({ ...t, items }, { id: newId('a'), kind: 'plan', text: withoutAsk(text), state: 'open' });
+  return add({ ...t, items, planChoices: offeredIn(text) }, { id: newId('a'), kind: 'plan', text: withoutAsk(text), state: 'open' });
 }
 
 /** Calls still running, by id, so a stage counts only once its command worked. Helpers' calls are in here too. */

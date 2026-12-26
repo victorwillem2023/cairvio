@@ -6,7 +6,7 @@ import { gameOf } from '../shared/starting';
 import { readCast } from './cast';
 import { compassOf } from './compass';
 import { godotIn } from './engine';
-import { isForGame } from './menus';
+import { isForGame, isGame } from './menus';
 import { soundsIn } from './sounds';
 import { readTale } from './tale';
 import { wayOf } from './workshop';
@@ -33,7 +33,7 @@ export function toSend(project: string): ToSend | null {
 export async function pathFacts(project: string, { start, cairvio, pages, ideas, built, drawn, played = 0 }: Around): Promise<PathFacts> {
   const on = (page: string) => pages.includes(page), lines = compassOf(project);
   const tale = on('story') ? orNothing(() => readTale(project)) : null, people = on('characters') ? orNothing(() => readCast(project))?.people ?? [] : [];
-  const [game, heard] = await Promise.all([isForGame(project).catch(() => false), on('sounds') ? soundsIn(project).catch(() => null) : null]);
+  const [game, heard] = await Promise.all([(start ? isGame(project) : isForGame(project)).catch(() => false), on('sounds') ? soundsIn(project).catch(() => null) : null]);
   const opens = existsSync(project) && wayOf(project) !== null, scenes = tale?.scenes ?? [], place = scenes.find((s) => s.place)?.place || scenes[0]?.title;
   const bare = people.find((m) => !m.look), send = toSend(project);
   return {

@@ -870,7 +870,7 @@ handleBrand(handle, {
   }),
 });
 const projectPage = handleProjectPage(handle, {
-  data: app.getPath('userData'), known, mayChange, game: isForGame, show: (file) => shell.showItemInFolder(file), start: (project) => starts.list().find((s) => s.path === project), family: async (project) => { const all = await family(project); return all.length ? all : [{ name: basename(known(project)), path: known(project), root: true }]; }, think: demo ? practicePartFinder : partFinder(query, cleanEnv()),
+  data: app.getPath('userData'), known, mayChange, game: (p) => (starts.list().some((s) => s.path === p) ? isGame(p) : isForGame(p)), show: (file) => shell.showItemInFolder(file), start: (project) => starts.list().find((s) => s.path === project), family: async (project) => { const all = await family(project); return all.length ? all : [{ name: basename(known(project)), path: known(project), root: true }]; }, think: demo ? practicePartFinder : partFinder(query, cleanEnv()),
   plugins: (project) => listPlugins(askQuick, project), about: (project) => ({ cairvio: projectAt(project).cairvio, ideas: stormShelf.get(project).thoughts.length, sessions: store.sessions, drawings: studio.list(project), played: visits.list(project).length }), guess: demo ? practiceGuesser : guesser(query, cleanEnv()) });
 const stormFolder = join(app.getPath('userData'), 'storm'), stormShelf = new StormShelf(stormFolder), looseBoards = new LooseBoards(stormFolder, stormShelf);
 const board = stormBoard({
@@ -1144,7 +1144,7 @@ fitting = handleFitting(handle, {
   on: async (project, name, print) => { await switchPlugin(askPlugin, project, name, print, 'here'); await renewed(project, true); },
   about: async (project) => {
     const begun = starts.list().find((s) => s.path === project), words = begun?.words ?? '';
-    const [files, game] = await Promise.all([git(project, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']).then((l) => l.split('\0'), () => []), isForGame(project).catch(() => false)]);
+    const [files, game] = await Promise.all([git(project, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']).then((l) => l.split('\0'), () => []), (begun ? isGame(project) : isForGame(project)).catch(() => false)]);
     return { about: [basename(project), words].filter(Boolean).join(': '), files, game: game || startsAsGame(begun) };
   },
   tight: () => room.tight, quiet: (project) => wantedShelf.resting(project), tell: (project) => win?.webContents.send('fits', project),

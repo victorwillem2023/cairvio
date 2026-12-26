@@ -1,15 +1,17 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, expect, test, vi } from 'vitest';
+import { isForGame } from '../src/engine/menus';
 import { linesIn, firstRules } from '../src/engine/quick';
+import { productPage } from '../src/engine/starting';
 import { startOther } from '../src/engine/otherway';
 import { askOther, canCompare, madeWith, namedIn, pairOf, wayOf } from '../src/shared/ways';
-import type { Quick } from '../src/shared/types';
+import type { Quick, Start } from '../src/shared/types';
 
 vi.mock('electron', () => ({ session: {}, WebContentsView: class {} , nativeImage: {}, shell: {} }));
-const { ours, pressOf } = await import('../src/main/both'), { madeOf } = await import('../src/main/ways');
+const { ours, pressOf } = await import('../src/main/both'), { handleWays, madeOf } = await import('../src/main/ways');
 
 const dir = mkdtempSync(join(tmpdir(), 'ways-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -41,6 +43,24 @@ test('beside a version stands the newest one of the other way, in the order they
 test('what the window says is picked can only name what Cairvio brings', () => {
   expect(madeOf({ with: 'godot', add: [{ name: 'godot', print: 'x' }, { name: '../evil', print: 'x' }, { name: 'blender' }, null] })).toEqual({ with: 'godot', add: [{ name: 'godot', print: 'x' }] });
   expect([madeOf({ with: 'unity' }), madeOf(null), madeOf({ with: 'code', add: 'x' })]).toEqual([undefined, undefined, { with: 'code', add: [] }]);
+});
+
+test('starting-made-with ignores the word "game" when docs/PRODUCT.md says it is an app', async () => {
+  const appDir = join(dir, 'balance-app');
+  mkdirSync(join(appDir, 'docs'), { recursive: true });
+  const s: Start = {
+    id: 's1', at: 1, name: 'Balance', words: 'A tool that helps me balance my game', wishes: [],
+    heard: { kind: 'app', says: 'A game balancing tool', told: {}, skip: [], asks: [] },
+    answers: { kind: 'app', who: 'me', where: 'computer', offline: 'no', first: 'Edit unit stats' },
+  };
+  writeFileSync(join(appDir, 'docs', 'PRODUCT.md'), productPage(s));
+  const run = new Map<string, (...a: unknown[]) => unknown>();
+  handleWays((name, f) => { run.set(name, f as never); }, {
+    other: async () => '', known: (p: string) => p, temp: dir,
+    here: async () => [], get: async () => false, picked: () => undefined,
+    isForGame, plugins: async () => [], win: () => null,
+  } as never);
+  expect(await run.get('starting-made-with')!(appDir)).toBeNull();
 });
 
 test('a key goes on by its place on the keyboard, and 1, 2, 3 and Escape are for Cairvio', () => {

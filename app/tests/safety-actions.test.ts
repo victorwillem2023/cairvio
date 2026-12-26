@@ -1,10 +1,10 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseSync } from 'vite';
 import { describe, expect, it, vi } from 'vitest';
 import { drawn } from '../src/engine/asking';
-import { cleanMessage, createAccessList, createPracticeSafety, runSafetyAction, safetyStatus } from '../src/engine/safety-actions';
+import { assertProjectDir, assertSafeProjectPath, cleanMessage, createAccessList, createPracticeSafety, isInsideRoot, runSafetyAction, safetyStatus, type PathFs } from '../src/engine/safety-actions';
 import { orchestratorOf, projectAt } from '../src/engine/store';
 import { handleSafetyActions } from '../src/main/safety-actions';
 import { isSafetyAction, pendingSignoffFiles, SAFETY_ACTIONS, safetyOffer } from '../src/shared/safety';
@@ -33,6 +33,13 @@ describe('safety action allowlist and path validation', () => {
     await expect(runSafetyAction('protect', `${dir}\0bad`, deps)).rejects.toThrow(/valid project folder/);
     await expect(runSafetyAction('protect', join(dir, 'does-not-exist'), deps)).rejects.toThrow(/could not be found/);
     expect(runCairvio).not.toHaveBeenCalled();
+  });
+
+  it('rejects C0 and DEL control characters in project paths', () => {
+    const dir = fresh();
+    for (const bad of [`${dir}\n`, `${dir}\r`, `${dir}\x03`, `${dir}\t`, `${dir}\x1b`, `${dir}\x7f`, `${dir}\0`]) {
+      expect(() => assertProjectDir(bad), JSON.stringify(bad)).toThrow(/valid project folder/);
+    }
   });
 
   it('validates project through known / mayChange in the IPC handler', async () => {
@@ -81,6 +88,56 @@ describe('creating docs/company/ACCESS.md safely', () => {
     expect(res.ok).toBe(false);
     expect(res.message).toMatch(/already exists.*nothing was overwritten/);
     expect(readFileSync(target, 'utf8')).toBe('# My real access list\n\nLast review: 2026-12-01\n');
+  });
+
+  it('rejects symlinked ancestor folders or escapes outside the project root', () => {
+    const dir = fresh();
+    const outside = fresh('outside-');
+    expect(isInsideRoot(dir, join(dir, 'docs', 'company'))).toBe(true);
+    expect(isInsideRoot(dir, outside)).toBe(false);
+    expect(isInsideRoot(dir, `${dir}-sibling`)).toBe(false);
+
+    const symlinkDocs: PathFs = {
+      realpathSync: (p) => (p === dir ? dir : outside),
+      lstatSync: (p) => ({
+        isSymbolicLink: () => p === join(dir, 'docs'),
+        isDirectory: () => p !== join(dir, 'docs'),
+        isFile: () => false,
+      }),
+    };
+    expect(() => assertSafeProjectPath(dir, ['docs', 'company', 'ACCESS.md'], symlinkDocs)).toThrow(/symbolic link/);
+    expect(() => createAccessList(dir, TEMPLATE, symlinkDocs)).toThrow(/symbolic link/);
+
+    const escapedCompany: PathFs = {
+      realpathSync: (p) => (p === join(dir, 'docs', 'company') ? outside : p),
+      lstatSync: (p) => {
+        if (p === join(dir, 'docs', 'company', 'ACCESS.md')) throw Object.assign(Error('ENOENT'), { code: 'ENOENT' });
+        return { isSymbolicLink: () => false, isDirectory: () => true, isFile: () => false };
+      },
+    };
+    expect(() => assertSafeProjectPath(dir, ['docs', 'company', 'ACCESS.md'], escapedCompany)).toThrow(/outside your project/);
+
+    // Real filesystem symlink check when OS privileges allow creating symlinks.
+    const realDir = fresh();
+    const realOut = fresh('real-outside-');
+    let linked = false;
+    try { symlinkSync(realOut, join(realDir, 'docs'), 'junction'); linked = true; } catch { /* sandbox without symlink privilege */ }
+    if (linked) {
+      expect(() => createAccessList(realDir, TEMPLATE)).toThrow(/symbolic link|outside your project/);
+      expect(existsSync(join(realOut, 'company', 'ACCESS.md'))).toBe(false);
+    }
+  });
+
+  it('handles directories named ACCESS.md or SIGNERS.md without throwing EISDIR', () => {
+    const dir = fresh();
+    const keyFile = join(dir, 'key.pem');
+    mkdirSync(join(dir, 'docs/company/ACCESS.md'), { recursive: true });
+    mkdirSync(join(dir, 'docs/company/SIGNERS.md'), { recursive: true });
+    writeFileSync(keyFile, 'encrypted-key');
+    writeFileSync(`${keyFile}.pub`, 'A'.repeat(48));
+
+    expect(safetyStatus(dir, keyFile)).toEqual({ signersReady: false, accessExists: false });
+    expect(createAccessList(dir, TEMPLATE)).toMatchObject({ ok: false });
   });
 });
 

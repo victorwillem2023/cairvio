@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { safetyOffer, type SafetyAction, type SafetyButton, type SafetyConfirm, type SafetyResult, type SafetyStatus } from '../shared/safety';
 import type { Answer, Project } from '../shared/types';
 
@@ -27,24 +27,32 @@ export function SafetyActions({ project, id, answer, checking, onRefresh }: {
   const [busy, setBusy] = useState<SafetyAction | null>(null);
   const [confirming, setConfirming] = useState<SafetyButton | null>(null);
   const [result, setResult] = useState<SafetyResult | null>(null);
+  const req = useRef(0), active = useRef(project.path);
+  active.current = project.path;
 
-  const loadStatus = () => { void cairvio.safety.status(project.path).then(setStatus, () => setStatus(null)); };
-  useEffect(() => { setConfirming(null); setResult(null); }, [project.path, id]);
-  useEffect(() => { loadStatus(); }, [project.path, id, answer?.raw]);
+  const loadStatus = () => {
+    const n = ++req.current;
+    void cairvio.safety.status(project.path).then(
+      (s) => { if (req.current === n) setStatus(s); },
+      () => { if (req.current === n) setStatus(null); },
+    );
+  };
+  useEffect(() => { req.current++; setStatus(null); setConfirming(null); setResult(null); }, [project.path]);
+  useEffect(() => { setConfirming(null); setResult(null); }, [id]);
+  useEffect(() => { loadStatus(); return () => { req.current++; }; }, [project.path, id, answer?.raw]);
 
   const run = async (action: SafetyAction) => {
-    setBusy(action);
-    setConfirming(null);
-    setResult(null);
+    const path = project.path;
+    setBusy(action); setConfirming(null); setResult(null);
     try {
-      const res = await cairvio.safety.run(project.path, action);
-      setResult(res);
-      loadStatus();
+      const res = await cairvio.safety.run(path, action);
+      if (active.current !== path) return;
+      setResult(res); loadStatus();
       if (res.ok && !res.openedTerminal) onRefresh();
     } catch (e) {
-      setResult({ ok: false, message: plainError(e) });
+      if (active.current === path) setResult({ ok: false, message: plainError(e) });
     } finally {
-      setBusy(null);
+      if (active.current === path) setBusy(null);
     }
   };
 

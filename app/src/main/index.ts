@@ -698,6 +698,7 @@ async function openTerminal(id: string) {
 
 /** A terminal of the person's own, in the project, with a command running in it. */
 function terminalWith(cwd: string, command: string[]) {
+  if (/[\u0000-\u001f\u007f]/.test(cwd) || command.some((w) => /[\u0000-\u001f\u007f]/.test(w))) throw Error('This terminal command is not allowed.');
   // Windows would take a program of that name in the project before the person's own
   const at = { cwd, env: { ...cleanEnv(), ...(rules.offline ? OFFLINE_ENV : {}), NoDefaultCurrentDirectoryInExePath: '1' }, detached: true, stdio: 'ignore' as const };
   // "start" needs its title in quotes

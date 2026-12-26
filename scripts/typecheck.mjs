@@ -42,7 +42,8 @@ try {
 
   run(process.execPath, [bin, 'module', 'add', ...MODULES, '--scaffold'], dir, env);
 
-  const cache = join(tmpdir(), `cairvio-typecheck-deps-${depKey}`);
+  const cacheBase = process.env.CAIRVIO_TYPECHECK_CACHE?.trim() || tmpdir();
+  const cache = join(cacheBase, `cairvio-typecheck-deps-${depKey}`);
   const done = join(cache, 'installed');
   const fresh = existsSync(done) && Date.now() - statSync(done).mtimeMs < 7 * 864e5 && !process.argv.includes('--fresh');
   if (!fresh) {
@@ -50,8 +51,7 @@ try {
     rmSync(cache, { recursive: true, force: true });
     mkdirSync(cache, { recursive: true });
     writeFileSync(join(cache, 'package.json'), '{ "private": true }\n');
-    run('npm', ['i', '--silent', '--no-audit', '--no-fund', '-D', ...DEV_DEPS], cache);
-    run('npm', ['i', '--silent', '--no-audit', '--no-fund', ...APP_DEPS], cache);
+    run('npm', ['i', '--silent', '--no-audit', '--no-fund', ...DEV_DEPS, ...APP_DEPS], cache);
     writeFileSync(done, `${depKey}\n`);
   }
   symlinkSync(join(cache, 'node_modules'), join(dir, 'node_modules'), win ? 'junction' : 'dir');

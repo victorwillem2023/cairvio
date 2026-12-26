@@ -20,8 +20,8 @@ export function SecondCard({ session, item, agent, busy, listed }: { /** The sma
     <li className={`report ${state !== 'read' ? '' : here.length && !sent ? 'open' : 'approved'}`}>
       <div className="head">
         <span className="name">Checked by {short}</span>
-        {state === 'reading' && <span className="mark soft"><span className="spin" />Looking for mistakes</span>}
-        {state === 'failed' && <span className="mark dim">It couldn’t finish this time</span>}
+        {state === 'reading' && <><span className="mark soft"><span className="spin" />Looking for mistakes</span><button className="link" onClick={() => void cairvio.stop(session)}>Stop</button></>}
+        {state === 'failed' && <span className="mark dim">{item.stopped ? 'Stopped before it finished' : item.timedOut ? 'Took too long to finish' : 'It couldn’t finish this time'}</span>}
         {state === 'read' && (sent ? <span className="green mark"><Icon name="ok" size={14} />Sent to {NAMES[agent].short}</span>
           : here.length ? <span className="amber mark"><Icon name="alert" size={14} />{here.length} {here.length === 1 ? 'remark' : 'remarks'}</span>
           : item.partial ? <span className="amber mark"><Icon name="alert" size={14} />Couldn’t look at all of it</span>

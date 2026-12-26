@@ -40,6 +40,8 @@ export interface Desk {
   now(): number;
   nextId(): string;
   becomes(state: SessionInfo['state']): void;
+  /** Updates Needs you and reviewing state when a second review starts, stops, fails or finishes. */
+  syncReview(): void;
   say(text: string, pointed?: [], button?: boolean): void;
   send(text: string, person: boolean): void;
   /** Its agent goes on with another model from its next step; without one, with what it takes itself. */

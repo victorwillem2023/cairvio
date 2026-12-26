@@ -100,6 +100,8 @@ export interface SessionInfo {
   stories?: Record<string, Story>;
   /** Its handed-over work is being read back. */
   reading?: true;
+  /** A second reviewer is looking at the work right now, so Save it and Needs you wait for it. */
+  reviewing?: true;
   /** Said, and never heard by the agent, with why: it couldn't start yet. Kept because the agent saves only what it heard. */
   unheard?: { text: string; why: Trouble };
   /** A hand-over that still stands though the talk went on, and the code it was about. `answered`: its questions that got an answer from a button; without it, words answered them all. */

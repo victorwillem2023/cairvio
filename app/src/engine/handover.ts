@@ -1,9 +1,10 @@
 import { ownWay } from './decided';
-import type { Changes, Item, Verdict } from '../shared/types';
+import type { Changes, Item, Question, Verdict } from '../shared/types';
 import type { Fact } from './reader';
 import { askedFor } from './intent';
 import { perPromise, unseen } from './promises';
 import { withRan } from './behave';
+import { applyReviewState, withSecondNotice } from './review-wait';
 import { withChanges, withEffect, withIntent, withoutReading, sentBack, type Timeline } from './timeline';
 import { reachLine } from './reach';
 import { intentOf, tidyFirst, verdict, worseIn } from './verdict';
@@ -14,7 +15,7 @@ import type { Looks } from './looks';
 import type { Offers } from './offers';
 import type { Runs } from './runs';
 import type { Vows } from './vows';
-import type { Work } from './work';
+import { UNKEPT, type Work } from './work';
 
 /** What Cairvio does by itself with finished work, in which order: measure it, read it back, and say how it stands. */
 export class Handover extends Part {
@@ -22,7 +23,56 @@ export class Handover extends Part {
 
   /** Which look at the work is the newest. */
   private judging = 0;
+  /** True while judge() is on its way to, or running, an automatic second review. */
+  awaitingSecond = false;
   private facts: { key: string; all: Promise<Map<string, Fact[]>> } | null = null;
+
+  /** Cancels any pending wait for an automatic second review (for example on Stop or close). */
+  stopWaiting(clearReading = true) {
+    this.judging++;
+    this.awaitingSecond = false;
+    if (clearReading && !this.work.weighing && !this.work.reading && !this.work.guarding) delete this.info.reading;
+  }
+
+  /** Keeps Needs you hidden while a second reviewer is active or starting, and restores it once done. */
+  syncReview() {
+    const waiting = this.looks.active || this.awaitingSecond || (this.s.looking && this.looks.couldComb);
+    const urgent = this.s.pending.length > 0 || Boolean(this.s.trouble);
+    const needsYou = Boolean(this.s.closing || this.offers.asksOnCard || (this.info.spike?.note && !this.info.spike.end));
+    const state = applyReviewState(this.info, { waiting, urgent, needsYou });
+    if (state) this.s.becomes(state);
+  }
+
+  /** Stops an active or pending second review when the person presses Stop, returning true if one was stopped. */
+  stopReview(): boolean {
+    if ((!this.looks.active && !this.awaitingSecond) || this.info.state === 'working' || this.s.pending.length) return false;
+    this.info.halted = true;
+    this.stopWaiting();
+    this.looks.stopLook();
+    this.syncReview();
+    return true;
+  }
+
+  /** Cleans up in-flight second reviews when a session closes without leaving Needs you hidden. */
+  onClose() {
+    this.stopWaiting(false);
+    this.looks.dropLook();
+    if (this.info.reviewing) { delete this.info.reviewing; if (this.info.state === 'quiet' && (this.s.closing || this.offers.asksOnCard)) this.info.state = 'needs-you'; }
+  }
+
+  /** Starts a second review after rest when no diff look is running, then synchronises Needs you. */
+  afterRest() {
+    if (this.info.wakeAt || this.info.state === 'working') return;
+    if (!this.s.looking && this.looks.combs()) void this.judge();
+    this.syncReview();
+  }
+
+  /** Adds any unreviewed or failed/stopped/timed-out second-review notice to a Save question for the current code. */
+  notice(q: Question): Question {
+    const stale = q.kind === 'reply' && q.title === UNKEPT && this.work.outdated && !this.looks.reviewedAgain && (this.work.partial || this.info.second?.key !== this.work.lookedKey())
+      ? { ...q, title: `${UNKEPT}. The newest code isn’t reviewed` } : q;
+    return withSecondNotice(stale, this.looks.ended, this.work.lookedKey()) ?? stale;
+  }
   /** The code whose pages are being timed. */
   private timing = '';
   /** The code whose final check was started. */
@@ -44,6 +94,8 @@ export class Handover extends Part {
     const turn = ++this.judging;
     this.looks.unsend();
     this.work.weighing = true;
+    const willComb = this.looks.combs();
+    if (this.awaitingSecond !== willComb) { this.awaitingSecond = willComb; this.s.syncReview(); }
     // closing the program before that is done means doing it again after opening it
     if (this.tools.compare && !this.info.halted && this.s.delivered && this.work.planned && this.s.closing && !this.work.compared && !this.t.stages.includes('commit')) this.info.reading = true;
     // what it reaches can take a while, and only the yes has to wait for that
@@ -53,18 +105,26 @@ export class Handover extends Part {
       this.work.weighing = false;
       // the comparison can be done before it, and then nothing is left to do again after a restart
       const ended = this.work.compared || this.t.items.some((it) => it.kind === 'intent' && it.state === 'failed');
-      if (ended && !this.vows.finding && !this.work.reading && !this.work.guarding) delete this.info.reading;
+      if (ended && !this.vows.finding && !this.work.reading && !this.work.guarding && !this.looks.active && !this.awaitingSecond) delete this.info.reading;
       this.touch();
     });
-    await weighed;
-    // a newer look at the work does all of this itself
-    if (turn !== this.judging || this.tidy()) return;
-    // read early when nothing is going to change the code first
-    if (!this.looks.combs()) this.readFacts();
-    const first = this.vows.promise();
-    if (first) await first;
-    // what goes back is another change a moment later, so nothing else is read before that
-    if (turn !== this.judging || await this.looks.comb() || turn !== this.judging) return;
+    let sentBack = false;
+    try {
+      await weighed;
+      // a newer look at the work does all of this itself
+      if (turn !== this.judging || this.tidy()) return;
+      // read early when nothing is going to change the code first
+      if (!this.looks.combs()) this.readFacts();
+      const first = this.vows.promise();
+      if (first) await first;
+      if (turn !== this.judging) return;
+      if (this.looks.combs() && !this.awaitingSecond) { this.awaitingSecond = true; this.s.syncReview(); }
+      // what goes back is another change a moment later, so nothing else is read before that
+      sentBack = await this.looks.comb();
+    } finally {
+      if (turn === this.judging && this.awaitingSecond) { this.awaitingSecond = false; this.s.syncReview(); }
+    }
+    if (turn !== this.judging || sentBack) return;
     this.readFacts();
     void this.compare();
     // what tests or times the app comes first: a check beside it would make a page look slow
@@ -128,13 +188,18 @@ export class Handover extends Part {
     const second = seen?.state === 'failed' && this.work.partial ? { ...seen, ...this.info.second!, state: 'read' as const } : seen;
     const compared = this.work.compared ? this.info.intent : undefined;
     return withRan(verdict({
-      ...intentOf(this.work.reading || (!compared && this.unread) ? 'reading' : read?.state === 'failed' ? 'failed' : compared || !this.tools.compare || this.s.spiking ? undefined : 'none', compared),
+      ...intentOf(this.work.reading || (this.tools.compare && !compared && this.unread) ? 'reading' : read?.state === 'failed' ? 'failed' : compared || !this.tools.compare || this.s.spiking ? undefined : 'none', compared),
       ...(this.s.blind.size ? { intent: 'blind' as const } : {}),
       ...(checks ? { checks: checks.checks } : {}), ...(this.s.checking ? { running: true as const } : {}), passed: this.t.stages.includes('check'), fresh: this.work.checkedNow,
       guards: this.work.guarded, tries: this.runs.tests, reach: reachLine(this.heeds.nowReach(), this.info.heeded ?? []), effects: this.work.nowEffects(), unseen: unseen(this.vows.promised), measuring: this.work.weighing, timing: this.timing !== '' && this.timing === this.work.changeKey(), tidied: this.info.tidied === true,
       ...(review ? { rounds: review.rounds, outdated: this.work.outdated, ...(this.looks.reviewedAgain ? { again: this.looks.reviewedAgain } : {}) } : {}),
-      ...(second && (second.state === 'reading' || this.info.second?.key === this.work.lookedKey()) ? { second: { ...second, remarks: second.remarks.filter((r) => r.weight === 'fix' || !this.info.looked || this.info.later?.some((l) => l.what === r.what)) } }
-        : this.work.unlooked && this.looks.reviewedAgain !== 'busy' ? { unlooked: { by: this.info.second!.by, count: this.info.second!.sent!.length } } : {}),
+      ...(second && (second.state === 'reading' || (second.state === 'read' && this.info.second?.key === this.work.lookedKey()))
+        ? { second: { ...second, remarks: second.remarks.filter((r) => r.weight === 'fix' || !this.info.looked || this.info.later?.some((l) => l.what === r.what)) } }
+        : this.work.unlooked && this.looks.reviewedAgain !== 'busy'
+          ? { unlooked: { by: this.info.second!.by, count: this.info.second!.sent!.length } }
+          : second?.state === 'failed' && this.looks.ended?.key === this.work.lookedKey()
+            ? { second }
+            : {}),
     }), this.runs.replayed);
   }
 
@@ -179,7 +244,8 @@ export class Handover extends Part {
 
   /** The reading of handed-over work is still busy, or about to start: no button says "done" yet. Typing it still works. */
   get unread() {
-    return Boolean(this.tools.compare || this.tools.second) && this.s.delivered && this.work.planned && !this.t.stages.includes('commit') && (this.s.looking || this.work.weighing || this.looks.combing || this.vows.finding !== null || this.work.reading !== '');
+    if (this.looks.active || this.awaitingSecond) return true;
+    return Boolean(this.tools.compare || this.tools.second) && this.s.delivered && this.work.planned && !this.t.stages.includes('commit') && (this.s.looking || this.work.weighing || this.vows.finding !== null || this.work.reading !== '');
   }
 
   /** Starts reading what the code does, while the promises are still being looked up. One reading per change, and only for a comparison that will come. */

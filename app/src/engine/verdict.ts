@@ -1,6 +1,7 @@
 import { NAMES } from '../shared/agents';
 import { OLD_REVIEW } from '../shared/flow';
 import { guardLine } from './guards';
+import { secondNoticeText } from './review-wait';
 import type { Agent, Effect, Guarded, Intent, Item, Point, Remark, TryTest, Verdict, VerdictLine } from '../shared/types';
 
 /** What is known about the change as it is now. What nobody measured is left out, so the verdict never claims more than there is proof of. */
@@ -24,7 +25,7 @@ export interface Known {
   outdated?: boolean;
   /** The other agent looks at what changed after it by itself: still busy, or done for the code as it is now. */
   again?: 'busy' | 'done';
-  second?: { by: Agent; state: 'reading' | 'read' | 'failed'; remarks: Remark[]; sent?: number[]; /** It couldn't look at all of the work. */ partial?: true };
+  second?: { by: Agent; state: 'reading' | 'read' | 'failed'; remarks: Remark[]; sent?: number[]; /** It couldn't look at all of the work. */ partial?: true; stopped?: true; timedOut?: true };
   /** Mistakes that were sent back, with a change after it that nobody looked at. */
   unlooked?: { by: Agent; count: number };
   /** What came of breaking the promises in a copy. */
@@ -133,6 +134,10 @@ function eyes(k: Known): VerdictLine[] {
   if (round && round.result !== 'skipped') out.push(k.outdated ? AFTER[again] : round.result === 'ready' ? { id: 'review', tone: 'good', say: 'A fresh agent reviewed it' } : { id: 'review', tone: 'look', say: 'The review found something', more: many(round.findings.length, 'remark', 'remarks') });
   const { second, unlooked } = k;
   if (unlooked) out.push({ id: 'second', tone: 'look', say: `${NAMES[unlooked.by].short} found ${many(unlooked.count, 'mistake', 'mistakes')}, and nobody looked at the repair yet` });
+  if (second && second.state === 'failed') {
+    const kind = second.stopped ? 'stopped' : second.timedOut ? 'timed-out' : 'failed';
+    out.push({ id: 'second', tone: 'note', say: secondNoticeText(second.by, kind), more: 'You can let it look again, or save it as it is' });
+  }
   if (second && second.state !== 'failed') {
     const name = NAMES[second.by].short;
     const left = second.sent ? 0 : second.remarks.filter((r) => r.weight === 'fix').length, small = second.remarks.filter((r) => r.weight === 'advice').length;

@@ -54,7 +54,7 @@ import { Runs } from './runs';
 import { Pulls } from './pulling';
 import type { AgentQuery, Tools as AllTools } from './tools';
 import { Vows } from './vows';
-import { heldForYes, UNKEPT, Work } from './work';
+import { heldForYes, Work } from './work';
 
 export type { AgentQuery, Beside } from './tools';
 export type Tools = AllTools<Session>;
@@ -269,7 +269,7 @@ export class Session {
     this.triedOut = Boolean(info.spike?.end);
     // The program closed while the agent was busy: that is a stop halfway, not a session that is still working.
     // Its work was handed over already, and only a picture of it was still being taken: that is no stop.
-    if (info.glancing) { delete info.glancing; info.state = 'needs-you'; }
+    if (info.glancing) { delete info.glancing; info.state = 'needs-you'; } else if (info.reviewing) { delete info.reviewing; if (info.state === 'quiet') info.state = 'needs-you'; }
     if (info.state === 'working') { this.trouble = { kind: 'stopped' }; info.state = 'needs-you'; }
     if (info.broken) this.trouble ??= { kind: 'stopped' };
     // It goes on as words the program sends: a yes in it has to be given again.
@@ -306,13 +306,13 @@ export class Session {
       get left() { return s.left; },
       get closes() { return s.closes; },
       watch: () => s.tools.watch?.(s),
-      touch: () => s.touch(), now: () => s.now(), nextId: () => s.nextId(), becomes: (state) => s.becomes(state),
+      touch: () => s.touch(), now: () => s.now(), nextId: () => s.nextId(), becomes: (state) => s.becomes(state), syncReview: () => s.handover.syncReview(),
       say: (text, pointed, button) => s.say(text, pointed, button), send: (text, person) => s.send(text, person), goOn: (model) => s.goOn(model),
     };
   }
 
   get question(): Question | null {
-    return this.pending[0]?.question ?? (this.trouble ? this.troubleQuestion(this.trouble) : this.closing && this.spiking ? (this.info.spike?.note && !this.info.spike.end ? null : this.closing) : this.closing && (this.heeds.difference() ?? this.heeds.clash() ?? this.heeds.place() ?? (this.handover.unread ? unanswered(this.closing) : this.heeds.reached() ?? this.heeds.style() ?? this.pulls.named(this.mending(this.unreviewed(this.closing))))));
+    return this.pending[0]?.question ?? (this.trouble ? this.troubleQuestion(this.trouble) : this.closing && this.spiking ? (this.info.spike?.note && !this.info.spike.end ? null : this.closing) : this.closing && (this.heeds.difference() ?? this.heeds.clash() ?? this.heeds.place() ?? (this.handover.unread ? unanswered(this.closing) : this.heeds.reached() ?? this.heeds.style() ?? this.pulls.named(this.mending(this.handover.notice(this.closing))))));
   }
   /**
    * Finished work keeps its commit, whatever the talk went on about: the agent's last words can be about something else. Finished is what was handed over before, or what
@@ -342,19 +342,15 @@ export class Session {
     if (key && this.stillOn && !this.trouble && this.info.state !== 'working') this.info.whole = key;
   }
   private offerNow() {
-    const moved = Boolean(this.saveShown?.fromChanges && this.saveShown.key !== shownKeyOf(this.info.changes));
+    const moved = Boolean(this.saveShown?.fromChanges && this.closing?.id === this.saveShown.id && this.saveShown.key !== shownKeyOf(this.info.changes));
     if (this.closing && (this.closing.id === this.added || this.closing.id === this.ownAsk?.id || moved) && this.info.state !== 'working') {
       this.closing = this.withCommit(moved && this.ownAsk ? { ...this.ownAsk, id: this.nextId() } : this.ownAsk, moved ? undefined : this.added || this.closing.id);
-      if (!this.closing && this.info.state === 'needs-you' && !this.pending.length && !this.trouble && !this.offers.asksOnCard) this.info.state = 'quiet';
+      this.handover.syncReview();
       return;
     }
     if (this.closing || this.pending.length || this.trouble || this.info.state !== 'quiet') return;
     this.closing = this.withCommit(null);
-    if (this.closing) this.info.state = 'needs-you';
-  }
-  /** Committing goes before a review when the person wants that, and they know it then. */
-  private unreviewed(q: Question): Question {
-    return q.kind === 'reply' && q.title === UNKEPT && this.work.outdated && !this.looks.reviewedAgain && (this.work.partial || this.info.second?.key !== this.work.lookedKey()) ? { ...q, title: `${UNKEPT}. The newest code isn’t reviewed` } : q;
+    if (this.closing) this.handover.syncReview();
   }
   /** Work with a failed check can't be committed, so repairing it comes first. */
   private mending(q: Question): Question {
@@ -478,8 +474,8 @@ export class Session {
     else if (last && this.info.state === 'needs-you') this.trouble ??= { kind: 'stopped' };
     this.offers.counted = this.work.ran.length;
     this.unsaid();
-    this.touch();
     void this.look();
+    this.handover.syncReview(); this.touch();
   }
 
   /** Puts back what the agent never heard before the program closed. */
@@ -574,6 +570,7 @@ export class Session {
   }
 
   async stop() {
+    if (this.handover.stopReview()) { this.takenBack = true; this.touch(); return; }
     // stopped already: what it offers then stays
     if (this.trouble?.kind === 'stopped' && !this.busy) return;
     // only a helper is stopped then: why the talk itself stands still goes on, with its way out
@@ -651,7 +648,7 @@ export class Session {
   /** Lets go of the agent, so the session can go on somewhere else. Nothing is lost: the agent keeps it. */
   close() {
     this.closes += 1;
-    this.looks.dropLook();
+    this.handover.onClose();
     if (this.timer) clearTimeout(this.timer);
     if (this.lookAgain) clearTimeout(this.lookAgain);
     const lost = this.under === 'working' || this.left ? [] : this.pending.flatMap((p) => (p.question.kind === 'tool' ? [p.question.ask.name] : []));
@@ -768,12 +765,12 @@ export class Session {
     // a command changed something after all: that question was about other code
     if (this.restored && this.closing?.id === this.restored.id && this.work.changeKey() !== this.restored.key) { delete this.info.stands; this.closing = null; this.lastSaid = ''; if (this.info.state === 'needs-you') this.becomes('quiet'); }
     this.offerLate();
-    this.touch();
     if (this.info.state !== 'working') {
       // The agent stopped while this look was busy, so it may have missed the last edit.
       if (this.lookOnce) { this.lookOnce = false; void this.look(); } else void this.handover.judge();
-      return;
+      this.handover.syncReview(); this.touch(); return;
     }
+    this.touch();
     this.lookOnce = false;
     this.lookAgain = setTimeout(() => { this.lookAgain = null; void this.look(); }, again);
     this.lookAgain.unref?.();
@@ -1037,7 +1034,7 @@ export class Session {
     }
     if (person) this.untold = null;
     this.awake();
-    delete this.info.reading;
+    delete this.info.reading; delete this.info.reviewing;
     delete this.info.stands;
     delete this.info.halted;
     // "Go on" goes on with a repair that was broken off, and other words come in its place
@@ -1473,10 +1470,10 @@ export class Session {
     this.closing = this.withCommit(asked);
     this.restored = back && this.closing ? { id: this.closing.id, key: standing.key } : null;
     this.offers.takeCards();
-    // a helper that ends doesn't change that it goes on later
-    if (this.info.wakeAt) this.later(this.info.wakeAt); else this.becomes(this.closing || this.offers.asksOnCard ? 'needs-you' : 'quiet');
     this.handed = true;
     if (this.info.second?.repair === 'busy') { const { repair: _repair, ...done } = this.info.second; this.info.second = done; }
+    // a helper that ends doesn't change that it goes on later
+    if (this.info.wakeAt) this.later(this.info.wakeAt); else this.info.state = 'quiet';
     this.offers.takeWanted();
     this.offers.takeBrief();
     this.offers.takeDecided();
@@ -1487,6 +1484,7 @@ export class Session {
     // One last look, so the card shows what is there now that the agent stopped.
     if (this.lookAgain) { clearTimeout(this.lookAgain); this.lookAgain = null; }
     void this.look();
+    this.handover.afterRest();
   }
 
   private limit(): Trouble { return { kind: 'limit', ...(this.limitAt ? { resetsAt: this.limitAt } : {}) }; }

@@ -98,7 +98,7 @@ function Tree({ linked, project, sessions, whole, onWhole, onLinked }: Pick<Prop
             <li key={l.repo}>
               <button className="row" aria-current={!whole && l.path === project.path} disabled={!l.path} onClick={() => onLinked(l.repo)}>
                 <span className="name">{l.name}{more && <small className={l.latest ? 'news' : ''}>{more}</small>}</span>
-                {n > 0 ? <span className="amber count" role="img" aria-label={waitWords(n)} title={waitWords(n)}><Icon name="alert" size={14} />{n}</span> : mine.some((s) => s.state === 'working') && <Mark state="working" />}
+                {n > 0 ? <span className="amber count" role="img" aria-label={waitWords(n)} title={waitWords(n)}><Icon name="alert" size={14} />{n}</span> : mine.some((s) => s.state === 'working' || s.reviewing) && <Mark state="working" />}
               </button>
             </li>
           );
@@ -129,7 +129,7 @@ export function Sidebar({ projects, project, unmade, start, onStart, linked, onL
   ];
   const row = (s: SessionInfo) => (
     <button className="row session" aria-current={s.id === openId} onClick={() => onOpen(s.id)}>
-      <Mark state={s.closed ? 'quiet' : s.state} />
+      <Mark state={s.closed ? 'quiet' : s.reviewing ? 'working' : s.state} />
       <span className="name" title={s.title}>{s.title}<small className={s.state === 'needs-you' && !s.closed ? 'amber' : ''}>{[s.project === project.path ? '' : (projects.find((p) => p.path === s.project) ?? linked.find((l) => l.path === s.project))?.name, note(s)].filter(Boolean).join(' · ')}</small></span>
     </button>
   );
@@ -153,7 +153,7 @@ export function Sidebar({ projects, project, unmade, start, onStart, linked, onL
       {!places.length && <p className="dim menus">Menus appear once there is something in them.</p>}
       <Waiting sessions={sessions} near={near} onOpen={onOpen} />
       {GROUPS.map(([title, states]) => {
-        const list = seen.filter((s) => states.includes(s.state)), coming = states.includes('working') ? comingUp(near) : [];
+        const list = seen.filter((s) => states.includes(s.reviewing && s.state === 'quiet' ? 'working' : s.state)), coming = states.includes('working') ? comingUp(near) : [];
         return list.length + coming.length > 0 && (
           <section key={title}>
             <h2>{title}</h2>

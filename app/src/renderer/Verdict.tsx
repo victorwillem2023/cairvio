@@ -20,7 +20,7 @@ export function VerdictCard({ verdict: { state, look, lines }, behind = {}, wait
   // one at a time: the first that needs an eye opens by itself, unless a question already asks for the person
   const opened = open === undefined ? (waits ? undefined : lights.find((g) => g.lines.some((l) => l.tone === 'look' && behind[l.id]))?.id) : open;
   const proof = lights.find((g) => g.id === opened)?.lines.filter((l) => behind[l.id]) ?? [];
-  const told = lights.flatMap((g) => g.lines.filter((l) => (l.tone === 'look' || (l.id === 'ran' && l.tone === 'note') || g.id === opened) && !(l.id === 'ran' && proof.includes(l))));
+  const told = lights.flatMap((g) => g.lines.filter((l) => (l.tone === 'look' || ((l.id === 'ran' || l.id === 'second') && l.tone === 'note') || g.id === opened) && !(l.id === 'ran' && proof.includes(l))));
   return (
     <li className={`report verdict ${state === 'good' ? 'approved' : state === 'look' ? 'open' : ''}`} aria-live="polite">
       <div className="head"><span className="name">Can you say yes to this?</span><span className={`${tone} mark`}>{state === 'busy' && <span className="spin" />}<strong>{says || (look === 1 ? 'One thing to look at' : `${look} things to look at`)}</strong></span></div>

@@ -23,6 +23,7 @@ export function note(s: SessionInfo): string {
   if (s.first && s.state !== 'waiting') return s.state === 'working' ? 'Being made' : 'To play with';
   if (s.spike && s.state !== 'waiting') return s.spike.end === 'built' ? 'Being built' : s.spike.end === 'dropped' ? 'Tried, not built' : s.spike.end ? 'Tried' : s.spike.note ? 'You decide' : 'Trying an idea';
   if (s.state === 'waiting') return 'Waits for your plan';
+  if (s.reviewing) return 'Reviewing';
   const at = s.stages.at(-1);
   // work without a plan, and work that goes on after its commit, changes files without a new stage
   if (s.state === 'working' && s.loose && (!at || at === 'plan' || at === 'commit' || at === 'push')) return STAGE.build;

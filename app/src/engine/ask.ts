@@ -4,8 +4,8 @@ import { matchesOffered, offeredFrom } from './own-choices';
 import { readPlanReply } from './own-words';
 export { ACTIONS_HINT, runReplyAction, stripActions } from './actions';
 export type { Offered };
-/** Choices really offered by an agent turn, or undefined when none were offered. */
-export const offeredIn = (text: string): Offered | undefined => { const o = offeredFrom(text, askFrom(text, '')); return o.buttons.length || o.ways.length ? o : undefined; };
+/** Choices really offered by an agent turn, always computed on the full text before stripping. */
+export const offeredIn = (text: string): Offered => offeredFrom(text, askFrom(text, ''));
 
 const plain = (s: string) => stripActions(s).replace(/[*_`]/g, '').replace(/^>\s?/gm, '').trim();
 

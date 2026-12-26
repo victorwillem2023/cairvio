@@ -279,10 +279,10 @@ function said(t: Timeline, text: string): Timeline {
   if (url) t = { ...t, app: { url, turn: t.app.turn + 1 } };
   const offered = offeredIn(text), asks = t.stages.length && !t.wantsPlan ? null : asksToBuild(text);
   // a small question doesn't push away the plan that waits
-  if (!asks || (!asks.sure && t.items.some((it) => it.kind === 'plan' && it.state === 'open'))) return add(t, { id: newId('a'), kind: 'say', text: stripActions(text), ...(offered ? { offered } : {}) });
+  if (!asks || (!asks.sure && t.items.some((it) => it.kind === 'plan' && it.state === 'open'))) return add(t, { id: newId('a'), kind: 'say', text: stripActions(text), offered });
   // halfway the work the plan before it still says what was agreed
   const items = t.items.map((it) => (it.kind === 'plan' && !(t.stages.length && it.state === 'approved') ? { ...it, state: 'older' as const } : it));
-  return add({ ...t, items }, { id: newId('a'), kind: 'plan', text: withoutAsk(text), state: 'open', ...(offered ? { offered } : {}) });
+  return add({ ...t, items }, { id: newId('a'), kind: 'plan', text: withoutAsk(text), state: 'open', offered });
 }
 
 /** Calls still running, by id, so a stage counts only once its command worked. Helpers' calls are in here too. */

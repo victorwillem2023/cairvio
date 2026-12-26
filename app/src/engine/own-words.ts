@@ -3,8 +3,8 @@ export type PlanReply = 'yes' | 'change' | 'question' | 'no' | 'unsure';
 
 const EMOJI_YES = /^(?:(?:👍|✅|👌)[\u{1F3FB}-\u{1F3FF}\uFE0F]?\s*)+$/u;
 const STRIP_EMOJI = /(?:👍|✅|👌)[\u{1F3FB}-\u{1F3FF}\uFE0F]?/gu;
-/** Trailing off or hesitation ("yes...", "ok…") is never a plain yes. */
-export const ELLIPSIS = /\.{2,}|…/;
+/** Trailing off or hesitation ("yes...", "yes. . .", "ok…") is never a plain yes. */
+export const ELLIPSIS = /\.{2,}|\.\s+\.|…/;
 /** Starts with a plain yes or ok word, before an optional choice tail. */
 export const YES_LEAD = /^(?:y|yes|yep|yup|yeah|ja|ok|okay|oke|sure|prima)\b[\s,.:;–—-]*/;
 
@@ -27,7 +27,7 @@ const CHANGE_WORD = /\b(?:but|maar|except|behalve|however|echter|though|although
 const CHANGE_VERB = /\b(?:add(?:ed|ing)?|chang(?:e|ed|ing)|edit|modify|update|adjust|tweak|alter|replace|swap|switch|remove|delete|drop|omit|skip|exclude|hide|move|rename|resize|recolou?r|shorten|widen|narrow|simplify|split|merge|combine|sort|filter|limit|restrict|keep|leave|put|place|set|use|show|include|wrap|style|colou?r|make(?!\s+it\s+so(?:\s+(?:please|thanks|thank\s+you|now|then))*\s*(?:$|[.,;:!—–\n]))|maak|zet|verander\w*|wijzig\w*|aanpas\w*|pas\b[^.,;\n]*\baan|voeg\w*|verwijder\w*|haal\b[^.,;\n]*\bweg|laat\b[^.,;\n]*\bweg|sla\b[^.,;\n]*\bover|vervang\w*|verplaats\w*|hernoem\w*|verberg\w*|toon|laat\s+zien|gebruik\w*|houd|hou\b|behoud\w*|schrap\w*|wissel\w*|ruil\w*|draai\w*)\b/;
 const WITH_THING = /\b(?:with|met)\s+(?:a|an|een)\s+(?!option\b|optie\b)/;
 
-const DANGLING_END = new Set(['and', 'en', 'just', 'gewoon', 'very', 'heel', 'zeer', 'really', 'echt']);
+const DANGLING_END = new Set(['and', 'en', 'just', 'gewoon', 'very', 'heel', 'zeer', 'really', 'echt', 'then', 'dan', 'now', 'nu']);
 
 const YES_CORE = new Set([
   'y', 'yes', 'yep', 'yup', 'yeah', 'yea', 'ya', 'ok', 'okay', 'oke', 'sure', 'sure thing', 'alright', 'all right',

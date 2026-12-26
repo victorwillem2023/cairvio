@@ -350,6 +350,118 @@ describe('script reading of answers to an open plan (without AI)', () => {
     }
   });
 
+  it('never falls back to re-parsing stripped plan text when offered choices were empty (H1)', () => {
+    const planWithBodyOr = [
+      '1. Keep the header clean.',
+      '2. Show the footer neatly.',
+      '',
+      'Pick the header or footer layout carefully later.',
+      '',
+      'Needed from you: a yes to this plan.',
+    ].join('\n');
+    const opened = says(empty(), planWithBodyOr);
+    expect(planState(youSaid(opened, 'yes, 1'))).toBe('open');
+    expect(startsBuild(youSaid(opened, 'yes, 1').items)).toBe(false);
+    expect(saidYes(youSaid(opened, 'yes, 1').items)).toBe(false);
+    expect(planState(startsBuildStage(youSaid(opened, 'yes, 1')))).toBe('older');
+  });
+
+  it('does not treat English "of" or shared words in closing prose as Dutch "or" choices (H2)', () => {
+    const englishOf = '1. Update the header.\n2. Update the layout.\n\nNeeded from you: approve the header part of the layout.';
+    const genericShared = '1. Update the page header.\n2. Update the page footer.\n\nNeeded from you: update the page for desktop or mobile.';
+    const dutchOf = '1. In jouw browser.\n2. In een bestand.\n\nNodig van jou: ja met het overzicht in jouw browser of in een bestand.';
+    for (const reply of ['yes, 1', 'yes, update the header', 'yes, update the layout']) {
+      expect([reply, agreed(reply, true, englishOf)]).toEqual([reply, false]);
+    }
+    for (const reply of ['yes, 1', 'yes, update the page header']) {
+      expect([reply, agreed(reply, true, genericShared)]).toEqual([reply, false]);
+    }
+    expect(agreed('ja, in mijn browser', false, dutchOf)).toBe(true);
+    expect(agreed('ja, met 1', false, dutchOf)).toBe(true);
+  });
+
+  it('rejects (default)/(recommended) steps, statement headings, and 4-space indented code blocks (H3)', () => {
+    const defaultStep = '1. Add a dark-mode toggle (default).\n2. Save the setting.\n\nNeeded from you: a yes to this plan.';
+    const recommendedStep = '1. Use the new API (recommended).\n2. Update the tests.\n\nNeeded from you: a yes to this plan.';
+    const screenHeading = 'Which screens change:\n1. Home screen\n2. Settings screen\n\nNeeded from you: a yes to this plan.';
+    const dutchHeading = 'Welke schermen veranderen:\n1. Startscherm\n2. Instellingen\n\nNeeded from you: a yes to this plan.';
+    const indentedCode = 'Here is the sample output:\n\n    1. Apple (my advice)\n    2. Banana\n\nNeeded from you: a yes to this plan.';
+    for (const plan of [defaultStep, recommendedStep, screenHeading, dutchHeading, indentedCode]) {
+      expect([plan.slice(0, 30), agreed('yes, 1', true, plan)]).toEqual([plan.slice(0, 30), false]);
+      expect([plan.slice(0, 30), agreed('yes, with 1', true, plan)]).toEqual([plan.slice(0, 30), false]);
+    }
+    expect(agreed('yes, apple', true, indentedCode)).toBe(false);
+    expect(agreed('yes, home screen', true, screenHeading)).toBe(false);
+  });
+
+  it('handles multi-block plans, nested numbered lists, CRLF line endings and ambiguous prefix matches (M1, M2, M3)', () => {
+    const optionsThenSteps = [
+      'Two ways to store it:',
+      '1. In your browser (my advice).',
+      '2. In a file on this computer.',
+      '',
+      'Steps I will take:',
+      '1. Update the header',
+      '2. Add the footer',
+      '3. Write the tests',
+      '',
+      'Needed from you: say "yes, with 1" or "yes, with 2", or tell me what to change.',
+    ].join('\n');
+    expect(agreed('Yes, in my browser', false, optionsThenSteps)).toBe(true);
+    expect(agreed('yes, with 1', false, optionsThenSteps)).toBe(true);
+    expect(agreed('yes, with 3', false, optionsThenSteps)).toBe(false);
+    expect(agreed('yes, update the header', false, optionsThenSteps)).toBe(false);
+
+    const nestedList = [
+      'Two ways:',
+      '1. Fast mode',
+      '   1. Fast startup',
+      '   2. Low memory',
+      '2. Safe mode',
+      '',
+      'Needed from you: pick 1 or 2.',
+    ].join('\n');
+    expect(agreed('yes, fast mode', false, nestedList)).toBe(true);
+    expect(agreed('yes, safe mode', false, nestedList)).toBe(true);
+    expect(agreed('yes, fast startup', false, nestedList)).toBe(false);
+
+    const crlfPlan = 'Two ways to store it:\r\n1. In your browser (my advice).\r\n2. In a file.\r\n\r\nNeeded from you: pick 1 or 2.';
+    expect(agreed('Yes, in my browser', false, crlfPlan)).toBe(true);
+    expect(agreed('yes, with 2', false, crlfPlan)).toBe(true);
+
+    const crlfCode = 'Sample:\r\n```txt\r\n1. Apple (my advice)\r\n2. Banana\r\n```\r\nNeeded from you: a yes to this plan.';
+    expect(agreed('yes, 1', true, crlfCode)).toBe(false);
+
+    const ambiguousWays = 'Two ways to save:\n1. Save to a file locally.\n2. Save to a file in the cloud.\n\nNeeded from you: pick 1 or 2.';
+    expect(agreed('Yes, save to a file', false, ambiguousWays)).toBe(false);
+    expect(agreed('Yes, save to a file locally', false, ambiguousWays)).toBe(true);
+    expect(agreed('Yes, save to a file in the cloud', false, ambiguousWays)).toBe(true);
+  });
+
+  it('rejects spaced ellipses and bare trailing then/dan/now/nu, and allows paired with/without buttons (M4, M5, safety)', () => {
+    for (const text of ['yes. . .', 'ok . . .', 'ja . . .', 'yes, then', 'ja, dan', 'ok, dan', 'yes, now', 'ja, nu']) {
+      expect([text, readPlanReply(text), agreed(text, false)]).toEqual([text, 'unsure', false]);
+    }
+    const pairedButtons = [
+      'The list gets a map beside it.',
+      '',
+      '```cairvio-actions',
+      JSON.stringify({ title: 'Build this plan?', actions: [{ kind: 'reply', label: 'Yes, with a map', main: true }, { kind: 'reply', label: 'Yes, without a map' }] }),
+      '```',
+    ].join('\n');
+    expect(agreed('Yes, with a map', false, pairedButtons)).toBe(true);
+    expect(agreed('Yes, without a map', false, pairedButtons)).toBe(true);
+
+    const unpairedWithout = [
+      'The list gets a map beside it.',
+      '',
+      '```cairvio-actions',
+      JSON.stringify({ title: 'Build this plan?', actions: [{ kind: 'reply', label: 'Yes, build it', main: true }, { kind: 'reply', label: 'OK, without the footer' }] }),
+      '```',
+    ].join('\n');
+    expect(agreed('OK, without the footer', true, unpairedWithout)).toBe(false);
+  });
+
   it('sends what the person typed word for word, and preserves saidInPrompt for every answer', async () => {
     const sent: SDKUserMessage[] = [];
     const query: AgentQuery = ({ prompt }) => Object.assign((async function* () {

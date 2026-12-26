@@ -293,6 +293,8 @@ export interface Plugin {
   when?: PluginWhen | null;
   /** A page of Cairvio that it switches on. */
   page?: string;
+  /** The folder of Cairvio's own copy of this plugin. */
+  dir?: string;
 }
 /** The rules of a studio. `only`: only the plugins that are `chosen` work; `other`: the studio chose another version than the one here. `there`: its folder could be reached. */
 export interface StudioNow { folder: string | null; there: boolean; offline: boolean; only: boolean; plugins: { name: string; title: string; chosen: boolean; other?: true }[] }

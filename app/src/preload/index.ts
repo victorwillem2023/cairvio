@@ -351,6 +351,7 @@ const api: Api = {
     pick: (session, kind) => ipcRenderer.invoke('becomes-pick', session, kind),
     onChange: on('becomes'),
   },
+  overlay: { get: () => ipcRenderer.invoke('overlay-get'), set: (on) => ipcRenderer.invoke('overlay-set', on), project: (p) => ipcRenderer.invoke('overlay-project', p), onCall: on('who-call') },
   habits: {
     list: () => ipcRenderer.invoke('habits'),
     on: (to) => ipcRenderer.invoke('habits-on', to),

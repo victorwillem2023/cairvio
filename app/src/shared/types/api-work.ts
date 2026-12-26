@@ -430,6 +430,13 @@ export interface WorkApi {
     pick(session: string, kind: Becomes): Promise<void>;
     onChange(run: (session: string) => void): () => void;
   };
+  /** Floating Working together list on external programs connected to the open project. */
+  overlay: {
+    get(): Promise<boolean>;
+    set(on: boolean): Promise<boolean>;
+    project(path: string | null): Promise<void>;
+    onCall(cb: (call: { project: string; role: string }) => void): () => void;
+  };
   /** What the person corrects again and again, and the rules they made of it. */
   habits: {
     list(): Promise<HabitsNow>;

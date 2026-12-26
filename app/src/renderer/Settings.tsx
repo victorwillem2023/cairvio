@@ -8,7 +8,7 @@ import { Computers } from './settings/Computers';
 import { Extras } from './settings/Extras';
 import { PAGES, type Page } from './settings/pages';
 import { Plugins } from './settings/Plugins';
-import { AsksFirst, General } from './settings/General';
+import { AsksFirst, General, OtherApps } from './settings/General';
 import { later } from './settings/rows';
 import { Steps } from './settings/Steps';
 import { Places } from './Places';
@@ -65,7 +65,7 @@ export function Settings({ project, first = 'general', onSession, onSwitched }: 
             : page === 'places' ? <Places project={project} />
             : page === 'extras' ? <Extras project={project} />
             : edit ? (page === 'general' ? <General {...edit} agents={agents} onAgents={setAgents} grew={grew} onSession={onSession} /> : page === 'steps' ? <Steps {...edit} /> : <Checks {...edit} />)
-            : read === null && <>{why ? <p className="notice">{why}</p> : <SwitchOn project={project} onDone={onSwitched} />}{agents && <ul className="lines"><AsksFirst agents={agents} onAgents={setAgents} /></ul>}</>}
+            : read === null && <>{why ? <p className="notice">{why}</p> : <SwitchOn project={project} onDone={onSwitched} />}{agents && <ul className="lines"><OtherApps /><AsksFirst agents={agents} onAgents={setAgents} /></ul>}</>}
         </article>
       </div></div>
       {changed.length > 0 && 'saves' in at && (

@@ -95,6 +95,9 @@ describe('licences', () => {
     assert.deepEqual(v.advise.map((l) => l.slice(0, 79)), ['art/hero.txt says "Personal use only", and beside it stands art/hero.fbx: read ', 'art/fox.glb ("CC-BY-NC"): the file itself says so. Read whether a product for o']);
     assert.deepEqual(draftEntries({ licences: [], ...inputs, matches: matchesAny }).map((e) => e.files), [['art/**']]);
     assert.deepEqual(draftEntries({ licences: [], ...project({ 'icons/a.png': '' }), matches: matchesAny }), [], 'a picture nobody wrote about is most likely your own');
+    const plate = project({ 'assets/cars/license_plate.png': '\x89PNG', 'assets/cars/wheel.png': '\x89PNG', 'assets/ui/notice_board.glb': 'glTF' });
+    assert.deepEqual([...plate.notices.keys()], []);
+    assert.deepEqual(draftEntries({ licences: [], ...plate, matches: matchesAny }), []);
   });
   it('drafts the folder of a readme only when it says non-commercial', () => {
     const drafted = (text: string) => draftEntries({ licences: [], ...project({ 'art/a.png': '', 'art/README.md': text }), matches: matchesAny }).length;

@@ -11,7 +11,7 @@ import { Agreed, alarmsIn, serves } from './rest';
 import { buttonSaid } from '../shared/plain';
 import { NO_OTHERS } from '../shared/starting';
 import { ACTIONS_HINT, asksPlan, answersTo, askFrom, asksMore, agreed, plainYes, runReplyAction, stripActions } from './ask';
-import { offeredFrom } from './own-words';
+import { offeredFrom } from './own-choices';
 import { givesOver, isYes } from './actions';
 import { confirming } from './confirming';
 import { goesAlong } from './along';

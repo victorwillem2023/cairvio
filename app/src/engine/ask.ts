@@ -1,10 +1,11 @@
-import type { Asks, Choice, Question } from '../shared/types';
+import type { Asks, Choice, Offered, Question } from '../shared/types';
 import { actionsFrom, besides, isYes, stripActions } from './actions';
-import { matchesOffered, offeredFrom, readPlanReply, type Offered } from './own-words';
+import { matchesOffered, offeredFrom } from './own-choices';
+import { readPlanReply } from './own-words';
 export { ACTIONS_HINT, runReplyAction, stripActions } from './actions';
-export type { Offered } from './own-words';
-/** Choices really offered by an agent turn: yes-buttons on its question and numbered ways in its text. */
-export const offeredIn = (text: string): Offered => offeredFrom(text, askFrom(text, ''));
+export type { Offered };
+/** Choices really offered by an agent turn, or undefined when none were offered. */
+export const offeredIn = (text: string): Offered | undefined => { const o = offeredFrom(text, askFrom(text, '')); return o.buttons.length || o.ways.length ? o : undefined; };
 
 const plain = (s: string) => stripActions(s).replace(/[*_`]/g, '').replace(/^>\s?/gm, '').trim();
 

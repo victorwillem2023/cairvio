@@ -196,6 +196,160 @@ describe('script reading of answers to an open plan (without AI)', () => {
     expect(planState(startsBuildStage(youSaid(openPlan, 'Change the plan first')))).toBe('older');
   });
 
+  it('never treats sequential numbered plan steps or fenced code blocks as offered choices', () => {
+    const seqPlan = '1. Update the header\n2. Add the footer\n3. Write the tests\n\nNeeded from you: a yes to this plan.';
+    const seqWithOr = '1. Update the header\n2. Add the footer\n3. Write the tests\n\nNeeded from you: a yes to this plan, or tell me what to change.';
+    const seqPlain = '1. Boat speed on the map.\n2. Night mode for the harbour.\n\nNeeded from you: a yes to this plan.';
+    const seqTricky = 'Here is how the options page works:\n1. Update the header\n2. Add the footer\n\nThis updates the header and footer for desktop or mobile.\nNeeded from you: a yes to this plan.';
+    const seqFiles = 'Which files I will touch:\n1. src/header.ts\n2. src/footer.ts\n\nNeeded from you: a yes to this plan.';
+    const codePlan = 'Here is the sample output:\n\n```txt\n1. Apple (my advice)\n2. Banana\n```\n\nNeeded from you: a yes to this plan.';
+    for (const reply of ['yes, 1', 'yes, with 1', 'ok, 1', 'ja, 1', 'ja, met 1', 'yes, 2', 'yes, #1', 'yes, option 1', 'yes, the first one', 'yes, second', 'ja, de eerste', 'ja, de tweede']) {
+      expect([reply, agreed(reply, false, seqPlan)]).toEqual([reply, false]);
+      expect([reply, agreed(reply, true, seqPlan)]).toEqual([reply, false]);
+      expect([reply, agreed(reply, true, seqWithOr)]).toEqual([reply, false]);
+      expect([reply, agreed(reply, true, seqTricky)]).toEqual([reply, false]);
+      expect([reply, agreed(reply, true, seqFiles)]).toEqual([reply, false]);
+      const t = youSaid(says(empty(), seqPlan), reply);
+      expect([reply, planState(t), startsBuild(t.items)]).toEqual([reply, 'open', false]);
+      expect([reply, planState(startsBuildStage(t))]).toEqual([reply, 'older']);
+    }
+    for (const reply of ['yes, boat speed', 'yes, night mode', 'ok, night mode']) {
+      expect([reply, agreed(reply, true, seqPlain)]).toEqual([reply, false]);
+    }
+    for (const reply of ['yes, 1', 'yes, apple']) {
+      expect([reply, agreed(reply, true, codePlan)]).toEqual([reply, false]);
+    }
+  });
+
+  it('never approves questioning, hesitant, sarcastic or trailing-off replies', () => {
+    const questions = [
+      'ja, en dan', 'ja, en dan...', 'ok, en dan', 'ja, en nu', 'ja, en nu...',
+      'ja, klopt, en dan', 'ja, doe maar, en dan', 'yes, and then', 'yes, and then...', 'yes, and now...',
+    ];
+    for (const text of questions) {
+      expect([text, readPlanReply(text), plainYes(text), agreed(text, false)]).toEqual([text, 'question', false, false]);
+    }
+    const unsure = [
+      'yes, and...', 'ja, en...', 'ok, and', 'yes, so...', 'yes, just...', 'ja, gewoon...',
+      'yes...', 'ok...', 'ja...', 'fine...', 'sure...',
+      'ok, so-so', 'yes, so-so', 'fine, so-so',
+      'ja, erg', 'ja, heel erg', 'ja, echt erg', 'prima, erg',
+      'yeah, right', 'sure, right', 'yes, right...',
+    ];
+    for (const text of unsure) {
+      expect([text, readPlanReply(text), plainYes(text), agreed(text, false)]).toEqual([text, 'unsure', false, false]);
+    }
+  });
+
+  it('keeps startsBuild and saidYes working on cairvio-actions button choices for bulleted plans', () => {
+    const bulletPlan = [
+      'You type the total, and the page says what each person pays.',
+      '',
+      '- The cents add up.',
+      '- It follows your typing.',
+      '',
+      '```cairvio-actions',
+      JSON.stringify({ title: 'Build this plan?', actions: [{ kind: 'reply', label: 'Yes, in my browser', main: true }, { kind: 'reply', label: 'Yes, in a file' }] }),
+      '```',
+    ].join('\n');
+    const approved = youSaid(says(empty(), bulletPlan), 'Yes, in my browser');
+    expect(planState(approved)).toBe('approved');
+    expect(startsBuild(approved.items)).toBe(true);
+    expect(saidYes(approved.items)).toBe(true);
+
+    const rejected = youSaid(says(empty(), bulletPlan), 'Yes, in red');
+    expect(planState(rejected)).toBe('open');
+    expect(startsBuild(rejected.items)).toBe(false);
+    expect(saidYes(rejected.items)).toBe(false);
+  });
+
+  it('recognises valid Dutch and English plain yeses with modal maar, emojis, fillers and accents', () => {
+    const yeses = [
+      'pak maar op', 'pak het maar op', 'kom maar op', 'ja, pak het maar op', 'prima, kom maar op',
+      'ja, begin maar 👍', 'ja, doe maar alsjeblieft', 'ja, begin maar alstublieft', 'ja, begin maar aub',
+      'prima, doe maar dank je', 'ja, begin maar met het plan', 'ja, ga maar door ermee', 'doe maar please',
+      'fix it 👍', 'fix it for me', 'fix it and go ahead',
+      'ja, goed hè', 'ja, prima hé', 'yes, make it so',
+    ];
+    for (const text of yeses) {
+      expect([text, readPlanReply(text), agreed(text, false)]).toEqual([text, 'yes', true]);
+    }
+    for (const text of ['ja, kom maar op met een kaart', 'ja, doe maar zonder de kaart', 'fix the header', 'fix it and make it red']) {
+      expect([text, readPlanReply(text), agreed(text, false)]).toEqual([text, 'change', false]);
+    }
+  });
+
+  it('matches real offered choices even with change words, ordinals or polite trailers', () => {
+    const keepPlan = 'Two ways to store it:\n\n1. Keep it in your browser.\n2. Save it in a file.\n\nNeeded from you: a yes to this plan, with 1 or 2.';
+    const mapPlan = 'Options:\n\n1. With a map.\n2. Without a map.\n\nNeeded from you: pick one.';
+    const themePlan = 'Which look do you prefer?\n\n1. Darker theme.\n2. Lighter theme.\n\nNeeded from you: say yes with 1 or 2.';
+    const browserPlan = 'You type the total, and the page says what each person pays.\n\n1. **In your browser (my advice).** You just open the page.\n2. **In a file on this computer.** You start a small program each time.\n\nNeeded from you: a yes to this plan, with the last bill kept in your browser or in a file.';
+
+    expect(agreed('Yes, keep it in my browser', false, keepPlan)).toBe(true);
+    expect(agreed('Yes, keep it in my browser, please', false, keepPlan)).toBe(true);
+    expect(agreed('Yes, keep it in my browser, but make it red', false, keepPlan)).toBe(false);
+    expect(agreed('Yes, with a map', false, mapPlan)).toBe(true);
+    expect(agreed('Yes, without a map', false, mapPlan)).toBe(true);
+    expect(agreed('Yes, with a map, and make it red', false, mapPlan)).toBe(false);
+    expect(agreed('Yes, darker theme', false, themePlan)).toBe(true);
+    for (const reply of ['yes, the first', 'yes, with the first', 'yes, the first choice', 'ja, de eerste keuze', 'Yes, in my browser, please', 'yes, with 1, please', 'ja, met 1 graag']) {
+      expect([reply, agreed(reply, false, browserPlan)]).toEqual([reply, true]);
+    }
+  });
+
+  it('rejects change or restriction buttons in isYesButton so they never approve a full plan', () => {
+    const restricted = [
+      'The list gets a map beside it.',
+      '',
+      '- Header update',
+      '- Footer update',
+      '',
+      '```cairvio-actions',
+      JSON.stringify({
+        title: 'Build this plan?',
+        actions: [
+          { kind: 'reply', label: 'Yes, only the header' },
+          { kind: 'reply', label: 'Yes, adjust the plan' },
+          { kind: 'reply', label: 'OK, skip the footer' },
+          { kind: 'reply', label: 'Yes, edit the plan' },
+          { kind: 'reply', label: 'Yes, header first' },
+        ],
+      }),
+      '```',
+    ].join('\n');
+    const q = askFrom(restricted, 'q');
+    for (const label of ['Yes, only the header', 'Yes, adjust the plan', 'OK, skip the footer', 'Yes, edit the plan', 'Yes, header first']) {
+      expect([label, agreed(label, true, q), agreed(label, true, restricted)]).toEqual([label, false, false]);
+      const t = youSaid(says(empty(), restricted), label);
+      expect([label, planState(t), startsBuild(t.items), saidYes(t.items)]).toEqual([label, 'open', false, false]);
+    }
+  });
+
+  it('decisively classifies conditions, apostrophe-less dont, negated scope, colon/dash clauses and make-it-so-that', () => {
+    const expected: [string, 'change' | 'question' | 'no'][] = [
+      ['yes, if it stays fast', 'change'],
+      ['yes, as long as it works offline', 'change'],
+      ['yes, after you check the logs', 'change'],
+      ['yes, once tests pass', 'change'],
+      ['ja, als het snel blijft', 'change'],
+      ['ja, mits het offline werkt', 'change'],
+      ['ja, zodra de tests slagen', 'change'],
+      ['yes, dont do it', 'no'],
+      ['yes, dont', 'no'],
+      ['yes, not the map', 'change'],
+      ['yes, not step 2', 'change'],
+      ['ja, niet nu', 'no'],
+      ['yes: why is it slow', 'question'],
+      ['yes — why is it slow', 'question'],
+      ['yes: no', 'no'],
+      ['ja: nee', 'no'],
+      ['yes, make it so the boat is red', 'change'],
+    ];
+    for (const [text, group] of expected) {
+      expect([text, readPlanReply(text), agreed(text, false)]).toEqual([text, group, false]);
+    }
+  });
+
   it('sends what the person typed word for word, and preserves saidInPrompt for every answer', async () => {
     const sent: SDKUserMessage[] = [];
     const query: AgentQuery = ({ prompt }) => Object.assign((async function* () {

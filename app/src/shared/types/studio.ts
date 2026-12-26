@@ -312,16 +312,18 @@ export type InsideFact = { name: string; under?: string } & ({ kind: 'number' | 
 export interface Inside { state: InsideFact[]; actions: { nth: number; id: string; name: string; on?: boolean }[]; bad?: string }
 /** What came of opening the app. `start`: Cairvio can start it for this session. */
 export type Opened = { ok: true; /** The person said they use it on a phone. */ phone?: true } | { ok: false; start: boolean; why?: string; /** Cairvio put it to sleep, so it starts again without a press. */ asleep?: true };
+/** Choices that a plan or turn really offered: yes-buttons and numbered ways. */
+export interface Offered { buttons: string[]; ways: { n: string; label: string }[] }
 export type Item =
   | { id: string; kind: 'you'; text: string; /** What stands there instead, when a button sent words that are for the agent. */ shown?: string; pointed?: Pointed[];
     /** Said while the agent worked: it waits for the end of a step, was read, or was taken back by Stop before the agent had it. */ heard?: 'waits' | 'read' | 'back' }
-  | { id: string; kind: 'say'; text: string }
+  | { id: string; kind: 'say'; text: string; offered?: Offered }
   /** Cairvio's own answer to "still busy?". */
   | { id: string; kind: 'busy'; text: string }
   /** What they said in a real program with Cairvio's bar on it, and what was done there. The agent didn't hear it, so it is no yes to anything here. */
   | { id: string; kind: 'elsewhere'; text: string; reply: string; pointed?: Pointed[] }
   | { id: string; kind: 'work'; steps: Step[] }
-  | { id: string; kind: 'plan'; text: string; state: 'open' | 'approved' | 'older' }
+  | { id: string; kind: 'plan'; text: string; state: 'open' | 'approved' | 'older'; offered?: Offered }
   | { id: string; kind: 'changes'; changes: Changes }
   | { id: string; kind: 'checks'; checks: Check[]; tries: number }
   | { id: string; kind: 'review'; rounds: ReviewRound[] }

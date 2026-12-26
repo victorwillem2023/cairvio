@@ -1,3 +1,4 @@
+import { drawingTo } from './drawn-said';
 import { useRef } from 'react';
 import { drawnAt, type MapMark, type NewMark } from '../shared/mapink';
 import { arrowLine, boxOf, freeSpot, middleOf, over, scaled, shifted, type Box } from '../shared/maproom';
@@ -77,7 +78,11 @@ export function useMapHands({ map, here, spots, layer, picked, camera, onPick, o
   const { sight, show } = sightOf(camera);
   const middle = (): Spot => { const s = sight(); return s ? middleOf(s) : [0, 0]; };
   /** Everything that lies on this layer. `not`: the mark that is looking for a place itself. */
-  const taken = (not?: MapMark): Box[] => [...groups.map((g) => lying(GROUP + g.id)), ...now.current.marks.filter((m) => m !== not && onThis(m) && !m.whole).map(boxOfMark)];
+  /** What an agent suggests stands on the map too, though it is no mark with a place of its own: read from the page, in the measure of the map. */
+  const suggested = (): Box[] => { const o = document.querySelector('.inklines')?.getBoundingClientRect(); return !o?.width ? [] : [...document.querySelectorAll('.offered')].map((e) => { const r = e.getBoundingClientRect(); return { left: (r.left - o.left) / o.width, top: (r.top - o.top) / o.width, right: (r.right - o.left) / o.width, bottom: (r.bottom - o.top) / o.width }; }); };
+  /** A circle is drawn wider than what it goes around. */
+  const wide = (b: Box, by: number): Box => ({ left: b.left - by, top: b.top - by, right: b.right + by, bottom: b.bottom + by });
+  const taken = (not?: MapMark): Box[] => [...groups.map((g) => lying(GROUP + g.id)), ...now.current.marks.filter((m) => m !== not && onThis(m) && !m.whole).map((m) => (m.ring ? wide(boxOfMark(m), 46) : boxOfMark(m))), ...suggested()];
   const free = (near: Spot, size = SIZE, not?: MapMark) => freeSpot(size, near, taken(not), sight());
   /** The same mark with another line, or on another spot. What was said on it stays. */
   const redraw = async (m: MapMark, line: number[], says: string): Promise<Done> => {
@@ -125,6 +130,7 @@ export function useMapHands({ map, here, spots, layer, picked, camera, onPick, o
         show({ left: x, top: y, right: x + b.right - b.left, bottom: y + high });
         return done;
       },
+      drawing: (d) => { const m = markAt(d.on); if (!m.line || !map.project) throw Error(`${name(d.on).replace(/^./, (c) => c.toUpperCase())} isn’t a drawing.`); return drawingTo(d.to, d.on, m, map.project, ink.change); },
       again: async (d) => {
         const m = markAt(d.on), what = m.name ?? words.get(m.id), called = name(d.on);
         if (!m.line || !what) throw Error(`${called.replace(/^./, (c) => c.toUpperCase())} wasn’t drawn from words, so say what it should be: “draw a …”.`);

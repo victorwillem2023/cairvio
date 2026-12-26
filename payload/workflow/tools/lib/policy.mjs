@@ -15,6 +15,7 @@ import { editedMigrations } from './datacheck.mjs';
 import { configFrom, DEFAULTS, fileFor, FILES } from './config.mjs';
 import { standalone, inMode } from './standalone.mjs';
 import { OK_FILE, loosenedSince, notAccepted, orphanedBaselineRules } from './loosened.mjs';
+import { heldStep } from './held.mjs';
 import { guardState, guardRecord, guardRemovals, guardSeed, guardRecordPath } from './guardsettings.mjs';
 
 export { dataAdvice } from './datacheck.mjs';
@@ -86,6 +87,7 @@ export function policySteps({ config, git, gitOk, base, files, isTest, matchesAn
     const kept = git('ls-files', '--cached', '--others', '--exclude-standard', '--', 'spikes').split('\n').filter(Boolean);
     return kept.length ? { ok: false, out: `${kept.slice(0, 5).join(', ')}${kept.length > 5 ? ` and ${kept.length - 5} more` : ''}: spike code outside a spike session. A spike is thrown away; build the idea properly from a card (its decision note says what it proved).` } : { ok: true };
   }],
+  heldStep('.'),
   existsSync('Dockerfile') && ['image', () => {
     // the image holds only what runs, as a user who is not root, from a pinned base; no secret in its history
     const p = imageProblems(readText('Dockerfile'), existsSync('.dockerignore') ? readText('.dockerignore') : null);

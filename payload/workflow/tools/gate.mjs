@@ -876,7 +876,7 @@ const mapLines = existsSync('docs/flow/map.js') && existsSync('workflow/tools/li
 function besideLines() {
   const topic = gitOk('branch', '--show-current') ?? '';
   // (only where the session script is: a project without it has no sessions to settle with)
-  if (process.env.CI || !topic || topic === MAIN || !existsSync('workflow/scripts/session.mjs')) return [];
+  if (process.env.CI || !topic || topic === MAIN || (!standalone && !existsSync('workflow/scripts/session.mjs'))) return [];
   try {
     const all = sessionClaims(mainOf('.'));
     const self = all.find((s) => s.topic === topic);

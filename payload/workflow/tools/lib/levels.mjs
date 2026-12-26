@@ -25,7 +25,7 @@ export const CACHE = ['picked', 'all'];
 export const REPLIES = ['plain', 'technical', 'detailed'];
 
 /** The safety stops: no level, ever (the gate refuses a file that gives one). */
-export const SAFETY = ['secrets', 'leaks', 'signoff', 'loosened', 'migrations', 'ai', 'image', 'network', 'licences', 'packages', 'typecheck', 'tests'];
+export const SAFETY = ['secrets', 'leaks', 'signoff', 'loosened', 'migrations', 'ai', 'image', 'network', 'licences', 'packages', 'held', 'typecheck', 'tests'];
 
 /** The quality checks a level applies to (a project's own `checks` entries are quality checks too, by their names). */
 export const QUALITY = ['layers', 'size', 'functions', 'ratchets', 'seams', 'shapes', 'width', 'contracts', 'nesting', 'circles', 'untested', 'variants', 'budget', 'naming',

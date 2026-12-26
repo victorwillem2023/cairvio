@@ -40,6 +40,7 @@ const TIPS: Record<string, Words> = {
   spec: t('A written plan has parts missing', 'What isn’t written down gets guessed.', 'Fill in what is missing'),
   settings: t('A setting isn’t written down', 'On another computer the app may not run.', 'Add it to the list of settings'),
   versions: t('The version of a tool isn’t fixed or doesn’t agree', 'It can work here and break somewhere else.', 'Fix one version and use it everywhere'),
+  held: t('Somebody else is changing the same scene, model, picture or sound', 'Two versions of it can’t be joined, so one would be lost.', 'Settle who changes it. Never throw away the other’s work'),
   spikes: t('Try-out code is still in the app', 'It was never meant to stay.', 'Take the try-out code out'),
   requests: t('A call isn’t on the map of your app', 'Later work can overlook it.', 'Add the call to the map'),
   surfaces: t('The list of ways into your app isn’t right', 'Cairvio reads there what has to be guarded.', 'Correct that list so it says how the app really works'),

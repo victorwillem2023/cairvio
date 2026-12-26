@@ -28,6 +28,8 @@ with their own change.
   board and GitHub are the only shared place.
 - **Shared files** (`README.md`, the guide, and the others `CLAUDE.md` names under *Git and sessions*): small edits to your own
   lines only, as for parallel sessions. A conflict keeps both sides.
+- **One at a time on a scene, model, picture or sound**: git can't join two versions. `cairvio held` says who has what;
+  `--share` (once) turns on Git LFS locks, `--take FILE` before a change, `--give-back FILE` once it is on main. Never take someone else's.
 - **Talk on the card**: a question about a card is a comment on it, not a chat message, so the next person finds it.
 
 ## Review between people

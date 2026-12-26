@@ -20,8 +20,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     name: selftest-checks (${{ matrix.os }})
     timeout-minutes: 30
-    env:
-      CAIRVIO_TYPECHECK_CACHE: ${{ runner.temp }}/cairvio-typecheck-cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,6 +52,8 @@ jobs:
         shell: bash
         run: node scripts/qualitytest.mjs --audit | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run static checks, typecheck, tarball dry-run, and slow skill tests
+        env:
+          CAIRVIO_TYPECHECK_CACHE: ${{ runner.temp }}/cairvio-typecheck-cache
         run: node scripts/selftest.mjs --only checks
 
   selftest-root:
@@ -68,9 +68,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     name: selftest-root (${{ matrix.os }} ${{ matrix.shard }})
     timeout-minutes: 30
-    env:
-      CAIRVIO_AI_SDK_CACHE: ${{ runner.temp }}/cairvio-ai-sdk-cache
-      UV_CACHE_DIR: ${{ runner.temp }}/uv-cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -112,6 +109,9 @@ jobs:
             python3 -m pip install --user uv || python -m pip install --user uv
           fi
       - name: Run Cairvio & tooling tests (including TypeScript and Python starters)
+        env:
+          CAIRVIO_AI_SDK_CACHE: ${{ runner.temp }}/cairvio-ai-sdk-cache
+          UV_CACHE_DIR: ${{ runner.temp }}/uv-cache
         run: node scripts/selftest.mjs --only root --shard ${{ matrix.shard }}
 
   selftest-kit:
@@ -157,8 +157,6 @@ jobs:
     defaults:
       run:
         working-directory: app
-    env:
-      electron_config_cache: ${{ runner.temp }}/electron-cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -190,6 +188,8 @@ jobs:
           key: app-nm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('app/package.json', 'app/package-lock.json', 'starter/.tool-versions') }}
       - name: Install app dependencies
         if: steps.app-nm.outputs.cache-hit != 'true'
+        env:
+          electron_config_cache: ${{ runner.temp }}/electron-cache
         run: npm ci
       - run: npm run typecheck
       - run: npm run build
@@ -215,8 +215,6 @@ jobs:
     defaults:
       run:
         working-directory: app
-    env:
-      electron_config_cache: ${{ runner.temp }}/electron-cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -248,6 +246,8 @@ jobs:
           key: app-nm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('app/package.json', 'app/package-lock.json', 'starter/.tool-versions') }}
       - name: Install app dependencies
         if: steps.app-nm.outputs.cache-hit != 'true'
+        env:
+          electron_config_cache: ${{ runner.temp }}/electron-cache
         run: npm ci
       - name: Run app tests
         run: npx vitest run --shard=${{ matrix.shard }}
@@ -257,10 +257,6 @@ jobs:
     runs-on: macos-15
     name: selftest (macos-15)
     timeout-minutes: 45
-    env:
-      CAIRVIO_TYPECHECK_CACHE: ${{ runner.temp }}/cairvio-typecheck-cache
-      CAIRVIO_AI_SDK_CACHE: ${{ runner.temp }}/cairvio-ai-sdk-cache
-      UV_CACHE_DIR: ${{ runner.temp }}/uv-cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -302,6 +298,10 @@ jobs:
             python3 -m pip install --user uv || python -m pip install --user uv
           fi
       - name: Run self-test (including TypeScript and Python starters)
+        env:
+          CAIRVIO_TYPECHECK_CACHE: ${{ runner.temp }}/cairvio-typecheck-cache
+          CAIRVIO_AI_SDK_CACHE: ${{ runner.temp }}/cairvio-ai-sdk-cache
+          UV_CACHE_DIR: ${{ runner.temp }}/uv-cache
         run: npm test
 
   app-mac:
@@ -311,8 +311,6 @@ jobs:
     defaults:
       run:
         working-directory: app
-    env:
-      electron_config_cache: ${{ runner.temp }}/electron-cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -337,6 +335,8 @@ jobs:
           key: app-nm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('app/package.json', 'app/package-lock.json', 'starter/.tool-versions') }}
       - name: Install app dependencies
         if: steps.app-nm.outputs.cache-hit != 'true'
+        env:
+          electron_config_cache: ${{ runner.temp }}/electron-cache
         run: npm ci
       - run: npm run typecheck
       - run: npm test

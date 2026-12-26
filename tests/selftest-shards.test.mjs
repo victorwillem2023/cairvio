@@ -67,12 +67,17 @@ describe('selftest phase groups and shard parsing', () => {
   });
 
   it('CI workflows pin all actions to 40-char SHAs and require all sharded selftest and app jobs in ready', () => {
-    for (const rel of ['.github/workflows/selftest.yml', '.github/workflows/mac-app.yml']) {
-      const text = readFileSync(join(kit, rel), 'utf8');
+    for (const rel of ['.github/workflows/selftest.yml', '.github/workflows/mac-app.yml', '.github/workflows/release.yml']) {
+      const text = readFileSync(join(kit, rel), 'utf8').replace(/\r\n/g, '\n');
       const uses = [...text.matchAll(/^\s*(?:-\s+)?uses:\s+(\S+)/gm)].map(m => m[1]);
       assert.ok(uses.length > 0, `${rel} should declare actions`);
       for (const action of uses) {
         assert.match(action, /^[a-z0-9_.-]+\/[a-z0-9_.-]+@[0-9a-f]{40}$/i, `${rel} unpinned action: ${action}`);
+      }
+      // GitHub Actions rejects ${{ runner.* }} inside job-level env: blocks (must be in step-level env:/with:)
+      const jobEnv = [...text.matchAll(/^    env:\n((?:      .*\n)*)/gm)];
+      for (const m of jobEnv) {
+        assert.doesNotMatch(m[1], /\$\{\{\s*runner\./, `${rel} must not use runner.* in job-level env`);
       }
     }
     const wf = readFileSync(join(kit, '.github/workflows/selftest.yml'), 'utf8').replace(/\r\n/g, '\n');

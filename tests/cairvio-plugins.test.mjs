@@ -314,6 +314,16 @@ test('the free tools can all be used as they are, and say what they need', () =>
   assert.throws(() => freeFolder('../x'), /no free tool/);
 });
 
+test('Jira and Linear can only be read, and signing in says the same address and version as the tool', () => {
+  const of = name => { const p = readPlugin(freeFolder(name)), [t] = p.tools; return { args: t.args, text: readFileSync(join(freeFolder(name), 'skills', name, 'SKILL.md'), 'utf8') }; };
+  const jira = of('jira'), left = jira.args.flatMap((a, i) => (jira.args[i - 1] === '--ignore-tool' ? [a] : []));
+  const out = n => left.some(p => (p.endsWith('*') ? n.startsWith(p.slice(0, -1)) : n === p));
+  for (const n of ['createJiraIssue', 'editJiraIssue', 'transitionJiraIssue', 'addOrEditJiraIssueComment', 'updateConfluenceContent', 'addTeamworkGraphContext', 'executeWrite', 'executeDestructive', 'deleteJiraIssue', 'search']) assert.ok(out(n), n);
+  for (const n of ['getJiraIssue', 'searchJiraIssuesUsingJql', 'listJiraIssueComments', 'discover', 'executeRead']) assert.ok(!out(n), n);
+  assert.ok(of('linear').args.includes('https://mcp.linear.app/mcp/readonly'));
+  for (const { args, text } of [jira, of('linear')]) for (const a of args.filter(x => /^https:|^mcp-remote@|^--before/.test(x))) assert.ok(text.includes(a), a);
+});
+
 test('a free tool is added like any plugin, off, and never takes the place of one of the owner', t => {
   const { dir, ok, run, project, made, see, home } = place(t);
   const a = project('a'), said = () => Object.fromEntries(JSON.parse(ok(a, 'plugin', 'free', '--json')).map(x => [x.name, x.added]));

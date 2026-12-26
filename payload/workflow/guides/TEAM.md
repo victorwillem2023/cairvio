@@ -33,6 +33,8 @@ with their own change.
 - **What was decided**: `cairvio decided` says it. Only on the owner's word, `--share` puts decisions in the project, where everyone
   who can read it reads them; from then on `--write` adds those of this work, and the gate asks for it.
 - **Parts for every project of the studio**: `cairvio parts` shows them; only a person shares one.
+- **Repairs for a version that is out**: on the owner's word `cairvio line --new 1.0 --from <tag>` gives it a folder and a branch of its own;
+  only repairs go there. `cairvio line` says which ones main still misses, `--bring COMMIT` takes one over in a session.
 - **Talk on the card**: a question about a card is a comment on it, not a chat message, so the next person finds it.
 
 ## Review between people

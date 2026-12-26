@@ -38,7 +38,12 @@ export async function whereIs(context, project) {
   if (project.profile === 'minimal') return;
   (await import('./runtime.mjs')).bind(context, project, { noRecordPass: true });
   const { whereLines } = await import('../payload/workflow/tools/lib/whereami.mjs');
-  try { for (const line of whereLines({ dir: context.worktreeRoot, main: context.mainWorktreeRoot })) console.log(line); }
+  const { lineSaid } = await import('./line.mjs');
+  try {
+    const beside = lineSaid(context.worktreeRoot);
+    if (beside) console.log(`Line      ${beside}`);
+    for (const line of whereLines({ dir: context.worktreeRoot, main: context.mainWorktreeRoot })) console.log(line);
+  }
   catch (error) { console.log(`Where this work stands couldn't be read: ${error.message.split('\n')[0]}`); }
 }
 

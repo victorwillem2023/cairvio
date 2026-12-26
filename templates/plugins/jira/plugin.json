@@ -1,0 +1,37 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "jira",
+  "version": "1.0.0",
+  "description": "Your agent reads the issues of your team in Jira and makes a card of the ones you choose. It can change nothing there.",
+  "license": "MIT",
+  "extensions": {
+    "com.cairvio": {
+      "title": "Jira",
+      "use": "The issues of your team, as cards",
+      "by": "Atlassian's own server for agents, with mcp-remote for the sign-in",
+      "web": "https://developer.atlassian.com/cloud/rovo-mcp/",
+      "needs": [
+        {
+          "name": "Node.js",
+          "least": "20",
+          "web": "https://nodejs.org/",
+          "programs": [
+            "npx"
+          ]
+        }
+      ],
+      "untried": "With a real Jira account. The sign-in was tried with a stand-in for one.",
+      "first": "The first time a page of Jira opens in your browser, where you sign in. What you may see there, your agent can read.",
+      "also": "For Jira in the cloud. The admin of your team can have it switched off.",
+      "when": {
+        "says": "The team plans its work in Jira.",
+        "words": [
+          "jira",
+          "jira issue*",
+          "jira ticket*",
+          "jira board"
+        ]
+      }
+    }
+  }
+}

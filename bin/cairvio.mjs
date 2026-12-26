@@ -225,6 +225,7 @@ async function main(rawArgs) {
     return preview.whereIs(context, project);
   }
   if (verb === 'status') return (await import('../src/runtime.mjs')).runTool('status', context, project, rest);
+  if (verb === 'line') return (await import('../src/line.mjs')).runLine({ args: rest, cwd: context.projectRoot, runtimeRoot });
   if (verb === 'doctor' && !rest.length) return (await import('../src/runtime.mjs')).doctor(context, project);
   if (verb === 'levels') return (await import('../src/runtime.mjs')).levels(context, project, rest);
   if (verb === 'phase') return (await import('../src/runtime.mjs')).phase(context, project, rest);

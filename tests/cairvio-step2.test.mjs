@@ -149,6 +149,7 @@ test('legacy workflow/ paths in bin/ and src/ stay inside the migration allowlis
     'src/everywhere.mjs',
     'src/hook-event.mjs',
     'src/integrations/claude.mjs',
+    'src/line.mjs', // which board a project uses (lib/boarduse.mjs)
     'src/preview.mjs',
     'src/runtime.mjs',
     'src/module-loader.mjs',

@@ -334,7 +334,8 @@ export async function checkShip(context, project) {
   const git = (cwd, ...args) => execFileSync('git', args, {
     cwd, windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
   }).trim();
-  const { MAIN } = await import('../payload/workflow/tools/lib/branch.mjs');
+  // the gate binds the project later on, so the settings are asked for the name first
+  const MAIN = project.git?.main ?? (await import('../payload/workflow/tools/lib/branch.mjs')).MAIN;
   function snapshot() {
     const topic = git(work, 'branch', '--show-current');
     if (work === main || !topic || topic === MAIN) throw Error('Run ship --check in a linked session branch.');

@@ -77,6 +77,16 @@ describe('licences', () => {
     assert.deepEqual(draftEntries({ licences: [terrain], ...project(files), matches: matchesAny }).map((e) => e.files), [['**/*.rd5'], ['**/*.hgt']]);
     assert.match(verdict(null, { 'src/maps.ts': "const url = \`/map/\${name}.rd5\`;\nconst up = f.endsWith('.tiff');" }).advise[0], /holds 0 data files and reads \.rd5 files git does not hold/);
   });
+  it('never calls a model, picture or sound allowed that no entry covers, and stops nothing for it', () => {
+    const files = { 'Assets/Art/hero.fbx': '', 'Assets/Art/LICENSE.txt': 'Not for commercial use', 'Assets/Sound/step.wav': '' };
+    const v = verdict([], files, 'production');
+    assert.deepEqual([v.fail, v.note], [[], '0 listed, each allowed; 2 models, pictures or sounds not checked']);
+    assert.match(v.advise.join('\n'), /^Assets\/Art\/LICENSE\.txt says "Not for commercial", and beside it stands Assets\/Art\/hero\.fbx/);
+    assert.equal(verdict(undefined, { 'icon.png': '' }).note, 'no outside host or data file; 1 model, picture or sound not checked');
+    const bought = { name: 'Pack', files: ['Assets/**'], licence: 'Store EULA', terms: 'https://x.org', commercial: 'yes' };
+    assert.deepEqual([verdict([bought], files).advise.length, verdict([bought], files).note], [0, '1 listed, each allowed']);
+    assert.match(verdict([{ ...bought, commercial: 'no' }], files).advise.join('\n'), /"Pack" may not be used in a product for others, and .*hero\.fbx, .*step\.wav came from it/);
+  });
   it('reads "non-commercial" denied right before it as allowed, and plain refusals as not allowed', () => {
     assert.equal(notCommercial('every source CC BY; none non-commercial'), null);
     assert.equal(notCommercial('no non-commercial source'), null);

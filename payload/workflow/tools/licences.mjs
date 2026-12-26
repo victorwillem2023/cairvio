@@ -39,6 +39,8 @@ if (!list) console.log(`No list yet ("licences" in ${FILE}).`);
 else for (const e of list) console.log(`- ${e.name ?? '(no name)'}: ${e.data === false ? `takes no data${e.why ? ` (${e.why})` : ''}` : `${e.commercial === 'yes' ? 'allowed' : e.commercial === 'no' ? 'NOT allowed' : 'not checked yet'}${e.licence ? `, ${e.licence}` : ''}${e.credit ? `, credit "${e.credit}"` : ''}`}`);
 const v = licenceVerdict({ licences: config.licences, ...inputs, matches: matchesAny, phase: 'production' });
 const lines = [...v.fail, ...v.advise];
+const unchecked = /[^;]*not checked$/.exec(v.note)?.[0].trim();
 console.log(lines.length ? lines.map((l) => `  ! ${l}`).join('\n')
   : list ? 'Every outside host and data file is listed, and each one is allowed.' : 'The code calls no outside host and the project holds no data file: nothing to list yet.');
+if (unchecked) console.log(`${unchecked}: are they all your own? For those of someone else, add an entry with their "files" to "licences" in ${FILE}.`);
 process.exit(v.fail.length && audienceOf(config) !== 'me' ? 1 : 0);

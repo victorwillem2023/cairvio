@@ -79,6 +79,15 @@ test('what is on in a project is asked once, closed when it is switched off, and
   await p.close();
 });
 
+test('tools that are an agent’s hands, such as a mouse, are never offered as orders, and never started for it', async () => {
+  let starts = 0;
+  const p = new Programs(async () => ({ servers: [{ ...stdio('screen'), for: 'agent' as const }, stdio('paint')], about: () => '' }), async () => { starts++; return linked(paint().server); });
+  expect((await p.list('/game')).map((s) => s.owner)).toEqual(['paint']);
+  expect(starts).toBe(1);
+  await expect(p.run('/game', 'screen', 'Click', {})).rejects.toThrow('That isn’t there any more.');
+  await p.close();
+});
+
 test('closing a project closes its lines', async () => {
   let closed = 0;
   const p = new Programs(async () => ({ servers: [stdio('paint')], about: () => '' }), async () => { const link = await linked(paint().server); return { ...link, close: async () => { closed++; await link.close(); } }; });

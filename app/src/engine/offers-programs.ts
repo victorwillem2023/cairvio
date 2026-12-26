@@ -10,7 +10,7 @@ import { toolOffers, type Answer, type ProgramSaid, type Tool } from '../shared/
 // tools can be used out loud too. Only what is on in the project is started, by the same command an agent gets.
 
 /** One tool server of a plugin, as `cairvio plugin tools` gives it. */
-export type Server = { plugin: string; tool: string } & ({ type: 'stdio'; command: string; args: string[]; env?: Record<string, string> } | { type: 'streamable-http' | 'sse'; url: string; headers?: Record<string, string> });
+export type Server = { plugin: string; tool: string; /** Its tools are an agent's hands, such as a mouse: never one order said out loud. */ for?: 'agent' } & ({ type: 'stdio'; command: string; args: string[]; env?: Record<string, string> } | { type: 'streamable-http' | 'sse'; url: string; headers?: Record<string, string> });
 /** An open line to one of them. */
 export interface Link { tools: Tool[]; call: (name: string, fields: Record<string, unknown>) => Promise<Answer>; close: () => Promise<void> }
 
@@ -50,7 +50,8 @@ export class Programs {
     return now.then((all) => all.map((o) => o.said));
   }
   private async again(project: string, had: Open[]): Promise<Open[]> {
-    const { servers, about } = await this.find(project), keyOf = (s: Server) => JSON.stringify(s);
+    // a click at a spot means nothing as an order: such tools go to an agent that looks first, and are never started here
+    const found = await this.find(project), { about } = found, servers = found.servers.filter((s) => s.for !== 'agent'), keyOf = (s: Server) => JSON.stringify(s);
     await Promise.all(had.filter((o) => !servers.some((s) => keyOf(s) === o.key)).map((o) => o.link?.close().catch(() => undefined)));
     return Promise.all(servers.map(async (s): Promise<Open> => {
       const key = keyOf(s), kept = had.find((o) => o.key === key && o.link), owner = ownerOf(s, servers), title = s.plugin.replace(/^./, (c) => c.toUpperCase()), said = { owner, title, about: about(s.plugin) };

@@ -30,7 +30,7 @@ const KEPT_OUT = /\.(hgt|dem|bil|dt[012]|rd5|osm\.pbf|o5m|mbtiles|pmtiles)(?=(?:
 export const ANSWERS = ['yes', 'no', 'unchecked'];
 /** A note beside an asset that says whose it is, by its name; one named after the asset itself (hero.txt beside hero.fbx) counts too. */
 const NOTE = /(?:^|\/)[^/]*(?:licen[cs]e|terms|sources?|credits?|copyright|eula|author|origin)[^/]*\.(?:txt|md|rtf|html?|url|json)$|\.licen[cs]e$/i;
-const NOTICE = /(?:^|\/)(?:licen[cs]e|notice|copying|attribution|readme)(?:[^/.]*|[^/]*\.(?:txt|md|markdown|rst|rtf|html?|url|json|licen[cs]e))$/i;
+const NOTICE = /(?:^|\/)(?:licen[cs]e|notice|copying|attribution|readme)[^/]*$/i;
 // the kit's own folders (its tools call GitHub) and the tests with their fixtures: none of it ships with the app
 const KIT = /^(?:workflow|\.github|\.claude)\//;
 const TESTS = /(?:^|\/)(?:tests?|__tests__|fixtures|testdata|spec)\/|\.(?:test|spec)\.|_test\./;

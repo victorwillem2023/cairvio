@@ -17,10 +17,11 @@ export interface Scene {
   own?: true;
 }
 /** `mood`: how exciting it is, 1 to 5. `card`: its number on the board. `pic`: a drawing of it. */
-export interface Placed extends Scene { x: number; y: number; mood: number; card?: number; pic?: string }
+/** `file`: the chapter it is in, a file beside story.ink. Without one it is in story.ink itself. */
+export interface Placed extends Scene { file?: string; x: number; y: number; mood: number; card?: number; pic?: string }
 export interface Person { key: string; name: string; who: string; talk: string; like: string; /** The art studio keeps something in its file too. */ looks?: true }
 export interface Book { people: Person[]; rules: string[]; /** The answers to QUESTIONS. */ told: string[] }
-export interface Tale extends Book { scenes: Placed[]; /** What it was read from. A change counts only on top of the same. */ mark: string; /** Names that something in the file has, so a new scene can't. */ taken: string[]; /** What is wrong with the files, in words for the person. */ odd?: string[]; /** Nobody began it yet. */ fresh?: true }
+export interface Tale extends Book { scenes: Placed[]; /** The other files of the story, in the order in which story.ink names them. */ chapters?: string[]; /** What it was read from. A change counts only on top of the same. */ mark: string; /** Names that something in the file has, so a new scene can't. */ taken: string[]; /** What is wrong with the files, in words for the person. */ odd?: string[]; /** Nobody began it yet. */ fresh?: true }
 export const MOVED = 'The story changed somewhere else meanwhile. Here is how it is now. Undo puts yours back.';
 export interface Direction { title: string; text: string; say: Line[]; feel: string }
 export interface Loose { kind: 'lost' | 'stop' | 'open' | 'round' | 'knows' | 'stranger' | 'tags' | 'read'; at: string; title: string; text: string; who?: string }
@@ -40,6 +41,19 @@ export interface TaleApi {
   card(project: string, key: string): Promise<number>;
   /** The person leaves the page: what changed is committed. */
   leave(project: string): Promise<void>;
+  /** How far the translations and the voices are. With `make` the lists for them are made or brought up to date first. */
+  lines(project: string, make?: 'give' | 'voices', lang?: string): Promise<LinesNow>;
+  /** Opens the folder with the lists. */
+  linesFolder(project: string): Promise<void>;
+}
+/** What the plugin's lines.mjs says about the lines of the story. */
+export interface LinesNow {
+  /** How many texts there are, and how many never got a fixed name yet. */ lines: number; unnamed: number;
+  /** Lines put together from pieces, which nobody can translate or speak as a whole. */ loose: { file: string; row: number; text: string }[];
+  languages: { lang: string; done: number; todo: number; again: number; /** The names of lines where a value such as {coins} got lost. */ wrong: string[]; /** Its file is older than the story. */ behind: boolean }[];
+  voices: { who: string; name: string; lines: number; there: number; missing: number; again: number }[];
+  /** Where the recordings go, and those there that belong to no line. */ folder: string; strange: string[]; /** Lists for voices were made. */ started: boolean;
+  /** The table that the game reads, and whether it is behind. */ table?: string; old?: boolean;
 }
 
 export const QUESTIONS: [ask: string, ideas: string[]][] = [
@@ -119,6 +133,33 @@ function sceneOf(raw: string, key: string, simple: boolean, people: string[]): S
   return { ...s, ...(more.length ? { tags: more } : {}), ...(own ? { own: true as const } : {}) };
 }
 
+/** The fixed name of a line, for its translations and recordings (the plugin's lines.mjs gives it). The person never sees it, and it stays with its line. */
+const NAMED = /[ \t]*#[ \t]*id:[ \t]*([\p{L}\p{N}_-]+)(?=[ \t]*(?:$|[\]#]|->|\/\/))/iu;
+export const unnamed = (ink: string) => ink.split('\n').map((l) => l.replace(NAMED, '')).join('\n');
+/** Puts the names of `was` back on the lines of a scene that was written again: first where the words are the same, then where they changed in the same place. */
+export function rename(now: string, was: string): string {
+  const old = was.split('\n').flatMap((l) => { const id = NAMED.exec(l)?.[1]; return id ? [{ id, line: l.replace(NAMED, '').trim() }] : []; });
+  if (!old.length) return now;
+  const kind = (l: string) => (/^\+/.test(l) ? '+' : /^([a-z][a-z0-9_]*): /.exec(l)?.[1] ?? ''), lines = now.split('\n'), to = new Map<number, number>();
+  const can = (l: string) => l.trim() && !/^(?:=|#|->|\+ \[\]|INCLUDE\b)/.test(l);
+  // the same words, in the order they had
+  lines.forEach((l, i) => { const n = can(l) ? old.findIndex((o, k) => o.line === l.trim() && ![...to.values()].includes(k)) : -1; if (n >= 0) to.set(i, n); });
+  const used = new Set(to.values());
+  // a line that changed stands between the same two lines as before, and is said by the same one
+  lines.forEach((l, i) => {
+    if (!can(l) || to.has(i)) return;
+    const low = Math.max(-1, ...[...to].filter(([k]) => k < i).map(([, n]) => n)), high = Math.min(old.length, ...[...to].filter(([k]) => k > i).map(([, n]) => n));
+    const n = old.findIndex((o, k) => k > low && k < high && !used.has(k) && kind(o.line) === kind(l) && alike(o.line, l));
+    if (n >= 0) { to.set(i, n); used.add(n); }
+  });
+  return lines.map((l, i) => { const n = to.get(i); return n === undefined ? l : /^\+ \[/.test(l) ? l.replace(/^(\+ \[(?:[^\]\\]|\\.)*)\]/, `$1 #id:${old[n]!.id}]`) : `${l} #id:${old[n]!.id}`; }).join('\n');
+}
+/** Whether two lines have enough words in common to be one line that was changed. */
+function alike(a: string, b: string): boolean {
+  const of = (t: string) => new Set(t.replace(/#.*$/, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []), [x, y] = [of(a), of(b)], same = [...x].filter((w) => y.has(w)).length;
+  return same * 2 >= Math.max(x.size, y.size);
+}
+
 interface Piece { raw: string; /** The name of a scene that is in the file already. */ twice?: string; key?: string; scene?: Scene }
 /** Where the story begins, when that is said in one plain line. */
 const BEGINS = /^([ \t]*->[ \t]*)([\p{L}\p{N}_]+)(?:\.[\p{L}\p{N}_]+)?([ \t]*(?:\/\/.*)?)$/mu;
@@ -132,7 +173,7 @@ function piecesOf(ink: string, people: string[]): { head: string | null; pieces:
     // a second one with the same name stays in the file as it stands: a card for it would be the first one's
     if (fn || !key || seen.has(key)) return { raw, ...(fn || !key ? {} : { twice: key }) };
     seen.add(key);
-    return { raw, key, scene: sceneOf(raw, key, /^=*\s*$/.test(rest), people) };
+    return { raw, key, scene: sceneOf(unnamed(raw), key, /^=*\s*$/.test(rest), people) };
   });
   return { head, pieces, first: BEGINS.exec(head ?? '')?.[2] ?? '' };
 }
@@ -142,6 +183,20 @@ const ordered = (pieces: Piece[], first: string): Scene[] => {
 };
 /** The scenes of a file, the one it begins with first. */
 export function scenesIn(ink: string, people: string[] = []): Scene[] { const { pieces, first } = piecesOf(ink, people); return ordered(pieces, first); }
+/** One scene as it stands in the file, or nothing. */
+export const rawIn = (ink: string, key: string): string => piecesOf(ink, []).pieces.find((p) => p.key === key)?.raw ?? '';
+/** The scene that a file says the story begins with. Empty when it doesn't say. */
+export const beginOf = (ink: string): string => piecesOf(ink, []).first;
+/** The files that a file takes in, as Ink reads them: seen from the folder of story.ink. One outside that folder is left alone. */
+export const includesOf = (ink: string): string[] => [...ink.matchAll(/^[ \t]*INCLUDE[ \t]+(.+?)[ \t]*$/gm)].map((m) => m[1]!.replaceAll('\\', '/')).filter(isChapter);
+export const isChapter = (file: string): boolean => /^[^/\\:]/.test(file) && !/(?:^|\/)\.{1,2}(?:\/|$)|[\x00-\x1f:\\]/.test(file) && file !== 'story.ink';
+/** story.ink with one more file in it. */
+export const withInclude = (ink: string, file: string): string => {
+  const last = [...ink.matchAll(/^[ \t]*INCLUDE[ \t]+.+$/gm)].at(-1), at = last ? last.index + last[0].length : 0;
+  return last ? `${ink.slice(0, at)}\nINCLUDE ${file}${ink.slice(at)}` : `INCLUDE ${file}\n${ink ? `${/^\s*INCLUDE|^\n/.test(ink) ? '' : '\n'}${ink}` : ''}`;
+};
+/** What a chapter is called in the window: "chapters/the_storm.ink" is "The storm". */
+export const chapterName = (file: string | undefined): string => (file ? file.replace(/^.*\//, '').replace(/\.\w+$/, '').replace(/[_-]+/g, ' ').trim().replace(/^./, (c) => c.toUpperCase()) || file : 'Main story');
 /** The names that more than one scene in the file has. */
 export const twiceIn = (ink: string): string[] => [...new Set(piecesOf(ink, []).pieces.flatMap((p) => p.twice ?? []))];
 /** Every name that something in this file has already: a new scene can't have it too. */
@@ -151,23 +206,23 @@ export const namesIn = (ink: string): string[] => [...new Set(ink.split('\n').fl
 }))];
 const bare = ({ key, title, place, hear, sound, under, text, say, go, end, tags }: Scene) => JSON.stringify([key, title, place, hear, sound, under, text, say.map((l) => [l.who, l.line, l.as ?? '']), go.map((g) => [g.label, g.to]), end, tags ?? []]);
 /** The file with these scenes in it. What didn't change keeps every letter, and so does everything that isn't a scene. `people`: the ones the scenes were read with. */
-export function withScenes(ink: string, scenes: Scene[], people: string[] = []): string {
-  const { head, pieces, first } = piecesOf(ink, people), left = new Map(scenes.map((s) => [s.key, s])), was = ordered(pieces, first)[0]?.key;
+export function withScenes(ink: string, scenes: Scene[], people: string[] = [], /** Where the whole story begins, when it has more files than this one. */ start?: { was?: string; now?: string }, /** How a scene stood in another file that it comes from. */ from: (key: string) => string = () => ''): string {
+  const { head, pieces, first } = piecesOf(ink, people), left = new Map(scenes.map((s) => [s.key, s])), was = start ? start.was : ordered(pieces, first)[0]?.key;
   const kept = pieces.flatMap((p) => {
     if (!p.scene) return [p.raw];
     const now = left.get(p.key!);
     left.delete(p.key!);
     if (!now) return p.scene.own ? [p.raw] : []; // what was written by hand goes only by hand
-    return [p.scene.own || bare(p.scene) === bare(now) ? p.raw : `${inkOf(now)}${/\s*$/.exec(p.raw)![0].replace(/[^\n]/g, '')}`];
+    return [p.scene.own || bare(p.scene) === bare(now) ? p.raw : `${rename(inkOf(now), p.raw)}${/\s*$/.exec(p.raw)![0].replace(/[^\n]/g, '')}`];
   });
-  const begin = scenes[0]?.key;
+  const begin = start ? start.now : scenes[0]?.key;
   let top = head;
   // only when the person begins somewhere else now, and never when the story begins with something that isn't a card here
   if (begin !== was) {
     if (first && first === was) top = begin ? head!.replace(BEGINS, `$1${begin}$3`) : head!.replace(BEGINS, '');
     else if (begin && !/->/.test(head ?? '')) top = `${(head ?? '').trimEnd()}${head?.trim() ? '\n\n' : ''}-> ${begin}\n`;
   }
-  const file = [...(top === null ? [] : [top]), ...kept].join('\n'), more = [...left.values()].map((s) => `${inkOf(s)}\n`).join('\n');
+  const file = [...(top === null ? [] : [top]), ...kept].join('\n'), more = [...left.values()].map((s) => `${rename(inkOf(s), from(s.key))}\n`).join('\n');
   return more ? `${file.trim() ? `${file.trimEnd()}\n\n` : ''}${more}` : file;
 }
 

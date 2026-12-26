@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import test from 'node:test';
 import { engineIn } from '../src/engines.mjs';
 
@@ -27,7 +27,9 @@ function place(t, files, under = '') {
   const put = all => { for (const [f, text] of Object.entries(all)) { mkdirSync(dirname(join(root, f)), { recursive: true }); writeFileSync(join(root, f), text); } };
   put(Object.fromEntries(Object.entries(files).map(([f, text]) => [under + f, text])));
   // without this one, a test that starts tests passes them all without running any
-  const { NODE_TEST_CONTEXT: _, ...own } = process.env, env = { ...own, CAIRVIO_HOME: join(dir, 'home') };
+  const { NODE_TEST_CONTEXT: _, ...own } = process.env, env = { ...own, CAIRVIO_HOME: join(dir, 'home'), LOCALAPPDATA: join(dir, 'local') };
+  // these tests are about a computer without Unity, also on one that has it
+  for (const k of Object.keys(env)) if (/^path$/i.test(k)) env[k] = env[k].split(delimiter).filter((f) => !/unity/i.test(f)).join(delimiter);
   const git = (...a) => execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=test@example.com', ...a], { cwd: root, env, windowsHide: true });
   git('init', '-q', '-b', 'main');
   const run = (...a) => spawnSync(process.execPath, [bin, ...a], { cwd: root, env, encoding: 'utf8', windowsHide: true });
@@ -37,20 +39,30 @@ function place(t, files, under = '') {
 }
 
 test('a Unity game is set up as one, and its checks pass at a commit', t => {
-  const { put, git, run, settings } = place(t, { ...UNITY, 'Assets/Scripts/Big.cs': LONG, 'Assets/Scripts/Big.cs.meta': meta('a9') }, "Vic's $& roller/");
+  const { root, put, git, run, settings } = place(t, { ...UNITY, 'Assets/Scripts/Big.cs': LONG, 'Assets/Scripts/Big.cs.meta': meta('a9') }, "Vic's $& roller/");
   const init = run('init');
   assert.equal(init.status, 0, init.stderr);
   assert.match(init.stdout, /only Unity can say whether the code compiles/);
   const { language, commands, roots } = settings();
   assert.deepEqual([language, commands.typecheck, roots[0]], ['unity', undefined, "Vic's $& roller/Assets"]);
+  // Big.cs is from before: it may stay, and new code like it may not
+  assert.match(run('gate').stdout, /FAIL size[\s\S]*Big\.cs/);
+  const kept = run('gate', '--update-baseline', '--allow-growth', 'it was there');
+  assert.equal(kept.status, 0, kept.stdout + kept.stderr);
   git('add', '-A'); git('commit', '-qm', 'init');
   git('checkout', '-qb', 'work'); put({ "Vic's $& roller/Assets/Scripts/Ball.cs": 'public class Ball {\n  int size;\n}\n' });
   const gate = run('gate');
   assert.equal(gate.status, 0, gate.stdout + gate.stderr);
-  assert.match(gate.stdout, /typecheck \(only in Unity\)/);
-  // the long and doubled code of Big.cs is read by none of these, so none of them says it is fine
-  for (const name of ['layers', 'size', 'functions', 'nesting', 'circles', 'naming', 'reuse', 'copies']) assert.match(gate.stdout, new RegExp(`^off  ${name} \\(not checked\\) - .*Unity game`, 'm'));
+  assert.match(gate.stdout, /typecheck \(not checked\) - Unity's command line isn't on this computer/);
+  for (const name of ['size', 'functions', 'nesting', 'naming', 'copies']) assert.match(gate.stdout, new RegExp(`^ok   ${name} `, 'm'));
+  // which part uses which is read by none of these, so none of them says it is fine
+  for (const name of ['layers', 'circles', 'reuse']) assert.match(gate.stdout, new RegExp(`^off  ${name} \\(not checked\\) - .*Unity game`, 'm'));
   assert.match(gate.stdout, /^ok   tests /m);
+  put({ "Vic's $& roller/Assets/Scripts/ball_spin.cs": 'public interface Hittable {\n  void take_hit();\n}\npublic class ball_spin : Hittable\n{\n  public void take_hit()\n  {\n  }\n}\n' });
+  const names = run('gate');
+  assert.notEqual(names.status, 0);
+  for (const said of [/file name "ball_spin" is not PascalCase/, /class "ball_spin" is not PascalCase/, /interface "Hittable" does not start with I/, /method "take_hit" is not PascalCase/]) assert.match(names.stdout, said);
+  rmSync(join(root, "Vic's $& roller/Assets/Scripts/ball_spin.cs"));
   // a change that only removes a file is one the checks are for
   git('commit', '-qam', 'work'); git('checkout', '-q', 'main'); git('checkout', '-qb', 'away');
   git('rm', '-q', "Vic's $& roller/Assets/Scripts/Ball.cs");

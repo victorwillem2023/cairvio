@@ -1,4 +1,4 @@
-// How finished work gets on main: straight, or through a pull request on GitHub (cairvio code --work).
+// How finished work gets on main: straight, or through a pull request on GitHub or a merge request on GitLab (cairvio code --work).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -63,6 +63,6 @@ export function setWork({ file, text, doc, root, runtimeRoot, commit }, { by, ap
     writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`);
     if (commit) commit(by === 'pr' ? 'Work through pull requests' : 'Work straight on main', text);
   }
-  if (guardAgain(root, runtimeRoot) && by === 'main') console.log('If GitHub has a rule that asks for pull requests on main, take it off there too (the project’s Settings, Rules).');
+  if (guardAgain(root, runtimeRoot) && by === 'main') console.log('If GitHub or GitLab has a rule that asks for pull requests on main, take it off there too (the project’s Settings).');
   console.log(by === 'pr' ? `Finished work goes through a pull request from now on${approval ? ', and waits until someone else approves it' : ''}.` : 'Finished work goes straight to main from now on. A pull request that is open can still be merged.');
 }

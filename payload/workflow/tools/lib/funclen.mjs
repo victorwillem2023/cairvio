@@ -1,7 +1,7 @@
 // Function length with a ratchet: a new function of `max` lines or more fails; a long one already in the baseline may stay
 // but must not grow (the verdict and the baseline update are size.mjs's, the shape is the same: name -> lines).
 // Functions are found from the source text by counting braces (no compiler), so this reads TypeScript, JavaScript, Rust, Go,
-// Java, C# and the like; a Python `def` is measured by its indentation. Another language without braces finds nothing and passes.
+// Java, C# and the like; a Python `def` and a Godot `func` are measured by their indentation. Another language without braces finds nothing and passes.
 const STARTS = [
   /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([\w$]+)/, // function name(
   /^\s*(?:export\s+)?(?:const|let|var)\s+([\w$]+)\s*(?::[^=]+)?=\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*(?::[^=]+?)?=>|[\w$]+\s*=>)/, // const name = (...) =>
@@ -9,21 +9,29 @@ const STARTS = [
   /^\s*func\s+(?:\([^)]*\)\s*)?(\w+)/, // Go: func name(
   /^\s+(?:(?:public|private|protected|static|async|override|readonly|abstract|final)\s+)*([\w$]+)\s*(?:<[^>]*>)?\([^;{}]*\)\s*(?::\s*[^{;]+|->\s*[^{;]+)?\{\s*$/, // a method
 ];
-const NOT = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'function', 'else', 'do', 'try', 'match', 'loop', 'constructor']);
+// C#: attributes, words like public, a type (which can hold <>, [] and a tuple's brackets), the name, then (. A constructor has no type,
+// so it needs at least one of the words. The body may start lines further down, and `=> x;` has none
+const CS_WORDS = '(?:public|private|protected|internal|static|async|override|virtual|sealed|abstract|new|extern|unsafe|partial|readonly|ref)\\s+';
+const CS_TYPE = '(?!(?:return|await|throw|new|else|using|yield|var|case|goto|in|out|is|as|when|where|delegate|class|struct|interface|record|enum|namespace)\\b)(?:\\([^()=]*,[^()=]*\\)|\\w[\\w.:]*(?:<[^=;{}]*>)?)[?*]?(?:\\[[,\\s]*\\]\\??)*\\s+';
+const CSHARP = new RegExp(`^\\s*(?:\\[[^\\]]*\\]\\s*)*(?:(?:${CS_WORDS})*${CS_TYPE}(?:[\\w.]+(?:<[^()=;]*>)?\\.)?|(?:${CS_WORDS})+)(\\w+)\\s*(?:<[^()=;]*>)?\\s*\\((?!.*\\)\\s*;\\s*$)`);
+const startsIn = (file) => (file.endsWith('.cs') ? [CSHARP] : STARTS);
+const NOT = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'function', 'else', 'do', 'try', 'match', 'loop', 'constructor', 'foreach', 'lock', 'using', 'fixed', 'base', 'this', 'nameof', 'typeof', 'sizeof']);
 // what is inside quotes or after // does not count as a brace
 const bare = (line) => line.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '').replace(/\/\/.*$/, '');
+/** Blank out block comments while keeping line numbers intact, ignoring comment markers inside strings or // comments. */
+const noBlockComments = (text) => text.replace(/(@"(?:""|[^"])*"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|\/\/[^\n]*)|\/\*[\s\S]*?\*\//g, (m, keep) => keep ?? m.replace(/[^\n]/g, ' '));
 
 /** The line a function that starts on line `i` ends on, or -1 when it has no body in braces (a declaration, a one-line arrow). */
-function endOf(lines, i) {
+function endOf(lines, i, inParens = false) {
   let depth = 0, parens = 0, opened = false;
   for (let j = i; j < lines.length && j < i + 2000; j++) {
     for (const ch of bare(lines[j])) {
-      if (ch === '{') { depth++; opened = true; }
-      else if (ch === '}') depth--;
+      if (ch === '{') { if (opened || inParens || parens <= 0) { depth++; opened = true; } }
+      else if (ch === '}') { if (opened) depth--; }
       else if (ch === '(') parens++;
       else if (ch === ')') parens--;
       // a statement ends before any body opened: a declaration or a one-line arrow
-      else if (ch === ';' && !opened && parens <= 0) return -1;
+      else if (ch === ';' && !opened && (inParens || parens <= 0)) return -1;
     }
     if (opened && depth <= 0) return j;
     if (!opened && j >= i + 8) return -1;
@@ -35,14 +43,15 @@ function endOf(lines, i) {
 export function functionsIn(file, text) {
   const lines = text.split('\n');
   const out = [];
-  if (file.endsWith('.py')) {
+  const indented = file.endsWith('.py') ? /^(\s*)(?:async\s+)?def\s+(\w+)/ : file.endsWith('.gd') ? /^(\s*)(?:@\w+(?:\([^)]*\))?\s+)*(?:static\s+)?func\s+(\w+)/ : null;
+  if (indented) {
     for (let i = 0; i < lines.length; i++) {
-      const m = /^(\s*)(?:async\s+)?def\s+(\w+)/.exec(lines[i]);
+      const m = indented.exec(lines[i]);
       if (!m) continue;
       // the body runs until the next line that is not blank and not indented further than the def
       let end = i;
       for (let j = i + 1; j < lines.length; j++) {
-        if (!lines[j].trim()) continue;
+        if (!lines[j].trim() || (file.endsWith('.gd') && /^\s*#/.test(lines[j]))) continue;
         if (/^\s*/.exec(lines[j])[0].length <= m[1].length && !/^\s*[)\]]/.test(lines[j])) break;
         end = j;
       }
@@ -50,10 +59,11 @@ export function functionsIn(file, text) {
     }
     return out;
   }
-  for (let i = 0; i < lines.length; i++) {
-    const name = STARTS.map((re) => re.exec(lines[i])?.[1]).find(Boolean);
+  const cs = file.endsWith('.cs'), starts = startsIn(file), clean = cs ? noBlockComments(text).split('\n') : lines;
+  for (let i = 0; i < clean.length; i++) {
+    const name = starts.map((re) => re.exec(clean[i])?.[1]).find(Boolean);
     if (!name || NOT.has(name)) continue;
-    const end = endOf(lines, i);
+    const end = endOf(clean, i, !cs);
     if (end >= 0) out.push({ name, from: i, to: end });
   }
   return out;
@@ -89,7 +99,7 @@ export function copiedFunctions(files, minLines = 4) {
   return [...byBody.values()].filter((g) => g.length > 1);
 }
 
-const CONTROL = /^\s*(?:\}\s*)?(?:else\s+)?(?:if|for|while|switch|match|loop|try|with)\b/;
+export const CONTROL = /^\s*(?:\}\s*)?(?:else\s+)?(?:if|for|foreach|while|switch|match|loop|try|with)\b/;
 /** The width of one step of indentation in a file: the smallest indent a code line has (1 for tabs). */
 function indentStep(lines) {
   let step = 0;
@@ -136,7 +146,7 @@ export function copiedTests(files, minLines = 6) {
     for (let i = 0; i < lines.length; i++) {
       const m = /^\s*(?:it|test)(?:\.\w+)?\(\s*(["'`])(.*?)\1/.exec(lines[i]);
       if (!m) continue;
-      const end = endOf(lines, i);
+      const end = endOf(lines, i, true);
       if (end < 0 || end - i + 1 < minLines) continue;
       const body = lines.slice(i + 1, end).join('\n').replace(/(["'`])(?:\\.|(?!\1).)*\1/g, 'S').replace(/\b\d[\d_.]*\b/g, 'N').replace(/\s+/g, ' ').trim();
       if (!byBody.has(body)) byBody.set(body, []);

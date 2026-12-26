@@ -5,8 +5,14 @@ import net from 'node:net';
 const mainPort = Number(process.env.TEST_MAIN_PORT ?? 8787);
 const firstPort = Number(process.env.TEST_FIRST_PORT ?? 8788);
 const isDevPort = (port) => port === mainPort || (port >= firstPort && port <= firstPort + 211);
-const isLoopback = (host) => /^(localhost|127\.\d+\.\d+\.\d+|::1|\[::1\]|0\.0\.0\.0|::ffff:127\.\d+\.\d+\.\d+)$/i.test(String(host ?? 'localhost'));
-const allowed = new Set(String(process.env.TEST_NETWORK_ALLOW ?? process.env.WORKFLOW_TEST_NETWORK ?? '').split(',').map((s) => s.trim()).filter(Boolean));
+const isLoopback = (host) =>
+  /^(localhost|127\.\d+\.\d+\.\d+|::1|\[::1\]|0\.0\.0\.0|::ffff:127\.\d+\.\d+\.\d+)$/i.test(String(host ?? 'localhost'));
+const allowed = new Set(
+  String(process.env.TEST_NETWORK_ALLOW ?? process.env.WORKFLOW_TEST_NETWORK ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
+);
 const own = new Set();
 
 function refusal(host, port) {
@@ -31,7 +37,10 @@ if (!globalThis.__projectTestNetGuard) {
   globalThis.__projectTestNetGuard = true;
   const listen = net.Server.prototype.listen;
   net.Server.prototype.listen = function (...args) {
-    this.once('listening', () => { const at = this.address(); if (at && typeof at === 'object') own.add(at.port); });
+    this.once('listening', () => {
+      const at = this.address();
+      if (at && typeof at === 'object') own.add(at.port);
+    });
     return listen.apply(this, args);
   };
   const connect = net.Socket.prototype.connect;

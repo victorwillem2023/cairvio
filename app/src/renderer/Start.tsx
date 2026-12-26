@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CodePlace as Where, Drawing, Feel, Goal, Project, Start as Started, Taste, Version } from '../shared/types';
 import { HOW_TO_SIGN_IN, needsYou } from '../shared/account';
-import { chosen, firstOf, folderFor, nextQuestion, piecesOf, QUESTIONS, said as saidTo, UNSURE, type Place } from '../shared/starting';
+import { chosen, firstOf, firstsSaid, folderFor, nextQuestion, piecesOf, QUESTIONS, said as saidTo, UNSURE, type Place } from '../shared/starting';
 import { isWeighing, nextBig } from '../shared/choices';
 import { answersChanged, briefChanged, storyOf, wordsOf } from '../shared/story';
 import { BriefLines } from './Brief';
@@ -11,6 +11,7 @@ import { Composer } from './Composer';
 import { FromBoard } from './NewProject';
 import { Icon, type IconName } from './Icon';
 import { PlacePick, useServices } from './Places';
+import { Line } from './settings/rows';
 import { Along, Say } from './Say';
 import { AgainList, AskAgain, LookBack } from './Again';
 import { Players } from './Players';
@@ -236,13 +237,18 @@ function NoLook({ drawing, why }: { drawing: boolean; why: string | undefined })
 
 function Ask({ s, q, onAnswer }: { s: Started; q: (typeof QUESTIONS)[number]; onAnswer: (a: string) => unknown }) {
   const first = q.id === 'first';
+  const [picked, setPicked] = useState<string[]>([]);
   const choices: [string, string][] = first ? (s.wishes ?? []).map((w) => [w.label, w.label]) : q.choices;
+  // a suggestion that made place for another isn't picked anymore
+  const mine = choices.map(([key]) => key).filter((key) => picked.includes(key));
+  const tick = (key: string) => setPicked((l) => (l.includes(key) ? l.filter((x) => x !== key) : [...l, key]));
   return (
     <div className="ask tall">
       <div className="words"><strong>{q.ask}</strong><span className="soft">{q.why}</span></div>
       {first && !s.wishes && <p className="thinking soft"><span className="spin" />Thinking along with you</p>}
-      <div className="choices four">{choices.map(([key, label]) => <button key={key} className="button" onClick={() => onAnswer(key)}>{label}</button>)}{(!first || choices.length > 0) && <button className="button quiet" onClick={() => onAnswer(UNSURE)}>Not sure</button>}</div>
-      {first && <Composer placeholder={choices.length ? 'Or say it in your own words' : 'Say it in your own words'} onSend={onAnswer} />}
+      <div className="choices four">{choices.map(([key, label]) => <button key={key} className="button" aria-pressed={first ? mine.includes(key) : undefined} onClick={() => (first ? tick(key) : onAnswer(key))}>{label}</button>)}{(!first || choices.length > 0) && <button className="button quiet" onClick={() => onAnswer(UNSURE)}>Not sure</button>}</div>
+      {first && mine.length > 0 && <div className="choices"><button className="button main" onClick={() => onAnswer(firstsSaid(mine))}>{mine.length > 1 ? `Start with these ${mine.length}` : 'Start with this'}</button></div>}
+      {first && <Composer placeholder={mine.length ? 'Add something in your own words' : choices.length ? 'Or say it in your own words' : 'Say it in your own words'} onSend={(t) => onAnswer(firstsSaid([...mine, t]))} />}
     </div>
   );
 }
@@ -251,15 +257,20 @@ function Make({ s, place, setPlace, name, setName, onMake }: { s: Started; place
   const services = useServices();
   const [parent, setParent] = useState('');
   useEffect(() => { void cairvio.starting.where(false).then(setParent); }, []);
-  const folder = folderFor(name);
+  const folder = folderFor(name), same = place.at === START.at && place.cards === START.cards;
+  // an address that isn't filled in yet keeps its questions in view
+  const [places, setPlaces] = useState(!complete(place));
   return (
     <form className="ask tall" onSubmit={(e) => { e.preventDefault(); if (folder && complete(place)) onMake(name, placeFrom(place)); }}>
       <div className="words"><strong>Is this how it fits together?</strong><span className="soft">Yes makes the project with Cairvio in a folder of its own and saves it once in git. Then you get {s.feel?.ideas ? 'your design for' : 'three looks for'} the first screen.</span></div>
-      <PlacePick services={services} picked={place} onPick={setPlace} />
+      <ul className="lines codeplace">
+        <Line name="Folder" about={!folder ? 'It is called after your project.' : <span title={parent}>{[parent.split(/[\\/]/).filter(Boolean).at(-1), folder].filter(Boolean).join(' / ')}</span>}><button type="button" className="button small" onClick={() => void cairvio.starting.where(true).then(setParent)}>Change folder</button></Line>
+        {!places && <Line name="Code and cards" about={same ? 'Both stay on this computer. Nothing is sent, and you need no account.' : `Your code goes to ${services.find((x) => x.value === place.at)?.name ?? 'an address of your own'}, your cards ${place.cards === 'github' ? 'to GitHub' : 'stay on this computer'}.`}><button type="button" className="button small" onClick={() => setPlaces(true)}>Change</button></Line>}
+      </ul>
+      {places && <PlacePick services={services} picked={place} onPick={setPlace} />}
       <div className="naming">
         <label>Name <input value={name} maxLength={40} placeholder="What do you call it?" onChange={(e) => setName(e.target.value)} /></label>
-        <span className="soft name" title={parent}>{name.trim() && !folder ? 'Add a letter from a to z or a number, for the name of its folder' : parent && folder ? `in ${parent.split(/[\\/]/).filter(Boolean).at(-1)}, as ${folder}` : ''}</span>
-        <button type="button" className="link" onClick={() => void cairvio.starting.where(true).then(setParent)}>Other place</button>
+        <span className="soft name">{name.trim() && !folder ? 'Add a letter from a to z or a number, for the name of its folder' : ''}</span>
         <button className="button main" disabled={!folder || !complete(place)}>Yes, make it</button>
       </div>
     </form>

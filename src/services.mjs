@@ -29,5 +29,9 @@ export function readRemote(url) {
   return { host: m[1].toLowerCase(), repo };
 }
 
-/** The id of the service at a host, or null for one Cairvio has no file for. */
-export const serviceAt = host => [...SERVICES].find(([, s]) => s.hosts.some(h => host === h || host === `ssh.${h}` || host === `www.${h}`))?.[0] ?? null;
+/** The id of the service at a host, or null for one Cairvio has no file for. A studio's own GitLab nearly always has that in its name, or in git config cairvio.gitlab. */
+export const serviceAt = (host, ownGitlab = '') => {
+  const h = String(host ?? '').toLowerCase().replace(/:\d+$/, '');
+  if (/(?:^|[.-])gitlab\./.test(h) || (ownGitlab && h === ownGitlab.trim().toLowerCase())) return 'gitlab';
+  return [...SERVICES].find(([, s]) => s.hosts.some(x => h === x || h === `ssh.${x}` || h === `www.${x}`))?.[0] ?? null;
+};

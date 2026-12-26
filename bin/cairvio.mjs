@@ -85,7 +85,13 @@ async function main(rawArgs) {
   if (verb === 'parts') {
     // the shelf belongs to the computer, so a project's pinned version has no say in it
     const context = createContext(start, { allowOutsideGit: true, allowUninitialized: true });
+    if (rest[0] === 'studio' || rest[0] === 'share') return (await import('../src/parts-share.mjs')).runShare(rest, { ...context, agent: (await import('../src/config.mjs')).isAgentEnvironment() });
     return (await import('../src/parts.mjs')).runPartsCli(rest, context);
+  }
+  if (verb === 'studio') {
+    // like the shelf: the rules belong to the studio, so a project's pinned version has no say in them
+    const context = createContext(start, { allowOutsideGit: true, allowUninitialized: true });
+    return (await import('../src/studio-cli.mjs')).runStudioCli(rest, context);
   }
   if (verb === 'turn') {
     // the queue belongs to the computer too, and also works in a folder without git
@@ -122,6 +128,8 @@ async function main(rawArgs) {
   }
   if (verb === 'plugin') {
     const context = createContext(start, { allowOutsideGit: true, allowUninitialized: true });
+    // the window follows the rules of a studio by itself, and never waits for a drive here
+    if (!rest.includes('--json') && ['list', 'free', 'add', 'on', undefined].includes(rest[0])) await (await import('../src/studio-rules.mjs')).followRules(context.home);
     return (await import('../src/plugins.mjs')).runPluginCli(rest, context);
   }
   if (verb === 'skill' && rest[0] === 'show' && /^[a-z0-9.-]+:/.test(rest[1] ?? '')) {
@@ -224,6 +232,7 @@ async function main(rawArgs) {
     return preview.whereIs(context, project);
   }
   if (verb === 'status') return (await import('../src/runtime.mjs')).runTool('status', context, project, rest);
+  if (verb === 'line') return (await import('../src/line.mjs')).runLine({ args: rest, cwd: context.projectRoot, runtimeRoot });
   if (verb === 'doctor' && !rest.length) return (await import('../src/runtime.mjs')).doctor(context, project);
   if (verb === 'levels') return (await import('../src/runtime.mjs')).levels(context, project, rest);
   if (verb === 'phase') return (await import('../src/runtime.mjs')).phase(context, project, rest);

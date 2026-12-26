@@ -207,7 +207,7 @@ test('a story that can’t be read doesn’t keep the sounds from being committe
   put('story/story.ink', Buffer.from('-> a\n\n=== a ===\n# scene: Caf\xe9\n-> END\n', 'latin1'));
   await putSound(dir, 'a', knock, render);
   let leave: (project: string) => unknown = () => undefined;
-  handleTale((name, run) => { if (name === 'tale-leave') leave = run as unknown as typeof leave; }, { writer: {} as never, known: (p) => p, mayChange: (p) => p, put: () => Promise.resolve(1), sounds: (p) => keepSounds(p, render) });
+  handleTale((name, run) => { if (name === 'tale-leave') leave = run as unknown as typeof leave; }, { writer: {} as never, known: (p) => p, mayChange: (p) => p, lines: async () => "{}", show: async () => "", put: () => Promise.resolve(1), sounds: (p) => keepSounds(p, render) });
   await expect(leave(dir)).rejects.toThrow(/UTF-8/);
   expect(git('log', '-1', '--format=%s').trim()).toBe('Sounds: a');
 });

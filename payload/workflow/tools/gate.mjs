@@ -48,7 +48,7 @@ import { codeTest } from './lib/lang.mjs';
 import { copiedTests } from './lib/funclen.mjs';
 import { folderCycles, groupKey, importCycles, untestedDiagnostic, untestedFiles } from './lib/structure.mjs'; import { appSteps } from './lib/apps.mjs';
 import { clashAdvice, clashes, claimOf, stackOf } from './lib/claims.mjs'; import { changedIn, mainOf, neverIn, sessionClaims, specOf } from './lib/sessionclaims.mjs'; import { settleAhead } from './lib/ahead.mjs'; import { gatePassAdvice, gatePassOf, isTreeish, recordGatePass, recordShipPass, recordShipTime, shipPassAdvice, shipPassOf, takePasses, treeOf, unchanged, untrackedInputs } from './lib/shippass.mjs'; import { onlyCheck, onlyFiles } from './lib/only.mjs'; import { longRowLine, longRuleRows, newLongRuleRows, ruleTestProblems } from './lib/rulerows.mjs';
-import { parseScore, qualityVerdict } from './lib/quality.mjs'; import { unreadIn } from './lib/unread.mjs'; import { onlyFailed } from './lib/onlyfailed.mjs'; import { allSaid, sayFailed } from './lib/said.mjs';
+import { parseScore, qualityVerdict } from './lib/quality.mjs'; import { unreadIn } from './lib/unread.mjs'; import { holder, inProject } from './lib/newcode.mjs'; import { onlyFailed } from './lib/onlyfailed.mjs'; import { allSaid, sayFailed } from './lib/said.mjs';
 import { countPatterns, risen } from './lib/ratchet.mjs';
 import { doorRules, seamRatchets, sharedNames } from './lib/seams.mjs';
 import { contractProblems, contractsOf } from './lib/contracts.mjs';
@@ -61,7 +61,7 @@ import { unlisted } from './lib/envcheck.mjs';
 import { nodeOutOfStep, tofuUnpinned, unpinnedTools } from './lib/versions.mjs';
 import { namingProblems } from './lib/naming.mjs';
 import { policySteps, dataAdvice, unacceptedLoosenings } from './lib/policy.mjs';
-import { dueChecks, missingPartners, touchesApp } from './lib/checks.mjs'; import { FILE as RUNS_FILE, readRuns, recordRun, stopLines } from './lib/gatelog.mjs';
+import { unityStep } from './lib/unity.mjs'; import { dueChecks, missingPartners, touchesApp } from './lib/checks.mjs'; import { FILE as RUNS_FILE, readRuns, recordRun, stopLines } from './lib/gatelog.mjs';
 import { secretsIn, envFiles } from './lib/secrets.mjs'; import { changeBase, MAIN } from './lib/branch.mjs';
 import { FILE as LEGACY_LEVELS, levelOf, loosenedLine, PRESETS, readLevels } from './lib/levels.mjs';
 import { appsOf, surfacesOf } from './lib/surfaces.mjs'; import { viewsCheck } from './lib/views.mjs'; import { lines } from './lib/text.mjs'; import { useFolderEnv } from './lib/folderenv.mjs'; import { localLinkDeps, localLinkLock } from './lib/workspace.mjs';
@@ -117,6 +117,7 @@ if (shipTree && !flag('--fresh') && shipPassOf('.') === shipTree && shipPassAdvi
 }
 // a session folder from where it left the local main, main itself from where it left GitHub's copy (lib/branch.mjs changeBase)
 const base = baseArg ?? changeBase(gitOk) ?? (gitOk('rev-parse', '--verify', 'HEAD') ? 'HEAD' : '4b825dc642cb6eb9a060e54bf8d69288fbee4904');
+process.env.CAIRVIO_GATE_BASE = base; // what the tools it starts compare with too (lint.mjs)
 // Check the tracked report before Knip can mistake a deletion for a first run.
 if (standalone) {
   const file = '.cairvio/unused-baseline.json';
@@ -167,7 +168,7 @@ if (!process.env.CI && quickKey && !flag('--fresh')) {
 const said = []; // the advice this run says, kept with its pass so a skipped run says it again
 function listFiles() {
   const all = git('ls-files', '--cached', '--others', '--exclude-standard').split('\n').filter(Boolean);
-  return all.filter((f) => config.roots.some((r) => f.startsWith(r + '/')) && !matchesAny(f, config.skipFiles) && existsSync(f));
+  return all.filter((f) => inProject(f, config.roots, standalone?.engine) && !matchesAny(f, config.skipFiles) && existsSync(f));
 }
 
 function changedFiles() {
@@ -196,7 +197,7 @@ if (allTests) { config.testPicking = false; standalone.testPickingReason = `all 
 const baselineFile = config.baseline;
 const emptyBaseline = { boundaries: [], sizes: {}, docs: [] };
 const recorded = existsSync(baselineFile) ? JSON.parse(readFileSync(baselineFile, 'utf8')) : emptyBaseline;
-const baseline = standalone ? { ...emptyBaseline, ...recorded } : recorded;
+let baseline = standalone ? { ...emptyBaseline, ...recorded } : recorded;
 // the stylesheets and pages a size or ratchet glob names by their ending, read beside the code (lib/size.mjs)
 const textFiles = new Map([...files, ...namedTextFiles(others, [...(config.size?.include ?? []), ...(config.ratchets ?? []).flatMap((r) => r.include ?? [])], matchesAny)
   .filter((f) => statSync(f).size < 1_000_000).map((f) => [f, readFileSync(f, 'utf8')])]);
@@ -241,7 +242,7 @@ const newShape = moduleMap && 'moduleShape' in baseline ? shape.filter((k) => !b
 const contracts = config.seams?.length && config.tests ? contractsOf(graph, config.seams, isTest) : null;
 // names that break the project's conventions (only when `naming` is set): one key per name, a new one fails
 const readText = (f) => (existsSync(f) && ((standalone && f === baselineFile) || statSync(f).size < 2_000_000) ? readFileSync(f, 'utf8') : null);
-const naming = config.naming ? namingProblems(config.naming, git('ls-files', '--cached', '--others', '--exclude-standard').split('\n').filter((f) => f && existsSync(f)), files, matchesAny, readText) : null;
+const naming = config.naming ? namingProblems(config.naming, git('ls-files', '--cached', '--others', '--exclude-standard').split('\n').filter((f) => f && !matchesAny(f, config.skipFiles) && existsSync(f)), files, matchesAny, readText) : null;
 
 // (on disk: a file deleted but not committed yet is gone for the short paths too)
 const repoFiles = git('ls-files', '--cached', '--others', '--exclude-standard').split('\n').filter((f) => f && existsSync(f));
@@ -275,6 +276,7 @@ const freshComments = () => {
 // the generated lines are left out: facts the kit writes, which a project cannot shorten)
 const overBudget = config.budget ? docFiles.map((f) => [f, Object.entries(config.budget).find(([g]) => matchesAny(f, [g]))?.[1], Buffer.byteLength(bare(readFileSync(f, 'utf8').replace(/\r\n/g, '\n')))]).filter(([, max, size]) => max && size > max) : [];
 
+const notHeld = standalone?.engine && !recorded.reads && `not recorded yet: ${cmd('gate --update-baseline')}`; // a game from before Cairvio could read its code
 const listing = flag('--unrecorded'); // the count --update-baseline would write, compared with the baseline: nothing refused, nothing written
 if (flag('--update-baseline') || listing) {
   let reason = listing ? 'listing' : null;
@@ -291,7 +293,7 @@ if (flag('--update-baseline') || listing) {
   // the very first baseline of a project takes what is there (a framework starter's long demo function, say); after that only shrinking is free
   // (not CLAUDE.md's budget: a rules file every agent reads in every chat starts within it, or with a reason the owner gives)
   const owned = reason;
-  if (!reason && !('cycles' in baseline)) reason = 'the first baseline';
+  if (!reason && (notHeld || !('cycles' in baseline))) reason = 'the first baseline';
   // counted as work lines from now on: the switch needs no reason, also for a file under the old line limit that joins the list
   const upd = switchToWork(oversize(sizeFiles, limitOf(config.size), byKind(workLineCount, isCode)), baseline, new Map([...sizeFiles].map(([f, t]) => [f, lineCount(t)])), config.size.maxLines, reasonFor('sizes'));
   if (!upd.ok) {
@@ -312,7 +314,7 @@ if (flag('--update-baseline') || listing) {
     for (const r of newRuleRows) console.log(`  ${longRowLine('docs/ARCHITECTURE.md', r, ruleMax)}`);
     process.exit(1);
   }
-  const next = { boundaries: violations.map((v) => v.key).sort(), sizeMeasure: 'work', sizes: upd.next, ...(baseline.allowed ? { allowed: Object.fromEntries(Object.entries(baseline.allowed).filter(([f]) => f in upd.next)) } : {}), docs: [...new Set([...staleRefs, ...staleComments].map(staleKey))].sort() };
+  const next = { ...(standalone?.engine ? { reads: config.code } : {}), boundaries: violations.map((v) => v.key).sort(), sizeMeasure: 'work', sizes: upd.next, ...(baseline.allowed ? { allowed: Object.fromEntries(Object.entries(baseline.allowed).filter(([f]) => f in upd.next)) } : {}), docs: [...new Set([...staleRefs, ...staleComments].map(staleKey))].sort() };
   if (naming) next.naming = naming.map((n) => n.key).sort();
   if (moduleMap) {
     // the first count after a map is approved takes the code's departures once, and only with a reason (`--allow-growth "proposal <n>"`)
@@ -621,7 +623,7 @@ const steps = [
   }],
   naming && ['naming', () => {
     const fresh = naming.filter((n) => !(baseline.naming ?? []).includes(n.key));
-    if (fresh.length) return { ok: false, out: inMode`${fresh.map((n) => n.line).join('\n')}\nRename it to follow docs/CONVENTIONS.md (the rules are "naming" in workflow/config/rules.json).` };
+    if (fresh.length) return { ok: false, out: inMode`${fresh.map((n) => n.line).join('\n')}\nRename it to fit${existsSync('docs/CONVENTIONS.md') ? ' docs/CONVENTIONS.md' : ''} (the rules are "naming" in workflow/config/rules.json).` };
     return { ok: true, note: `${naming.length} known` };
   }],
   // reuse before new: what the change adds that looks like code already there is a second home for one job (lib/likeness.mjs)
@@ -747,7 +749,7 @@ const steps = [
   }],
   ['typecheck', () => {
     // standalone starts without the command only where there are no types at all (src/runtime.mjs): off and said, never passed
-    if (standalone && !config.commands.typecheck) return { off: standalone.engine ? `(only in ${standalone.engine}) - whether the code compiles is seen in ${standalone.engine} itself` : '(no types) - this project has no types, so there is nothing to check' };
+    if (standalone && !config.commands.typecheck) return standalone.engine === 'Unity' ? unityStep(standalone, wholeSuite ? null : [...changed, ...gone], { heavy, treeOf, fresh: flag('--fresh') }) : { off: standalone.engine ? `(only in ${standalone.engine}) - whether the code compiles is seen in ${standalone.engine} itself` : '(no types) - this project has no types, so there is nothing to check' };
     // a change of only docs and settings (`ignoreChanged`, the files no test is picked for either) cannot break a type: not run
     // again for it (the notes commit, a doc edit). With --all, at /ship in a pilot or in production, and on GitHub it always runs.
     if (!wholeSuite && !process.env.CI && [...forTests, ...gone].every((f) => matchesAny(f, config.ignoreChanged))) return { ok: true, note: changed.length ? `only docs and settings changed${gateSettings ? ` (the gate's own: ${gateSettings.join(', ')})` : ''}: nothing it reads` : gone.length ? 'only docs removed' : 'nothing changed' };
@@ -811,6 +813,9 @@ const slowLines = () => testTimeLines(suiteSeconds, config.testSeconds, suiteCro
  * Runs the steps at the levels the owner set (workflow/levels.json: lib/levels.mjs): `off` is skipped and said, `advise` says what
  * it found and goes on, `fail` stops the gate. A levels file with a problem fails before anything runs. Ends with what is loosened.
  */
+// what this change itself adds stops where the phase only advises, once the project is built on (lib/newcode.mjs)
+const found = { size: sizes, functions: funcs, nesting: depths, naming, copies, circles: { files: cycles, folders: folderLoops.map((l) => l.folders.join(' <-> ')) } };
+const newlyBroken = holder({ found, unrecorded: notHeld, engine: standalone?.engine, level: (name) => levelOf(levels, name), config, base, tree: () => gateStartTree ?? treeOf('.'), advised: (name) => !levels.own.includes(name) && levelOf(levels, name) === 'advise', matches: matchesAny, isCode, isTest, texts: textFiles, limit: SIZE_LIMIT, aliases: projectAliases(config.apps, readIf) });
 function runSteps(steps) {
   if (levels.problems.length) { console.log(`FAIL levels\n${levels.problems.join('\n')}`); process.exit(1); }
   const advised = [], adviseOf = [], ran = {};
@@ -819,13 +824,13 @@ function runSteps(steps) {
     const level = levelOf(levels, name);
     if (level === 'off') { console.log(`off  ${name} (${LEVELS_FILE})`); continue; }
     const t = Date.now();
-    const r = fn();
+    const first = fn(), added = first.ok ? null : newlyBroken(name, fn, baseline, (b) => { baseline = b; }), r = added ?? first;
     const secs = ((Date.now() - t) / 1000).toFixed(1);
     stepSeconds[name] = Number(secs);
     if (!r.skipped && !r.off) ran[name] = Number(secs);
     if (r.ok && !r.off) r.off = unreadIn(name, config, standalone?.engine); // a game's code nobody read is not a pass (lib/unread.mjs)
     if (r.off) { console.log(`off  ${name} ${r.off}`); continue; }
-    if (!r.ok && level === 'advise') {
+    if (!r.ok && !added && level === 'advise') {
       adviseOf.push(name);
       // whose it is: the changed files its output names, or none (then it was there before this change)
       const touched = changed.filter((f) => (r.out ?? '').includes(f));
@@ -871,7 +876,7 @@ const mapLines = existsSync('docs/flow/map.js') && existsSync('workflow/tools/li
 function besideLines() {
   const topic = gitOk('branch', '--show-current') ?? '';
   // (only where the session script is: a project without it has no sessions to settle with)
-  if (process.env.CI || !topic || topic === MAIN || !existsSync('workflow/scripts/session.mjs')) return [];
+  if (process.env.CI || !topic || topic === MAIN || (!standalone && !existsSync('workflow/scripts/session.mjs'))) return [];
   try {
     const all = sessionClaims(mainOf('.'));
     const self = all.find((s) => s.topic === topic);

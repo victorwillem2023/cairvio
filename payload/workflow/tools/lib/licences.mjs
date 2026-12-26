@@ -28,27 +28,41 @@ export function notCommercial(text) {
 const KEPT_OUT = /\.(hgt|dem|bil|dt[012]|rd5|osm\.pbf|o5m|mbtiles|pmtiles)(?=(?:\.(?:zip|gz))?['"`?#])/gi;
 /** The answers `commercial` takes. */
 export const ANSWERS = ['yes', 'no', 'unchecked'];
+/** A note beside an asset that says whose it is, by its name; one named after the asset itself (hero.txt beside hero.fbx) counts too. */
+const NOTE = /(?:^|\/)[^/]*(?:licen[cs]e|terms|sources?|credits?|copyright|eula|author|origin)[^/]*\.(?:txt|md|rtf|html?|url|json)$|\.licen[cs]e$/i;
 const NOTICE = /(?:^|\/)(?:licen[cs]e|notice|copying|attribution|readme)[^/]*$/i;
+const NON_NOTICE = /\.(?:meta|import|uid|tscn|tres|scn|prefab|mat|dds|mtl|asset|unity|anim|controller|shader|uxml|uss|gd|cs|cpp|c|h|hpp|[mc]?[jt]sx?|py|go|rs|java|kt|rb|php|sh|ps1|bat|cmd|zip|tar|gz|7z|rar|exe|dll|so|dylib|wasm|bin|dat|pak)$/i;
 // the kit's own folders (its tools call GitHub) and the tests with their fixtures: none of it ships with the app
 const KIT = /^(?:workflow|\.github|\.claude)\//;
 const TESTS = /(?:^|\/)(?:tests?|__tests__|fixtures|testdata|spec)\/|\.(?:test|spec)\.|_test\./;
+/** A file of the project itself: not the kit's, no test and no fixture. */
+export const isOwn = (f) => !KIT.test(f) && !TESTS.test(f);
 // what the app can show a credit in
 const SHOWN = /\.(?:[mc]?[jt]sx?|html?|svelte|vue|astro|json|py|go|rs)$/i;
+// the texts a game shows its credits from: scenes, prefabs, scripts, translations, a list of credits
+const GAME_TEXT = /\.(?:tscn|tres|gd|cs|unity|prefab|asset|uxml|cpp|h|ini|txt|csv|po)$/i;
 const folderOf = (f) => (f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : '');
+const stemOf = (f) => f.replace(/\.[^/]*$/, '').toLowerCase();
 
 /**
  * What the check reads, from the project's files (paths from its top, / separated; read(path) -> text or null):
- * hosts (host -> [file:line]), data and assets (paths), notices (path -> text, a licence or readme beside the data), shown (the text a credit can be in).
+ * hosts (host -> [file:line]), data and assets (paths), notices (path -> text, a licence or readme beside the data), shown (the text a credit can be in),
+ * inside (path -> what a model says about itself: `insideOf(path)`, lib/assets.mjs), gameText() (the texts of a game, read only when a credit is looked for).
  */
-export function licenceInputs({ paths, read, isCode, isTest }) {
-  const mine = paths.filter((f) => !KIT.test(f) && !TESTS.test(f) && !isTest(f));
+export function licenceInputs({ paths, read, isCode, isTest, insideOf = () => '' }) {
+  const mine = paths.filter((f) => isOwn(f) && !isTest(f));
   const code = new Map(mine.filter((f) => isCode(f)).map((f) => [f, read(f) ?? '']));
   const data = mine.filter((f) => DATA_FILE.test(f));
   const assets = mine.filter((f) => ASSET_FILE.test(f));
   const folders = new Set([...data, ...assets].map(folderOf).filter(Boolean));
   // a notice in the folder of a data file or an asset, or a folder above it, never the project's own at the top
   const near = (f) => { const d = folderOf(f); return d && [...folders].some((x) => x === d || x.startsWith(`${d}/`)); };
-  const notices = new Map(mine.filter((f) => NOTICE.test(f) && near(f)).map((f) => [f, read(f) ?? '']));
+  const notices = new Map(mine.filter((f) => NOTICE.test(f) && !isCode(f) && !ASSET_FILE.test(f) && !DATA_FILE.test(f) && !NON_NOTICE.test(f) && near(f)).map((f) => [f, read(f) ?? '']));
+  // what stands beside an asset under another name: read for the assets only
+  const within = new Set(assets.map(folderOf)), stems = new Set(assets.map(stemOf));
+  const notes = new Map(mine.filter((f) => folderOf(f) && within.has(folderOf(f)) && !notices.has(f) && !isCode(f) && (NOTE.test(f) || (/\.(?:txt|md|rtf)$/i.test(f) && stems.has(stemOf(f))))).map((f) => [f, read(f) ?? '']));
+  const inside = new Map(assets.map((f) => [f, insideOf(f)]).filter(([, text]) => text));
+  const gameText = () => mine.filter((f) => GAME_TEXT.test(f)).map((f) => read(f) ?? '').join('\n').replace(/\\(?:x([0-9a-f]{2})|u([0-9a-f]{4}))/gi, (_, a, b) => String.fromCharCode(parseInt(a ?? b, 16)));
   // (a comment shows nothing: a credit only in one does not count)
   const shown = [...code.values(), ...mine.filter((f) => !isCode(f) && SHOWN.test(f) && !DATA_FILE.test(f)).map((f) => read(f) ?? '')].join('\n')
     .split('\n').filter((l) => !/^\s*(?:\/\/|\*|\/\*|#|<!--)/.test(l)).map((l) => l.replace(/\s\/\/\s.*$/, '')).join('\n');
@@ -61,24 +75,41 @@ export function licenceInputs({ paths, read, isCode, isTest }) {
       if (!data.some((d) => d.toLowerCase().endsWith(`.${ext}`))) kinds.set(ext, [...(kinds.get(ext) ?? []), `${f}:${i + 1}`]);
     }
   });
-  return { hosts: outboundHosts(code), data, assets, notices, shown, kinds };
+  return { hosts: outboundHosts(code), data, assets, notices, notes, inside, shown, gameText, kinds };
 }
 
 /** licenceInputs for a project's settings, code counted as the gate counts it (gate.mjs listFiles): under `roots`, not in `skipFiles`. */
-export function projectInputs({ config, paths, read, isCode, isTest }) {
+export function projectInputs({ config, paths, read, isCode, isTest, insideOf }) {
   const code = (f) => isCode(f) && (config.roots ?? []).some((r) => f.startsWith(`${r}/`)) && !matchesAny(f, config.skipFiles ?? []);
-  return licenceInputs({ paths, read, isCode: code, isTest });
+  return licenceInputs({ paths, read, isCode: code, isTest, insideOf });
 }
 
 const said = (list, n = 3) => `${list.slice(0, n).join(', ')}${list.length > n ? ` and ${list.length - n} more` : ''}`;
 
-/** The assets no entry covers: how many (`note`), and a notice beside some that says non-commercial (`advise`). An entry that was not checked, or not allowed, covers none. */
-function looseAssets(sources, assets, notices, matches) {
-  const loose = assets.filter((f) => !sources.some((e) => e?.data !== false && e?.commercial === 'yes' && matches(f, e?.files ?? [])));
-  const advise = [...notices].flatMap(([n, text]) => {
-    const words = notCommercial(text), beside = words ? loose.filter((f) => folderOf(f) === folderOf(n) || f.startsWith(`${folderOf(n)}/`)) : [];
-    return beside.length ? [`${n} says "${words}", and beside it stand${beside.length === 1 ? 's' : ''} ${said(beside)}: read whether a product for others may use ${beside.length === 1 ? 'it' : 'them'}, and add an entry with these "files" to licences`] : [];
-  });
+/** The assets no entry covers. An entry that was not checked, or not allowed, covers none. */
+export const looseAssets = (sources, assets, matches) => assets.filter((f) => !(Array.isArray(sources) ? sources : []).some((e) => e?.data !== false && e?.commercial === 'yes' && matches(f, e?.files ?? [])));
+
+/** What each text about assets speaks for: [path of the text, its words, the assets]: a notice for its folder and below, a note for its folder, or for the asset it is named after. */
+function spokenFor(assets, notices, notes) {
+  return [
+    ...[...notices].map(([at, text]) => [at, text, assets.filter((f) => folderOf(f) === folderOf(at) || f.startsWith(`${folderOf(at)}/`))]),
+    ...[...notes].map(([at, text]) => {
+      const beside = assets.filter((f) => folderOf(f) === folderOf(at)), named = beside.filter((f) => stemOf(f) === stemOf(at));
+      return [at, text, named.length ? named : beside];
+    }),
+  ];
+}
+
+/** The verdict on the assets: how many nobody checked (`note`), and every text beside or inside one that says non-commercial (`advise`), whether an entry allows that asset or not. */
+function assetVerdict(sources, { assets, notices, notes, inside }, matches) {
+  const loose = looseAssets(sources, assets, matches), open = new Set(loose), advise = [];
+  for (const [at, text, about] of spokenFor(assets, notices, notes)) {
+    const words = notCommercial(text), beside = words ? about.filter((f) => open.has(f)) : [], allowedAnyway = words ? about.filter((f) => !open.has(f)) : [];
+    if (beside.length) advise.push(`${at} says "${words}", and beside it stand${beside.length === 1 ? 's' : ''} ${said(beside)}: read whether a product for others may use ${beside.length === 1 ? 'it' : 'them'}, and add an entry with these "files" to licences`);
+    if (allowedAnyway.length) advise.push(`${at} says "${words}", and the list marks ${said(allowedAnyway)} beside it as allowed: make sure what you ship is not under it`);
+  }
+  const own = [...inside].filter(([, text]) => notCommercial(text));
+  if (own.length) advise.push(`${said(own.map(([f, text]) => `${f} ("${notCommercial(text)}")`))}: the file itself says so${own.some(([f]) => !open.has(f)) ? ', while the list marks it as allowed' : ''}. Read whether a product for others may use ${own.length === 1 ? 'it' : 'them'}`);
   return { advise, note: loose.length ? loose.length === 1 ? '1 model, picture or sound not checked' : `${loose.length} models, pictures or sounds not checked` : '' };
 }
 
@@ -86,8 +117,8 @@ function looseAssets(sources, assets, notices, matches) {
  * The verdict: { fail: [line], advise: [line], note }. `licences` is the list from the settings (not an array: none yet, which
  * is advice in every phase, so a project updated to this kit is told, never stopped); in a prototype every gap is advice.
  */
-export function licenceVerdict({ licences: sources, hosts, data, assets = [], notices, shown = '', kinds = new Map(), matches, phase }) {
-  const own = looseAssets(Array.isArray(sources) ? sources : [], assets, notices, matches);
+export function licenceVerdict({ licences: sources, hosts, data, assets = [], notices, notes = new Map(), inside = new Map(), shown = '', gameText = () => '', kinds = new Map(), matches, phase }) {
+  const own = assetVerdict(sources, { assets, notices, notes, inside }, matches);
   const noted = (note) => [note, own.note].filter(Boolean).join('; ');
   if (!Array.isArray(sources)) {
     if (!hosts.size && !data.length && !kinds.size) return { fail: [], advise: own.advise, note: noted('no outside host or data file') };
@@ -130,6 +161,10 @@ export function licenceVerdict({ licences: sources, hosts, data, assets = [], no
       if (notice) advise.push(`${notice[0]} says "${notCommercial(notice[1])}", and ${name(e, i)} is marked as allowed: make sure the part you ship is not under it`);
     }
     if (e?.credit && where.length && !shown.includes(e.credit)) advise.push(`${name(e, i)} asks for the credit "${e.credit}", which the app never shows: put it where its data is shown (the map's corner, an About page)`);
+    else if (e?.credit && !where.length && e.commercial === 'yes') {
+      const made = assets.filter((f) => matches(f, e.files ?? []));
+      if (made.length && !shown.includes(e.credit) && !gameText().includes(e.credit)) advise.push(`${name(e, i)} asks for the credit "${e.credit}" for ${said(made, 1)}, and no text of the project that can be read holds it: put it on the credits screen`);
+    }
   }
   if (phase === 'prototype') return { fail: [], advise: [...gaps, ...advise], note: noted(gaps.length ? '' : `${sources.length} listed, each allowed`) };
   return { fail: gaps, advise, note: noted(`${sources.length} listed, each allowed`) };
@@ -138,12 +173,14 @@ export function licenceVerdict({ licences: sources, hosts, data, assets = [], no
 /** An entry covers a kind of file git does not hold when its files name that kind ("**\/*.rd5", "data/maps/*.rd5"). */
 const covers = (e, ext, matches) => (e?.files ?? []).some((g) => g.toLowerCase().endsWith(`.${ext}`)) || matches(`any/file.${ext}`, e?.files ?? []);
 
-/** The entries to fill in for what no entry covers: one per host, one per folder of data, one per kind of data git does not hold (commercial "unchecked"). */
-export function draftEntries({ licences: sources, hosts, data, kinds = new Map(), matches }) {
+/** The entries to fill in for what no entry covers: one per host, one per folder of data, one per kind of data git does not hold, and one per folder of assets that a text says something about (commercial "unchecked"). */
+export function draftEntries({ licences: sources, hosts, data, assets = [], notices = new Map(), notes = new Map(), inside = new Map(), kinds = new Map(), matches }) {
   const list = Array.isArray(sources) ? sources : [];
   const out = [];
   for (const h of hosts.keys()) if (!list.some((e) => allowed(h, e?.hosts ?? [])) && !out.some((e) => e.hosts.includes(h))) out.push({ name: h, hosts: [h], licence: '', terms: '', commercial: 'unchecked' });
-  for (const f of data) {
+  // (an asset nobody wrote anything about is most likely the project's own: counted as not checked, never drafted)
+  const told = new Set([...inside.keys(), ...spokenFor(assets, notices, notes).filter(([at, text]) => !/readme[^/]*$/i.test(at) || notCommercial(text)).flatMap(([, , about]) => about)]);
+  for (const f of [...data, ...assets.filter((a) => told.has(a))]) {
     if (list.some((e) => matches(f, e?.files ?? []))) continue;
     const glob = folderOf(f) ? `${folderOf(f)}/**` : f;
     if (!out.some((e) => e.files?.includes(glob))) out.push({ name: folderOf(f) || f, files: [glob], licence: '', terms: '', commercial: 'unchecked' });

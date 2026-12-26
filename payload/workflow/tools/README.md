@@ -88,8 +88,9 @@ Quiet on success (one line per check); after the checks one `advice:` line per c
   UI framework `/ui` draws its variants A, B, C there as real components; once the pick is built they are deleted.
 - **budget** (when `budget` is in the config): `{ "CLAUDE.md": 14000 }` in bytes. A rules file over its budget fails: every agent
   reads it in every chat, so a new rule becomes a check or replaces a line.
-- **lint** (TypeScript, a `checks` entry): Biome's recommended rules and its formatter on `src` and `tests` (`biome.json`;
-  `npx biome check --write src tests` fixes what it can).
+- **lint** (TypeScript, a `checks` entry): Biome's recommended rules and its formatter on the code in `src`, `tests` and `scripts`
+  (`biome.json` says which). It reads the files a change touches, and in production all of them. `npx biome check --write <file>`
+  fixes what it can.
 - **copies** (when `copies` is in the config): two functions with the same body (`copies.minLines` lines or more, 6 by default)
   fail with both names, unless the pair is in the baseline: keep one and call it from both places. With `copies.tests` (globs),
   tests that are the same once their texts and numbers are blanked fail too: make it one test over a list of cases.
@@ -149,7 +150,13 @@ Quiet on success (one line per check); after the checks one `advice:` line per c
 - **licences** (unless `project.audience` is `me`): each outside host the code calls and each data file (heights, map data,
   tracks, tables, fonts) has an entry in `licences` saying, from its terms, whether a product for others may use it. A gap, an
   `unchecked` entry or one not allowed: advice in a prototype, a failure from the pilot on. `npm run licences` (`-- --draft`
-  adds the entries to fill in). Why: `workflow/guides/LICENCES.md`.
+  adds the entries to fill in). Why: `workflow/guides/LICENCES.md`. A model, picture or sound no entry covers is counted as "not
+  checked" and stops nothing. One with a note beside it, or words inside the model itself, that say non-commercial is named, also when an entry allows it.
+- **assets** (every phase, stops nothing): a model, picture or sound the change brings in that is far too big is named: a side over
+  4096 pixels (8192 for a sky), over a million triangles, a sound without compression over 50 MB, any file over 100 MB that Git LFS
+  does not keep. A picture that Unity's or Godot's import settings make smaller is left alone. What can't be read (the triangles of an
+  `.fbx`) is counted as "not measured". `npm run assets` names all of them; `"assets": { "picture": 8192, "triangles": false }` in
+  the settings sets another limit or none, `"assets": null` turns it off (`lib/assets.mjs`).
 - **reuse** (every phase): a function the change adds that looks like one already there, or a named number written again,
   fails, naming the home to use; new code that needs its own home says why in a comment above it (`// own home: <why>`)
   (`lib/likeness.mjs`). It sees code of 8 lines or more; a one-line rule written twice is still the review's to find.

@@ -24,11 +24,11 @@ const SIZES = ['always', 'small', 'medium', 'large', 'never'];
 const PROCESS_KEYS = ['spec', 'pitch', 'uiBoard', 'review', 'upkeep', 'designs', 'reviewAt'];
 const QUALITY_CHECKS = new Set([
   'layers', 'size', 'functions', 'ratchets', 'seams', 'shapes', 'width', 'contracts', 'nesting', 'circles',
-  'untested', 'variants', 'budget', 'naming', 'copies', 'reuse', 'settings', 'versions', 'spikes', 'covers',
-  'together', 'scope', 'map', 'requests', 'harness', 'surfaces', 'views', 'docs', 'spec', 'errors', 'waits',
+  'untested', 'variants', 'budget', 'naming', 'copies', 'reuse', 'settings', 'versions', 'spikes', 'decided', 'covers',
+  'together', 'scope', 'map', 'requests', 'harness', 'surfaces', 'assets', 'views', 'docs', 'spec', 'errors', 'waits',
   'quality', 'rules', 'lint', 'unused', 'audit', 'starts', 'page weight', 'speed', 'style drift', 'infra',
 ]);
-const SAFETY_STOPS = ['secrets', 'leaks', 'signoff', 'loosened', 'migrations', 'ai', 'image', 'network', 'licences', 'packages', 'typecheck', 'tests'];
+const SAFETY_STOPS = ['secrets', 'leaks', 'signoff', 'loosened', 'migrations', 'ai', 'image', 'network', 'licences', 'packages', 'held', 'typecheck', 'tests'];
 const AGENT_ENV_VARS = ['CLAUDECODE', 'CODEX_SANDBOX', 'CODEX_THREAD_ID', 'CODEX_CI', 'OPENCODE', 'ANTIGRAVITY_AGENT', 'PI_SESSION_ID', 'CAIRVIO_AGENT'];
 
 const isPlainObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);

@@ -2,6 +2,8 @@
 //   cairvio parts                     what is on the shelf
 //   cairvio parts take NAME [--to F]  copies a part into this project, with the parts it needs
 //   cairvio parts news                which parts of this project have a newer version on the shelf
+//   cairvio parts studio [FOLDER]     the folder where a team keeps its parts together (src/studio.mjs)
+//   cairvio parts share NAME          puts one of your own in there
 // A part is a folder in a plugin: ~/.cairvio/plugins/<plugin>/com.cairvio/parts/<name>/, with a part.json beside its files. What a person
 // keeps goes into the plugin "my-parts", and only the window puts it there, on their press. An app owns its copy: `parts.json` beside the
 // copies remembers what was taken, and a file that changed since is never overwritten.
@@ -13,6 +15,8 @@ import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, re
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { wrongWith } from '../templates/plugins/godot/skills/godot/data.mjs';
 import { renamed } from './renamed.mjs';
+import { followRules } from './studio-rules.mjs';
+import { followStudio, studioOf, studioParts } from './studio.mjs';
 
 const NAME = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/, VERSION = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;
 /** Names Windows keeps for itself. */
@@ -37,10 +41,10 @@ const PICTURES = ['picture.png', 'picture.jpg', 'example.html'];
 
 const json = (path) => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
 /** Which text it is, whatever the line ends are. Every byte stays one letter, so it goes for a picture or a font too. */
-const mark = (bytes) => createHash('sha256').update(bytes.toString('latin1').replaceAll('\r\n', '\n'), 'latin1').digest('hex').slice(0, 16);
+export const mark = (bytes) => createHash('sha256').update(bytes.toString('latin1').replaceAll('\r\n', '\n'), 'latin1').digest('hex').slice(0, 16);
 const even = (v) => { let deep = 0; for (const c of v) { if (c === '(') deep++; if (c === ')' && --deep < 0) return false; } return deep === 0; };
 const here = (path) => { try { return lstatSync(path); } catch { return null; } };
-const isName = (n) => typeof n === 'string' && NAME.test(n) && !TAKEN.test(n);
+export const isName = (n) => typeof n === 'string' && NAME.test(n) && !TAKEN.test(n);
 const line = (v, most) => (typeof v === 'string' ? v.replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, ' ').trim().slice(0, most) : '');
 const list = (v) => (Array.isArray(v) ? v : []);
 
@@ -99,15 +103,24 @@ export function readPart(folder) {
 }
 
 const folders = (dir) => { try { return readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.')).map((d) => d.name).sort(); } catch { return []; } };
-/** Every part on this computer. What the person kept comes first, and wins from a plugin's part with the same name. */
+/** What the studio has, as this computer saw it last. */
+export function studioShelf(home) {
+  if (!studioOf(home)) return [];
+  return folders(studioParts(home)).flatMap((name) => { const folder = join(studioParts(home), name); try { const part = readPart(folder); return part.name === name ? [{ ...part, folder, studio: true }] : []; } catch { return []; } });
+}
+/** Every part on this computer. What the person kept comes first, and wins from a plugin's part with the same name. Of one the studio has too, the newest counts. */
 export function shelfOf(home) {
   const plugins = join(home, 'plugins'), found = new Map();
   for (const plugin of [MINE, ...folders(plugins).filter((n) => n !== MINE)]) for (const name of folders(join(plugins, plugin, PARTS))) {
     const folder = join(plugins, plugin, PARTS, name);
     try { const part = readPart(folder); if (part.name === name && !found.has(name)) found.set(name, { ...part, folder, ...(plugin === MINE ? { mine: true } : { plugin }) }); } catch { /* a damaged part is not offered */ }
   }
+  for (const part of studioShelf(home)) { const has = found.get(part.name); if (!has?.mine || newer(part.version, has.version)) found.set(part.name, part); }
   return [...found.values()];
 }
+
+/** Where a part of the person's own stands. */
+export const ownPart = (home, name) => join(home, 'plugins', MINE, PARTS, name);
 
 /** Older versions, and what was taken off the shelf. Not in the plugin, so nothing that happens to that takes them along. */
 const beforeOf = (home) => join(home, 'parts-before');
@@ -127,7 +140,7 @@ export function dropPart(home, name) {
 
 /** The version that follows on every earlier one of this part. Apps can still have one that was taken off the shelf. */
 function versionFor(home, part) {
-  const had = [join(home, 'plugins', MINE, PARTS, part.name), ...folders(beforeOf(home)).filter((n) => n.startsWith(`${part.name}~`)).map((n) => join(beforeOf(home), n))]
+  const had = [join(home, 'plugins', MINE, PARTS, part.name), ...(studioOf(home) ? [join(studioParts(home), part.name)] : []), ...folders(beforeOf(home)).filter((n) => n.startsWith(`${part.name}~`)).map((n) => join(beforeOf(home), n))]
     .flatMap((f) => { try { return [readPart(f).version]; } catch { return []; } });
   const last = had.reduce((a, v) => (newer(v, a) ? v : a), '0.0.0');
   if (!had.length || newer(part.version, last)) return part.version;
@@ -261,14 +274,18 @@ export function takePart(home, project, name, to) {
   return result;
 }
 
-const USAGE = 'Usage: cairvio parts [--json] | parts take NAME [--to FOLDER] | parts news';
-export function runPartsCli(args, context) {
+/** `studio` and `share` are in src/parts-share.mjs. */
+export const USAGE = 'Usage: cairvio parts [--json] | parts take NAME [--to FOLDER] | parts news | parts studio [FOLDER | --off] | parts share NAME';
+export async function runPartsCli(args, context) {
   const [what, ...rest] = args, say = (s) => console.log(s);
+  // what the others shared since the last time
+  await followRules(context.home);
+  if ((await followStudio(context.home)) === false) console.error("The folder of your studio can't be reached now, so its parts are as they were the last time.");
   if (!what || (what === '--json' && !rest.length)) {
     const all = shelfOf(context.home);
     if (what) return say(JSON.stringify(all, null, 2));
     if (!all.length) return say('There are no parts on the shelf yet. The Cairvio window can keep one from an app.');
-    for (const p of all.filter((x) => !x.system)) say(`${p.name} ${p.version}: ${isSeen(p.kind) ? `${p.kind} for Godot. ` : ''}${p.description}`);
+    for (const p of all.filter((x) => !x.system)) say(`${p.name} ${p.version}${p.studio ? ' (of your studio)' : ''}: ${isSeen(p.kind) ? `${p.kind} for Godot. ` : ''}${p.description}`);
     const systems = all.filter((x) => x.system);
     if (systems.length) say(`${systems.length < all.length ? '\n' : ''}Systems, with what a project can add to them:`);
     for (const p of systems) say([`${p.name} ${p.version}: ${p.description}${p.system.madeFor ? ` Made for ${p.system.madeFor}.` : ''}`, ...p.system.slots.map((s) => `  + ${s.title}: ${s.adds}`), `  guide: ${join(p.folder, p.system.guide)}`].join('\n'));

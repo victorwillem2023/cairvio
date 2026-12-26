@@ -77,9 +77,9 @@ export function hookText(flow = 'direct', main = 'main') {
   return `#!/bin/sh
 # written by workflow/tools/protect.mjs: main on the remote is never deleted or rewritten from this computer
 while read local_ref local_sha remote_ref remote_sha; do
-  [ "$remote_ref" = 'refs/heads/${main.replaceAll("'", "'\\''")}' ] || continue${direct}
+  [ "$remote_ref" = 'refs/heads/${main.replaceAll("'", "'\\''")}' ] || continue
   case "$local_sha" in 0000000*) echo "refused: this push would delete main on the remote"; exit 1;; esac
-  case "$remote_sha" in 0000000*) continue;; esac
+  case "$remote_sha" in 0000000*) continue;; esac${direct}
   if ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
     echo "refused: this push would rewrite main on the remote (a force push, or main moved there). Use: node workflow/scripts/session.mjs --push"
     exit 1

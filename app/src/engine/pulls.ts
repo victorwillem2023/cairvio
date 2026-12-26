@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import type { Pull, PullRemark } from '../shared/pull-types';
 import type { SessionInfo } from '../shared/types';
 import { needsApproval, reviewsOf, watchesPulls, type PullReview } from '../../../payload/workflow/tools/lib/protect.mjs';
+import { approvalsIn, decisionIn, pipelineIn, type MergeRequest } from '../../../payload/workflow/tools/lib/pulls-gitlab.mjs';
+import { atPlace, MERGE_REQUEST } from '../shared/pull-place';
 
 /** What a session knows and asks about pull requests. */
 export interface PullTools {
@@ -66,9 +68,10 @@ export const besideLines = (all: Inline[]): PullRemark[] => all.filter((r) => OU
   .map((r) => ({ by: r.user?.login ?? 'Someone', text: r.body!.trim().slice(0, LONG), ...(r.path ? { where: `${r.path}${r.line ? `:${r.line}` : ''}` } : {}) }));
 
 export type Gh = (project: string, args: string[]) => Promise<string>;
-export const gh: Gh = (project, args) => new Promise((done, fail) => {
-  execFile('gh', args, { cwd: project, windowsHide: true, timeout: 30_000, maxBuffer: 16e6 }, (error, out, err) => (error ? fail(Error(`${error.message}\n${err}`)) : done(out)));
+const cli = (program: string): Gh => (project, args) => new Promise((done, fail) => {
+  execFile(program, args, { cwd: project, windowsHide: true, timeout: 30_000, maxBuffer: 16e6 }, (error, out, err) => (error ? fail(Error(`${error.message}\n${err}`)) : done(out)));
 });
+export const gh = cli('gh'), glab = cli('glab');
 
 const ADDRESS = /^https:\/\/([\w.-]+)\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)$/;
 /** Whether the project has checks for GitHub to run. */
@@ -85,7 +88,34 @@ export async function readPull(ask: Gh, project: string, url: string, approval: 
   return { ...pull, ...(remarks.length ? { remarks } : {}) };
 }
 
-export function whyLost(error: string): string {
+const RAN: Record<string, string> = { success: 'SUCCESS', failed: 'FAILURE', canceled: 'CANCELLED', canceling: 'CANCELLED', skipped: 'SKIPPED' };
+/** Where a merge request stands, in the words of `pullFrom`. */
+const MERGES: Record<string, Pick<Seen, 'mergeable' | 'mergeStateStatus'>> = {
+  conflict: { mergeable: 'CONFLICTING' }, need_rebase: { mergeStateStatus: 'BEHIND' }, ...Object.fromEntries(['mergeable', 'not_approved', 'requested_changes', 'draft_status'].map((s) => [s, {}])),
+  ...Object.fromEntries(['checking', 'unchecked', 'preparing', 'approvals_syncing', 'ci_still_running'].map((s) => [s, { mergeable: 'UNKNOWN' }])),
+};
+/** The same from GitLab, for a merge request. */
+export async function readMerge(ask: Gh, project: string, url: string, approval: boolean): Promise<Pull> {
+  const [, host, repo, n] = MERGE_REQUEST.exec(url) ?? [];
+  if (!host || !repo) throw Error('This is no merge request on GitLab.');
+  const get = async (what = '') => JSON.parse(await ask(project, ['api', '--hostname', host.replace(/:\d+$/, ''), `projects/${encodeURIComponent(repo)}/merge_requests/${n}${what}`])) as unknown;
+  const mr = await get() as MergeRequest, open = mr.state === 'opened';
+  const [said, versions] = open ? await Promise.all([get('/approvals'), get('/versions')]) as [Parameters<typeof approvalsIn>[1], Parameters<typeof approvalsIn>[2]] : [{}, []];
+  const run = pipelineIn(mr, versions);
+  const seen: Seen = {
+    url: mr.web_url, number: mr.iid, title: mr.title, state: open ? 'OPEN' : mr.state === 'merged' ? 'MERGED' : 'CLOSED', isDraft: mr.draft === true, reviewDecision: decisionIn(mr), headRefOid: mr.sha,
+    ...(mr.updated_at ? { updatedAt: mr.updated_at } : {}), ...(MERGES[mr.detailed_merge_status ?? ''] ?? { mergeStateStatus: 'BLOCKED' }), reviews: approvalsIn(mr, said, versions),
+    statusCheckRollup: run ? [{ name: 'the pipeline', status: RAN[run.status] ? 'COMPLETED' : 'IN_PROGRESS', ...(RAN[run.status] ? { conclusion: RAN[run.status]! } : {}), ...(run.web_url ? { detailsUrl: run.web_url } : {}) }] : [],
+  };
+  return pullFrom(seen, { approval, checked: existsSync(join(project, '.gitlab-ci.yml')) });
+}
+
+export function whyLost(error: string, url = ''): string {
+  if (MERGE_REQUEST.test(url)) {
+    if (/ENOENT/.test(error)) return 'GitLab’s program (glab) is not installed.';
+    if (/auth login|not logged|401/i.test(error)) return 'GitLab doesn’t know you here. Run “glab auth login” once in a terminal.';
+    return atPlace(url, whyLost(error));
+  }
   if (/ENOENT/.test(error)) return 'The GitHub program (gh) is not installed.';
   if (/auth login|not logged|HTTP 401/i.test(error)) return 'GitHub doesn’t know you here. Run “gh auth login” once in a terminal.';
   if (/HTTP 404|Could not resolve to a/i.test(error)) return 'GitHub doesn’t show it to you, or it is gone.';
@@ -100,7 +130,7 @@ export function wayOf(project: string): { through: boolean; approval: boolean } 
   } catch { return { through: false, approval: false }; }
 }
 /** A session asks this with each letter it writes, so the answer is kept for a moment. */
-export function wayTools(ask: Gh = gh): PullTools {
+export function wayTools(ask: Gh = gh, lab: Gh = glab): PullTools {
   const kept = new Map<string, { at: number; way: ReturnType<typeof wayOf> }>();
   const way = (project: string) => {
     const was = kept.get(project);
@@ -109,7 +139,7 @@ export function wayTools(ask: Gh = gh): PullTools {
     kept.set(project, now);
     return now.way;
   };
-  return { way, read: (project, url) => readPull(ask, project, url, way(project).approval) };
+  return { way, read: (project, url) => (MERGE_REQUEST.test(url) ? readMerge(lab, project, url, way(project).approval) : readPull(ask, project, url, way(project).approval)) };
 }
 
 /** GitHub takes work on main only through a pull request there. Unknown counts as no. */

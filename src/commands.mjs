@@ -7,8 +7,9 @@ export const COMMANDS = new Map([
   ['computer', { summary: 'Keep the stop points and skill shortcuts on this computer, for every project', usage: 'computer [--agents claude,codex,opencode,antigravity,pi] [--check | --remove] [--dry-run]', outsideGit: true, status: 'ready' }],
   ['new', { summary: 'Scaffold a new project from a starter template and init Cairvio', usage: 'new DIR [--lang typescript|python|godot] [--agents ...] [--ci]', outsideGit: true, status: 'ready' }],
   ['code', { summary: 'Where the code goes and where the cards live: this computer, GitHub, GitLab or another address', usage: 'code [--json] | code --to ADDRESS [--cards cairvio|github] [--commit] | code --here [--commit] | code --work main|pull-request [--approval yes|no] [--commit] | code --services', outsideGit: true, status: 'ready' }],
-  ['parts', { summary: 'Parts kept on this computer, to use again in any app', usage: 'parts [--json] | parts take NAME [--to FOLDER] | parts news', outsideGit: true, status: 'ready' }],
+  ['parts', { summary: 'Parts kept on this computer, to use again in any app', usage: 'parts [--json] | parts take NAME [--to FOLDER] | parts news | parts studio [FOLDER | --off] | parts share NAME', outsideGit: true, status: 'ready' }],
 
+  ['studio', { summary: 'The rules of your studio for everyone in it: nothing on claude.ai, only chosen plugins', usage: 'studio [--json] | studio offline on|off | studio plugins chosen|all | studio allow NAME | studio refuse NAME', outsideGit: true, status: 'ready' }],
   ['turn', { summary: 'Take a turn on this computer, so heavy work and test windows of all projects wait for each other', usage: 'turn [--json] | turn --for "WHAT" [--screen | --all] [--quiet] [--wait MINUTES] -- COMMAND', outsideGit: true, status: 'ready' }],
 
   // Active standalone commands
@@ -48,6 +49,9 @@ export const COMMANDS = new Map([
   ['arch', { summary: 'Check architecture rules and proposals', status: 'ready', tool: 'arch' }],
   ['measure', { summary: 'Measure project metrics', status: 'ready', tool: 'measure' }],
   ['move', { summary: 'Move files and update references', status: 'ready', tool: 'move' }],
+  ['held', { summary: 'Who has which scene, model, picture or sound, and take one so nobody else starts on it', usage: 'held [--take FILE... | --give-back FILE... | --share] [--json]', status: 'ready', tool: 'held' }],
+  ['decided', { summary: 'What was decided about this project, and share it with the team', usage: 'decided [--write [--all] | --share] [--json]', status: 'ready', tool: 'decided' }],
+  ['line', { summary: 'A release line beside the main line, and the repairs that one of them still misses', usage: 'line [--json] | line --new VERSION [--from COMMIT] | line --open VERSION | line --bring COMMIT...', status: 'ready' }],
   ['protect', { summary: 'Check protected files and boundaries', status: 'ready', tool: 'protect' }],
   ['updates', { summary: 'Check held dependency updates', status: 'ready', tool: 'updates' }],
   ['secops', { summary: 'Run security operations checks', status: 'ready', tool: 'secops' }],
@@ -71,6 +75,7 @@ export const COMMANDS = new Map([
   ['coverage', { summary: 'Run test coverage report', status: 'ready', tool: 'coverage' }],
   ['library', { summary: 'Inspect shared library usage', status: 'ready', tool: 'library' }],
   ['licences', { summary: 'Check dependency and data licences', status: 'ready', tool: 'licences' }],
+  ['assets', { summary: 'Name the models, pictures and sounds that are far too big', status: 'ready', tool: 'assets' }],
   ['picture', { summary: 'Draw project picture', status: 'ready', tool: 'picture' }],
   ['names', { summary: 'Check naming conventions', status: 'ready', tool: 'names' }],
   ['drift', { summary: 'Check style drift against docs/STYLE.md', status: 'ready', tool: 'drift' }],
@@ -134,6 +139,6 @@ export function formatHelp(version) {
   lines.push('  --version                       Print the bundled version');
   lines.push('  help                            Show this help');
   lines.push('', 'Aliases: gate:all, gate:ship, -h, --help, -v, --version');
-  lines.push('Outside Git: help, --version, setup, new, parts');
+  lines.push('Outside Git: help, --version, setup, new, parts, studio');
   return lines.join('\n');
 }

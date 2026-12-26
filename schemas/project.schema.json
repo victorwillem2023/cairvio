@@ -69,6 +69,7 @@
     "coverageFile": { "type": "string" },
     "security": { "type": "object" },
     "licences": { "type": "array" },
+    "assets": { "type": ["object", "null"] },
     "data": { "type": ["object", "null"] },
     "ai": { "type": "object" },
     "updates": { "type": "object" },

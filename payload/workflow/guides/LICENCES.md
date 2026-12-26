@@ -21,6 +21,13 @@ tables, fonts: `lib/licences.mjs` names the kinds; a height, routing or map file
 written as the app shows them (the gate looks for them in the code and says when they are missing). A host the app takes no
 data from (a page people open, a name in a file format) is one entry `{ "name": ..., "hosts": [...], "data": false, "why": ... }`.
 
+## Models, pictures and sound
+Most are the project's own, so one that no entry covers stops nothing: the check says how many are "not checked", and `npm run licences`
+lists them by folder. For one that came from somewhere else, add an entry with its `files`. The check reads the notes beside an
+asset (`LICENSE.txt`, `SOURCES.md`, `hero.txt` beside `hero.fbx`) and what a glTF model says about itself, and names those that say
+non-commercial, also when an entry allows them. A `credit` is looked for in the scenes, scripts and texts of the game. What an
+engine keeps in its own binary files (`.uasset`) can't be read, so look at the credits screen yourself.
+
 ## How to check one
 1. Read the maker's own terms page, never memory or a blog (CLAUDE.md, *Docs before memory*), and put its link in `terms`.
 2. One service can serve several sources, each under its own licence (a tile service that mixes sources by area). Read each one

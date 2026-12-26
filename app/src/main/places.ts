@@ -14,7 +14,7 @@ export function handlePlaces(handle: Handle, { ask, data, demo, known, mayChange
   handle('places-save', async (project: string, place: CodePlace, work: WorkWay) => {
     await setPlace(ask, mayChange(project), demo ? { ...place, cards: 'cairvio' } : place);
     const now = await placeOf(ask, project), wants: WorkWay = { by: work.by === 'pr' ? 'pr' : 'main', approval: work.by === 'pr' && work.approval === true };
-    // somewhere else than on GitHub the place itself took it back already
+    // somewhere else than on GitHub or GitLab the place itself took it back already
     if (now.work.by !== wants.by || now.work.approval !== wants.approval) await setWork(ask, project, wants);
     saved();
     return placeOf(ask, project);

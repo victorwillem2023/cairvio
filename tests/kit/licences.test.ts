@@ -84,8 +84,36 @@ describe('licences', () => {
     assert.match(v.advise.join('\n'), /^Assets\/Art\/LICENSE\.txt says "Not for commercial", and beside it stands Assets\/Art\/hero\.fbx/);
     assert.equal(verdict(undefined, { 'icon.png': '' }).note, 'no outside host or data file; 1 model, picture or sound not checked');
     const bought = { name: 'Pack', files: ['Assets/**'], licence: 'Store EULA', terms: 'https://x.org', commercial: 'yes' };
-    assert.deepEqual([verdict([bought], files).advise.length, verdict([bought], files).note], [0, '1 listed, each allowed']);
+    assert.equal(verdict([bought], files).note, '1 listed, each allowed');
+    assert.match(verdict([bought], files).advise.join('\n'), /^Assets\/Art\/LICENSE\.txt says "Not for commercial", and the list marks Assets\/Art\/hero\.fbx beside it as allowed/, 'the list never hides what stands beside the file');
     assert.match(verdict([{ ...bought, commercial: 'no' }], files).advise.join('\n'), /"Pack" may not be used in a product for others, and .*hero\.fbx, .*step\.wav came from it/);
+  });
+  it('reads the note named after an asset, and what a model says about itself', () => {
+    const files = { 'art/hero.fbx': '', 'art/hero.txt': 'Personal use only', 'art/rock.fbx': '', 'art/fox.glb': '', 'art/plan.md': 'nothing non-commercial about the fox' };
+    const inputs = licenceInputs({ paths: Object.keys(files), read: (f) => files[f as keyof typeof files], isCode: () => false, isTest: () => false, insideOf: (f) => (f.endsWith('.glb') ? 'CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)' : '') });
+    const v = licenceVerdict({ licences: [], ...inputs, matches: matchesAny, phase: 'production' });
+    assert.deepEqual(v.advise.map((l) => l.slice(0, 79)), ['art/hero.txt says "Personal use only", and beside it stands art/hero.fbx: read ', 'art/fox.glb ("CC-BY-NC"): the file itself says so. Read whether a product for o']);
+    assert.deepEqual(draftEntries({ licences: [], ...inputs, matches: matchesAny }).map((e) => e.files), [['art/**']]);
+    assert.deepEqual(draftEntries({ licences: [], ...project({ 'icons/a.png': '' }), matches: matchesAny }), [], 'a picture nobody wrote about is most likely your own');
+    const plate = project({ 'assets/cars/license_plate.png': '\x89PNG', 'assets/cars/wheel.png': '\x89PNG', 'assets/ui/notice_board.glb': 'glTF' });
+    assert.deepEqual([...plate.notices.keys()], []);
+    assert.deepEqual(draftEntries({ licences: [], ...plate, matches: matchesAny }), []);
+    const dotted = project({ 'assets/pack/hero.glb': 'glTF', 'assets/pack/LICENSE-CC-BY-NC-4.0': 'CC-BY-NC', 'assets/pack/LICENSE-2.0': 'Apache', 'assets/pack/COPYING.LESSER': 'LGPL' });
+    assert.deepEqual([...dotted.notices.keys()].sort(), ['assets/pack/COPYING.LESSER', 'assets/pack/LICENSE-2.0', 'assets/pack/LICENSE-CC-BY-NC-4.0']);
+    const sidecars = licenceInputs({
+      paths: ['Assets/Art/hero.fbx', 'Assets/Art/LICENSE.txt.meta', 'Assets/Art/license.import', 'Assets/Art/license.uid', 'Assets/Art/credits.tscn', 'Assets/Art/license.prefab', 'Assets/Art/license.mat', 'Assets/Art/notice.dds', 'Assets/Art/license.mtl', 'scripts/license.cs'],
+      read: () => 'Non-commercial use only', isCode: () => false, isTest: () => false,
+    });
+    assert.deepEqual([...sidecars.notices.keys()], []);
+  });
+  it('drafts the folder of a readme only when it says non-commercial', () => {
+    const drafted = (text: string) => draftEntries({ licences: [], ...project({ 'art/a.png': '', 'art/README.md': text }), matches: matchesAny }).length;
+    assert.deepEqual([drafted('Our pictures'), drafted('Non-commercial use only')], [0, 1]);
+  });
+  it('looks for the credit of a model in the scenes and texts of the game', () => {
+    const fox = { name: 'Fox', files: ['art/fox.glb'], licence: 'CC BY 4.0', terms: 'https://x.org', commercial: 'yes', credit: '© Ana Fox' };
+    assert.match(verdict([fox], { 'art/fox.glb': '' }).advise.join(), /"Fox" asks for the credit "© Ana Fox" for art\/fox\.glb, and no text of the project that can be read holds it/);
+    assert.deepEqual(verdict([fox], { 'art/fox.glb': '', 'Credits.unity': 'm_Text: "\\xA9 Ana Fox"' }).advise, []);
   });
   it('reads "non-commercial" denied right before it as allowed, and plain refusals as not allowed', () => {
     assert.equal(notCommercial('every source CC BY; none non-commercial'), null);

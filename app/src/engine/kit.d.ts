@@ -14,9 +14,27 @@ declare module '*/free-tools.mjs' {
   export function freeTools(at: { copyOf: (name: string) => string; oursOf: (name: string) => boolean }, env?: NodeJS.ProcessEnv): unknown[];
 }
 
+declare module '*/parts-share.mjs' {
+  export function sharePart(home: string, name: string): Promise<{ shared: { name: string; version: string }[]; folder: string; git: boolean }>;
+}
+
+declare module '*/studio.mjs' {
+  export function setStudio(home: string, folder: string | null): Promise<string | null>;
+  export function studioOf(home: string): string | null;
+  export function followStudio(home: string): Promise<boolean | null>;
+}
+
+declare module '*/studio-rules.mjs' {
+  interface Rules { offline: boolean; plugins: Record<string, string> | null }
+  export const OFFLINE: string;
+  export function studioRules(home: string): Rules;
+  export function followRules(home: string): Promise<boolean | null>;
+  export function setRules(home: string, change: (now: Rules) => Rules): Rules;
+}
+
 declare module '*/parts.mjs' {
   export interface KitPart { name: string; title: string; description: string; version: string; license: string; from: string; files: string[]; needs: string[]; packages: string[]; look: Record<string, string>; picture?: string; kind?: 'script' | 'media' | 'effect' | 'material'; /** Of an effect or a material: the file that is it. */ main?: string; system?: { guide: string; madeFor: string; slots: { title: string; adds: string; example?: string }[] } }
-  export interface KeptPart extends KitPart { folder: string; mine?: true; plugin?: string }
+  export interface KeptPart extends KitPart { folder: string; mine?: true; plugin?: string; studio?: true }
   export const isSeen: (kind: unknown) => kind is 'effect' | 'material';
   export function readPart(folder: string): KitPart;
   export function shelfOf(home: string): KeptPart[];

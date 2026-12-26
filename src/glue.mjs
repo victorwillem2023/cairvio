@@ -1,9 +1,11 @@
 // Deterministic integration manifest (.cairvio/glue.json) and `cairvio sync [--check]`.
 // Stores no timestamps or runtime versions in unchanged generated files so repeated sync is byte-identical.
+import { CODE_RULE } from './code-rule.mjs';
 import { OWNERS_RULES } from './owners.mjs';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { becameGame } from './became-game.mjs';
 import { applyPlan, buildPlan, formatPlan } from './engine.mjs';
 import { checkComputer } from './computer.mjs';
 import { ADAPTERS, canonicalRulesFile, mergeMarkedBlock, withoutCairvioHooks } from './integrations/index.mjs';
@@ -69,7 +71,7 @@ export const CAIRVIO_RULES_BODY = [
   '- **Big choices**: `cairvio arch --choices` prints what the owner chose because it is hard to undo. Read it before you plan. When the work goes against one, its "Look again when" has come true, or the plan needs a new choice like that (where data lives, a service the app leans on, what has to stay apart), say so before building: two or three options in everyday words, your advice first, and the owner picks. Write the answer down there. Decide small choices yourself, and every technical setting too: keep to what another chat already did with it, name it in one line, and never end with a question about it.',
   '- **Config & modules**: inspect with `cairvio config show`, `cairvio module list`, and `cairvio doctor`.',
   '- **Owner replies**: match `cairvio levels --replies` (`plain` default, `technical`, or `detailed`; `cairvio skill guide WORDS`). In `plain` mode, write everyday product English only — never put file paths, code/symbol/flag names, CLI/test commands, or `Files that change`/`Checks` lists in chat (keep those in the saved GitHub plan; show only on `"details"`). Say "save" for a commit: "Shall I save it?", and "save it" is the word you ask for.',
-  ...OWNERS_RULES,
+  ...OWNERS_RULES, CODE_RULE,
   '- **Owner controls (stop points)**: never commit, push, merge, or edit `.cairvio/levels.json` without explicit owner approval.',
 ].join('\n');
 
@@ -315,13 +317,13 @@ export function runSyncCli(args, context, project) {
   }
   // its own stop points go out below: only when the computer's are there
   if (project.agentFiles === 'computer' && project.agents?.length && !dryRun) checkComputer(project.agents, context.runtimeRoot);
-  const { operations, glue } = computeManagedState(context, project, { includeCi });
+  const { operations, glue } = computeManagedState(context, project, { includeCi }), game = becameGame(context);
   const plan = buildPlan({
     command: 'sync',
     projectRoot: context.worktreeRoot,
     worktreeRoot: context.worktreeRoot,
     home: context.home,
-    operations,
+    operations: [...(game?.operations ?? []), ...operations],
   });
   if (dryRun) {
     if (json) console.log(JSON.stringify({ dryRun: true, changed: plan.entries.filter(e => e.action !== 'noop').length, managed: glue.managed.length }, null, 2));
@@ -330,5 +332,5 @@ export function runSyncCli(args, context, project) {
   }
   const applied = applyPlan(plan);
   if (json) console.log(JSON.stringify({ dryRun: false, changed: applied.changed, managed: glue.managed.length }, null, 2));
-  else console.log(`Synced Cairvio integrations (${applied.changed} file${applied.changed === 1 ? '' : 's'} updated).`);
+  else console.log(`Synced Cairvio integrations (${applied.changed} file${applied.changed === 1 ? '' : 's'} updated).${game?.said ?? ''}`);
 }

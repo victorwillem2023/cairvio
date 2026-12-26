@@ -68,6 +68,10 @@ export const EXAMPLES: Example[] = [
   { name: 'an app that reads a Steam library', moment: 'card', text: 'Show how long I played my games on Steam', about: 'An app for my hobbies', not: ['steam'] },
   { name: 'a game with a steam train', moment: 'card', text: 'A steam train that you drive to the harbour', about: 'A 3D game', files: GODOT, game: true, not: ['steam'] },
   { name: 'steam that rises', moment: 'card', text: 'Steam comes out of the kettle', about: 'A cooking game', game: true, not: ['steam'] },
+  // Where a team plans
+  { name: 'issues in Jira', moment: 'card', text: 'Take the open Jira tickets of this sprint', about: 'A 3D sailing game', game: true, must: 'jira' },
+  { name: 'an issue from Linear', moment: 'card', text: 'Build the double jump from Linear', about: 'A jumping game', game: true, must: 'linear', not: ['jira'] },
+  { name: 'linear in another sense', moment: 'card', text: 'A linear gradient behind the title', about: 'A recipe app', not: 'all' },
   // Words that only look right
   { name: 'a kitchen blender', moment: 'card', text: 'A recipe for the blender', about: 'A recipe app', not: 'all' },
   { name: 'how hard it is', moment: 'card', text: 'Difficulty levels: easy and hard', about: 'A puzzle game', game: true, not: ['levels'] },

@@ -1,3 +1,4 @@
+import { atPlace } from './pull-place';
 import type { Pull } from './pull-types';
 import type { SessionView } from './types';
 
@@ -21,7 +22,8 @@ const passed = (p: Pull) => `${checksSay(p)}${p.approved?.length ? `, and ${and(
 export const NOT_SEEN = 'Cairvio can’t see how the pull request stands';
 export type PullLine = { tone: 'good' | 'look' | 'busy' | 'open'; say: string; more?: string };
 /** What GitHub says about it, a line for each thing. */
-export function pullLines(p: Pull): PullLine[] {
+export const pullLines = (p: Pull): PullLine[] => linesOf(p).map((l) => ({ ...l, say: atPlace(p.url, l.say) }));
+function linesOf(p: Pull): PullLine[] {
   if (p.state === 'new') return [p.lost ? { tone: 'open', say: NOT_SEEN } : { tone: 'busy', say: 'Asking GitHub how it stands' }];
   if (p.state === 'merged') return [{ tone: 'good', say: 'It is on main on GitHub' }];
   if (p.state === 'closed') return [{ tone: 'look', say: 'It was closed on GitHub, and is not on main' }];
@@ -40,11 +42,16 @@ export function pullLines(p: Pull): PullLine[] {
 }
 
 const FIX = { label: 'Let it fix this', act: { do: 'fix-pull' as const } };
+/** Only Cairvio's own words change with the place, never what a person wrote. */
 function stopOf(p: Pull): PullStop {
-  const [first] = pullLines(p), quote = p.remarks?.find((r) => r.text && p.asks?.includes(r.by))?.text;
+  const s = stopAt(p);
+  return { ...s, say: atPlace(p.url, s.say), ...(s.more && !s.more.startsWith('“') ? { more: atPlace(p.url, s.more) } : {}) };
+}
+function stopAt(p: Pull): PullStop {
+  const [first] = linesOf(p), quote = p.remarks?.find((r) => r.text && p.asks?.includes(r.by))?.text;
   switch (p.state) {
     case 'new': case 'busy': return { tone: 'busy', say: first!.say, more: 'You can go on with something else.' };
-    case 'asks': return { tone: 'look', say: pullLines(p).find((l) => l.say.endsWith('for a change'))!.say, ...(quote ? { more: `“${cut(quote, 140)}”` } : {}), button: FIX };
+    case 'asks': return { tone: 'look', say: linesOf(p).find((l) => l.say.endsWith('for a change'))!.say, ...(quote ? { more: `“${cut(quote, 140)}”` } : {}), button: FIX };
     case 'failed': return { tone: 'look', say: first!.say, more: 'Your agent can look up why.', button: FIX };
     case 'behind': return { tone: 'look', say: 'Newer work on main has to come in first', more: 'Your agent can bring it in, and checks it again.', button: { label: 'Bring it in', act: { do: 'fix-pull' } } };
     case 'waits': return { tone: 'open', say: 'It waits until someone else approves it', more: `${checksSay(p)}. You can go on with something else.` };
@@ -62,13 +69,13 @@ function stopOf(p: Pull): PullStop {
 export function pullStep(view: Of & Pick<SessionView, 'state' | 'loose' | 'question'>): { state: 'done' | 'busy' | 'stuck' | 'open'; stop: PullStop | null } {
   const { pull: p } = view, working = view.state === 'working';
   // the same command that says it is merged puts it on this computer too
-  if (view.landed === 'main') return { state: 'done', stop: { tone: 'good', say: 'It is on main', more: 'On GitHub and on this computer.' } };
+  if (view.landed === 'main') return { state: 'done', stop: { tone: 'good', say: 'It is on main', more: atPlace(view.pull?.url, 'On GitHub and on this computer.') } };
   if (working) return { state: 'busy', stop: null };
   if (view.question && view.question.kind !== 'reply') return { state: 'stuck', stop: { tone: 'look', say: 'It needs an answer from you, below', ...(view.question.title ? { more: view.question.title } : {}) } };
   if (!p) return { state: 'stuck', stop: { tone: 'look', say: 'It has no pull request yet', more: 'It is only kept on this computer.', button: { label: 'Open one', act: { do: 'say', text: PULL_IT } } } };
   // merging now would leave this behind
-  if (view.loose && p.state !== 'merged') return { state: 'stuck', stop: { tone: 'look', say: 'What changed since isn’t in the pull request yet', button: { label: 'Put it in', act: { do: 'say', text: PULL_IT } } } };
-  if (p.lost && p.state !== 'merged') return { state: 'open', stop: { tone: 'open', say: NOT_SEEN, more: p.lost } };
+  if (view.loose && p.state !== 'merged') return { state: 'stuck', stop: { tone: 'look', say: atPlace(p.url, 'What changed since isn’t in the pull request yet'), button: { label: 'Put it in', act: { do: 'say', text: PULL_IT } } } };
+  if (p.lost && p.state !== 'merged') return { state: 'open', stop: { tone: 'open', say: atPlace(p.url, NOT_SEEN), more: p.lost } };
   const stop = stopOf(p);
   return { state: stop.tone === 'busy' ? 'busy' : stop.button ? 'stuck' : 'open', stop };
 }

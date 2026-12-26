@@ -1,6 +1,9 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { dropPart, isSeen, newer, readPart, shelfOf } from '../../../src/parts.mjs';
+import { sharePart } from '../../../src/parts-share.mjs';
+import { followStudio, setStudio, studioOf } from '../../../src/studio.mjs';
+import { followRules } from '../../../src/studio-rules.mjs';
 import type { Clips } from '../engine/clips';
 import { clipOf, keepEffectHow, makeEffectHow, methodOf, takeEffectHow, type Filmer } from '../engine/effects';
 import { godotIn } from '../engine/engine';
@@ -17,17 +20,36 @@ interface Needs {
   /** Sessions that copy a find, also of another project, and what came of them. */
   /** Shows effects and materials as Godot does. `script`: what an agent films one with. */
   films?: Filmer & { clips: Clips; script: string };
+  /** Asks the person for the folder of their studio. */
+  pickStudio?: () => Promise<string | null>;
+  onRules?: () => Promise<unknown>;
   making?: () => Set<string>; settled?: (session: string, kept: boolean, name: string) => void;
 }
 
+interface Studio { home: string; known: Needs['known']; now: (project: string) => Promise<PartsNow>; pickStudio: () => Promise<string | null>; follow: () => Promise<void>; onRules: () => Promise<unknown>; there: () => void }
+/** Only the person's own press shares a part, or says where their studio keeps them. */
+function handleStudio(handle: Handle, { home, known, now, pickStudio, follow, onRules, there }: Studio) {
+  handle('part-share', async (project: string, name: string) => { known(project); await sharePart(home, name); there(); return now(project); });
+  handle('parts-studio', async (project: string, off?: boolean) => {
+    known(project);
+    const folder = off === true ? null : await pickStudio();
+    if (off === true || folder) { await setStudio(home, folder); if (folder) await follow(); else await onRules(); }
+    return now(project);
+  });
+}
+
 /** The parts of apps that are kept for every app. Only the person's own press puts one on the shelf or takes it off. */
-export function handleParts(handle: Handle, { home, notes, demo, known, mayChange, projects, sessions, start, films, making = () => new Set(), settled = () => undefined }: Needs) {
+export function handleParts(handle: Handle, { home, notes, demo, known, mayChange, projects, sessions, start, films, pickStudio = async () => null, onRules = () => followRules(home), making = () => new Set(), settled = () => undefined }: Needs) {
   if (demo) practiceShelf(home);
   const of = (project: string) => { const also = making(); return sessions().filter((s) => s.project === project || also.has(s.id)); };
-  const now = async (project: string): Promise<PartsNow> => ({ shelf: await shelfNow(home, demo ? projects().filter((p) => p.path === project) : projects()), laid: laidNow(home, notes, of(project)), ...(godotIn(project) ? { godot: true as const } : {}) });
+  let reached = false;
+  const now = async (project: string): Promise<PartsNow> => ({ ...(studioOf(home) ? { studio: { folder: studioOf(home)!, there: reached } } : {}), shelf: await shelfNow(home, demo ? projects().filter((p) => p.path === project) : projects()), laid: laidNow(home, notes, of(project)), ...(godotIn(project) ? { godot: true as const } : {}) });
+  /** A drive can take long to say that it isn't there. Then the page goes on with what it has. */
+  const follow = async () => { void onRules(); reached = await Promise.race([followStudio(home).then(Boolean, () => false), new Promise<boolean>((r) => { setTimeout(() => r(false), 4000).unref(); })]); };
   const said = (words: unknown) => String(words ?? '').trim().slice(0, 2000);
 
-  handle('parts', (project: string) => now(known(project)));
+  handle('parts', async (project: string) => { known(project); if (studioOf(home)) await follow(); return now(project); });
+  handleStudio(handle, { home, known, now, pickStudio, follow, onRules, there: () => { reached = true; } });
   handle('parts-laid', (project: string) => laidNow(home, notes, of(known(project))));
   handle('part-use', async (project: string, name: string, where: string) => {
     const part = shelfOf(home).find((p) => p.name === name);

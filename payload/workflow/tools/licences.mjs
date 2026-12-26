@@ -3,14 +3,15 @@
 // the gate's *licences* check runs them on every change; why and how to read a licence: workflow/guides/LICENCES.md).
 //   npm run licences                   each entry on the list, then what no entry covers and what is not allowed; it judges
 //                                      as for an app others use, in any phase, so it exits 1 on what a pilot's gate would fail
-//   npm run licences -- --draft        adds an entry to fill in ("unchecked") for each outside host and data folder not on the list
+//   npm run licences -- --draft        adds an entry to fill in ("unchecked") for each outside host, data folder and folder of assets with a licence beside it not on the list
 import './lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { readConfig, updateConfig, fileFor } from './lib/config.mjs';
 import { globToRegExp, matchesAny } from './lib/glob.mjs';
 import { codeTest } from './lib/lang.mjs';
-import { draftEntries, licenceVerdict, projectInputs } from './lib/licences.mjs';
+import { draftEntries, licenceVerdict, looseAssets, projectInputs } from './lib/licences.mjs';
+import { insideOf } from './lib/assets.mjs';
 import { audienceOf } from './lib/audience.mjs';
 import { inMode } from './lib/standalone.mjs';
 
@@ -21,7 +22,7 @@ const read = (f) => (existsSync(f) && statSync(f).size < 2_000_000 ? readFileSyn
 const isCode = codeTest(config);
 const isTest = (f) => globToRegExp(config.tests).test(f);
 const paths = git('ls-files', '-z', '--cached', '--others', '--exclude-standard').split('\0').filter((f) => f && existsSync(f)); // -z: a name with é is not quoted
-const inputs = projectInputs({ config, paths, read, isCode, isTest });
+const inputs = projectInputs({ config, paths, read, isCode, isTest, insideOf });
 const FILE = fileFor('licences');
 
 if (process.argv.includes('--draft')) {
@@ -42,5 +43,12 @@ const lines = [...v.fail, ...v.advise];
 const unchecked = /[^;]*not checked$/.exec(v.note)?.[0].trim();
 console.log(lines.length ? lines.map((l) => `  ! ${l}`).join('\n')
   : list ? 'Every outside host and data file is listed, and each one is allowed.' : 'The code calls no outside host and the project holds no data file: nothing to list yet.');
-if (unchecked) console.log(`${unchecked}: are they all your own? For those of someone else, add an entry with their "files" to "licences" in ${FILE}.`);
+if (unchecked) {
+  // by folder, the fullest first: which assets nobody has cleared yet
+  const folders = new Map();
+  for (const f of looseAssets(list, inputs.assets, matchesAny)) { const d = f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : 'the top folder'; folders.set(d, (folders.get(d) ?? 0) + 1); }
+  const rows = [...folders].sort((a, b) => b[1] - a[1]);
+  console.log(`${unchecked}: are they all your own? For those of someone else, add an entry with their "files" to "licences" in ${FILE}.`);
+  console.log(rows.slice(0, 15).map(([d, count]) => `  ? ${d}: ${count}`).join('\n') + (rows.length > 15 ? `\n  and ${rows.length - 15} more folders` : ''));
+}
 process.exit(v.fail.length && audienceOf(config) !== 'me' ? 1 : 0);

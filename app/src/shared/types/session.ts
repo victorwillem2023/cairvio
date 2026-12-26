@@ -256,7 +256,7 @@ export interface Uses { /** The agents this window runs itself: always switched 
 export interface Picks { cards: string; agents: string[]; checks: string }
 /** A part of an app, kept on this computer to use in every other one. `plugin`: it came with that plugin, and isn't the person's own. */
 export interface ShelfPart {
-  name: string; title: string; description: string; version: string; license: string; from: string; plugin?: string;
+  name: string; title: string; description: string; version: string; license: string; from: string; plugin?: string; /** The studio shared it. */ studio?: true;
   /** Other parts it brings along; packages an app needs for it. */
   needs: string[]; packages: string[]; files: string[];
   /** A picture, or a small page that shows it. */
@@ -269,8 +269,8 @@ export interface ShelfPart {
   apps: { project: string; name: string; version: string; old?: true }[];
 }
 /** A copy an agent laid ready. `print`: what the person saw, which their yes is for; `why`: it can't go on the shelf like this. */
-export interface LaidPart { id: string; session: string; print: string; why?: string; part?: Omit<ShelfPart, 'apps' | 'plugin'>; /** The version it follows on the shelf. */ after?: string }
-export interface PartsNow { shelf: ShelfPart[]; laid: LaidPart[]; /** This project is a game in Godot. */ godot?: true }
+export interface LaidPart { id: string; session: string; print: string; why?: string; part?: Omit<ShelfPart, 'apps' | 'plugin' | 'studio'>; /** The version it follows on the shelf. */ after?: string }
+export interface PartsNow { shelf: ShelfPart[]; laid: LaidPart[]; /** This project is a game in Godot. */ godot?: true; /** The folder where a studio keeps its parts together, and whether it could be reached. */ studio?: { folder: string; there: boolean } }
 /** Something in a project that could be of use in another one. Cairvio found it, and the person didn't choose it yet. `used`: where it is used there; `from`: the file that says what a script did, when it isn't in the project itself; `into`: the session that makes a loose copy of it, after a press on Save. */
 export interface Find { id: string; project: string; kind: FindKind; name: string; does: string; files: string[]; used: string[]; from?: string; into?: string; /** It is a package of the owner: another project only has to name it. */ pack?: { name: string; from: string }; /** What a person could see of its work, when the app doesn't show that well by itself. */ shows?: string }
 /** `app`: the name of its project; `making`: how the session that copies it stands. */
@@ -294,6 +294,9 @@ export interface Plugin {
   /** A page of Cairvio that it switches on. */
   page?: string;
 }
+/** The rules of a studio. `only`: only the plugins that are `chosen` work; `other`: the studio chose another version than the one here. `there`: its folder could be reached. */
+export interface StudioNow { folder: string | null; there: boolean; offline: boolean; only: boolean; plugins: { name: string; title: string; chosen: boolean; other?: true }[] }
+export type StudioRule = { offline: boolean } | { only: boolean } | { plugin: string; on: boolean };
 export interface PluginWhen { says: string; words: string[]; files: string[]; not: string[]; notFiles: string[]; game?: true }
 /** A plugin Cairvio suggests for a project. `session`: the work it came after; `needs`: what isn't on this computer yet; `untried` and `first`: what to know before a yes, and what the first time asks. */
 export interface Fit { id: string; project: string; name: string; title: string; does: string; why: string; reach: string[]; print: string; needs: { name: string; web: string }[]; by?: string; untried?: string; first?: string; session?: string }
@@ -394,5 +397,5 @@ export interface TurnNow { id: string; what: string; where: string; screen: bool
 export interface OpenQuestion { id: string; title: string; where: string; question: Question | null; holds: string[]; since: number }
 /** A small choice an agent made without asking. `to`: what the person wants instead. */
 export interface Decided { id: string; about: string; chose: string; instead: string[]; why?: string; to?: string; /** When they said that. */ toAt?: number }
-/** What the person decided in a talk, read from that talk. `was`: what it was before. `made`: its work is saved; `left`: that talk was closed before it was. `moved`: the files of that work changed on main since. */
-export interface Settled { about: string; chose: string; was?: string; at: number; session: string; talk: string; state: 'made' | 'busy' | 'left'; moved?: true }
+/** What the person decided in a talk, read from that talk. `was`: what it was before. `made`: its work is saved; `left`: that talk was closed before it was. `moved`: the files of that work changed on main since. `by`: somebody of the team decided it, and it was read from the project. */
+export interface Settled { about: string; chose: string; was?: string; at: number; session: string; talk: string; state: 'made' | 'busy' | 'left'; moved?: true; by?: string }

@@ -128,5 +128,7 @@ export function runUpdateCli(args, context, project) {
     console.log(JSON.stringify({ dryRun: false, from: parsed.version, to: targetVersion, changed: applied.changed, backupId: latestAfterSync?.manifest.id ?? applied.id }, null, 2));
   } else {
     console.log(`Updated Cairvio: ${parsed.version} -> ${targetVersion} and synced integrations (prior runtime kept; run "cairvio restore" to roll back).`);
+    const game = /^This is a game made in .*$/m.exec(syncRun.stdout ?? '')?.[0];
+    if (game) console.log(game);
   }
 }

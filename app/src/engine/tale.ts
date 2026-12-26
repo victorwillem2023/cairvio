@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { constants, copyFileSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { END, fixed, lay, MOODS, MOVED, namesIn, twiceIn, QUESTIONS, scenesIn, waysOf, withScenes, type Book, type Direction, type Line, type Loose, type Person, type Placed, type Tale } from '../shared/tale';
+import { beginOf, END, fixed, includesOf, isChapter, lay, MOODS, MOVED, namesIn, twiceIn, QUESTIONS, rawIn, scenesIn, unnamed, waysOf, withInclude, withScenes, type Book, type Direction, type Line, type Loose, type Person, type Placed, type Tale } from '../shared/tale';
 import { git } from './changes';
 import { at, calm, lf, loud, pageOf, part, partsOf, put, read, write } from './pages';
 import { DATA, fence, list, readOnce, rows, words, type OneShot } from './reader';
@@ -80,23 +80,38 @@ function saveBoard(project: string, scenes: Placed[]) {
 }
 const asideOf = (n: number) => `story/board-damaged${n > 1 ? `-${n}` : ''}.json`;
 
+/** Every file of the story with what is in it: story.ink first, then the ones it takes in, each once. */
+export function inkFiles(project: string): { file?: string; ink: string }[] {
+  const all: { file?: string; ink: string }[] = [{ ink: lf(read(project, INK)) }];
+  for (const { ink } of all) for (const file of includesOf(ink)) {
+    // one that can't be read can't be read by the game either, and says so there
+    if (all.length < 200 && !all.some((f) => f.file === file)) try { const text = read(project, `story/${file}`); if (text !== null) all.push({ file, ink: lf(text) }); } catch { /* the same */ }
+  }
+  return all;
+}
+const pathOf = (file: string | undefined) => (file ? `story/${file}` : INK);
+
 export function readTale(project: string): Tale {
   const files = peopleIn(project).map((f) => [f.slice(0, -3), read(project, `${PEOPLE}/${f}`)] as const);
   const [ink, board, book] = [INK, BOARD, BOOK].map((f) => read(project, f));
   const people = files.map(([key, page]) => personOf(key, lf(page)));
   const places = boardOf(lf(board!));
-  const scenes = lay(scenesIn(lf(ink!), people.map((p) => p.key)).map((s) => {
+  const inks = inkFiles(project), found = inks.flatMap(({ file, ink: text }) => scenesIn(text, people.map((p) => p.key)).map((s) => ({ ...s, ...(file ? { file } : {}) }))), begin = beginOf(inks[0]!.ink);
+  // a scene that another file has too is shown once, as one that stands twice in the same file
+  const once = found.filter((s, i) => found.findIndex((x) => x.key === s.key) === i), both = found.filter((s, i) => found.findIndex((x) => x.key === s.key) !== i).map((s) => s.key);
+  const scenes = lay([...once.filter((s) => s.key === begin), ...once.filter((s) => s.key !== begin)].map((s) => {
     const file = at(project, `${PICTURES}/${s.key}.svg`), drawn = existsSync(file) ? readFileSync(file, 'utf8') : '';
     return { ...s, ...places[s.key], ...(drawn && drawn.length < MOST_PICTURE ? { pic: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawn)}` } : {}) };
   }));
-  const taken = new Set(namesIn(lf(ink!)));
+  const taken = new Set(inks.flatMap((f) => namesIn(f.ink)));
   for (const [, file] of lf(ink!).matchAll(/^\s*INCLUDE\s+(.+?)\s*$/gm)) if (!/\.\.|^[/\\]|:/.test(file!)) try { for (const n of namesIn(lf(read(project, `story/${file}`)))) taken.add(n); } catch { /* it can't be read, and then the game can't either */ }
   const odd = [
     ...(kept(lf(board!)) ? [] : ['The file with the places of your cards is damaged, so they lie in a new order and have no moods or card numbers. Your next change keeps the damaged file beside it, as story/board-damaged.json.']),
-    ...twiceIn(lf(ink!)).map((k) => `Two scenes are called “${k}” in story/story.ink, and a game can’t read that. You see the first one. Give the other one another name in the file, or ask your agent.`),
+    ...inks.flatMap((f) => twiceIn(f.ink).map((k) => `Two scenes are called “${k}” in ${pathOf(f.file)}, and a game can’t read that. You see the first one. Give the other one another name in the file, or ask your agent.`)),
+    ...both.map((k) => `The scene “${k}” is in ${found.filter((s) => s.key === k).map((s) => pathOf(s.file)).join(' and in ')}, and a game can’t read that. You see the first one. Give the other one another name, or ask your agent.`),
   ];
-  const mark = createHash('sha256').update(JSON.stringify([lf(ink!), lf(board!), lf(book!), files.map(([k, p]) => [k, lf(p)])])).digest('hex');
-  return { scenes, people, ...bookOf(lf(book!)), mark, taken: [...taken].filter((n) => !scenes.some((s) => s.key === n)), ...(odd.length ? { odd } : {}), ...(ink === null && book === null ? { fresh: true as const } : {}) };
+  const mark = createHash('sha256').update(JSON.stringify([inks.map((f) => ({ ...f, ink: unnamed(f.ink) })), lf(board!), lf(book!), files.map(([k, p]) => [k, lf(p)])])).digest('hex');
+  return { scenes, ...(inks.length > 1 ? { chapters: inks.flatMap((f) => f.file ?? []) } : {}), people, ...bookOf(lf(book!)), mark, taken: [...taken].filter((n) => !scenes.some((s) => s.key === n)), ...(odd.length ? { odd } : {}), ...(ink === null && book === null ? { fresh: true as const } : {}) };
 }
 
 const str = (v: unknown) => String(v ?? '');
@@ -104,6 +119,7 @@ const str = (v: unknown) => String(v ?? '');
 function sound(t: Tale): Tale {
   const keys = new Set<string>(), name = (v: unknown) => (KEY.test(str(v)) ? str(v) : '');
   for (const { key } of t.scenes) { if (!KNOT.test(key)) throw Error(`A scene can’t have the name “${key}”.`); if (keys.has(key)) throw Error(`Two scenes have the name “${key}”.`); keys.add(key); }
+  for (const { file } of t.scenes) if (file !== undefined && !(isChapter(str(file)) && /\.ink$/.test(file))) throw Error(`A chapter can’t be in “${str(file)}”.`);
   const folk = new Set<string>();
   for (const { key } of t.people) { if (!KEY.test(key)) throw Error(`A character can’t have the name “${key}”.`); if (folk.has(key)) throw Error(`Two characters have the name “${key}”.`); folk.add(key); }
   return {
@@ -125,11 +141,26 @@ export function saveTale(project: string, given: Tale): Tale {
   if (was.mark !== t.mark) throw Error(MOVED);
   const gone = was.people.filter((p) => !t.people.some((x) => x.key === p.key)), kept = gone.find((p) => p.looks);
   if (kept) throw Error(`The page of ${kept.name} holds more than the story, such as how they look, so it stays.`);
-  const ink = lf(read(project, INK)), two = twiceIn(ink).find((k) => !t.scenes.some((s) => s.key === k));
+  const files = inkFiles(project), held = files.flatMap((f) => scenesIn(f.ink).map((s) => s.key)), twice = [...files.flatMap((f) => twiceIn(f.ink)), ...held.filter((k, i) => held.indexOf(k) !== i)];
+  const before = new Map(was.scenes.map((s) => [s.key, s]));
   // the second one would come up in its place, and go with the next change
-  if (two) throw Error(`Two scenes are called “${two}” in story/story.ink, so Cairvio can’t remove one for you. Press Undo, and give one of them another name in the file first.`);
-  const next = withScenes(ink, t.scenes, was.people.map((p) => p.key));
-  if (next !== ink) write(project, INK, next);
+  const two = twice.find((k) => t.scenes.find((s) => s.key === k)?.file !== before.get(k)?.file || !t.scenes.some((s) => s.key === k));
+  if (two) throw Error(`Two scenes are called “${two}” in the story, so Cairvio can’t move or remove one for you. Press Undo, and give one of them another name in the file first.`);
+  // what was written by hand moves only by hand
+  const home = (s: Placed) => { const had = before.get(s.key); return had?.own ? had.file : s.file; };
+  for (const file of new Set(t.scenes.map(home))) {
+    if (!file || files.some((f) => f.file === file)) continue;
+    if (read(project, pathOf(file)) !== null) throw Error(`There is a file ${pathOf(file)} already that the story doesn’t use. Give the chapter another name.`);
+    files.push({ file, ink: '' });
+  }
+  const start = { was: was.scenes[0]?.key, now: t.scenes[0]?.key };
+  const folk = was.people.map((p) => p.key);
+  /** A second one of a scene that is shown from another file: it stays as it stands. */
+  const seconds = (f: { file?: string; ink: string }) => scenesIn(f.ink, folk).filter((s) => twice.includes(s.key) && before.get(s.key)?.file !== f.file);
+  const next = files.map((f) => ({ ...f, now: withScenes(f.ink, [...t.scenes.filter((s) => home(s) === f.file), ...seconds(f)], folk, f.file ? {} : start, (key) => files.map((x) => rawIn(x.ink, key)).find(Boolean) ?? '') }));
+  for (const { file } of next) if (file && !was.chapters?.includes(file)) next[0]!.now = withInclude(next[0]!.now, file);
+  // the chapters first: when this stops halfway, story.ink names no file that isn't there
+  for (const f of next.toReversed()) if (f.now !== f.ink || (f.file && !was.chapters?.includes(f.file))) write(project, pathOf(f.file), f.now);
   if (t.scenes.length || read(project, BOARD) !== null) saveBoard(project, t.scenes);
   if (JSON.stringify([t.rules.map(flatly).filter(Boolean), t.told.map(flatly)]) !== JSON.stringify([was.rules, was.told])) write(project, BOOK, bookPage(t, lf(read(project, BOOK))));
   for (const s of was.scenes) if (s.pic && !t.scenes.some((x) => x.key === s.key)) without.set(project, (without.get(project) ?? new Set()).add(s.key));
@@ -146,14 +177,18 @@ export function putPicture(project: string, key: string, svg: string) {
   write(project, `${PICTURES}/.gdignore`, '');
   write(project, `${PICTURES}/${key}.svg`, svg);
 }
+/** The table with every language that the game reads: the plugin's lines.mjs writes it, and says in lines.json where. */
+function tableIn(project: string): string[] {
+  try { const file = (JSON.parse(read(project, 'story/lines/lines.json') ?? '') as { table?: { file?: unknown } }).table?.file; return typeof file === 'string' && existsSync(at(project, file)) ? [`:(literal)${file}`] : []; } catch { return []; }
+}
 /** Commits the story and nothing else, on main only: that is where a session begins. On another branch it waits in the files. */
 export async function keepTale(project: string): Promise<void> {
   if (!(await git(project, ['rev-parse', '--git-dir']).catch(() => '')) || await blocked(project)) return;
   const { scenes } = readTale(project), gone = [...without.get(project) ?? []].filter((k) => !scenes.some((s) => s.key === k));
   for (const k of gone) rmSync(at(project, `${PICTURES}/${k}.svg`), { force: true });
   without.delete(project);
-  const mine = [INK, BOARD, BOOK, `${PICTURES}/.gdignore`, ...[...scenes.map((s) => s.key), ...gone].map((k) => `${PICTURES}/${k}.svg`)].map((f) => `:(literal)${f}`);
-  const changed = (await git(project, ['status', '--porcelain', '--no-renames', '-z', '--untracked-files=all', '--', ...mine, `:(glob)${PEOPLE}/*.md`, ':(glob)story/board-damaged*.json'])).split('\0').filter(Boolean)
+  const mine = [...inkFiles(project).map((f) => pathOf(f.file)), BOARD, BOOK, `${PICTURES}/.gdignore`, ...[...scenes.map((s) => s.key), ...gone].map((k) => `${PICTURES}/${k}.svg`)].map((f) => `:(literal)${f}`);
+  const changed = (await git(project, ['status', '--porcelain', '--no-renames', '-z', '--untracked-files=all', '--', ...mine, `:(glob)${PEOPLE}/*.md`, ':(glob)story/board-damaged*.json', ':(glob)story/lines/**', ...tableIn(project)])).split('\0').filter(Boolean)
     // one that is staged as removed is known to git already, and can't be added
     .flatMap((l) => (l.startsWith('D ') ? [] : [l.slice(3)]));
   if (changed.length) await commit(project, changed, `Story: ${scenes.length} ${scenes.length === 1 ? 'scene' : 'scenes'}`);
@@ -166,7 +201,7 @@ export function cardOf(t: Tale, key: string): { title: string; body: string } {
   const name = (k: string) => t.people.find((p) => p.key === k)?.name ?? k, who = [...new Set(s.say.map((l) => l.who).filter(Boolean))];
   const facts = [s.place && `Place: ${s.place}`, who.length && `Talks: ${who.map((k) => `${name(k)} (\`${PEOPLE}/${k}.md\`)`).join(', ')}`, s.hear && `You hear: ${s.hear}`, s.sound && `It starts with the sound \`${s.sound}\``, s.under && s.under !== 'none' && `Below it goes on the sound \`${s.under}\``, `How exciting: ${MOODS[s.mood]!.toLowerCase()}`,
     s.go.length && `Then: ${s.go.map((g) => [g.label && `“${g.label}”`, g.to === END ? 'the end' : t.scenes.find((x) => x.key === g.to)?.title ?? 'nowhere yet'].filter(Boolean).join(' to ')).join('; ')}`].filter(Boolean);
-  return { title: `Build the scene “${s.title}”`, body: [s.text, facts.map((f) => `- ${f as string}`).join('\n'), `The scene is \`${s.key}\` in \`${INK}\`, and \`${BOOK}\` holds the rules of this world. Use the skill \`story:story\`.`].filter(Boolean).join('\n\n') };
+  return { title: `Build the scene “${s.title}”`, body: [s.text, facts.map((f) => `- ${f as string}`).join('\n'), `The scene is \`${s.key}\` in \`${pathOf(s.file)}\`, and \`${BOOK}\` holds the rules of this world. Use the skill \`story:story\`.`].filter(Boolean).join('\n\n') };
 }
 
 // What the agent does for it

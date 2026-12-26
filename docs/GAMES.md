@@ -77,8 +77,20 @@ Add **Story** under Settings, Plugins. Your project then has a Story page.
 2. Make scenes as cards and drag them around. Lines show where a choice splits the story.
 3. Stuck? Press "Three directions". Your agent gives three, and nothing changes until you take one.
 4. Write who your characters are and how they talk in the story book. Your agent reads it before it writes.
-5. Press "Read it" to go through the story as a player, and "Check the story" to find dead ends.
-6. Press "Add to What's next" to have a scene built.
+5. Does the story get long? Give a scene another chapter. Each chapter is a file of its own, so two writers don't get in each other's way.
+6. Press "Read it" to go through the story as a player, and "Check the story" to find dead ends.
+7. Press "Add to What's next" to have a scene built.
+
+### Have it translated and spoken
+
+Open "Languages" on the Story page.
+
+1. Choose a language. Cairvio makes one file with every text, which translators open in Poedit, Weblate or Crowdin. Beside each text stands who says it, and where.
+2. Press "Make the lists" for the voices. Every character gets a list with their lines and what is said just before. It opens in Excel.
+3. Put what you get back in the folder. You see how far each language and each voice is.
+4. Did you change a line? Cairvio keeps the translation and the recording, and says which ones to do again.
+
+Only the voices in the language of the story are counted. Ask your agent to put the languages and voices in your game.
 
 The story stands in your project, in `story/` and `characters/`. When you leave the page, Cairvio commits those files and nothing else, if your project folder is on main. A scene written by hand with more in it than a card can show stays exactly as it is.
 
@@ -148,7 +160,7 @@ These things cost little on the first day and much when a game is almost done. W
 - The controller is not a real one. Play a minute with yours before you give the game to others.
 - A saved moment nobody kept can't be checked, so keep some with much in them.
 
-## Sell your game on Steam
+## Put your game on Steam or itch.io
 
 Turn on the free tool `steam`, and tell your agent when you want your game to come out. It works for any engine.
 
@@ -157,6 +169,14 @@ Turn on the free tool `steam`, and tell your agent when you want your game to co
 3. It writes the files for Steam's own upload program, with one to try first that sends nothing.
 
 These stay yours: the account, your papers, the $100 for each game, signing in, and the button that releases it. The upload hasn't been tried with a real Steam account yet.
+
+**itch.io** is free and quick, so it is a good place for a first demo. The same free tool does it: say "Put my game on itch.io".
+
+1. It checks the finished game and what you need for its page: a cover, pictures and texts. For a game in the browser it also finds what would stop it there, such as too many files.
+2. You make the page and sign in to `butler`, itch.io's own upload program.
+3. Your agent first shows which files would go. After your yes it uploads them. You make the page public.
+
+This hasn't been tried with a real itch.io account yet.
 
 ## Work with the real programs
 
@@ -177,7 +197,7 @@ For levels, models and animation you use the real program, and your agent works 
 | `synkopa` | Music in the free [Synkopa](https://github.com/miskibin/synkopa), with its own server | Yes, on Linux |
 | `reaper` | Music and sound effects in REAPER, with [REAPER MCP](https://github.com/TwelveTake-Studios/reaper-mcp) | Yes, on Linux |
 | `characters` | How everyone in the game looks, from every side | On Linux, with a 3D model in a small Godot game |
-| `steam` | Your game ready for sale on Steam | Its checks, without a Steam account |
+| `steam` | Your game ready for Steam or itch.io | Its checks, without an account |
 | `story` | The story of a game on a storyboard, for [Ink](https://www.inklestudios.com/ink/) | On Linux, with the dialogue in a small Godot game |
 | `balance` | How hard a Godot game is, with AI players that play rounds | On Linux, with one small Godot game |
 
@@ -189,6 +209,7 @@ For a video of a web app or a game in the browser, there is also [`shorts`](CONT
 > **Godot, Unity and Unreal can run code from the agent too.** That code doesn't pass Cairvio's stop points. Unreal also has tools that run Windows commands and Python, and fetch from Fab with your account. Your agent switches those off before the first use. Python helps your agent to measure a game, but it can start any program on your computer, so only you can switch it on. While Unreal is open, other programs on your computer can reach its server.
 
 - **Godot:** your agent can make a Windows version of your game. On Windows, Cairvio can install Godot for you.
-- **Unity:** on Windows, Cairvio can install Unity's CLI for you. Unity itself you get from Unity.
-- **A game you already have:** Cairvio sees that it is a Godot, Unity or Unreal game and gives it quick checks for missing and broken files. Only the engine can say whether the code works. Every computer that works on such a game needs a Cairvio that knows this, so update it there first.
+- **Unity:** on Windows, Cairvio can install Unity's CLI for you. Unity itself you get from Unity. Before work is finished, Unity compiles your code and runs its EditMode tests. Without Unity, or while the game is open there, Cairvio says "not checked".
+- **Models, pictures and sound:** the check names what is far too big before it ends up in the game, and files with a note that says you may not sell them. The page "What your app is built on" shows in which folders nobody has looked at that yet. How many triangles an `.fbx` has, Cairvio can't read, so it says "not measured".
+- **A game you already have:** Cairvio sees that it is a Godot, Unity or Unreal game and gives it quick checks for missing and broken files. Only the engine can say whether the code works, and so far Cairvio only asks Unity. It also reads the scripts of Godot and Unity games for names, long files, long methods and copies. Every computer that works on such a game needs a Cairvio that knows this, so update it there first.
 - **Your own 3D models:** put a `.glb` of at most 30 MB in `~/.cairvio/models`. Use only letters, digits, hyphens and underscores in its name. Export it without compression. The Studio finds it by name, and shows it without its animation.

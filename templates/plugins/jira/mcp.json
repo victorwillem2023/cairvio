@@ -1,0 +1,49 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "jira": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "--before=2026-12-22",
+        "mcp-remote@0.19.0",
+        "https://mcp.atlassian.com/v2/mcp",
+        "--auth-timeout",
+        "300",
+        "--ignore-tool",
+        "executeWrite",
+        "--ignore-tool",
+        "executeDestructive",
+        "--ignore-tool",
+        "create*",
+        "--ignore-tool",
+        "edit*",
+        "--ignore-tool",
+        "add*",
+        "--ignore-tool",
+        "update*",
+        "--ignore-tool",
+        "transition*",
+        "--ignore-tool",
+        "delete*",
+        "--ignore-tool",
+        "manage*",
+        "--ignore-tool",
+        "upload*",
+        "--ignore-tool",
+        "submit*",
+        "--ignore-tool",
+        "getTeamworkGraph*",
+        "--ignore-tool",
+        "getPeopleInfo",
+        "--ignore-tool",
+        "getWork*",
+        "--ignore-tool",
+        "getCollaborators",
+        "--ignore-tool",
+        "search"
+      ]
+    }
+  }
+}

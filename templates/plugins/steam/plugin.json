@@ -1,13 +1,13 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "steam",
-  "version": "1.0.0",
-  "description": "Your agent prepares a game for Steam: it checks the finished game, the pictures and the texts of the store page, writes the files for Steam's own upload program, and says by which day each step has to be done. You keep the account, the payment and the button that releases it.",
+  "version": "1.1.0",
+  "description": "Your agent prepares a game for Steam or itch.io: it checks the finished game, the pictures and the texts of its page, and gets it ready for the upload program of that store. For Steam it also says by which day each step has to be done. You keep the account, the payment and the button that releases it.",
   "license": "MIT",
   "extensions": {
     "com.cairvio": {
-      "title": "Steam",
-      "use": "A game ready for sale on Steam",
+      "title": "Steam and itch.io",
+      "use": "A game ready for Steam or itch.io",
       "by": "Cairvio",
       "web": "https://partner.steamgames.com/doc/gettingstarted",
       "needs": [
@@ -18,11 +18,11 @@
           "programs": ["node"]
         }
       ],
-      "untried": "Uploading to a real Steam account.",
-      "also": "To upload you need a Steamworks account, which costs $100 for each game, and Steam's own SDK.",
+      "untried": "Uploading to a real account, on Steam or itch.io.",
+      "also": "To upload you need a Steamworks account, which costs $100 for each game, and Steam's own SDK. itch.io is free, and has its own program, butler.",
       "when": {
-        "says": "The owner wants to sell or publish their game on Steam.",
-        "words": ["on steam", "to steam", "for steam", "steam page", "steam release", "steamworks", "steam store", "steam deck", "steam demo", "steam next fest", "op steam", "naar steam", "voor steam", "steampagina"],
+        "says": "The owner wants to sell or publish their game on Steam or itch.io.",
+        "words": ["on steam", "to steam", "for steam", "steam page", "steam release", "steamworks", "steam store", "steam deck", "steam demo", "steam next fest", "op steam", "naar steam", "voor steam", "steampagina", "itch.io", "on itch", "to itch", "op itch", "naar itch"],
         "not": ["steam engine", "steam train", "steam boiler", "log in with steam", "sign in with steam", "inloggen met steam", "stoomtrein"],
         "game": true
       }

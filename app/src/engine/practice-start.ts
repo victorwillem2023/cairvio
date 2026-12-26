@@ -22,7 +22,11 @@ export function practiceThinker(pace = 1500): Thinker {
     },
     async weigh(_about, _madeAs, settled) {
       await rest();
-      return toFound({ gone: [], small: [
+      return toFound({ gone: [], areas: [
+        { name: 'Meals', folder: 'meals', does: 'what a meal is and what goes in it', uses: [] },
+        { name: 'Week planner', folder: 'week', does: 'one meal for each day', uses: ['meals'] },
+        { name: 'Shopping list', folder: 'shopping', does: 'what to buy, and how much', uses: ['meals', 'week'] },
+      ], small: [
         { about: 'Which day a week starts', chose: 'Monday, because the plan is about school and work days.' },
         { about: 'Old weeks', chose: 'They stay, so you can pick a meal again.' },
       ], big: settled.length ? [] : [{

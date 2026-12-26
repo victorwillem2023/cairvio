@@ -7,6 +7,7 @@ import { staleDocs, parseNameStatus } from './doccovers.mjs';
 import { imageProblems } from './dockercheck.mjs';
 import { ipRuleProblems, unlistedEgress } from './network.mjs';
 import { licenceInputs, licenceVerdict } from './licences.mjs';
+import { assetsStep, insideOf } from './assets.mjs';
 import { forOthers } from './audience.mjs';
 import { SIGNERS, SIGNOFFS, deadPaths, signoffVerdict } from './signoff.mjs';
 import { MAIN } from './branch.mjs';
@@ -15,6 +16,8 @@ import { editedMigrations } from './datacheck.mjs';
 import { configFrom, DEFAULTS, fileFor, FILES } from './config.mjs';
 import { standalone, inMode } from './standalone.mjs';
 import { OK_FILE, loosenedSince, notAccepted, orphanedBaselineRules } from './loosened.mjs';
+import { decidedStep } from './decided.mjs';
+import { heldStep } from './held.mjs';
 import { guardState, guardRecord, guardRemovals, guardSeed, guardRecordPath } from './guardsettings.mjs';
 
 export { dataAdvice } from './datacheck.mjs';
@@ -86,6 +89,8 @@ export function policySteps({ config, git, gitOk, base, files, isTest, matchesAn
     const kept = git('ls-files', '--cached', '--others', '--exclude-standard', '--', 'spikes').split('\n').filter(Boolean);
     return kept.length ? { ok: false, out: `${kept.slice(0, 5).join(', ')}${kept.length > 5 ? ` and ${kept.length - 5} more` : ''}: spike code outside a spike session. A spike is thrown away; build the idea properly from a card (its decision note says what it proved).` } : { ok: true };
   }],
+  heldStep('.'),
+  decidedStep('.'),
   existsSync('Dockerfile') && ['image', () => {
     // the image holds only what runs, as a user who is not root, from a pinned base; no secret in its history
     const p = imageProblems(readText('Dockerfile'), existsSync('.dockerignore') ? readText('.dockerignore') : null);
@@ -101,11 +106,12 @@ export function policySteps({ config, git, gitOk, base, files, isTest, matchesAn
   forOthers(config) && ['licences', () => {
     // every outside host and data file is on the licences list, and each one may be used in a product for others (lib/licences.mjs)
     const paths = git('ls-files', '-z', '--cached', '--others', '--exclude-standard').split('\0').filter((f) => f && existsSync(f)); // -z: a name with ÃƒÂ© is not quoted
-    const v = licenceVerdict({ licences: config.licences, ...licenceInputs({ paths, read: readText, isCode: (f) => files.has(f), isTest }), matches: matchesAny, phase });
+    const v = licenceVerdict({ licences: config.licences, ...licenceInputs({ paths, read: readText, isCode: (f) => files.has(f), isTest, insideOf }), matches: matchesAny, phase });
     for (const line of v.advise) advise(`advice: licences: ${line}`);
     const why = existsSync('workflow/guides/LICENCES.md') ? inMode`workflow/guides/LICENCES.md says how to check a licence and what to do when it does not` : inMode`workflow/tools/README.md, *licences*, says what it checks`;
     return v.fail.length ? { ok: false, out: inMode`${v.fail.join('\n')}\nOther people use this app, so everything it is built on must allow that: ${why}. npm run licences lists it; -- --draft adds the entries to fill in.` } : { ok: true, note: v.note };
   }],
+  assetsStep({ limits: config.assets, git, gitOk, base, advise }),
   config.sensitive?.paths?.length && ['signoff', () => {
     // a change to money, health, legal or personal-data files needs a person's sign-off for this exact version (npm run signoff)
     const all = [...git('diff', '--name-only', base).split('\n'), ...git('ls-files', '--others', '--exclude-standard').split('\n')].filter(Boolean);

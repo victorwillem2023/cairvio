@@ -37,7 +37,7 @@ export class Pulls extends Part {
     let changed = false;
     this.reading = this.tools.pulls.read(info.project, was.url).then(
       (now) => { if (info.pull?.url !== was.url || this.again) return; changed = now.state !== info.pull.state || Boolean(info.pull.lost); info.pull = now; },
-      (e: unknown) => { if (info.pull?.url !== was.url || this.again) return; const lost = whyLost(e instanceof Error ? e.message : String(e)); changed = lost !== info.pull.lost; info.pull = { ...info.pull, lost, read: this.now() }; });
+      (e: unknown) => { if (info.pull?.url !== was.url || this.again) return; const lost = whyLost(e instanceof Error ? e.message : String(e), was.url); changed = lost !== info.pull.lost; info.pull = { ...info.pull, lost, read: this.now() }; });
     await this.reading;
     this.reading = null;
     if (this.again) { this.again = false; return this.look(); }

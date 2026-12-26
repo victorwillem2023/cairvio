@@ -76,6 +76,25 @@ cairvio plugin off recipes
 
 </details>
 
+### Issues from Jira or Linear
+
+Does your team plan its work there? Turn on the free tool `jira` or `linear`, and sign in once in your browser. Then ask your agent: "Which issues are for this sprint?" It makes a card of the ones you choose, with the issue's own key in front.
+
+It only reads. It can change nothing in Jira or Linear, so it writes the text of an answer for you to put there. Neither was tried with a real account yet.
+
+## A release line beside the main line
+
+Is a version out, and do you work on the next one? Then repairs for players go on a line of their own. Ask your agent: "Make a release line for 1.0." You get a folder next to your project with exactly that version in it. Open it as a project of its own. Work you finish there goes on that line, and the cards stay shared.
+
+```sh
+cairvio line --new 1.0 --from v1.0   # from the commit or tag that is out
+cairvio line --open 1.0              # one that a teammate made
+cairvio line                         # which repairs main still misses
+cairvio line --bring 4f2a91c03e      # takes one over, in a session folder
+```
+
+A repair on the line isn't on main by itself. `cairvio status` says so until it is brought over. The line stays on your computer until you push it. Checks on GitHub run there for pull requests, not for a plain push.
+
 ## Parts
 
 A part is a piece such as a menu or date picker. A **system** is larger, such as how quests work in your games.
@@ -93,8 +112,32 @@ For a game in Godot you can keep an effect or a material too, or have a new one 
 cairvio parts                    # shows what you saved
 cairvio parts take date-picker   # copies it into this project
 cairvio parts news               # shows which parts have a newer version
+cairvio parts studio Z:\parts    # uses a folder your whole team can reach
+cairvio parts share date-picker  # puts one of yours in it
 ```
 
 - **Your changes are safe.** Cairvio never overwrites what an app changed in its copy.
 - **Looking for parts uses a little of your Claude plan.** You can switch it off on that page.
-- **Your parts are only on this computer**, in `~/.cairvio/plugins/my-parts`.
+- **Your parts are only on this computer**, in `~/.cairvio/plugins/my-parts`, until you share one with your studio.
+- **A studio shares parts through a folder**, such as a shared drive or a git repository. Cairvio keeps a copy, so you can go on when the drive is away. It never overwrites a part that somebody else made newer.
+
+## Rules for a whole studio
+
+For a game nobody may know about yet. Set them once, and they count for everyone who uses the folder of your studio.
+
+1. Open **Collection, All my apps**, and choose the folder of your studio.
+2. Switch on **Keep everything off claude.ai**, **Only plugins we chose**, or both.
+
+```sh
+cairvio studio                    # shows the rules
+cairvio studio offline on         # nothing goes on claude.ai
+cairvio studio plugins chosen     # only chosen plugins work, starting with the ones you use now
+cairvio studio allow jira         # adds one
+cairvio studio refuse jira        # takes it out again
+```
+
+- **Only a person changes them**, never an agent. Anyone who can write in the folder can change them.
+- **A drive that is away lifts nothing.** Each computer keeps the rules as it saw them last.
+- **A chosen plugin is that very version.** When you change one of your own, choose it again. The ones that come with Cairvio stay chosen when Cairvio updates.
+- **Off claude.ai means no pages there.** Agents that Cairvio starts can't make one and get no connectors from claude.ai. They still send what they work on to the AI you use.
+- **What they can't stop:** a computer that doesn't use your folder, an older Cairvio, a terminal you open yourself, and plugins somebody adds to Claude itself. A page that was online already stays there until you take it down.

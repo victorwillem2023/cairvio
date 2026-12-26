@@ -364,11 +364,16 @@
         ".gd",
         ".mjs"
       ],
+      "skipFiles": [
+        "**/addons/**"
+      ],
       "tests": "tests/**/*.test.mjs",
       "testPicking": false,
       "size": {
         "maxLines": 400,
-        "include": []
+        "include": [
+          "**/*.gd"
+        ]
       },
       "map": {
         "out": "docs/MAP.md",
@@ -391,11 +396,21 @@
         ]
       },
       "naming": {
-        "files": []
+        "files": [
+          {
+            "glob": "**/*.gd",
+            "style": "snake"
+          }
+        ],
+        "exports": [
+          "**/*.gd"
+        ]
       },
       "functions": {
         "maxLines": 60,
-        "include": [],
+        "include": [
+          "**/*.gd"
+        ],
         "maxDepth": 4
       }
     }
@@ -408,15 +423,26 @@
         ".cs",
         ".mjs"
       ],
+      "skipFiles": [
+        "**/Plugins/**",
+        "**/ThirdParty/**",
+        "**/Third Party/**",
+        "**/TextMesh Pro/**",
+        "**/TutorialInfo/**"
+      ],
       "tests": "tests/**/*.test.mjs",
       "testPicking": false,
       "size": {
         "maxLines": 400,
-        "include": []
+        "include": [
+          "**/*.cs"
+        ]
       },
       "functions": {
         "maxLines": 60,
-        "include": [],
+        "include": [
+          "**/*.cs"
+        ],
         "maxDepth": 4
       },
       "map": {
@@ -439,7 +465,15 @@
         ]
       },
       "naming": {
-        "files": []
+        "files": [
+          {
+            "glob": "**/*.cs",
+            "style": "pascal"
+          }
+        ],
+        "exports": [
+          "**/*.cs"
+        ]
       }
     }
   },

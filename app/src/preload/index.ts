@@ -126,6 +126,8 @@ const api: Api = {
     draw: (project, key) => ipcRenderer.invoke('tale-draw', project, key),
     card: (project, key) => ipcRenderer.invoke('tale-card', project, key),
     leave: (project) => ipcRenderer.invoke('tale-leave', project),
+    lines: (project, make, lang) => ipcRenderer.invoke('tale-lines', project, make, lang),
+    linesFolder: (project) => ipcRenderer.invoke('tale-lines-folder', project),
   },
   sounds: {
     listeners: () => ipcRenderer.invoke('sounds-ears'), listener: (id) => ipcRenderer.invoke('sounds-ear', id), listenKey: (id, key) => ipcRenderer.invoke('sounds-ear-key', id, key), listen: (project, name, wish, id) => ipcRenderer.invoke('sounds-listen', project, name, wish, id),
@@ -241,6 +243,8 @@ const api: Api = {
     of: (project) => ipcRenderer.invoke('choices', project),
     look: (project, about) => ipcRenderer.invoke('choices-look', project, about),
     decided: (project) => ipcRenderer.invoke('decided', project),
+    shared: (project) => ipcRenderer.invoke('decided-shared', project),
+    share: (project) => ipcRenderer.invoke('decided-share', project),
     again: (project, session, about) => ipcRenderer.invoke('decided-again', project, session, about),
   },
   examples: { list: (start) => ipcRenderer.invoke('examples', start), add: (start, x, jpg) => ipcRenderer.invoke('examples-add', start, x, jpg), link: (start, link) => ipcRenderer.invoke('examples-link', start, link), take: (start, id, take) => ipcRenderer.invoke('examples-take', start, id, take), drop: (start, id) => ipcRenderer.invoke('examples-drop', start, id), onChange: on('examples') },
@@ -315,6 +319,12 @@ const api: Api = {
     keep: (project, id, print) => ipcRenderer.invoke('part-keep', project, id, print),
     no: (project, id) => ipcRenderer.invoke('part-no', project, id),
     drop: (project, name) => ipcRenderer.invoke('part-drop', project, name),
+    studio: (project, off) => ipcRenderer.invoke('parts-studio', project, off),
+    share: (project, name) => ipcRenderer.invoke('part-share', project, name),
+  },
+  studioRules: {
+    now: (project) => ipcRenderer.invoke('studio-rules', project),
+    set: (project, rule) => ipcRenderer.invoke('studio-rule', project, rule),
   },
   panes: {
     list: (project) => ipcRenderer.invoke('panes', project),

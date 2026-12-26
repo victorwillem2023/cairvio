@@ -1,10 +1,12 @@
-// A session's folder can hold a game that is open in Godot. Used by session.mjs and session-pr.mjs, before anything takes that folder away.
+// A session's folder can hold a game that is open in Godot or Unity. Used by session.mjs and session-pr.mjs, before anything takes that folder away.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { refuseOpenUnity } from './session-unity.mjs';
 
 /** Cairvio's window leaves this among what git keeps about a folder whose game is open in Godot: taking the folder away would lose what isn't saved there. */
 export function refuseOpenGame(dir) {
+  refuseOpenUnity(dir);
   let pid;
   try {
     const mark = join(resolve(dir, execFileSync('git', ['-C', dir, 'rev-parse', '--git-dir'], { encoding: 'utf8', windowsHide: true }).trim()), 'cairvio-godot.json'), open = JSON.parse(readFileSync(mark, 'utf8'));

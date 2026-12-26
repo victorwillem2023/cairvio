@@ -45,7 +45,7 @@ check('Gate', () => {
 function dependencies() {
   const packages = field('packages')?.split(',');
   if (!packages?.length) throw Error('Missing package list in workflow/record. Run the installer again.');
-  if (readConfig().checks?.some(c => c.command?.includes('biome'))) packages.push('@biomejs/biome');
+  if (readConfig().checks?.some(c => c.command?.includes('biome') || /\blint\.mjs\b/.test(c.command ?? '')) && !packages.includes('@biomejs/biome')) packages.push('@biomejs/biome');
   // Search project and workspace node_modules, including type-only packages and packages with restricted exports.
   const dirs = createRequire(join(process.cwd(), 'package.json')).resolve.paths('typescript').filter(dir => dir.endsWith('node_modules'));
   const missing = packages.filter(name => !dirs.some(dir => existsSync(join(dir, name, 'package.json'))));

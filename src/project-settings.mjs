@@ -37,6 +37,7 @@ export const PROJECT_SETTINGS = {
   quality: 'object|null',
   performance: 'object|null',
   starts: 'object|null',
+  assets: 'object|null',
   settings: 'object',
   security: 'object',
   data: 'object|null',

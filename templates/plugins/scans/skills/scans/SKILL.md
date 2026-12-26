@@ -9,7 +9,7 @@ Everything comes from Poly Haven and may be used and changed freely, also in wha
 
 1. `node <folder>/scans.mjs find model mossy rock`: also `find surface forest ground` and `find sky sunset`. In English, with one or two plain words. It says how big each is in metres, how many triangles it has and how much there is to fetch.
 2. `node <folder>/scans.mjs show model rock_07 boulder_01` fetches a small picture of each. Look at them before you choose: a name says little.
-3. `node <folder>/scans.mjs get model rock_07 <folder of the game for models>`: also with several names at once. Pictures are 1k; add `--at 2k` only for what fills the screen. What is heavier than 40 MB is refused, unless you add `--most 80`: whole trees can be hundreds. It writes down where each came from in `SOURCES.md` there. Keep that file.
+3. `node <folder>/scans.mjs get model rock_07 <folder of the game for models>`: also with several names at once. Pictures are 1k; add `--at 2k` only for what fills the screen. What is heavier than 40 MB is refused, unless you add `--most 80`: whole trees can be hundreds. It writes down where each came from in `SOURCES.md` there. Keep that file, and give the folder an entry in the project's `licences`, so its check knows: `{ "name": "Poly Haven", "files": ["<folder>/**"], "licence": "CC0", "terms": "https://polyhaven.com/license", "commercial": "yes" }`.
 
 ## In a game
 - Count triangles: under about 10,000 for what stands there often, and one shared mesh for many copies (in Godot a `MultiMesh`). A scan of 80,000 is for one thing close by. Give a far copy less detail, or none.

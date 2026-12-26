@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { CARD, check, END, endsAt, fixed, flat, MOODS, MOVED, nameWay, QUESTIONS, room, waysOf, type Direction, type Loose, type Person, type Placed, type Tale as All } from '../shared/tale';
+import { CARD, chapterName, check, END, endsAt, fixed, flat, MOODS, MOVED, nameWay, QUESTIONS, room, waysOf, type Direction, type Loose, type Person, type Placed, type Tale as All } from '../shared/tale';
 import type { Project } from '../shared/types';
 import { Face } from './Face';
 import { Icon } from './Icon';
 import { SceneSounds, useReading } from './SoundPick';
 import { said } from './Studio';
 import { TaleBook } from './TaleBook';
+import { TaleLines } from './TaleLines';
 import { useKept } from './useKept';
 import './tale.css';
 
 const { cairvio } = window;
-const TABS = [['board', 'Storyboard'], ['book', 'Story book'], ['read', 'Read it']] as const;
+const TABS = [['board', 'Storyboard'], ['book', 'Story book'], ['read', 'Read it'], ['lines', 'Languages']] as const;
 type View = (typeof TABS)[number][0];
 /** What stands beside the storyboard. `go`: which choice of the scene the directions are for. */
 type Beside = { what: 'scene' | 'new'; key: string } | { what: 'check' } | { what: 'three'; key: string; after: boolean; go?: number };
@@ -31,6 +32,8 @@ export function Tale({ project, sounds, onBack, onBoard }: { project: Project; /
   const [view, setView] = useState<View>('board');
   const [beside, setBeside] = useState<Beside | null>(null);
   const [curve, setCurve] = useState(false);
+  /** Which chapter lies on the storyboard: null for all of them, empty for story.ink itself. */
+  const [chapter, setChapter] = useState<string | null>(null);
   const [asking, setAsking] = useState(true);
   const [way, setWay] = useState<string[]>([]);
   const [busy, setBusy] = useState('');
@@ -46,7 +49,8 @@ export function Tale({ project, sounds, onBack, onBoard }: { project: Project; /
   };
   const open = (key: string) => { setView('board'); setBeside({ what: 'scene', key }); };
   if (!tale) return <main className="main talepage"><header className="top"><button className="tool" aria-label="Back to the project" onClick={onBack}><Icon name="back" /></button><h1>Story</h1></header>{why ? <p className="notice" role="alert">{why}</p> : <p className="thinking soft"><span className="spin" />Opening the story</p>}</main>;
-  const first = tale.fresh && asking;
+  const first = tale.fresh && asking, chapters = chaptersOf(tale), only = chapter !== null && (!chapter || chapters.includes(chapter)) && chapters.length ? chapter : null;
+  const shown = only === null ? tale : { ...tale, scenes: tale.scenes.filter((s) => (s.file ?? '') === only) };
   return (
     <main className="main talepage">
       <header className="top"><button className="tool" aria-label="Back to the project" onClick={onBack}><Icon name="back" /></button><h1>Story</h1>
@@ -54,6 +58,7 @@ export function Tale({ project, sounds, onBack, onBoard }: { project: Project; /
         {!first && <span className="tale-do">
           <button className="button quiet" disabled={!undo} onClick={() => undo?.()}><Icon name="undo" size={14} />Undo</button>
           {view === 'board' && <>
+            {chapters.length > 0 && <select aria-label="Which chapter" value={only ?? ALL} onChange={(e) => { setChapter(e.target.value === ALL ? null : e.target.value); setBeside(null); }}><option value={ALL}>All chapters</option>{['', ...chapters].map((f) => <option key={f} value={f}>{chapterName(f)}</option>)}</select>}
             {tale.scenes.length > 1 && <button className="button" aria-pressed={curve} onClick={() => setCurve(!curve)}>Excitement</button>}
             <button className="button" onClick={() => setBeside({ what: 'new', key: '' })}>New scene</button>
             <button className="button" aria-pressed={beside?.what === 'check'} onClick={() => setBeside(beside?.what === 'check' ? null : { what: 'check' })}>Check the story{loose.length > 0 && <b className="t-many">{loose.length}</b>}</button>
@@ -64,12 +69,13 @@ export function Tale({ project, sounds, onBack, onBoard }: { project: Project; /
       {tale.odd?.map((t) => <p key={t} className="notice">{t}</p>)}
       {first ? <Ask project={project} onDone={(told) => { setAsking(false); if (told.some(Boolean)) change((t) => ({ ...t, told })); }} />
         : view === 'book' ? <TaleBook tale={tale} change={change} />
+        : view === 'lines' ? <TaleLines project={project.path} ready={async () => { await flush(); return !waits(); }} />
         : view === 'read' ? <Read project={project.path} tale={tale} way={way} onWay={setWay} onOpen={open} onThree={(key) => { setView('board'); setBeside({ what: 'three', key, after: true }); }} />
         : <>
           {curve && <Curve scenes={tale.scenes} onOpen={open} />}
           <div className="t-work">
-            <Board tale={tale} sel={beside && 'key' in beside ? beside.key : ''} loose={beside?.what === 'check' ? loose.map((l) => l.at) : []} change={change} onOpen={open} onFirst={(what) => setBeside(what === 'new' ? { what, key: '' } : { what, key: '', after: false })} />
-            {beside && <Side key={JSON.stringify(beside)} {...{ tale, sounds, beside, setBeside, change, busy, loose, ask, onBoard }} found={found && { list: found.list.filter((l) => { const s = tale.scenes.find((x) => x.key === l.at); return s && tells(s) === tells(found.of.find((x) => x.key === l.at)); }), old: tale.scenes.map(tells).join() !== found.of.map(tells).join() }}
+            <Board key={only ?? ALL} tale={shown} whole={tale.scenes.length} sel={beside && 'key' in beside ? beside.key : ''} loose={beside?.what === 'check' ? loose.map((l) => l.at) : []} change={change} onOpen={open} onFirst={(what) => setBeside(what === 'new' ? { what, key: '' } : { what, key: '', after: false })} />
+            {beside && <Side key={JSON.stringify(beside)} {...{ tale, sounds, chapters, into: only ?? undefined, beside, setBeside, change, busy, loose, ask, onBoard }} found={found && { list: found.list.filter((l) => { const s = tale.scenes.find((x) => x.key === l.at); return s && tells(s) === tells(found.of.find((x) => x.key === l.at)); }), old: tale.scenes.map(tells).join() !== found.of.map(tells).join() }}
               onRead={() => { const of = tale.scenes; void ask('read', () => cairvio.tale.read(project.path), (list) => setFound({ list, of })); }}
               onDraw={(key) => void ask('draw', () => cairvio.tale.draw(project.path, key), (pic) => mergeScenes((s) => (s.key === key ? { ...s, pic } : s), false))}
               onCard={(key) => void ask('card', () => cairvio.tale.card(project.path, key).then((card) => mergeScenes((s) => (s.key === key ? { ...s, card } : s))), () => undefined)} project={project.path} />}
@@ -104,7 +110,7 @@ function wire(a: Placed, b: Placed, i: number, n: number) {
 }
 const LEAST = .3, MOST = 1.3, STEP: Record<string, [number, number]> = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] };
 
-function Board({ tale, sel, loose, change, onOpen, onFirst }: { tale: All; sel: string; loose: string[]; change: (how: (t: All) => All, tag?: string) => void; onOpen: (key: string) => void; onFirst: (what: 'new' | 'three') => void }) {
+function Board({ tale, whole: many, sel, loose, change, onOpen, onFirst }: { tale: All; /** How many scenes there are in all chapters together. */ whole: number; sel: string; loose: string[]; change: (how: (t: All) => All, tag?: string) => void; onOpen: (key: string) => void; onFirst: (what: 'new' | 'three') => void }) {
   const roomy = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(0);
   /** The card that is held now, and where it hangs. It counts once it is let go. */
@@ -134,6 +140,7 @@ function Board({ tale, sel, loose, change, onOpen, onFirst }: { tale: All; sel: 
   };
   const let_ = () => { if (grip.current?.moved && held) place(held.key, held.x, held.y); setHeld(null); };
   const keys = (e: KeyboardEvent, s: Placed) => { const by_ = STEP[e.key]; if (!by_) return; e.preventDefault(); place(s.key, s.x + by_[0], s.y + by_[1], `move ${s.key}`); };
+  if (!scenes.length && many) return <div className="t-room bare"><p className="soft">There is no scene in this chapter yet. A new scene goes in here.</p></div>;
   if (!scenes.length) return (
     <div className="t-room bare"><section className="tale-empty"><h2>How does it begin?</h2><p className="soft">One scene is enough to start with. The rest follows from there.</p>
       <div className="btnrow"><button className="button main" onClick={() => onFirst('three')}>Give me three directions</button><button className="button" onClick={() => onFirst('new')}>Write it myself</button></div></section></div>
@@ -172,7 +179,7 @@ function Curve({ scenes, onOpen }: { scenes: Placed[]; onOpen: (key: string) => 
 }
 
 interface SideProps {
-  tale: All; project: string; sounds: boolean; beside: Beside; setBeside: (b: Beside | null) => void; change: (how: (t: All) => All, tag?: string) => void; busy: string; loose: Loose[]; found: { list: Loose[]; old: boolean } | null;
+  tale: All; project: string; sounds: boolean; chapters: string[]; /** The chapter a new scene goes into. */ into?: string; beside: Beside; setBeside: (b: Beside | null) => void; change: (how: (t: All) => All, tag?: string) => void; busy: string; loose: Loose[]; found: { list: Loose[]; old: boolean } | null;
   ask: <T>(what: string, run: () => Promise<T>, done: (v: T) => void) => Promise<void>; onRead: () => void; onDraw: (key: string) => void; onCard: (key: string) => void; onBoard: () => void;
 }
 function Side(p: SideProps) {
@@ -185,15 +192,18 @@ function Side(p: SideProps) {
 }
 
 /** A new scene gets its name first: the fixed one that the game uses is made from it, once. */
+const ALL = '*';
+/** The files beside story.ink, also one that was made a moment ago. */
+const chaptersOf = (t: All) => [...new Set([...t.chapters ?? [], ...t.scenes.flatMap((s) => s.file ?? [])])];
 const added = (t: All, s: Partial<Placed> & { title: string }, from?: Placed): Placed => ({
-  place: from?.place ?? '', hear: '', sound: '', under: '', text: '', say: [], go: [], end: false, mood: from?.mood ?? 2, ...s,
+  place: from?.place ?? '', hear: '', sound: '', under: '', text: '', say: [], go: [], end: false, mood: from?.mood ?? 2, ...(from?.file ? { file: from.file } : {}), ...s,
   key: fixed(s.title, [...t.taken, ...t.scenes.map((x) => x.key)]), ...room(from ? { x: from.x + 350, y: from.y } : { x: 30, y: 30 }, t.scenes),
 });
-function NewScene({ tale, change, setBeside, shut }: SideProps & { shut: React.ReactNode }) {
+function NewScene({ tale, into, change, setBeside, shut }: SideProps & { shut: React.ReactNode }) {
   const [title, setTitle] = useState('');
   return (
     <aside className="t-side"><header><h2>New scene</h2>{shut}</header>
-      <form className="t-in" onSubmit={(e) => { e.preventDefault(); if (!title.trim()) return; const s = added(tale, { title: title.trim() }); change((t) => ({ ...t, scenes: [...t.scenes, s] })); setBeside({ what: 'scene', key: s.key }); }}>
+      <form className="t-in" onSubmit={(e) => { e.preventDefault(); if (!title.trim()) return; const s = added(tale, { title: title.trim(), ...(into ? { file: into } : {}) }); change((t) => ({ ...t, scenes: [...t.scenes, s] })); setBeside({ what: 'scene', key: s.key }); }}>
         <label>What is it called?<input autoFocus maxLength={80} value={title} placeholder="The bell" onChange={(e) => setTitle(e.target.value)} /></label><div><button className="button main" disabled={!title.trim()}>Add it</button></div>
         <p className="soft">You can change the title later.</p></form></aside>
   );
@@ -224,8 +234,18 @@ function Checked({ tale, loose, found, busy, change, setBeside, onRead, shut }: 
   );
 }
 
+/** Which file the scene is in. A chapter of its own lets two people write at the same time. */
+function Chapter({ tale, chapters, s, put }: { tale: All; chapters: string[]; s: Placed; put: (how: Partial<Placed>) => void }) {
+  const [name, setName] = useState<string | null>(null), taken = chapters.map((f) => f.replace(/^.*\/|\.ink$/g, ''));
+  const make = () => { if (!name?.trim()) return; put({ file: `${fixed(name, ['story', ...taken], 'chapter')}.ink` }); setName(null); };
+  if (name !== null) return <label>What is the new chapter called?<span className="t-chapter"><input autoFocus maxLength={60} value={name} placeholder="The storm" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') make(); if (e.key === 'Escape') setName(null); }} /><button type="button" className="button" disabled={!name.trim()} onClick={make}>Make it</button><button type="button" className="button quiet" onClick={() => setName(null)}>Cancel</button></span></label>;
+  // with a few scenes there is nothing to divide yet
+  if (!chapters.length && tale.scenes.length < 3) return null;
+  return <label>Chapter<select value={s.file ?? ''} onChange={(e) => { if (e.target.value === ALL) setName(''); else put({ file: e.target.value || undefined }); }}>{['', ...chapters].map((f) => <option key={f} value={f}>{chapterName(f)}</option>)}<option value={ALL}>A new chapter…</option></select></label>;
+}
+
 const TOLD = '', HIDDEN = '?';
-function Scene({ tale, project, sounds, s, change, setBeside, busy, onDraw, onCard, onBoard, shut }: SideProps & { s: Placed; shut: React.ReactNode }) {
+function Scene({ tale, project, sounds, chapters, s, change, setBeside, busy, onDraw, onCard, onBoard, shut }: SideProps & { s: Placed; shut: React.ReactNode }) {
   const put = (how: Partial<Placed>, tag = '') => change((t) => ({ ...t, scenes: t.scenes.map((x) => (x.key === s.key ? { ...x, ...how } : x)) }), tag && `${s.key} ${tag}`);
   const word = (f: 'title' | 'text' | 'place' | 'hear') => ({ value: s[f], onChange: (e: { target: { value: string } }) => put({ [f]: e.target.value }, f) });
   const line = (i: number, how: Partial<Placed['say'][number]>, tag = '') => put({ say: s.say.map((l, n) => { if (n !== i) return l; const { as, ...x } = { ...l, ...how }; return { ...x, ...(as === undefined ? {} : { as }) }; }) }, tag);
@@ -241,7 +261,7 @@ function Scene({ tale, project, sounds, s, change, setBeside, busy, onDraw, onCa
   const top = <div className="t-pic"><Face s={s} /><button className="button small" disabled={busy !== ''} title="An agent draws a simple picture of this scene" onClick={() => onDraw(s.key)}>{busy === 'draw' && <span className="spin" />}{busy === 'draw' ? 'Drawing it' : s.pic ? 'Draw it again' : 'Draw it'}</button></div>;
   if (s.own) return (
     <aside className="t-side"><header><h2>{s.title}</h2>{shut}</header><div className="t-in">{top}
-      <p className="notice calm">This scene was written by hand, with more in it than fits in these boxes. Change it in story/story.ink, or ask your agent.</p>
+      <p className="notice calm">This scene was written by hand, with more in it than fits in these boxes. Change it in story/{s.file ?? 'story.ink'}, or ask your agent.</p>
       {s.place && <p><span className="soft">Place: </span>{s.place}</p>}{s.text && <p className="t-raw">{s.text}</p>}<Lines say={s.say} people={tale.people} /></div>{foot}</aside>
   );
   return (
@@ -249,6 +269,7 @@ function Scene({ tale, project, sounds, s, change, setBeside, busy, onDraw, onCa
       <label>Title<input maxLength={80} {...word('title')} /></label><label>What happens<textarea rows={3} maxLength={6000} {...word('text')} /></label><label>Place<input maxLength={120} {...word('place')} /></label><label>What you hear<input maxLength={200} placeholder="Nothing yet" {...word('hear')} /></label>
       {sounds && <SceneSounds key={s.key} project={project} scene={s} scenes={tale.scenes} put={put} />}
       <label><span>How exciting: {MOODS[s.mood]!.toLowerCase()}</span><input type="range" min={1} max={5} value={s.mood} onChange={(e) => put({ mood: Number(e.target.value) }, 'mood')} /></label>
+      <Chapter key={s.key} {...{ tale, chapters, s, put }} />
       <fieldset><legend>What they say</legend>{s.say.map((l, i) => (
         <div key={i} className="t-says"><select aria-label="Who" value={l.who ? `${l.who}${l.as !== undefined ? HIDDEN : ''}` : TOLD} onChange={(e) => { const v = e.target.value, hidden = v.endsWith(HIDDEN); line(i, { who: hidden ? v.slice(0, -1) : v, as: hidden ? l.as ?? 'Someone' : undefined } as Partial<Placed['say'][number]>); }}>
           <option value={TOLD}>Nobody, it is told</option>{people.map((k) => <option key={k} value={k}>{speaker(tale.people, k)}</option>)}{people.map((k) => <option key={`${k}?`} value={`${k}${HIDDEN}`}>{speaker(tale.people, k)}, not known yet</option>)}</select>

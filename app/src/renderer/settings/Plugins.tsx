@@ -4,6 +4,7 @@ import { ask } from '../../shared/skills';
 import { Composer } from '../Composer';
 import { GetNeed } from '../GetNeed';
 import { Icon } from '../Icon';
+import { StudioChose } from '../StudioRules';
 import { Toggle } from './rows';
 import '../wanted.css';
 
@@ -58,6 +59,7 @@ export function Plugins({ project, onSession }: { project: Project; onSession: (
   return (
     <div className="plugins">
       <p className="soft">Your own skills and tools, for your agents to use. A plugin works only in the projects where you switched it on.</p>
+      <StudioChose project={project.path} />
       {alone !== undefined && <div className="suggests"><Toggle label="Suggest one when it fits" on={alone} onChange={(on) => void cairvio.fits.alone(on).then(setAlone, (e) => setWhy(said(e)))} /><span>Suggest one when it fits</span><small className="dim">When a project starts, a card is added or work is finished. At most one at a time, and it uses a little of your Claude plan.</small></div>}
       {why && <p className="notice">{why}</p>}
       <h3>In {project.name}</h3>

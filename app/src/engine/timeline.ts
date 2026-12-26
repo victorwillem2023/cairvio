@@ -384,7 +384,7 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean, ru
   if (!failed && command.touches) t = { ...t, touches: [...new Set([...t.touches, ...command.touches])] };
   const landed = (failed && !stage) || (command.stage === 'commit' && !stage) ? null : landedAt(command, output);
   if (landed) t = { ...t, landed };
-  const opened = stage !== 'commit' ? undefined : /^Pull request: (https:\/\/\S+)$/m.exec(output)?.[1];
+  const opened = stage !== 'commit' ? undefined : (/^Pull request: (https:\/\/\S+)$/m.exec(output)?.[1] ?? /^Merge request: (https?:\/\/\S+)$/m.exec(output)?.[1]);
   if (opened) t = { ...t, pull: { url: opened, turn: (t.pull?.turn ?? 0) + 1 } };
   if (landed || stage === 'commit') t = { ...t, loose: false, fresh: t.fresh || passed, ran: !onlySaves(call.ran) || [...running.values()].some((c) => c.acts && !onlySaves(c.ran)), ...(isSpike(/^\[([^\s\]]+)/m.exec(output)?.[1]) ? {} : { before: undefined }) };
   return stage ? reach(t, stage) : t;

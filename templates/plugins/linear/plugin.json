@@ -1,0 +1,47 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "linear",
+  "version": "1.0.0",
+  "description": "Your agent reads the issues of your team in Linear and makes a card of the ones you choose. It can change nothing there.",
+  "license": "MIT",
+  "extensions": {
+    "com.cairvio": {
+      "title": "Linear",
+      "use": "The issues of your team, as cards",
+      "by": "Linear's own server for agents, with mcp-remote for the sign-in",
+      "web": "https://linear.app/docs/mcp",
+      "needs": [
+        {
+          "name": "Node.js",
+          "least": "20",
+          "web": "https://nodejs.org/",
+          "programs": [
+            "npx"
+          ]
+        }
+      ],
+      "untried": "With a real Linear account. The sign-in was tried with a stand-in for one.",
+      "first": "The first time a page of Linear opens in your browser, where you sign in. What you may see there, your agent can read.",
+      "also": "It uses the address of Linear that only reads.",
+      "when": {
+        "says": "The team plans its work in Linear.",
+        "words": [
+          "linear issue*",
+          "linear ticket*",
+          "linear board",
+          "linear project*",
+          "linear cycle*",
+          "on linear",
+          "from linear",
+          "linear app"
+        ],
+        "not": [
+          "linear gradient",
+          "linear time",
+          "linear algebra",
+          "linear regression"
+        ]
+      }
+    }
+  }
+}

@@ -12,6 +12,7 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { checksOf, needsApproval, ruleset, verdict, hookText, repoName } from './lib/protect.mjs';
 import { ghRun } from './lib/gh.mjs';
+import { pullsOf } from './lib/pulls.mjs';
 import { readConfig } from './lib/config.mjs';
 import { MAIN } from './lib/branch.mjs';
 
@@ -31,6 +32,8 @@ function local() {
 }
 
 function github(check) {
+  const { mainGuard } = pullsOf(root);
+  if (mainGuard) return mainGuard();
   const config = readConfig(root), { board } = config, team = needsApproval(config);
   const { gate } = checksOf((...a) => { try { return execFileSync('git', a, { cwd: root, encoding: 'utf8' }); } catch { return ''; } }, 'HEAD');
   const rule = ruleset(flow, team, gate);

@@ -52,7 +52,7 @@ function checksSaid({ missing, off }, types, game) {
   return [
     ...(!missing.includes('tests') ? [] : ['  Tests: none to run yet. The gate needs a "test" script in package.json that runs them, and commands.test in cairvio.json.']),
     ...(!missing.includes('typecheck') ? [] : [`  Type check: there are types here (${types}), and it isn't plain which command checks all of them. Set commands.typecheck in cairvio.json.`]),
-    ...(off.includes('typecheck') ? [game ? `  Type check: off, because only ${game.title} can say whether the code compiles.\n  Other computers that work on this game need Cairvio ${bundledVersion} or newer too.` : '  Type check: off, because this project has no types.'] : []),
+    ...(off.includes('typecheck') ? [game ? `  Type check: ${game.title === 'Unity' ? "only Unity can say whether the code compiles. The gate asks Unity, with its tests, on a computer that has Unity's command line." : `off, because only ${game.title} can say whether the code compiles.`}\n  Other computers that work on this game need Cairvio ${bundledVersion} or newer too.` : '  Type check: off, because this project has no types.'] : []),
   ];
 }
 
@@ -238,7 +238,7 @@ export async function runNewCli(args, context) {
       erasableSyntaxOnly: true,
     },
     include: ['src', 'tests'],
-  }, null, 2) + '\n';
+  }, null, 2).replace(/\[\s+([^\]]*?)\s+\]/g, (_, all) => `[${all.replace(/\s+/g, ' ')}]`) + '\n'; // short lists on one line, as Biome writes them
   const starterOps = godot ? godotStarter(name, context.runtimeRoot, blockNet) : language === 'typescript' ? [
     {
       kind: 'write', path: 'package.json', owner: 'project',
@@ -249,13 +249,16 @@ export async function runNewCli(args, context) {
           typecheck: 'tsc --noEmit',
         },
         devDependencies: {
+          '@biomejs/biome': '^2.6.0',
           '@types/node': '^26.0.0',
+          knip: '^6.58.0',
           typescript: '^5.8.0',
         },
       }, null, 2) + '\n',
     },
     { kind: 'write', path: '.gitignore', owner: 'project', content: 'node_modules\ndist/\n.env\n' },
     { kind: 'write', path: 'tsconfig.json', owner: 'project', content: standaloneTsconfig },
+    ...['biome.json', 'knip.json'].map((path) => ({ kind: 'write', path, owner: 'project', content: readFileSync(join(context.runtimeRoot, 'templates/checks', path), 'utf8') })),
     { kind: 'write', path: 'README.md', owner: 'project', content: `# ${name}\n\nScaffolded with Cairvio.\n` },
     { kind: 'write', path: 'src/index.ts', owner: 'project', content: 'export function greet(name: string): string {\n  return `Hello, ${name}!`;\n}\n' },
     { kind: 'write', path: 'tests/block-network.mjs', owner: 'project', content: blockNet },

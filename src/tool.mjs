@@ -5,7 +5,7 @@ import { discover, readProject } from './project.mjs';
 import { bind } from './runtime.mjs';
 
 const [name, ...args] = process.argv.slice(2);
-if (!['map', 'leaks', 'unused', 'infracheck', 'perfbudget', 'starts', 'speed', 'drift'].includes(name)) throw Error('Unknown gate helper');
+if (!['map', 'leaks', 'unused', 'lint', 'infracheck', 'perfbudget', 'starts', 'speed', 'drift'].includes(name)) throw Error('Unknown gate helper');
 if (name === 'map' ? args.length !== 1 || args[0] !== '--check' : args.length) throw Error('Unsupported gate helper arguments');
 const context = discover(process.cwd());
 bind(context, readProject(context.projectRoot));

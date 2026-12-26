@@ -57,6 +57,26 @@ test('line ends of Windows stay, and a file nobody touched is not rewritten', ()
   expect(text('story/story.ink').replaceAll('\r\n', '')).not.toContain('\n');
 });
 
+test('the fixed name of a line stays with it, and never shows', async () => {
+  const ink = '-> a\n\n=== a ===\n# scene: A\nYou wait. #id:a_1111\nbram: Good evening to you! # as: A man #id:a_2222\nbram: Go home. #id:a_3333\n+ [Up #id:a_4444] -> b\n+ [Down #id:a_5555] -> END\n\n=== b ===\n# scene: B\nLight. #id:b_1111\n-> END\n';
+  put('story/story.ink', ink.replace(/ #id:\w+/g, ''));
+  const plain = readTale(dir);
+  put('story/story.ink', ink);
+  const t = readTale(dir), a = t.scenes[0]!;
+  // giving names is no change of the story, so what the person is typing isn't refused for it
+  expect(t).toEqual(plain);
+  expect([a.own, a.text, a.say.map((l) => l.line), a.go.map((g) => g.label)]).toEqual([undefined, 'You wait.', ['Good evening to you!', 'Go home.'], ['Up', 'Down']]);
+  const u = saveTale(dir, { ...t, scenes: [{ ...a, say: [{ who: 'bram', line: 'Who is there?' }, { ...a.say[0]!, line: 'Good evening to you, stranger!' }, a.say[1]!], go: [a.go[1]!, { ...a.go[0]!, label: 'Go up' }] }, { ...t.scenes[1]!, file: 'two.ink' }] });
+  const now = text('story/story.ink');
+  expect(now).toContain('You wait. #id:a_1111\nbram: Who is there?\nbram: Good evening to you, stranger! # as: A man #id:a_2222\nbram: Go home. #id:a_3333\n+ [Down #id:a_5555] -> END\n+ [Go up] -> b\n');
+  expect(text('story/two.ink')).toContain('Light. #id:b_1111\n');
+  expect(readTale(dir)).toEqual(u);
+  // also when the scene name has accents, as lines.mjs writes them
+  put('story/story.ink', '-> début\n\n=== début ===\n# scene: Début\nBonjour. #id:début_1234\n-> END\n');
+  const accented = readTale(dir).scenes[0]!;
+  expect({ own: accented.own, text: accented.text }).toEqual({ own: undefined, text: 'Bonjour.' });
+});
+
 test('names that lead out of the folder are refused', () => {
   const t = readTale(dir);
   expect(() => saveTale(dir, { ...t, people: [{ ...bram, key: '../x' }] })).toThrow();
@@ -241,4 +261,58 @@ test('a file in another encoding is not broken: the story is refused, and the pl
   expect(() => readTale(dir)).toThrow(/story\/story\.ink isn’t saved as UTF-8/);
   expect(() => saveTale(dir, t)).toThrow(/UTF-8/);
   expect(readFileSync(at('story/story.ink')).equals(old)).toBe(true);
+});
+
+// A story in several files
+
+const four = () => {
+  put('story/story.ink', '// The lighthouse\nINCLUDE chapters/storm.ink\n-> start\n\n=== start ===\nYou sail.\n-> storm\n');
+  put('story/chapters/storm.ink', '// by Kim\n\n=== storm ===\nIt rains.\n-> home\n\n=== by_hand ===\n{ x: rain | sun }\n-> END\n');
+};
+
+test('every scene stays in the file it is in, and only that file changes', () => {
+  four();
+  const t = readTale(dir), main = text('story/story.ink');
+  expect(t.scenes.map((s) => [s.key, s.file])).toEqual([['start', undefined], ['storm', 'chapters/storm.ink'], ['by_hand', 'chapters/storm.ink']]);
+  expect([t.chapters, t.odd]).toEqual([['chapters/storm.ink'], undefined]);
+  saveTale(dir, { ...t, scenes: [...t.scenes.map((s) => (s.key === 'storm' ? { ...s, text: 'It pours.' } : s)), scene('home', { file: 'chapters/storm.ink', end: true })] });
+  expect(text('story/story.ink')).toBe(main);
+  expect(text('story/chapters/storm.ink')).toMatch(/^\/\/ by Kim\n\n=== storm ===[\s\S]+It pours\.[\s\S]+\{ x: rain \| sun \}[\s\S]+=== home ===/);
+  expect(cardOf(readTale(dir), 'storm').body).toContain('`story/chapters/storm.ink`');
+  put('story/chapters/storm.ink', text('story/chapters/storm.ink').replace('pours', 'snows'));
+  expect(() => saveTale(dir, { ...t, rules: ['x'] })).toThrow(/changed somewhere else/);
+});
+
+test('a scene moves to another chapter, also a new one, and what was written by hand stays', () => {
+  four();
+  let t = readTale(dir);
+  t = saveTale(dir, { ...t, scenes: t.scenes.map((s) => ({ ...s, file: s.key === 'start' ? 'night.ink' : undefined })) });
+  expect(t.scenes.map((s) => [s.key, s.file])).toEqual([['start', 'night.ink'], ['storm', undefined], ['by_hand', 'chapters/storm.ink']]);
+  expect(text('story/story.ink')).toMatch(/^\/\/ The lighthouse\nINCLUDE chapters\/storm\.ink\nINCLUDE night\.ink\n-> start\n/);
+  expect(text('story/night.ink')).toMatch(/^=== start ===/);
+  expect(text('story/chapters/storm.ink')).not.toContain('=== storm');
+  t = saveTale(dir, { ...t, scenes: [t.scenes[1]!, t.scenes[0]!, t.scenes[2]!] });
+  expect([t.scenes[0]!.key, /^-> storm$/m.test(text('story/story.ink'))]).toEqual(['storm', true]);
+  put('story/other.ink', 'Mine');
+  expect(() => saveTale(dir, { ...t, scenes: t.scenes.map((s) => ({ ...s, file: 'other.ink' })) })).toThrow(/already that the story doesn’t use/);
+  for (const file of ['../x.ink', '..\\escape.ink', '\\escape.ink', '/etc/x.ink', 'c:/x.ink', 'x.txt', 'a/./b.ink']) expect(() => saveTale(dir, { ...t, scenes: t.scenes.map((s) => ({ ...s, file })) })).toThrow(/A chapter can’t be in/);
+  expect(existsSync(at('escape.ink'))).toBe(false);
+});
+
+test('one name in two files is said, and nothing is lost by it', () => {
+  four();
+  put('story/chapters/storm.ink', `${text('story/chapters/storm.ink')}\n=== start ===\nTwice.\n`);
+  const t = readTale(dir);
+  expect(t.odd).toEqual([expect.stringMatching(/“start” is in story\/story\.ink and in story\/chapters\/storm\.ink/)]);
+  expect(() => saveTale(dir, { ...t, scenes: t.scenes.filter((s) => s.key !== 'start') })).toThrow(/Two scenes are called/);
+  saveTale(dir, { ...t, scenes: t.scenes.map((s) => (s.key === 'storm' ? { ...s, text: 'Wind.' } : s)) });
+  expect(text('story/chapters/storm.ink')).toContain('Twice.');
+});
+
+test('files that take each other in, or that are not there, are read once', () => {
+  put('story/story.ink', 'INCLUDE a.ink\nINCLUDE gone.ink\nINCLUDE ../out.ink\n');
+  put('story/a.ink', 'INCLUDE b.ink\nINCLUDE story.ink\n=== one ===\n-> two\n');
+  put('story/b.ink', 'INCLUDE a.ink\n=== two ===\n-> END\n');
+  put('out.ink', '=== three ===\n-> END\n');
+  expect(readTale(dir).scenes.map((s) => [s.key, s.file])).toEqual([['one', 'a.ink'], ['two', 'b.ink']]);
 });

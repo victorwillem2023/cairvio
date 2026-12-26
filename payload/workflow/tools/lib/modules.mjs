@@ -7,7 +7,7 @@
 // `path` is a folder (`src/core/weather`), a file (`src/core/analyze.ts`) or a list of both; a file belongs to the module whose path
 // matches it most closely. A file in no module is not checked here (the layer rules still are). Pure: no I/O here.
 import { matchesAny } from './glob.mjs';
-import { inMode } from './standalone.mjs';
+import { cmd, inMode } from './standalone.mjs';
 
 const pathsOf = (m) => (Array.isArray(m.path) ? m.path : m.path ? [m.path] : []).map((p) => String(p).replace(/\\/g, '/').replace(/\/+$/, ''));
 const isFilePath = (p) => /\.[^./]+$/.test(p.split('/').pop() ?? '');
@@ -250,7 +250,7 @@ export function moduleNote(m, map) {
     `- May use: ${(m.uses ?? []).length ? m.uses.map(doorOf).join(', ') : 'no other module'}${pk.length ? `; packages: ${pk.join(', ')}` : ''}. Used by: ${usedBy.length ? usedBy.join(', ') : 'no module'}.`,
     ...(m.door ? [`- Others import it through ${m.door}: what it offers is listed there.`] : []),
     ...((m.owns ?? []).length ? [`- Owns: ${m.owns.map(ownsText).join('; ')}. Nowhere else does this; the gate counts a second copy.`] : []),
-    '- A new file made in this folder belongs to this module. Something that needs another use: `npm run arch -- --propose`.',
+    '- A new file made in this folder belongs to this module. Something that needs another use: `' + cmd('arch --propose') + '`.',
     NOTE_END,
   ].join('\n');
 }
@@ -270,6 +270,7 @@ export function withModuleNote(text, m, map, folder) {
 
 /** The module folders whose CLAUDE.md lacks the map's part or holds an older one: [{ module, folder, file }]. `read(file)` is its text or null. */
 export function staleNotes(map, read) {
+  const same = (t) => t.replace(/\r\n/g, '\n').replaceAll('npm run arch -- ', 'cairvio arch '); // the command as either mode names it
   return moduleFolders(map).map(({ module, folder }) => ({ module, folder, file: `${folder}/CLAUDE.md` }))
-    .filter((x) => { const t = read(x.file); return t == null || withModuleNote(t, x.module, map, x.folder).replace(/\r\n/g, '\n') !== t.replace(/\r\n/g, '\n'); });
+    .filter((x) => { const t = read(x.file); return t == null || same(withModuleNote(t, x.module, map, x.folder)) !== same(t); });
 }

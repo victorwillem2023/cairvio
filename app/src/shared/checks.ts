@@ -46,9 +46,12 @@ export const CHECKS: Record<string, Words> = {
   spec: w('tidy', 'Plans are complete', 'A written plan with parts missing'),
   settings: w('tidy', 'Settings are listed', 'A setting nobody wrote down'),
   versions: w('tidy', 'Versions agree', 'Two versions of one tool'),
+  held: w('tidy', 'One at a time on a scene or model', 'Two people changing one scene, model, picture or sound'),
+  decided: w('tidy', 'The team knows what was decided', 'A decision only one computer knows'),
   spikes: w('tidy', 'Try-outs are thrown away', 'Try-out code left in the app'),
   requests: w('tidy', 'Requests are written down', 'A call the app map doesn’t know'),
   surfaces: w('tidy', 'Outside doors are known', 'A list of ways into the app that isn’t right'),
+  assets: w('tidy', 'No file is far too big', 'A model, picture or sound far too big for a game'),
   harness: w('tidy', 'Agent hooks are in place', 'An agent that could skip your stop points'),
   budget: w('tidy', 'Agent rules stay short', 'Rules so long that agents miss half'),
   rules: w('tidy', 'Rules stay short', 'Rules that are too long or have no test'),
@@ -63,5 +66,5 @@ export const CHECKS: Record<string, Words> = {
 /** The safety stops nobody can loosen, in the order they are shown. */
 export const ALWAYS: Record<string, string> = {
   secrets: 'Secrets', leaks: 'Leaked passwords', tests: 'Tests', typecheck: 'Types fit together', migrations: 'Database changes', signoff: 'Your sign-off',
-  loosened: 'Rules made looser', licences: 'Licences', packages: 'Packages match', network: 'Outside connections', ai: 'AI calls in one place', image: 'What goes online',
+  held: 'One at a time on a scene or model', loosened: 'Rules made looser', licences: 'Licences', packages: 'Packages match', network: 'Outside connections', ai: 'AI calls in one place', image: 'What goes online',
 };

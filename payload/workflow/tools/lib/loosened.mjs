@@ -77,7 +77,7 @@ function walk(b, a, path, out) {
 }
 
 // baseline keys that are not accepted exceptions: how sizes are measured, the quality score (higher is better), the allowance's record
-const NOT_COUNTED = new Set(['sizeMeasure', 'quality', 'allowed']);
+const NOT_COUNTED = new Set(['sizeMeasure', 'quality', 'allowed', 'reads']);
 // tables with one row per rule of the settings: a new row is a new rule's first count, not an exception
 const FIRST_COUNT = new Set(['ratchets', 'seams', 'shapes', 'owns']);
 

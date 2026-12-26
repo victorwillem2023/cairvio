@@ -7,7 +7,7 @@
 //                    guide and app map are kept up in the card itself (below it they wait for one /docs catch-up pass), and
 //                    /spec has two designs drafted apart before it chooses one (designs)
 // The phase fills them in (`phase`, called `preset` before kit 3.4): `prototype` while nothing outside depends on the product (the
-// structure checks advise, specs only for large cards, /ship runs the tests the change reaches), `pilot` once a few real people use
+// structure checks advise, and from ten code files on new code that breaks one stops: lib/newcode.mjs; specs only for large cards, /ship runs the tests the change reaches), `pilot` once a few real people use
 // it or it keeps their data (structure still advises; untested code, docs and errors fail; /ship runs the whole suite), `production`
 // once it takes money or has an address people rely on (every check fails, specs from medium cards). lib/phase.mjs says which one
 // the facts fit; the file's own `checks` and `process` lines win over the phase. Only the owner edits the file: the
@@ -25,11 +25,11 @@ export const CACHE = ['picked', 'all'];
 export const REPLIES = ['plain', 'technical', 'detailed'];
 
 /** The safety stops: no level, ever (the gate refuses a file that gives one). */
-export const SAFETY = ['secrets', 'leaks', 'signoff', 'loosened', 'migrations', 'ai', 'image', 'network', 'licences', 'packages', 'typecheck', 'tests'];
+export const SAFETY = ['secrets', 'leaks', 'signoff', 'loosened', 'migrations', 'ai', 'image', 'network', 'licences', 'packages', 'held', 'typecheck', 'tests'];
 
 /** The quality checks a level applies to (a project's own `checks` entries are quality checks too, by their names). */
 export const QUALITY = ['layers', 'size', 'functions', 'ratchets', 'seams', 'shapes', 'width', 'contracts', 'nesting', 'circles', 'untested', 'variants', 'budget', 'naming',
-  'copies', 'reuse', 'settings', 'versions', 'spikes', 'covers', 'together', 'scope', 'map', 'requests', 'harness', 'surfaces', 'views', 'docs', 'spec', 'errors', 'waits', 'quality', 'rules'];
+  'copies', 'reuse', 'settings', 'versions', 'spikes', 'decided', 'covers', 'together', 'scope', 'map', 'requests', 'harness', 'surfaces', 'assets', 'views', 'docs', 'spec', 'errors', 'waits', 'quality', 'rules'];
 
 // (not `layers`, `reuse`, `seams`, `shapes`, `width` or `contracts`: how the code is tangled is cheapest to stop early, so those fail in every phase)
 const PROTOTYPE_ADVISE = ['size', 'functions', 'ratchets', 'nesting', 'circles', 'untested', 'budget', 'naming', 'copies', 'covers',
@@ -97,7 +97,7 @@ export function readLevels(text, projectChecks = []) {
     .map(([n, l]) => `${n} ${l}${n in own ? '' : ` (phase ${preset})`}`)
     .concat(reach === 'direct' ? ['tests reach direct (only the tests importing a changed file)'] : [])
     .concat(cache === 'all' ? ['tests cache all (the whole suite skips what passed with the same code on this computer)'] : []);
-  return { phase: preset, preset, checks, process, reviewAt, reviewAtSet, ship: base.ship, reach: REACH.includes(reach) ? reach : 'chain', cache: CACHE.includes(cache) ? cache : 'picked', replies: REPLIES.includes(replies) ? replies : 'plain', loosened, problems };
+  return { phase: preset, preset, own: Object.keys(own), checks, process, reviewAt, reviewAtSet, ship: base.ship, reach: REACH.includes(reach) ? reach : 'chain', cache: CACHE.includes(cache) ? cache : 'picked', replies: REPLIES.includes(replies) ? replies : 'plain', loosened, problems };
 }
 
 /** "800 lines or 25 files" as { lines, files } (either may be missing), null for "never", undefined when it is neither. */

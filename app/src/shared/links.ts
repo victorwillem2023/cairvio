@@ -24,7 +24,7 @@ export interface LinkFace {
 }
 
 /** The app that was just built, on this computer. A click on it opens the app beside the timeline. */
-export const LOCAL = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?:[:/]|$)/;
+export const LOCAL = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:[/?#]|$)/;
 
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const GITHUB_NON_REPO = new Set(['about', 'advisories', 'apps', 'collections', 'customer-stories', 'enterprise', 'events', 'explore', 'features', 'login', 'marketplace', 'notifications', 'orgs', 'pricing', 'resources', 'search', 'security', 'settings', 'signup', 'solutions', 'sponsors', 'topics', 'users']);
@@ -35,8 +35,14 @@ const DOC_EXT = /\.(?:md|mdx|markdown|txt|rst|adoc)$/i;
 export function isSafeHref(href: string, allowRelative = false): boolean {
   const s = href.trim();
   if (!s) return false;
-  if (/^https:\/\//i.test(s) || LOCAL.test(s)) return true;
-  return allowRelative && !s.includes(':') && !s.startsWith('//');
+  if (/^https?:\/\//i.test(s)) {
+    try {
+      const url = new URL(s);
+      if (url.username || url.password || !url.hostname) return false;
+      return url.protocol === 'https:' || (url.protocol === 'http:' && LOCAL_HOSTS.has(url.hostname));
+    } catch { return false; }
+  }
+  return allowRelative && !s.includes(':') && !/^[/\\]{2}/.test(s);
 }
 
 const safeDecode = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
@@ -168,6 +174,7 @@ function githubFace(segments: string[], hash: string, own: string): LinkFace | n
 }
 
 function gitlabFace(host: string, segments: string[], hash: string, own: string): LinkFace | null {
+  if (!segments.length || GITLAB_NON_REPO.has(segments[0]!.toLowerCase())) return null;
   const dash = segments.indexOf('-');
   if (dash >= 2 && segments[dash + 1]) {
     const project = segments.slice(0, dash).map(safeDecode);
@@ -176,7 +183,7 @@ function gitlabFace(host: string, segments: string[], hash: string, own: string)
     return repo ? forgeItem(full, repo, segments[dash + 1]!, segments.slice(dash + 2), hash, own, true) : null;
   }
   if (host !== 'gitlab.com' && !host.startsWith('gitlab.')) return null;
-  if (segments.length < 2 || GITLAB_NON_REPO.has(segments[0]!.toLowerCase())) return null;
+  if (segments.length < 2) return null;
   const owner = safeDecode(segments[0]!), repo = safeDecode(segments[1]!).replace(/\.git$/, '');
   if (!owner || !repo) return null;
   const full = `${owner}/${repo}`;
@@ -191,7 +198,7 @@ function pageFace(href: string, said: string): LinkFace {
   const base = path.split('/').filter(Boolean).at(-1) ?? '';
   const kind: LinkKind = base && /\.[a-z0-9]{1,8}$/i.test(base) && !DOC_EXT.test(base) ? 'file' : 'page';
   if (!lines) {
-    if (said && said !== href && said !== rawPath) return { kind, name: said };
+    if (said && !matchesAny(said, [href, rawPath, path, base])) return { kind, name: said };
     return base ? { kind, name: base, ...(path && path !== base ? { hint: path } : {}) } : { kind: 'page', name: said || href };
   }
   const label = base ? `${base}${lines}` : href;

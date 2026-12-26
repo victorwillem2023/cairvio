@@ -248,18 +248,18 @@ details.more { padding: 0; } details.more:hover { background: none; } details.mo
 .md pre { border-radius: 8px; border: 1px solid var(--line); } .md pre code { padding: 0; background: none; }
 .md a, .bubble-link { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; margin: 0 1px; padding: 1px 8px 1px 6px; border: 1px solid var(--edge); border-radius: 99px; background: var(--card); color: var(--text); font-size: .93em; font-weight: 500; line-height: 1.45; text-decoration: none; vertical-align: -1px; cursor: pointer; transition: border-color 140ms, background 140ms; }
 .md a:hover, .md a:focus-visible { border-color: #5c5c69; background: var(--hover); } .md a svg { flex: none; color: var(--blue); } .md a > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .md a small { overflow: hidden; color: var(--dim); font-size: .86em; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
-.md a.app svg { color: var(--green); }
-.md a.pr { border-color: color-mix(in srgb, var(--green) 36%, var(--edge)); background: color-mix(in srgb, var(--green) 10%, var(--card)); } .md a.pr:hover, .md a.pr:focus-visible { border-color: color-mix(in srgb, var(--green) 62%, var(--edge)); background: color-mix(in srgb, var(--green) 16%, var(--hover)); } .md a.pr svg { color: var(--green); } .md a.pr > span { font-variant-numeric: tabular-nums; }
-.md a.issue { border-color: color-mix(in srgb, #b9a0f2 34%, var(--edge)); background: color-mix(in srgb, #b9a0f2 9%, var(--card)); } .md a.issue:hover, .md a.issue:focus-visible { border-color: color-mix(in srgb, #b9a0f2 58%, var(--edge)); background: color-mix(in srgb, #b9a0f2 15%, var(--hover)); } .md a.issue svg { color: #b9a0f2; } .md a.issue > span { font-variant-numeric: tabular-nums; }
-.md a.discussion { border-color: color-mix(in srgb, var(--blue) 34%, var(--edge)); background: color-mix(in srgb, var(--blue) 9%, var(--card)); } .md a.discussion svg { color: var(--blue); }
-.md a.commit { border-color: color-mix(in srgb, var(--amber) 34%, var(--edge)); background: color-mix(in srgb, var(--amber) 9%, var(--card)); } .md a.commit svg { color: var(--amber); } .md a.commit > span { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 12px; }
-.md a.release { border-color: color-mix(in srgb, var(--teal) 34%, var(--edge)); background: color-mix(in srgb, var(--teal) 9%, var(--card)); } .md a.release svg { color: var(--teal); }
-.md a.checks { border-color: color-mix(in srgb, var(--teal) 34%, var(--edge)); background: color-mix(in srgb, var(--teal) 9%, var(--card)); } .md a.checks svg { color: var(--teal); }
-.md a.diff { border-color: color-mix(in srgb, var(--sand) 34%, var(--edge)); background: color-mix(in srgb, var(--sand) 9%, var(--card)); } .md a.diff svg { color: var(--sand); }
-.md a.file { border-color: color-mix(in srgb, var(--blue) 30%, var(--edge)); background: color-mix(in srgb, var(--blue) 7%, var(--card)); } .md a.file svg { color: var(--blue); }
-.md a.repo svg { color: #b9a0f2; }
+.md a.app svg { color: var(--green); } .md a.repo svg { color: #b9a0f2; }
+.md a.pr { --tint: var(--green); } .md a.pr > span { font-variant-numeric: tabular-nums; }
+.md a.issue { --tint: #b9a0f2; } .md a.issue > span { font-variant-numeric: tabular-nums; }
+.md a.discussion, .md a.file { --tint: var(--blue); }
+.md a.commit { --tint: var(--amber); } .md a.commit > span { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 12px; }
+.md a.release, .md a.checks { --tint: var(--teal); }
+.md a.diff { --tint: var(--sand); }
+.md a:is(.pr, .issue, .discussion, .commit, .release, .checks, .diff, .file) { border-color: color-mix(in srgb, var(--tint) 34%, var(--edge)); background: color-mix(in srgb, var(--tint) 9%, var(--card)); }
+.md a:is(.pr, .issue, .discussion, .commit, .release, .checks, .diff, .file):is(:hover, :focus-visible) { border-color: color-mix(in srgb, var(--tint) 60%, var(--edge)); background: color-mix(in srgb, var(--tint) 16%, var(--hover)); }
+.md a:is(.pr, .issue, .discussion, .commit, .release, .checks, .diff, .file) svg { color: var(--tint); }
 .peek { position: fixed; z-index: 60; width: 380px; overflow: hidden; border: 1px solid var(--edge); border-radius: 13px; background: var(--card); box-shadow: 0 14px 44px rgb(0 0 0 / 55%); pointer-events: none; animation: come 150ms ease-out; } .peek.compact { width: auto; max-width: 380px; } .peek img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; background: #fff; } .peek .wait { display: grid; place-items: center; aspect-ratio: 16 / 10; background: var(--bg); }
-.peek > p { display: flex; align-items: baseline; gap: 10px; margin: 0; padding: 10px 14px; } .peek > p strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; } .peek > p span { margin-left: auto; color: var(--dim); font-size: 12px; white-space: nowrap; } .peek .leaf { height: 236px; overflow: hidden; padding: 14px 16px 0; background: var(--bg); font-size: 12px; mask-image: linear-gradient(#000 70%, transparent); }
+.peek > p { display: flex; align-items: baseline; gap: 10px; margin: 0; padding: 10px 14px; } .peek > p strong { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; } .peek > p span { min-width: 0; margin-left: auto; overflow: hidden; color: var(--dim); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; } .peek .leaf { height: 236px; overflow: hidden; padding: 14px 16px 0; background: var(--bg); font-size: 12px; mask-image: linear-gradient(#000 70%, transparent); }
 .md blockquote { margin-left: 0; padding-left: 12px; border-left: 2px solid var(--edge); color: var(--soft); }
 .md table { border-collapse: collapse; } .md th, .md td { padding: 5px 10px; border: 1px solid var(--line); text-align: left; }
 .md hr { border: 0; border-top: 1px solid var(--line); }

@@ -1,8 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { marked } from 'marked';
 import { describe, expect, it } from 'vitest';
 import { iconHtml } from '../src/renderer/Icon';
 import { clean, ICONS } from '../src/renderer/Markdown';
-import { faceOf, isSafeHref, type LinkFace, type LinkKind } from '../src/shared/links';
+import { faceOf, isSafeHref, LOCAL, type LinkFace, type LinkKind } from '../src/shared/links';
 
 it.each<[string, string, LinkFace]>([
   // local preview app & general web links
@@ -82,6 +84,8 @@ describe('GitLab rich links (gitlab.com and self-hosted /-/)', () => {
     ['https://gitlab.com/team/cairvio/-/compare/main...feat', '', { kind: 'diff', name: 'main…feat', at: 'cairvio', hint: 'Compare main…feat · team/cairvio' }],
     ['https://gitlab.com/team/cairvio/-/blob/main/src/app.ts#L10-20', '', { kind: 'file', name: 'app.ts:10-20', at: 'cairvio', hint: 'src/app.ts:10-20 · team/cairvio' }],
     ['https://gitlab.com/team/cairvio', '', { kind: 'repo', name: 'team/cairvio', hint: 'Repository · team/cairvio' }],
+    ['https://gitlab.com/groups/team/-/issues', '', { kind: 'web', name: 'gitlab.com' }],
+    ['https://git.company.internal/groups/team/-/issues', '', { kind: 'web', name: 'git.company.internal' }],
   ])('formats %s (%s)', (href, words, expected) => {
     expect(faceOf(href, words)).toEqual(expected);
   });
@@ -94,6 +98,9 @@ describe('docs, file pages, and line anchors', () => {
     ['docs/notes.md#L10-L20', 'docs/notes.md#L10-L20', { kind: 'page', name: 'notes.md:10-20', hint: 'docs/notes.md:10-20' }],
     ['docs/notes.md#L10-L20', 'Design note', { kind: 'page', name: 'Design note', at: 'notes.md:10-20', hint: 'docs/notes.md:10-20' }],
     ['app/src/shared/links.ts#L5-L12', '', { kind: 'file', name: 'links.ts:5-12', hint: 'app/src/shared/links.ts:5-12' }],
+    ['docs/notes.md', '', { kind: 'page', name: 'notes.md', hint: 'docs/notes.md' }],
+    ['docs/notes.md', 'notes.md', { kind: 'page', name: 'notes.md', hint: 'docs/notes.md' }],
+    ['app/src/shared/links.ts', 'links.ts', { kind: 'file', name: 'links.ts', hint: 'app/src/shared/links.ts' }],
   ])('formats %s (%s)', (href, words, expected) => {
     expect(faceOf(href, words)).toEqual(expected);
   });
@@ -112,6 +119,8 @@ it('stays idempotent when hover re-reads a rendered pill label', () => {
     'https://github.com/victor/cairvio',
     'https://gitlab.com/team/cairvio/-/merge_requests/6',
     'docs/notes.md#L10-L20',
+    'docs/notes.md',
+    'app/src/shared/links.ts',
   ];
   for (const href of urls) {
     const first = faceOf(href, '');
@@ -147,20 +156,34 @@ describe('safety and malformed URLs', () => {
     'vbscript:msgbox(1)',
     'file:///etc/passwd',
     'http://evil.example/phish',
+    'http://localhost:80@evil.com/phish',
+    'http://127.0.0.1:@evil.com/',
+    'http://localhost@evil.com/',
+    'http://[::1]:80@evil.com/',
+    'https://github.com@evil.com/phish',
+    'https://user:pass@evil.com/',
     '//evil.example/phish',
+    '/\\evil.example/phish',
+    '\\/evil.example/phish',
+    '\\\\evil.example/phish',
   ];
 
-  it('blocks unsafe URIs in both allowlists and DOMPurify URI policy', () => {
+  it('blocks unsafe URIs in LOCAL, allowlists, and DOMPurify URI policy', () => {
     const chatRe = clean(false).ALLOWED_URI_REGEXP;
     const docsRe = clean(true).ALLOWED_URI_REGEXP;
     for (const uri of UNSAFE) {
+      expect(LOCAL.test(uri), uri).toBe(false);
       expect(isSafeHref(uri, false), uri).toBe(false);
       expect(isSafeHref(uri, true), uri).toBe(false);
       expect(chatRe.test(uri), uri).toBe(false);
       expect(docsRe.test(uri), uri).toBe(false);
     }
     expect(isSafeHref('https://github.com/victor/cairvio/pull/6', false)).toBe(true);
+    expect(isSafeHref('https://github.com/victor/cairvio/blob/main/@scope/pkg.ts', false)).toBe(true);
+    expect(chatRe.test('https://github.com/victor/cairvio/blob/main/@scope/pkg.ts')).toBe(true);
     expect(isSafeHref('http://localhost:4100/routes', false)).toBe(true);
+    expect(LOCAL.test('http://localhost:4100/routes')).toBe(true);
+    expect(LOCAL.test('http://127.0.0.1')).toBe(true);
     expect(isSafeHref('../STACK.md', false)).toBe(false);
     expect(isSafeHref('../STACK.md', true)).toBe(true);
     expect(docsRe.test('../STACK.md')).toBe(true);
@@ -172,5 +195,11 @@ describe('safety and malformed URLs', () => {
     expect(faceOf('', '')).toEqual({ kind: 'page', name: '' });
     expect(faceOf('javascript:alert(1)', 'javascript:alert(1)')).toEqual({ kind: 'web', name: '' });
     expect(faceOf('data:text/html,hi', 'data:text/html,hi')).toEqual({ kind: 'web', name: '' });
+  });
+
+  it('styles hover/focus for all tinted pill kinds and truncates long peek notes', () => {
+    const css = readFileSync(join(__dirname, '../src/renderer/styles.css'), 'utf8');
+    expect(css).toMatch(/\.md a:is\(\.pr, \.issue, \.discussion, \.commit, \.release, \.checks, \.diff, \.file\):is\(:hover, :focus-visible\)/);
+    expect(css).toMatch(/\.peek > p span \{[^}]*min-width:\s*0;[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;/);
   });
 });

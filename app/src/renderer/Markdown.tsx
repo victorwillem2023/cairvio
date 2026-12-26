@@ -12,7 +12,7 @@ export const clean = (pages: boolean) => ({
   ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'del', 'code', 'pre', 'ul', 'ol', 'li', 'a', 'blockquote', 'h1', 'h2', 'h3', 'h4', 'hr', 'table', 'thead', 'tbody', 'tr', 'th', 'td'],
   ALLOWED_ATTR: ['href'],
   // a page of the docs also links to its neighbours
-  ALLOWED_URI_REGEXP: new RegExp(`^https://|${LOCAL.source}${pages ? '|^(?!//)[^:]*$' : ''}`),
+  ALLOWED_URI_REGEXP: new RegExp(`^https://[^/?#@]+(?:[/?#]|$)|${LOCAL.source}${pages ? '|^(?![/\\\\]{2})[^:]*$' : ''}`),
 });
 
 /** Icon shown inside each inline link pill. */

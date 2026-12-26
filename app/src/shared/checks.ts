@@ -51,6 +51,7 @@ export const CHECKS: Record<string, Words> = {
   spikes: w('tidy', 'Try-outs are thrown away', 'Try-out code left in the app'),
   requests: w('tidy', 'Requests are written down', 'A call the app map doesn’t know'),
   surfaces: w('tidy', 'Outside doors are known', 'A list of ways into the app that isn’t right'),
+  assets: w('tidy', 'No file is far too big', 'A model, picture or sound far too big for a game'),
   harness: w('tidy', 'Agent hooks are in place', 'An agent that could skip your stop points'),
   budget: w('tidy', 'Agent rules stay short', 'Rules so long that agents miss half'),
   rules: w('tidy', 'Rules stay short', 'Rules that are too long or have no test'),

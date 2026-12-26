@@ -14,6 +14,7 @@ const ASKINGS: (Asking & { args: string[] })[] = ([
   ['safety', 'updates', 'Safety', 'Updates that wait', 'Take it, look first, or hold', ['updates']],
   ['safety', 'access', 'Safety', 'Who can get in', 'People and keys that reach the project', ['access']],
   ['safety', 'licences', 'Safety', 'What your app is built on', 'And whether you may use it', ['licences']],
+  ['safety', 'assets', 'Safety', 'Files that are far too big', 'Models, pictures and sound', ['assets']],
   ['safety', 'signoff', 'Safety', 'Changes that need your signature', 'Money, health and personal data', ['signoff', '--list']],
   ['safety', 'doctor', 'Safety', 'Is everything set up right?', 'Version, rules and hooks', ['doctor']],
   ['safety', 'ready', 'Before people rely on it', 'What is still missing', 'For the step to production', ['phase', '--ready', 'production']],

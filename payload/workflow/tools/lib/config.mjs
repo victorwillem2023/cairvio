@@ -28,7 +28,7 @@ export const FILES = {
   },
   gate: {
     about: 'What the gate runs and how: the commands, your own checks, which changes it ignores, test picking, page weight and speed goals.',
-    keys: ['review', 'commands', 'checks', 'quality', 'performance', 'starts', 'settings', 'testSeconds', 'failTailLines', 'testPicking', 'ignoreChanged', 'scope', 'scopeIgnore', 'kitTests', 'kitMachinery', 'coverageFile', 'baseline'],
+    keys: ['review', 'commands', 'checks', 'quality', 'performance', 'starts', 'settings', 'testSeconds', 'failTailLines', 'testPicking', 'ignoreChanged', 'scope', 'scopeIgnore', 'kitTests', 'kitMachinery', 'coverageFile', 'baseline', 'assets'],
   },
   security: {
     about: 'What is protected and what may leave: the files that need a sign-off, the outbound allowlist, the licences of the data and services the app uses, the AI wrapper, data migrations, held updates.',

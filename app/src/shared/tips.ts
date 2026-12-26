@@ -45,6 +45,7 @@ const TIPS: Record<string, Words> = {
   spikes: t('Try-out code is still in the app', 'It was never meant to stay.', 'Take the try-out code out'),
   requests: t('A call isn’t on the map of your app', 'Later work can overlook it.', 'Add the call to the map'),
   surfaces: t('The list of ways into your app isn’t right', 'Cairvio reads there what has to be guarded.', 'Correct that list so it says how the app really works'),
+  assets: t('A model, picture or sound is far too big', 'The game loads slowly and may not fit on a phone.', 'Make those files lighter'),
   harness: t('The agent’s stop points aren’t all in place', 'An agent could skip a moment where you decide.', 'Put the stop points back'),
   budget: t('The rules for the agent got too long', 'Agents miss half of a long list.', 'Make the rules shorter'),
   rules: t('A rule for the agent is too long or has no test', 'Agents skip long rules, and nothing guards one without a test.', 'Make the rule short and name the test that guards it, and keep what it asks'),

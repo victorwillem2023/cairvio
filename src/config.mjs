@@ -25,7 +25,7 @@ const PROCESS_KEYS = ['spec', 'pitch', 'uiBoard', 'review', 'upkeep', 'designs',
 const QUALITY_CHECKS = new Set([
   'layers', 'size', 'functions', 'ratchets', 'seams', 'shapes', 'width', 'contracts', 'nesting', 'circles',
   'untested', 'variants', 'budget', 'naming', 'copies', 'reuse', 'settings', 'versions', 'spikes', 'decided', 'covers',
-  'together', 'scope', 'map', 'requests', 'harness', 'surfaces', 'views', 'docs', 'spec', 'errors', 'waits',
+  'together', 'scope', 'map', 'requests', 'harness', 'surfaces', 'assets', 'views', 'docs', 'spec', 'errors', 'waits',
   'quality', 'rules', 'lint', 'unused', 'audit', 'starts', 'page weight', 'speed', 'style drift', 'infra',
 ]);
 const SAFETY_STOPS = ['secrets', 'leaks', 'signoff', 'loosened', 'migrations', 'ai', 'image', 'network', 'licences', 'packages', 'held', 'typecheck', 'tests'];

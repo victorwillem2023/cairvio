@@ -7,6 +7,7 @@ import { staleDocs, parseNameStatus } from './doccovers.mjs';
 import { imageProblems } from './dockercheck.mjs';
 import { ipRuleProblems, unlistedEgress } from './network.mjs';
 import { licenceInputs, licenceVerdict } from './licences.mjs';
+import { assetsStep, insideOf } from './assets.mjs';
 import { forOthers } from './audience.mjs';
 import { SIGNERS, SIGNOFFS, deadPaths, signoffVerdict } from './signoff.mjs';
 import { MAIN } from './branch.mjs';
@@ -105,11 +106,12 @@ export function policySteps({ config, git, gitOk, base, files, isTest, matchesAn
   forOthers(config) && ['licences', () => {
     // every outside host and data file is on the licences list, and each one may be used in a product for others (lib/licences.mjs)
     const paths = git('ls-files', '-z', '--cached', '--others', '--exclude-standard').split('\0').filter((f) => f && existsSync(f)); // -z: a name with ÃƒÂ© is not quoted
-    const v = licenceVerdict({ licences: config.licences, ...licenceInputs({ paths, read: readText, isCode: (f) => files.has(f), isTest }), matches: matchesAny, phase });
+    const v = licenceVerdict({ licences: config.licences, ...licenceInputs({ paths, read: readText, isCode: (f) => files.has(f), isTest, insideOf }), matches: matchesAny, phase });
     for (const line of v.advise) advise(`advice: licences: ${line}`);
     const why = existsSync('workflow/guides/LICENCES.md') ? inMode`workflow/guides/LICENCES.md says how to check a licence and what to do when it does not` : inMode`workflow/tools/README.md, *licences*, says what it checks`;
     return v.fail.length ? { ok: false, out: inMode`${v.fail.join('\n')}\nOther people use this app, so everything it is built on must allow that: ${why}. npm run licences lists it; -- --draft adds the entries to fill in.` } : { ok: true, note: v.note };
   }],
+  assetsStep({ limits: config.assets, git, gitOk, base, advise }),
   config.sensitive?.paths?.length && ['signoff', () => {
     // a change to money, health, legal or personal-data files needs a person's sign-off for this exact version (npm run signoff)
     const all = [...git('diff', '--name-only', base).split('\n'), ...git('ls-files', '--others', '--exclude-standard').split('\n')].filter(Boolean);

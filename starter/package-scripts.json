@@ -45,6 +45,7 @@
   "library": "node workflow/tools/library.mjs",
   "levels": "node workflow/tools/levels.mjs",
   "licences": "node workflow/tools/licences.mjs",
+  "assets": "node workflow/tools/assets.mjs",
   "phase": "node workflow/tools/phase.mjs",
   "picture": "node workflow/tools/picture.mjs",
   "names": "node workflow/tools/names.mjs",

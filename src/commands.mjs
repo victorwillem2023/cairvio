@@ -75,6 +75,7 @@ export const COMMANDS = new Map([
   ['coverage', { summary: 'Run test coverage report', status: 'ready', tool: 'coverage' }],
   ['library', { summary: 'Inspect shared library usage', status: 'ready', tool: 'library' }],
   ['licences', { summary: 'Check dependency and data licences', status: 'ready', tool: 'licences' }],
+  ['assets', { summary: 'Name the models, pictures and sounds that are far too big', status: 'ready', tool: 'assets' }],
   ['picture', { summary: 'Draw project picture', status: 'ready', tool: 'picture' }],
   ['names', { summary: 'Check naming conventions', status: 'ready', tool: 'names' }],
   ['drift', { summary: 'Check style drift against docs/STYLE.md', status: 'ready', tool: 'drift' }],

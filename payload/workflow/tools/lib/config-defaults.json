@@ -103,6 +103,7 @@
   ],
   "security": { "code": "src/", "server": "src/server/", "inputFolders": ["src/core/", "src/server/"], "signIn": false, "domains": [], "egress": [], "ipRules": [] },
   "licences": [],
+  "assets": {},
   "commits": { "notes": "own" },
   "session": {
     "orchestrator": "none",

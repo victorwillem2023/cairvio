@@ -2,18 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import type { Heard } from '../shared/types';
 import { gameOf, KIND } from '../shared/starting';
 
-const { cairvio } = window;
-
 /** The person stops typing for so long before the idea is read, and so often it is read again on one page: each time uses a little of their plan. */
 const PAUSE = 1200, MOST = 6;
 const tidy = (words: string) => words.trim();
+const terms = (words: string) => words.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 export type Kind = 'game' | 'app';
 /** Whether it is still the idea they said something about: at least half of its words are there. */
-export const sameIdea = (was: string, now: string) => { const all = was.toLowerCase().split(/\s+/).filter(Boolean), here = new Set(now.toLowerCase().split(/\s+/)); return all.filter((w) => here.has(w)).length * 2 >= all.length && now.trim() !== ''; };
+export const sameIdea = (was: string, now: string) => { const all = terms(was), here = new Set(terms(now)); return all.length > 0 && all.filter((w) => here.has(w)).length * 2 >= all.length; };
 /** What is read in the idea while it is written. `null`: it couldn't be read. Left out: not yet. */
 export function useHeard(words: string, off: boolean) {
   const [all, setAll] = useState<{ of: string; heard: Heard | null } | null>(null), [busy, setBusy] = useState(false), times = useRef(0), last = useRef(''), text = tidy(words);
-  const read = async (what: string) => { last.current = what; setBusy(true); const heard = await cairvio.starting.understand(what).catch(() => null); if (last.current === what) { setAll({ of: what, heard }); setBusy(false); } return heard; };
+  const read = async (what: string) => { last.current = what; setBusy(true); const heard = await window.cairvio.starting.understand(what).catch(() => null); if (last.current === what) { setAll({ of: what, heard }); setBusy(false); } return heard; };
   useEffect(() => {
     if (off || text.split(/\s+/).length < 2 || text === all?.of || times.current >= MOST) return;
     const t = setTimeout(() => { times.current++; void read(text); }, PAUSE);

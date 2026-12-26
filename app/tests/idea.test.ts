@@ -11,6 +11,7 @@ import { practiceMaker, practiceThinker } from '../src/engine/practice-start';
 import { small } from '../src/engine/small';
 import { productPage, Starts } from '../src/engine/starting';
 import { GivenAnswers } from '../src/renderer/GivenAnswers';
+import { sameIdea } from '../src/renderer/Understood';
 import { feelsFor } from '../src/shared/feel';
 import { atQuestion, gameOf, isGameIdea, isTold, nextQuestion, piecesOf, questionsOf, UNSURE } from '../src/shared/starting';
 import { canCompare, engineOf, madeWith, notStarted } from '../src/shared/ways';
@@ -170,4 +171,13 @@ test('the set of ideas holds what a list of words can’t tell', () => {
   const games = IDEAS.filter((e) => e.built && e.is === 'game');
   expect([games.length, games.filter((e) => isGameIdea(e.idea)).length]).toEqual([18, 5]);
   expect(new Set(IDEAS.map((e) => e.idea)).size).toBe(IDEAS.length);
+});
+
+test('sameIdea keeps an explicit kind choice when punctuation is added to the same words', () => {
+  expect(sameIdea('pirates', 'pirates, on a haunted ship')).toBe(true);
+  expect(sameIdea('pirates', 'pirates!')).toBe(true);
+  expect(sameIdea('pirates!', 'pirates')).toBe(true);
+  expect(sameIdea('pirates', 'recipe book')).toBe(false);
+  expect(sameIdea('pirates', '   ')).toBe(false);
+  expect(sameIdea('!!!', 'pirates')).toBe(false);
 });

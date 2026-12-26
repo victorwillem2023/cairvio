@@ -400,9 +400,9 @@ async function pickFocus(config, all, goals, blocks, name, numbers) {
 
 /** Which places of the app map each card is on (card number -> places), when the project has the map; else an empty map. */
 async function cardPlaces() {
-  const lib = join(root, 'workflow', 'tools', 'lib', 'worksheet.mjs');
+  const lib = mapLib('worksheet.mjs');
   const places = new Map();
-  if (!existsSync(lib) || !existsSync(join(root, 'docs', 'flow', 'map.js'))) return places;
+  if (!lib || !existsSync(lib) || !existsSync(join(root, 'docs', 'flow', 'map.js'))) return places;
   try {
     const { loadFlow, mapEnds } = await import(pathToFileURL(lib).href);
     // only where the code is: a row of a request page says what is asked, not which files change
@@ -613,14 +613,14 @@ function notedLater(board, cards, since) {
  * the records flag, with what keeps coming back there, as a figure for the answer. A file or an area, as the lines name them. Never fails --show.
  */
 function troubleMap(config, c, why, named) {
-  const tool = join(root, 'workflow', 'tools', 'picture.mjs');
-  if (!existsSync(tool)) return;
+  const tool = standalone?.cliBin ? [standalone.cliBin, 'picture'] : [join(root, 'workflow', 'tools', 'picture.mjs')];
+  if (!standalone?.cliBin && !existsSync(tool[0])) return;
   // a step back names an area (one of the board's) or a file; a code: line always a file
   // (the board's areas and the records' own, an area renamed since included)
   const areas = new Set([...(config.board.labels?.areas ?? []), ...shippedRecords(root).flatMap((r) => r.areas ?? [])].map((a) => String(a).replace(/^area:\s*/i, '').toLowerCase()));
   const isFile = (p) => !areas.has(String(p).toLowerCase());
   const input = { card: { number: c.number, title: c.title, url: c.url ?? null }, why, files: named.filter((p) => p && isFile(p)), areas: named.filter((p) => p && !isFile(p)) };
-  const r = spawnSync(process.execPath, [tool, '--trouble', JSON.stringify(input)], { cwd: root, encoding: 'utf8', timeout: 60_000, windowsHide: true });
+  const r = spawnSync(process.execPath, [...tool, '--trouble', JSON.stringify(input)], { cwd: root, encoding: 'utf8', timeout: 60_000, windowsHide: true });
   // its figure whole (between its two lines), or its one line saying there is none
   const said = String(r.stdout ?? '').split('\n'), from = said.findIndex((l) => l.startsWith('figure:')), to = said.indexOf('end of figure');
   console.log(from < 0 ? `figure: the trouble spots could not be drawn (${r.error?.code ?? 'exit ' + r.status})` : said.slice(from, to < 0 ? from + 1 : to + 1).join('\n'));

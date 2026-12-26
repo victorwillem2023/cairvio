@@ -4,6 +4,7 @@ export interface Walk { path: string; width: number; steps: WalkStep[]; open?: s
 export const DIR: string;
 export function readWalk(text: string, name?: string): Walk;
 export function sayStep(step: WalkStep): string;
+export function readLevelsText(dir?: string): string | null;
 export function walksOn(levels: string | null): boolean;
 export function prepareWalk(b: Browser, w: Walk): Promise<void>;
 export function startWalk(b: Browser, base: string, w: Walk): Promise<void>;

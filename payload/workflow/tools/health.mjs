@@ -110,7 +110,8 @@ row('layer exceptions in the baseline', (baseline.boundaries ?? []).length);
 // what the baseline does not record yet: a change that did not touch them passed, so they pile up unseen until the next
 // --update-baseline takes them all as that card's (gate.mjs --unrecorded counts as the gate does)
 try {
-  const out = execFileSync(process.execPath, ['workflow/tools/gate.mjs', '--unrecorded'], { encoding: 'utf8', timeout: 120_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const gateCmd = standalone?.cliBin ? [standalone.cliBin, 'gate', '--unrecorded'] : ['workflow/tools/gate.mjs', '--unrecorded'];
+  const out = execFileSync(process.execPath, gateCmd, { encoding: 'utf8', timeout: 120_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   const open = out.split('\n').filter((l) => /^ {2}\S/.test(l));
   row('not recorded in the baseline', open.length ? `${open.length}; look at each now, while it is new, and fix it or record it on its own card:` : 0);
   for (const l of open.slice(0, 12)) console.log(`  ${l.trim()}`);

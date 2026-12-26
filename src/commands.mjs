@@ -87,7 +87,6 @@ export const COMMANDS = new Map([
   ['release', { summary: 'Run release checks', status: 'ready', tool: 'release' }],
   ['schedule', { summary: 'Manage scheduled runs', status: 'ready', script: 'schedule' }],
   ['logs', { summary: 'Inspect local server logs', status: 'ready', script: 'logs' }],
-  ['notes', { summary: 'Read or manage session notes', status: 'ready', script: 'notes' }],
   ['packages', { summary: 'Check package sync across worktrees', status: 'ready', script: 'packages' }],
 ]);
 

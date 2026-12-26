@@ -9,7 +9,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { startHidden } from '../tools/lib/hidden.mjs';
 import { apartFileOf, dataCopyOf, pidFileOf, restSessionServer, sessionPort, uiLoopPidFileOf } from './session-stop.mjs'; import { orcaNote, orcaOpen } from './session-adopt.mjs'; import { MAIN } from '../tools/lib/branch.mjs';
 import { CHECKPOINT, FIRST_PORT, PREFIX, cardOf, eachCard, moveAndSay, catchUp, conflictsIn, ensurePackages, folderEnv, folderOf, git, gitQuiet, keepBoth, looseWork, stageLoose, main, mainState, mapPages, writePages, pagesFailed, mapScript, npmRun, sessionCfg, splitConflicts, stopServer } from './session-core.mjs';
-import { inMode } from '../tools/lib/standalone.mjs';
+import { inMode, standalone } from '../tools/lib/standalone.mjs';
 
 // "serve" under "session" in workflow/config/sessions.json: `lan` is what makes the app listen on every address (its own setting names),
 // `data` the setting that names the data folder and where the real one is (from the main folder).
@@ -59,8 +59,10 @@ async function uiLoopForDir(baseUrl, dir, devUrl) {
 
 /** Starts the session's ui-loop proxy on 127.0.0.1 when the ui module is installed, so the prompt window is live automatically. */
 async function ensureUiLoop(dir, topic, devUrl, port, { answersAt }) {
-  const script = join(dir, 'workflow/scripts/ui-loop.mjs');
-  if (!existsSync(script)) return null;
+  const launch = standalone
+    ? (standalone.modules?.includes('ui') && standalone.cliBin ? [standalone.cliBin, 'module', 'run', 'ui', 'ui:loop'] : null)
+    : (existsSync(join(dir, 'workflow/scripts/ui-loop.mjs')) ? [join(dir, 'workflow/scripts/ui-loop.mjs')] : null);
+  if (!launch) return null;
   const basePort = uiLoopPortOf(port);
   const step = basePort + 10 <= 65535 ? 1 : -1;
   const candidates = Array.from({ length: 10 }, (_, i) => basePort + i * step);
@@ -78,7 +80,7 @@ async function ensureUiLoop(dir, topic, devUrl, port, { answersAt }) {
   if (!proxyPort || !proxyUrl) return null;
   const log = join(tmpdir(), `${PREFIX}-${topic.replace(/[^\w.-]/g, '-')}-ui-loop.log`);
   // Always keep the editing proxy bound to loopback (127.0.0.1), even in --lan mode.
-  const args = [script, '--target', devUrl, '--port', String(proxyPort), '--no-dev', '--no-worktree'];
+  const args = [...launch, '--target', devUrl, '--port', String(proxyPort), '--no-dev', '--no-worktree'];
   const pid = startHidden(process.execPath, args, { cwd: dir, log, env: folderEnv(dir) });
   if (pid) writeFileSync(uiLoopPidFileOf(dir), String(pid));
   for (let i = 0; i < 40; i++) {
@@ -254,11 +256,12 @@ export async function handover(topic) {
 /** The change as a figure for the hand-over's message (workflow/tools/picture.mjs): its verdict, a missing brief in a line each, and the
  * figure whole, between its two lines. Never fails the hand-over: a project without the picture tool, or a picture that fails, only says so. */
 function changeFigure(topic) {
-  const dir = folderOf(topic), tool = join(dir, 'workflow/tools/picture.mjs');
-  if (!existsSync(tool)) return;
+  const dir = folderOf(topic);
+  const launch = standalone?.cliBin ? [standalone.cliBin, 'picture'] : [join(dir, 'workflow/tools/picture.mjs')];
+  if (!standalone?.cliBin && !existsSync(launch[0])) return;
   // a review's findings belong to the build it read: a build handed over again starts without them
-  rmSync(join(dir, 'workflow/specs', topic + '.review.txt'), { force: true });
-  const r = spawnSync(process.execPath, [tool, topic, '--built', '--handover'], { cwd: dir, encoding: 'utf8', timeout: 120000, maxBuffer: 16 << 20 });
+  for (const specs of [...new Set([standalone?.specDir, '.cairvio/specs', 'workflow/specs'].filter(Boolean))]) rmSync(join(dir, specs, topic + '.review.txt'), { force: true });
+  const r = spawnSync(process.execPath, [...launch, topic, '--built', '--handover'], { cwd: dir, encoding: 'utf8', timeout: 120000, maxBuffer: 16 << 20 });
   const out = (r.stdout ?? '').split('\n'), from = out.findIndex((l) => l.startsWith('figure:')), to = out.indexOf('end of figure');
   const said = out.filter((l, i) => /^(verdict|brief|names):/.test(l) || (from >= 0 && i >= from && i <= (to < 0 ? from : to)));
   console.log(said.length ? said.join('\n') : inMode`figure: the change could not be drawn (npm run picture -- ` + topic + ' --built in the session folder says why)');

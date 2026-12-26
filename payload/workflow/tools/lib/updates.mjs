@@ -127,7 +127,7 @@ export function shortLine(prs, alerts, { selfMerging = false } = {}) {
   // with automerge on (renovate.json), the small ones are not the owner's job: they merge once their checks pass
   if (n('take')) bits.push(selfMerging ? `${n('take')} merge by themselves once their checks pass` : `${n('take')} to take`);
   if (!bits.length) return 'updates: nothing waiting';
-  return `updates: ${bits.join('; ')}${alerts.length || needs || !selfMerging ? ' (npm run updates)' : ''}`;
+  return `updates: ${bits.join('; ')}${alerts.length || needs || !selfMerging ? inMode` (npm run updates)` : ''}`;
 }
 
 /** Whether the project's renovate.json merges small updates by itself (a package rule with automerge on). */

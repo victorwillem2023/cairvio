@@ -94,7 +94,7 @@ export function specFiles(spec) {
  */
 export const DOCS = ['**/*.md', 'docs/flow/map.js', '**/tests/**', '**/test/**', 'spec/**', '**/__tests__/**', '**/*.test.*', '**/*.spec.*', '**/*_test.*', '**/test_*.py', '**/*_spec.rb'];
 export function settledFiles(config = {}) {
-  return ['workflow/specs/**', config.map?.out ?? 'docs/MAP.md', 'docs/README.md', config.map?.infraOut ?? 'docs/run/INFRA-MAP.md', config.baseline,
+  return ['.cairvio/specs/**', 'workflow/specs/**', config.map?.out ?? 'docs/MAP.md', 'docs/README.md', config.map?.infraOut ?? 'docs/run/INFRA-MAP.md', config.baseline,
     '.opencode/**', '.agents/**', '.codex/**', 'docs/company/SIGNOFFS.md', 'docs/flow/requests.js',
     // the lock files, also a package's own in a monorepo (apps/web/package-lock.json)
     ...['package-lock.json', 'Cargo.lock', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'bun.lockb', 'uv.lock', 'poetry.lock', 'Pipfile.lock', 'go.sum', 'Gemfile.lock', 'composer.lock'].map((f) => `**/${f}`)].filter(Boolean);

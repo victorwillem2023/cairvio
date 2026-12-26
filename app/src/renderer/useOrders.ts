@@ -11,6 +11,7 @@ import { isFiller, isNothing, lastOf, next, pick, weighed, type Asks, type Next 
 import type { Setting } from '../shared/spoken-set';
 import type { Project } from '../shared/types';
 import { setTo, theBox, toNow } from './callin';
+import { noteStep, returnAfterPrompt, startReturn, type ReturnNote } from './drawn-return';
 import { handsNow, type Done } from './hands';
 import { said } from './Notes';
 import { finishDrawing } from './sketch';
@@ -35,10 +36,10 @@ const MAPS: Do['do'][] = ['draw', 'part', 'idea', 'look'];
 
 /** Somewhere to go that is no page of this project: a session, another project, a page of the settings. */
 export interface GoesTo extends Named { go: () => void }
-export interface Orders { project: Project; places: Where[]; onPlace: (to: Where) => void; goes: GoesTo[]; settings: ReturnType<typeof useSettings>; /** Stops listening. */ off: () => void }
+export interface Orders { project: Project; places: Where[]; onPlace: (to: Where) => void; /** Where the person stands now, to come back to after adding a drawing to the prompt. */ here?: GoesTo; goes: GoesTo[]; settings: ReturnType<typeof useSettings>; /** Stops listening. */ off: () => void }
 /** What the model found besides what can be done. */
 interface Also { not?: string[]; /** What already is so. */ say?: string; asks?: Asks | undefined; alone?: string; /** What was done on the page before this one. */ so?: SoFar | undefined }
-interface SoFar { says: string[]; undos: Done[]; missed: Missed[]; pages: number }
+interface SoFar { says: string[]; undos: Done[]; missed: Missed[]; pages: number; from: ReturnNote }
 /** So many pages one sentence can go through. */
 const PAGES = 5;
 /** What was heard becomes what is done: one order after the other, each with its way back. */
@@ -87,7 +88,7 @@ export function useOrders(own: Orders) {
 
   /** Does all of it in order. What was done is said, and what wasn’t is said too. One Undo takes all of it back. */
   const go = async (first: Next, heard: string, also: Also = {}): Promise<void> => {
-    const { says, undos, missed, pages }: SoFar = also.so ?? { says: [], undos: [], missed: [], pages: 0 }, made: string[] = [];
+    const { says, undos, missed, pages, from }: SoFar = also.so ?? { says: [], undos: [], missed: [], pages: 0, from: startReturn(latest.current.here) }, made: string[] = [];
     let n = first, typed = false, lost = false, steps = 0, what = '';
     missed.push(...(also.not ?? []).map((why) => ({ step: '', why })));
     if (also.say) says.push(also.say);
@@ -104,7 +105,7 @@ export function useOrders(own: Orders) {
       setShown(now);
     };
     /** What the model asks comes after what could be done already. */
-    const end = () => { if (also.asks) { waits.current = also.asks; return show({ asks: also.asks }); } return show({}); };
+    const end = async () => { if (also.asks) { waits.current = also.asks; return show({ asks: also.asks }); } await returnAfterPrompt(from, latest.current.here, says, settled); return show({}); };
     if (first.then === 'say') return read(first.text, false);
     for (;;) {
       waits.current = null;
@@ -131,6 +132,7 @@ export function useOrders(own: Orders) {
             requestAnimationFrame(changed); steps++; what ||= d.do;
             made[made.length - 1] = done.made ?? '';
             if (d.do === 'drop') gone.push({ kind, say: done.say }); else says.push(done.say);
+            noteStep(from, d, done.say);
             if (done.undo) undos.push(done);
             if (done.made) await there(done.made);
             last.current = done.made ? [done.made] : lastOf([d], last.current);
@@ -145,7 +147,7 @@ export function useOrders(own: Orders) {
       // what is about a step that wasn’t done can’t be done either
       if (rest && reads.current) {
         // what comes next is about what stands there now, so it is read again
-        if (!lost && pages < PAGES) { await settled(); return mean(rest, heard, { says, undos, missed, pages: pages + 1 }); }
+        if (!lost && pages < PAGES) { await settled(); return mean(rest, heard, { says, undos, missed, pages: pages + 1, from }); }
         missed.push({ step: '', why: `“${bareStep(rest)}” is still to do` });
         return end();
       }

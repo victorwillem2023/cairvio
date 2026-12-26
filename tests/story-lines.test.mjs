@@ -67,6 +67,15 @@ test('names each line once, in the place where Ink reads it, and changes nothing
   assert.ok(idOf('Richer!') && idOf('Richer!') !== id);
 });
 
+test('non-ASCII scene names keep a single #id across repeated give runs', (t) => {
+  const { text, run } = game(t, '-> début\n\n=== début ===\n# scene: Début\nBonjour.\n-> END\n');
+  assert.equal(run('give', 'nl').status, 0);
+  const afterFirst = text('story/story.ink');
+  assert.match(afterFirst, /Bonjour\. #id:début_\w{4}\n/);
+  assert.equal(run('give').status, 0);
+  assert.equal(text('story/story.ink'), afterFirst);
+});
+
 test('a translation stays with its line, and says when the words changed or a value got lost', (t) => {
   const { dir, text, put, run, idOf } = game(t);
   run('give', 'nl');

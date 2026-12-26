@@ -25,7 +25,7 @@ function write(file, text) {
 /** Where the first `what` stands that isn't escaped with a \, or -1. */
 const spot = (text, what, from = 0) => { for (let i = from; i < text.length; i++) { if (text[i] === '\\') i++; else if (text.startsWith(what, i)) return i; } return -1; };
 const plain = (t) => t.replace(/\\(.)/g, '$1').trim();
-const ID = /^id:\s*([\w-]+)$/i;
+const ID = /^id:\s*([\p{L}\p{N}_-]+)$/iu;
 /** What a player reads as it is, with at most a value filled in like {coins}. */
 const whole = (t) => !/[{}|~]|<>/.test(t.replace(/\\./g, ' ').replace(/\{\s*[\p{L}_][\p{L}\p{N}_.]*(?:\(\))?\s*\}/gu, ' '));
 

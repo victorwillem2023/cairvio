@@ -10,7 +10,7 @@ import { areaOf, CARD, placed } from '../src/renderer/partlayout';
 import { ideasOf } from '../src/renderer/PartIdeas';
 import { inSight, showing, zoomed } from '../src/renderer/useCamera';
 import type { PartMapNow } from '../src/renderer/usePartMap';
-import { around, blocksOf, groupKey, kindsOf, lookIn, NOTHING_KEPT, offerOf, type MapKept, type MapNow } from '../src/shared/partmap';
+import { around, blocksOf, groupKey, isOwnGroup, kindsOf, lookIn, NOTHING_KEPT, offerOf, type MapKept, type MapNow } from '../src/shared/partmap';
 import type { Next } from '../src/renderer/landing';
 import type { Piece } from '../src/shared/rounds';
 
@@ -82,6 +82,34 @@ describe('what is on and where it lies', () => {
     expect(shelf.of('/a')).toEqual(NOTHING_KEPT);
     expect(existsSync(`${file}.broken`)).toBe(true);
   });
+  it('keeps meets on an own group only when it is a real true, also for old saved maps', () => {
+    const file = join(dir, 'map.json'), shelf = new MapShelf(file);
+    // old saved map without meets, plus junk values that are not a real boolean true
+    writeFileSync(file, JSON.stringify({
+      '/old': { groups: [{ key: 'economy', name: 'Economy' }] },
+      '/junk': { groups: [
+        { key: 'a', name: 'A', meets: 'true' },
+        { key: 'b', name: 'B', meets: 1 },
+        { key: 'c', name: 'C', meets: {} },
+        { key: 'd', name: 'D', meets: null },
+        { key: 'e', name: 'E', meets: false },
+        { key: 'f', name: 'F', meets: true },
+      ] },
+    }));
+    expect(shelf.of('/old').groups).toEqual([{ key: 'economy', name: 'Economy' }]);
+    expect(shelf.of('/junk').groups).toEqual([
+      { key: 'a', name: 'A' }, { key: 'b', name: 'B' }, { key: 'c', name: 'C' }, { key: 'd', name: 'D' }, { key: 'e', name: 'E' }, { key: 'f', name: 'F', meets: true },
+    ]);
+    // setting, changing later, and rejecting non-boolean values through change()
+    shelf.change('/a', { group: { key: 'economy', name: 'Economy', meets: true } });
+    shelf.change('/a', { group: { key: 'weather', name: 'Weather' } });
+    expect(shelf.of('/a').groups).toEqual([{ key: 'economy', name: 'Economy', meets: true }, { key: 'weather', name: 'Weather' }]);
+    expect(shelf.change('/a', { group: { key: 'economy', name: 'Economy', meets: false } }).groups).toEqual([{ key: 'economy', name: 'Economy' }, { key: 'weather', name: 'Weather' }]);
+    expect(shelf.change('/a', { group: { key: 'economy', name: 'Economy', meets: 'true' as never } }).groups).toEqual([{ key: 'economy', name: 'Economy' }, { key: 'weather', name: 'Weather' }]);
+    expect(shelf.change('/a', { group: { key: 'economy', name: 'Economy', meets: 1 as never } }).groups).toEqual([{ key: 'economy', name: 'Economy' }, { key: 'weather', name: 'Weather' }]);
+    expect(shelf.change('/a', { group: { key: 'economy', name: 'Economy', meets: null as never } }).groups).toEqual([{ key: 'economy', name: 'Economy' }, { key: 'weather', name: 'Weather' }]);
+    expect(shelf.change('/a', { group: { key: 'economy', name: 'Economy', meets: true } }).groups).toEqual([{ key: 'economy', name: 'Economy', meets: true }, { key: 'weather', name: 'Weather' }]);
+  });
   it('commits only the pages it wrote, when the person leaves', async () => {
     const git = (...a: string[]) => execFileSync('git', a, { cwd: dir, encoding: 'utf8' });
     git('init', '-q', '-b', 'main'); git('config', 'user.name', 'T'); git('config', 'user.email', 't@example.invalid');
@@ -124,7 +152,11 @@ describe('the layers', () => {
     expect((300 - z.x) / z.k).toBeCloseTo((300 - c.x) / c.k);
     expect(inSight(c, 1000, 600).left).toBeLessThanOrEqual(-c.x / c.k);
   });
-  it('give a group of any name a key that a page can hold', () => { expect([groupKey('Créatures & co'), groupKey('123 Go'), groupKey('月')]).toEqual(['creatures_co', 'go', '']); });
+  it('give a group of any name a key that a page can hold', () => {
+    expect([groupKey('Créatures & co'), groupKey('123 Go'), groupKey('月')]).toEqual(['creatures_co', 'go', '']);
+    expect(['mechanic', 'system', 'action', 'place', 'quest', 'character', 'page', 'other'].map(isOwnGroup)).toEqual(Array(8).fill(false));
+    expect(['economy', 'bats'].map(isOwnGroup)).toEqual([true, true]);
+  });
 });
 
 describe('what comes when', () => {

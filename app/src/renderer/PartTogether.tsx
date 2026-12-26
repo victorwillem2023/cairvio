@@ -18,7 +18,7 @@ const LABEL: Record<string, string> = { ...Object.fromEntries(KEY), '': 'nothing
 
 /** What happens when two parts meet. Cairvio finds the pairs, and the person says what happens. */
 export function TogetherView({ map, find, sessions, looks, onOpen, onStarted }: Props) {
-  const { pieces, next } = map, now = useMemo(() => pairsOf(pieces), [pieces]), order = useMemo(() => inOrder(now.pairs, next), [now, next]);
+  const { pieces, next, kept } = map, now = useMemo(() => pairsOf(pieces, kept.groups), [pieces, kept.groups]), order = useMemo(() => inOrder(now.pairs, next), [now, next]);
   const [id, setId] = useState(() => order[0]?.id ?? ''), [all, setAll] = useState(false), q = find.trim().toLowerCase();
   const [x, y] = id.split(' ').map((k) => map.looked.of.get(k)), first = order[0] ?? (now.rules.length > 1 ? pairOf(now, now.rules[0]!, now.rules[1]!) : undefined), cur = x && y ? pairOf(now, x, y) : first;
   if (!cur) return <div className="scroll"><p className="hollow soft">Make a second part that somebody does or that runs below, and you see here what happens when the two meet.</p></div>;

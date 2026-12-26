@@ -258,4 +258,14 @@ describe('a merge request on GitLab', () => {
     expect(whyLost('spawn glab ENOENT', at)).toContain('glab');
     expect(whyLost('connect ETIMEDOUT', at)).toBe('GitLab can’t be reached right now.');
   });
+  it('passes only the bare hostname without port to glab', async () => {
+    const withPort = 'https://gitlab.studio.be:8443/games/deep/hopper/-/merge_requests/7';
+    let seenHostname = '';
+    const ask = async (_: string, args: string[]) => {
+      seenHostname = args[args.indexOf('--hostname') + 1] ?? '';
+      return lab()( _, ['api', '--hostname', 'gitlab.studio.be', args.at(-1)!]);
+    };
+    expect((await readMerge(ask, folder(), withPort, false)).state).toBe('ready');
+    expect(seenHostname).toBe('gitlab.studio.be');
+  });
 });

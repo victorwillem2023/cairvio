@@ -37,10 +37,11 @@ const isYesTo = (text: string) => { const said = saidInPrompt(text); return Bool
 /** The button that commits and pushes counts as the "done" under finished work. */
 export const givesOver = (key: string) => key === 'done' || key === 'commit-push';
 /** What stays away while the person hasn't seen the work yet. */
-export const isYes = (key: string) => givesOver(key) || ['push', 'yes', 'ok-loosened'].includes(key) || (key.startsWith('reply:') && isYesTo(key.slice(6)));
+export const isYes = (key: string) => givesOver(key) || ['push', 'yes', 'ok-loosened'].includes(key) || /\[cairvio-save:/i.test(key) || (key.startsWith('reply:') && isYesTo(key.slice(6)));
 
 /** An answer that sounds like a yes ("Merge them", about two lists) goes between quotes with its question, so it is no yes to a commit. Null when it still would be one. */
 function saidWith(title: string, c: Choice): Choice | null {
+  if (/\[cairvio-save:/i.test(c.key) || /\[cairvio-save:/i.test(c.label)) return null;
   if (!c.key.startsWith('reply:') || !isYes(c.key)) return c;
   const plain = (t: string) => t.replace(/["“”„«»]/g, '');
   const key = `reply:My answer to “${plain(title)}”: “${plain(c.key.slice(6))}”`;

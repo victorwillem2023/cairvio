@@ -1,3 +1,4 @@
+import { SAVE_MARK } from '../../../payload/workflow/scripts/save-scope.mjs';
 /**
  * What the person clicked in their app reaches the agent as files it reads, never inside the message: a page could hold words like
  * "done", and only the person's own words may count as theirs. The message itself says only where the files are.
@@ -164,4 +165,4 @@ export const isAtBar = (text: string) => text.includes(AT_BAR);
 
 /** The person's own words, out of a saved message. */
 export const withoutPointed = (said: string) => withoutFiles(said.replaceAll(PLAN_FIRST, '')); // it can stand between two messages that went as one
-const withoutFiles = (text: string) => (text.startsWith(TAKEN_BACK) ? text.slice(TAKEN_BACK.length) : text).split(AT_BAR)[0]!.split(DURING)[0]!.split(AT_ONCE)[0]!.split(LINE)[0]!.split(ADDED)[0]!.split(SCANNED)[0]!.split(BESIDE)[0]!.split(ELSEWHERE)[0]!.split(CHOICES)[0]!.split(PULLED)[0]!.split(MEASURED)[0]!.split(DRAWN)[0]!.split(MUSTS)[0]!.split(REMARKS)[0]!.split(HANDED)[0]!.split(ONWARD)[0]!.split(CAME)[0]!.split(SWAPPED)[0]!.split(MISSED)[0]!.split(NOTED)[0]!.split(TRIED)[0]!.split(WRONG)[0]!.split(RAN)[0]!.split(WEAK)[0]!.split(KEPT)[0]!.split(BRIEF)[0]!.split(SHELF)[0]!.split(WANTED)[0]!.split(CORRECTED)[0]!;
+const withoutFiles = (text: string) => (text.startsWith(TAKEN_BACK) ? text.slice(TAKEN_BACK.length) : text).split(SAVE_MARK)[0]!.split(AT_BAR)[0]!.split(DURING)[0]!.split(AT_ONCE)[0]!.split(LINE)[0]!.split(ADDED)[0]!.split(SCANNED)[0]!.split(BESIDE)[0]!.split(ELSEWHERE)[0]!.split(CHOICES)[0]!.split(PULLED)[0]!.split(MEASURED)[0]!.split(DRAWN)[0]!.split(MUSTS)[0]!.split(REMARKS)[0]!.split(HANDED)[0]!.split(ONWARD)[0]!.split(CAME)[0]!.split(SWAPPED)[0]!.split(MISSED)[0]!.split(NOTED)[0]!.split(TRIED)[0]!.split(WRONG)[0]!.split(RAN)[0]!.split(WEAK)[0]!.split(KEPT)[0]!.split(BRIEF)[0]!.split(SHELF)[0]!.split(WANTED)[0]!.split(CORRECTED)[0]!;

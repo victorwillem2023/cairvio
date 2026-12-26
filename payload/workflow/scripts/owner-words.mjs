@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { splitSaveScope } from './save-scope.mjs';
 
 // A sentence that asks, or says "when you are done", is not the owner's word; a short yes is (the skills ask and wait for it:
 // /setup's "on yes, one commit", /ship's subject). The word counts only when nothing about other work follows it: "done, looks
@@ -119,7 +120,9 @@ function plainWords(prompt) {
 
 /** What the owner's message allows: { commit, push, clear }, and { merge } or { noMerge } when they said that of a pull request (clear: they said wait or not yet, which takes an earlier word back). */
 export function saidInPrompt(prompt) {
-  const text = plainWords(prompt);
+  const { text: raw, scope, malformed } = splitSaveScope(prompt);
+  if (malformed) return { commit: false, push: false, clear: false };
+  const text = plainWords(raw);
   // a slash command's arguments are a topic or a description (/spec let riders mark a ride as done, /ship done-button), never
   // the owner's approval: the skill asks for that, and the answer is its own message
   if (text.startsWith('/')) return { commit: false, push: false, clear: false };
@@ -135,7 +138,7 @@ export function saidInPrompt(prompt) {
   const push = said((s) => saidIn(s, PUSH, PUSH_ENDS)) || (agreed && PUSH.test(text));
   const noMerge = NO_MERGE.test(unquoted(text)), merge = !noMerge && (said((s) => saidIn(s, MERGE, MERGE_ENDS, aboutTheApp)) || (agreed && /\bmerge\b/.test(text) && !/\bkeep (?:this|that|them)\b/.test(text)));
   const clear = !commit && !push && !merge && (WAITS.test(text) || parts.some(takesBack));
-  return { commit, push, clear, ...(merge ? { merge } : {}), ...(noMerge ? { noMerge } : {}) };
+  return { commit, push, clear, ...(merge ? { merge } : {}), ...(noMerge ? { noMerge } : {}), ...(commit && scope ? { scope } : {}) };
 }
 
 const unescaped = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
@@ -200,7 +203,7 @@ export function notedFromTranscript(jsonl, typed = new Set()) {
     const said = saidInPrompt(text); // a slash command ("/ship done-button") is never the word: saidInPrompt says so
     if (said.clear) noted = {};
     if (said.noMerge) delete noted.merge;
-    if (said.commit) noted.commit = at;
+    if (said.commit) { noted.commit = at; if (said.scope) noted.scope = said.scope; else delete noted.scope; }
     if (said.push) noted.push = at;
     if (said.merge) noted.merge = at;
   }

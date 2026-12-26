@@ -12,6 +12,7 @@ import { buttonSaid } from '../shared/plain';
 import { NO_OTHERS } from '../shared/starting';
 import { ACTIONS_HINT, asksPlan, answersTo, askFrom, asksMore, agreed, plainYes, runReplyAction, stripActions } from './ask';
 import { givesOver, isYes } from './actions';
+import { applySaveButton, CHANGED_SINCE_SHOWN, runSaveAnswer, shownKeyOf, shownSaveOf, type ShownSave } from './save-button';
 import { confirming } from './confirming';
 import { goesAlong } from './along';
 import { heldBy, keepPart, keptPart, tooFull, writeNotes } from './onward';
@@ -319,25 +320,20 @@ export class Session {
    */
   private withCommit(q: Question | null, was?: string): Question | null {
     this.ownAsk = q;
-    this.added = '';
-    // a first version is only played with: nothing of it is asked for a yes yet
-    if (this.playing) return null;
-    if (this.spiking || this.trouble || this.helped.length || this.info.wakeAt || (q && (q.kind !== 'reply' || q.choices.some((c) => c.key !== 'yes' && !c.key.startsWith('reply:'))))) return q;
-    const { stages } = this.t, { due } = this.info;
-    const commit = !stages.includes('commit') && this.work.planned && Boolean(this.info.changes?.length) && !this.work.halfway && (due === 'commit' || this.work.checkedWork);
-    // a push while there is newer work would leave that work behind
-    if (!commit && !(due === 'push' && !this.info.pull && !this.t.loose && stages.includes('commit') && !stages.includes('push'))) return q;
-    const choice: Choice = commit ? { key: 'done', label: q ? 'Save it as it is' : 'Save it' } : { key: 'push', label: 'Push it' };
-    const id = q?.id ?? was ?? this.nextId();
-    this.added = id;
-    return q ? { ...q, choices: [...q.choices, choice] } as Question : { kind: 'reply', id, title: commit ? UNKEPT : 'It is saved, and not on GitHub yet', choices: [{ ...choice, main: true }] };
+    const res = applySaveButton(q, { playing: this.playing, spiking: this.spiking, trouble: Boolean(this.trouble), helped: this.helped.length > 0, wakeAt: this.info.wakeAt, stages: this.t.stages, due: this.info.due, planned: this.work.planned, changes: this.info.changes, halfway: this.work.halfway, checkedWork: this.work.checkedWork, loose: this.t.loose, pull: Boolean(this.info.pull), was, nextId: () => this.nextId() });
+    this.added = res.added;
+    if (res.replaced && this.work.planned) this.info.due = 'commit';
+    this.saveShown = res.q?.kind === 'reply' && res.q.choices.some((c) => givesOver(c.key)) ? shownSaveOf(res.q.id, this.info.project, this.cwd, this.info.changes, this.t.loose) : null;
+    return res.q;
   }
   /** Its checks still run, out of sight of the talk. */
   private get checking() { return Boolean(this.t.afar && !this.t.afar.stale && this.run && behind(this.run)); }
   /** The commit is on offer, by the agent or because it still was. */
   private get stillOn() { return !this.helped.length && this.closing?.kind === 'reply' && this.closing.choices.some((c) => givesOver(c.key)); }
-  /** What the agent asked itself, without that button. */
+  /** What the agent asked itself, without that button; what was shown for a Save button; and which Save press is checking disk. */
   private ownAsk: Question | null = null;
+  private saveShown: ShownSave | null = null;
+  private saving = '';
   /** What is known about the work comes in after the agent stopped. So its commit can stand there a moment later, and goes when nothing is left to commit or the checks were about older code. */
   private offerLate() {
     this.offerNow();
@@ -346,8 +342,9 @@ export class Session {
     if (key && this.stillOn && !this.trouble && this.info.state !== 'working') this.info.whole = key;
   }
   private offerNow() {
-    if (this.closing && this.closing.id === this.added && this.info.state !== 'working') {
-      this.closing = this.withCommit(this.ownAsk, this.added);
+    const moved = Boolean(this.saveShown?.fromChanges && this.saveShown.key !== shownKeyOf(this.info.changes));
+    if (this.closing && (this.closing.id === this.added || this.closing.id === this.ownAsk?.id || moved) && this.info.state !== 'working') {
+      this.closing = this.withCommit(moved && this.ownAsk ? { ...this.ownAsk, id: this.nextId() } : this.ownAsk, moved ? undefined : this.added || this.closing.id);
       if (!this.closing && this.info.state === 'needs-you' && !this.pending.length && !this.trouble && !this.offers.asksOnCard) this.info.state = 'quiet';
       return;
     }
@@ -557,10 +554,16 @@ export class Session {
     if (q.kind === 'style') { q.values.forEach((v) => this.heeds.heeded(styleKey(v))); this.say(keys[0] === 'new' ? NEW_STYLE : MY_STYLE); return; }
     if (q.kind === 'reply' && keys[0] === 'repair') { this.say(MEND(this.work.failing.map((c) => c.label)), [], true); return; }
     if (q.kind === 'reply' && q.each && !q.choices.some((c) => c.key === keys[0])) { const said = answersTo(q.each, keys); if (said) { const pressed = [...this.answered, ...q.each.flatMap((e, i) => (keys.some((k) => k.startsWith(`${i}:`) || k.startsWith(`${i}=`)) ? [e.text] : []))]; this.info.said = ''; this.say(said); this.answered = pressed; } return; }
-    const opens = q.kind === 'reply' && q.choices.some((c) => c.key === keys[0]) ? this.pulls.yes(keys[0]!) : null;
-    if (opens) { this.say(opens); return; }
+    if (q.kind === 'reply' && keys[0] && givesOver(keys[0]) && q.choices.some((c) => c.key === keys[0])) {
+      if (this.saving === q.id) return;
+      this.saving = q.id;
+      try {
+        await runSaveAnswer({ q, key: keys[0], shown: this.saveShown?.id === q.id ? this.saveShown : null, project: this.info.project, cwd: this.cwd, topic: this.topic, changes: this.info.changes, touches: this.t.touches, tools: this.tools, stillOpen: () => this.question?.id === q.id, commitWords: COMMIT_IT, ownAdded: q.id === this.added || q.id === this.restored?.id, pullWords: this.pulls.yes(keys[0]), say: (t) => this.say(t), onChanged: (updated) => { if (updated) { this.info.changes = updated; for (const c of updated) this.t = withChanges(this.t, c); } this.t = add(this.t, { id: `n${this.nextId()}`, kind: 'busy', text: CHANGED_SINCE_SHOWN }); this.closing = this.withCommit(this.ownAsk ? { ...this.ownAsk, id: this.nextId() } : null); this.touch(); } });
+      } finally { if (this.saving === q.id) this.saving = ''; }
+      return;
+    }
     // a button that Cairvio added or kept answers nothing the agent asked last, so its words say themselves what they are for
-    if (q.kind === 'reply' && (q.id === this.added || q.id === this.restored?.id) && (keys[0] === 'done' || keys[0] === 'push') && q.choices.some((c) => c.key === keys[0])) { this.say(keys[0] === 'done' ? COMMIT_IT : PUSH_IT); return; }
+    if (q.kind === 'reply' && (q.id === this.added || q.id === this.restored?.id) && keys[0] === 'push' && q.choices.some((c) => c.key === 'push')) { this.say(PUSH_IT); return; }
     if (q.kind === 'reply') {
       const k = keys[0];
       if (k && q.choices.some((c) => c.key === k)) await runReplyAction(k, { project: this.info.project, topic: this.topic, tools: this.tools, say: (t) => this.say(t) });

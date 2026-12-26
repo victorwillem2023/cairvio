@@ -84,7 +84,7 @@ function Shown({ view, busy, row, onRow, onWatch }: Opened & { view: SessionView
 
 /** The gate: what stops the work stands open, and all else waits for a press. */
 function Checked({ view, onAct }: { view: SessionView; onAct: (what: FlowAct) => void }) {
-  const { stops, warns, before, fine, off } = gateOf(view), repair = repairOf(view);
+  const { stops, warns, before, fine, off, unread } = gateOf(view), repair = repairOf(view);
   const lines = linesOf(view, 'checks').filter((l) => (l.id !== 'checks' || !stops.length) && !(l.id === 'tests' && l.tone === 'note' && [...warns, ...before].some((c) => c.name === 'untested')));
   const worse = view.items.flatMap((it) => (it.kind === 'effect' && gotWorse(it.effect) ? [it.effect] : []));
   // its own card says more than the line
@@ -101,6 +101,7 @@ function Checked({ view, onAct }: { view: SessionView; onAct: (what: FlowAct) =>
       {warns.length + notes.length > 0 && <details><summary><span className="amber"><Icon name="alert" size={15} /></span>{warns.length + notes.length === 1 ? '1 tip that stops nothing' : `${warns.length + notes.length} tips that stop nothing`}<Icon name="down" size={14} /></summary>{notes.length > 0 && <Told lines={notes} />}<ul className="stops">{warns.map((c) => <Tip key={c.name} check={c} act={solveOf(view, c)} onAct={onAct} />)}</ul></details>}
       {before.length > 0 && <details><summary><span className="dim"><Icon name="more" size={15} /></span>{before.length === 1 ? '1 is' : `${before.length} are`} about files this change didn’t touch<Icon name="down" size={14} /></summary><ul className="stops">{before.map((c) => <Tip key={c.name} check={c} act={solveOf(view, c)} onAct={onAct} />)}</ul></details>}
       {fine.length + good.length > 0 && <details><summary><span className="green"><Icon name="ok" size={15} /></span>{fine.length + good.length} are fine<Icon name="down" size={14} /></summary>{good.length > 0 && <Told lines={good} />}<ul className="fine">{fine.map((c) => <li key={c.name}>{c.label}</li>)}</ul></details>}
+      {unread.length > 0 && <details><summary><span className="dim"><Icon name="more" size={15} /></span>{unread.length === 1 ? '1 check' : `${unread.length} checks`} can’t read the code of this game yet<Icon name="down" size={14} /></summary><p className="soft">Nobody looked at these: {unread.map((c) => c.label.toLowerCase()).join(', ')}.</p></details>}
       {off > 0 && <p className="soft nothing">{off === 1 ? '1 check is' : `${off} checks are`} switched off for this project.</p>}
     </div>
   );

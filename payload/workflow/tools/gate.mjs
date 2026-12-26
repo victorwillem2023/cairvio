@@ -48,7 +48,7 @@ import { codeTest } from './lib/lang.mjs';
 import { copiedTests } from './lib/funclen.mjs';
 import { folderCycles, groupKey, importCycles, untestedDiagnostic, untestedFiles } from './lib/structure.mjs'; import { appSteps } from './lib/apps.mjs';
 import { clashAdvice, clashes, claimOf, stackOf } from './lib/claims.mjs'; import { changedIn, mainOf, neverIn, sessionClaims, specOf } from './lib/sessionclaims.mjs'; import { settleAhead } from './lib/ahead.mjs'; import { gatePassAdvice, gatePassOf, isTreeish, recordGatePass, recordShipPass, recordShipTime, shipPassAdvice, shipPassOf, takePasses, treeOf, unchanged, untrackedInputs } from './lib/shippass.mjs'; import { onlyCheck, onlyFiles } from './lib/only.mjs'; import { longRowLine, longRuleRows, newLongRuleRows, ruleTestProblems } from './lib/rulerows.mjs';
-import { parseScore, qualityVerdict } from './lib/quality.mjs'; import { onlyFailed } from './lib/onlyfailed.mjs'; import { allSaid, sayFailed } from './lib/said.mjs';
+import { parseScore, qualityVerdict } from './lib/quality.mjs'; import { unreadIn } from './lib/unread.mjs'; import { onlyFailed } from './lib/onlyfailed.mjs'; import { allSaid, sayFailed } from './lib/said.mjs';
 import { countPatterns, risen } from './lib/ratchet.mjs';
 import { doorRules, seamRatchets, sharedNames } from './lib/seams.mjs';
 import { contractProblems, contractsOf } from './lib/contracts.mjs';
@@ -823,6 +823,7 @@ function runSteps(steps) {
     const secs = ((Date.now() - t) / 1000).toFixed(1);
     stepSeconds[name] = Number(secs);
     if (!r.skipped && !r.off) ran[name] = Number(secs);
+    if (r.ok && !r.off) r.off = unreadIn(name, config, standalone?.engine); // a game's code nobody read is not a pass (lib/unread.mjs)
     if (r.off) { console.log(`off  ${name} ${r.off}`); continue; }
     if (!r.ok && level === 'advise') {
       adviseOf.push(name);

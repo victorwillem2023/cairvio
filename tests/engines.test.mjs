@@ -48,6 +48,9 @@ test('a Unity game is set up as one, and its checks pass at a commit', t => {
   const gate = run('gate');
   assert.equal(gate.status, 0, gate.stdout + gate.stderr);
   assert.match(gate.stdout, /typecheck \(only in Unity\)/);
+  // the long and doubled code of Big.cs is read by none of these, so none of them says it is fine
+  for (const name of ['layers', 'size', 'functions', 'nesting', 'circles', 'naming', 'reuse', 'copies']) assert.match(gate.stdout, new RegExp(`^off  ${name} \\(not checked\\) - .*Unity game`, 'm'));
+  assert.match(gate.stdout, /^ok   tests /m);
   // a change that only removes a file is one the checks are for
   git('commit', '-qam', 'work'); git('checkout', '-q', 'main'); git('checkout', '-qb', 'away');
   git('rm', '-q', "Vic's $& roller/Assets/Scripts/Ball.cs");
@@ -95,6 +98,11 @@ test('a Godot game is no TypeScript project, and a test of its own stays the tes
   assert.equal(a.run('init').status, 0);
   assert.deepEqual([a.settings().language, a.settings().roots.includes('player')], ['godot', true]);
   assert.equal(a.check('tests/godot.test.mjs').status, 0);
+  // what is wrong in the scripts beside the game still counts
+  a.git('add', '-A'); a.git('commit', '-qm', 'init'); a.git('checkout', '-qb', 'work');
+  assert.match(a.run('gate').stdout, /^off  circles \(not checked\)/m);
+  a.put({ 'tests/one.mjs': "import './two.mjs';\n", 'tests/two.mjs': "import './one.mjs';\n" });
+  assert.match(a.run('gate').stdout, /tests\/one\.mjs <-> tests\/two\.mjs import each other in a circle/);
   const b = place(t, { ...GODOT, 'package.json': '{"scripts":{"test":"node --test"}}' });
   assert.equal(b.run('init').status, 0);
   assert.equal(b.settings().commands.test, 'npm test');

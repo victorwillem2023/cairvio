@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readChecks } from '../src/engine/report';
 import { flowOf, gateOf, repairOf, untried } from '../src/shared/flow';
 import type { PromiseRow, SessionView, TryTest, VerdictLine } from '../src/shared/types';
 
@@ -46,6 +47,10 @@ describe('the way from the plan to the yes', () => {
     expect(repairOf({ ...v, question: reply })).toMatchObject({ do: 'say', text: expect.stringContaining('Files stay small') });
     expect(repairOf({ ...v, state: 'working' })).toBeNull();
     expect(gateOf(v)).toMatchObject({ stops: [{ name: 'size' }], warns: [{ name: 'docs' }], fine: [{ name: 'tests' }], off: 1 });
+  });
+  it('never counts a check that can’t read a game as fine, nor as switched off', () => {
+    const checks = readChecks('off  naming (not checked) - Cairvio can\'t read the code of a Godot game for this\noff  map (.cairvio/levels.json)\nok   tests (0.1s)');
+    expect(gateOf(view({ items: [{ kind: 'checks', id: 'c', checks }] } as Partial<SessionView>))).toMatchObject({ fine: [{ name: 'tests' }], off: 1, unread: [{ name: 'naming', label: 'Clear names' }] });
   });
   it('has older code reviewed again, by who can', () => {
     const v = view({ verdict: swap({ id: 'review', tone: 'look', say: 'It changed after the review' }), items: [{ id: 'r', kind: 'review', rounds: [{ result: 'repair', findings: [] }] }] as unknown as SessionView['items'] });

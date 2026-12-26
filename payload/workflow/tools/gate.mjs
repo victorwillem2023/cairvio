@@ -117,6 +117,7 @@ if (shipTree && !flag('--fresh') && shipPassOf('.') === shipTree && shipPassAdvi
 }
 // a session folder from where it left the local main, main itself from where it left GitHub's copy (lib/branch.mjs changeBase)
 const base = baseArg ?? changeBase(gitOk) ?? (gitOk('rev-parse', '--verify', 'HEAD') ? 'HEAD' : '4b825dc642cb6eb9a060e54bf8d69288fbee4904');
+process.env.CAIRVIO_GATE_BASE = base; // what the tools it starts compare with too (lint.mjs)
 // Check the tracked report before Knip can mistake a deletion for a first run.
 if (standalone) {
   const file = '.cairvio/unused-baseline.json';

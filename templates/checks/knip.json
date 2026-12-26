@@ -1,0 +1,4 @@
+{
+  "ignore": ["docs/**", ".claude/**", ".cairvio/**"],
+  "ignoreDependencies": ["@biomejs/biome"]
+}

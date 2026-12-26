@@ -27,7 +27,7 @@ import { pathToFileURL } from 'node:url';
 import { readConfig } from '../tools/lib/config.mjs';
 import { criticalToWalk } from '../tools/lib/starts.mjs';
 import { watchPage } from '../tools/lib/pagewatch.mjs';
-import { inMode } from '../tools/lib/standalone.mjs';
+import { inMode, standalone } from '../tools/lib/standalone.mjs';
 
 export const DIR = 'tests/smoke';
 const KINDS = ['go', 'type', 'click', 'press', 'swipe', 'see', 'gone'];
@@ -49,6 +49,15 @@ export function readWalk(text, name = 'walk') {
 
 /** A step in the owner's words, for the one line a failure prints. */
 export const sayStep = (s) => s.name ?? (s.type ? `type "${s.text}" into "${s.type}"` : `${KINDS.find((k) => s[k])} "${s[KINDS.find((k) => s[k])]}"`);
+
+/** Reads levels.json from .cairvio/levels.json (standalone) or workflow/levels.json (5.x), or null when absent. */
+export function readLevelsText(dir = '.') {
+  for (const rel of [standalone?.levelsFile, '.cairvio/levels.json', 'workflow/levels.json'].filter(Boolean)) {
+    const file = join(dir, rel);
+    if (existsSync(file)) return readFileSync(file, 'utf8');
+  }
+  return null;
+}
 
 /**
  * Whether every walk is on: not in a prototype, where only the critical ones run. `levels` is the text of workflow/levels.json
@@ -160,7 +169,7 @@ export async function walk(b, base, w) {
 
 async function main(argv) {
   const flag = (f) => argv.includes(f);
-  const on = walksOn(existsSync('workflow/levels.json') ? readFileSync('workflow/levels.json', 'utf8') : null);
+  const on = walksOn(readLevelsText('.'));
   const LATER = inMode`only the critical ones in a prototype (workflow/levels.json); from pilot on every walk is part of the hand-over`;
   if (flag('--on')) { console.log(on ? 'walks: on' : `walks: ${LATER}`); return 0; }
   const at = argv.indexOf('--url');

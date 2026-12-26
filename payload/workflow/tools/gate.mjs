@@ -41,7 +41,7 @@ import { globToRegExp, matchesAny } from './lib/glob.mjs';
 import { securityAdvice, addedLines } from './lib/securityscan.mjs';
 import { hostileAdvice } from './lib/hostilecheck.mjs';
 import { addedRanges, reuseFails, reuseFindings, withoutOwnHome } from './lib/likeness.mjs';
-import { codeFiles } from './lib/flows.mjs';
+import { codeFiles, staleMapLines } from './lib/flows.mjs';
 import { commentRefs, findStaleRefs, placesOf, newStaleRefs, staleKey } from './lib/docrefs.mjs';
 import { diagramProblems, diagramsIn } from './lib/diagram.mjs';
 import { codeTest } from './lib/lang.mjs';
@@ -459,7 +459,7 @@ function depsLines() {
 // the push guard (npm run protect) lives in this clone's git hooks: a clone on another computer, or a cloud session, has none.
 // On GitHub's runners (CI) there is nothing to guard. The session folders share the main folder's hooks.
 function guardLines() {
-  if (process.env.CI || !existsSync('workflow/tools/protect.mjs')) return [];
+  if (process.env.CI || (!standalone && !existsSync('workflow/tools/protect.mjs'))) return [];
   const common = gitOk('rev-parse', '--git-common-dir');
   const hook = common ? `${common}/hooks/pre-push` : null;
   if (hook && existsSync(hook) && readFileSync(hook, 'utf8').includes('workflow/tools/protect.mjs')) return [];
@@ -872,7 +872,7 @@ function recordAllowance() {
   for (const a of ALLOW.verdict.allowed) console.log(`size: ${a.file} took ${a.by} line${a.by === 1 ? '' : 's'} of its allowance${card ? ` for #${card}` : ''} (${a.used + a.by} of ${ALLOW.total} used); ${baselineFile} records it, in this commit`);
 }
 // the app map (map module): code the map names changed while the map did not (lib/worksheet.mjs)
-const mapLines = existsSync('docs/flow/map.js') && existsSync('workflow/tools/lib/worksheet.mjs') ? await import('./lib/worksheet.mjs').then((w) => w.staleMapAdvice(w.loadFlow('.'), changed)).catch(() => []) : [];
+const mapLines = await staleMapLines('.', changed);
 // in a session folder: the files this change shares with another running session (lib/claims.mjs), said while both can still settle it
 function besideLines() {
   const topic = gitOk('branch', '--show-current') ?? '';

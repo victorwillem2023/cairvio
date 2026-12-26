@@ -9,7 +9,22 @@ import { namedFlows, slug } from './anatomy.mjs';
 import { matchesAny } from './glob.mjs';
 import { seamFlows } from './seams.mjs';
 import { codeTest } from './lang.mjs';
-import { inMode } from './standalone.mjs';
+import { inMode, standalone } from './standalone.mjs';
+
+/** Path to a map-module helper (lib/worksheet.mjs): from Cairvio's runtime in standalone when the map module is enabled, else in the repo. */
+export const mapModuleLib = (root, file = 'worksheet.mjs') => (standalone
+  ? (standalone.modules?.includes('map') ? join(standalone.runtimeRoot, 'modules/map/payload/workflow/tools/lib', file) : '')
+  : join(root, 'workflow', 'tools', 'lib', file));
+
+/** Advice when code named in docs/flow/map.js changed while the map did not (map module). */
+export async function staleMapLines(root, changed) {
+  const lib = mapModuleLib(root, 'worksheet.mjs');
+  if (!lib || !existsSync(lib) || !existsSync(join(root, 'docs', 'flow', 'map.js'))) return [];
+  try {
+    const w = await import(pathToFileURL(lib).href);
+    return w.staleMapAdvice(w.loadFlow(root), changed);
+  } catch { return []; }
+}
 
 /** The code files npm run anatomy looks at: tracked or new, code, inside `size.include`, not the kit's own or skipped. */
 export function codeFiles(root, config) {
@@ -21,8 +36,8 @@ export function codeFiles(root, config) {
 
 /** The app map's kinds and the files of each part (its src and every f: in its tree), when the map module is there. */
 export async function mapKinds(root) {
-  const lib = join(root, 'workflow', 'tools', 'lib', 'worksheet.mjs');
-  if (!existsSync(lib) || !existsSync(join(root, 'docs', 'flow', 'map.js'))) return { kinds: {}, partFiles: {} };
+  const lib = mapModuleLib(root, 'worksheet.mjs');
+  if (!lib || !existsSync(lib) || !existsSync(join(root, 'docs', 'flow', 'map.js'))) return { kinds: {}, partFiles: {} };
   try {
     const flow = (await import(pathToFileURL(lib).href)).loadFlow(root);
     const partFiles = {};

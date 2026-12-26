@@ -5,7 +5,9 @@
 import '../tools/lib/nowindow.mjs';
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { standalone } from '../tools/lib/standalone.mjs';
 import { currentBranch, readUiLoopConfig } from './ui-loop-queue.mjs';
 
 const WIN = process.platform === 'win32';
@@ -97,9 +99,20 @@ function branchExists(cwd, name) {
   }
 }
 
+function sessionCommand(cwd) {
+  const sessionScript = join(cwd, 'workflow/scripts/session.mjs');
+  if (existsSync(sessionScript)) return { bin: process.execPath, args: [sessionScript] };
+  if (!existsSync(join(cwd, 'cairvio.json'))) return null;
+  const rtBin = standalone?.cliBin
+    ?? (process.env.CAIRVIO_RUNTIME_ROOT ? join(process.env.CAIRVIO_RUNTIME_ROOT, 'bin/cairvio.mjs') : null)
+    ?? resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../bin/cairvio.mjs');
+  if (rtBin && existsSync(rtBin)) return { bin: process.execPath, args: [rtBin, 'session'] };
+  return { bin: WIN ? 'cairvio.cmd' : 'cairvio', args: ['session'] };
+}
+
 /**
  * When launched on `main` (and worker is enabled without `--allow-main` / `--no-worktree`),
- * reuses an existing `ui-loop*` session worktree or creates one via `workflow/scripts/session.mjs`.
+ * reuses an existing `ui-loop*` session worktree or creates one via `workflow/scripts/session.mjs` or standalone `cairvio session`.
  */
 export function ensureUiWorktree(cwd = process.cwd(), opts = {}) {
   const branch = currentBranch(cwd);
@@ -110,8 +123,8 @@ export function ensureUiWorktree(cwd = process.cwd(), opts = {}) {
   if (branch !== cfg.mainBranch && branch !== 'master') {
     return { cwd, branch, created: false, reused: false };
   }
-  const sessionScript = join(cwd, 'workflow/scripts/session.mjs');
-  if (!existsSync(sessionScript)) {
+  const sessionCmd = sessionCommand(cwd);
+  if (!sessionCmd) {
     return { cwd, branch, created: false, reused: false };
   }
   const existing = findExistingUiWorktree(cwd);
@@ -122,7 +135,7 @@ export function ensureUiWorktree(cwd = process.cwd(), opts = {}) {
   for (let i = 2; branchExists(cwd, topic) && i < 100; i++) topic = `ui-loop-${i}`;
   if (branchExists(cwd, topic)) topic = `ui-loop-${Date.now()}`;
   try {
-    const out = execFileSync(process.execPath, [sessionScript, topic], {
+    const out = execFileSync(sessionCmd.bin, [...sessionCmd.args, topic], {
       cwd,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],

@@ -3,6 +3,8 @@
 // (a json block under "The new map"); its "State:" line is waiting, approved <day> or declined <day>: <why>. And the signs that the
 // app is outgrowing its map (--fit). Pure: no I/O here.
 
+import { inMode } from './standalone.mjs';
+
 const MAP_HEADING = '## The new map';
 export const PROPOSALS_DIR = 'docs/architecture/proposals';
 
@@ -39,7 +41,7 @@ export function proposalText({ number, title, day, map }) {
     '',
     MAP_HEADING,
     '',
-    'The whole `modules` setting as it should be. Approving writes it to workflow/config/rules.json as it stands here.',
+    inMode`The whole \`modules\` setting as it should be. Approving writes it to workflow/config/rules.json as it stands here.`,
     '',
     '```json',
     JSON.stringify(map ?? { list: [] }, null, 2),
@@ -97,7 +99,7 @@ export function fitLines({ map, proposals = [], baseline = {}, today, days = 90,
  */
 export function archLine({ map, proposals = [], baseline = {}, today, codeFiles = 0, minFiles = 30 }) {
   const waiting = proposals.filter((p) => p.state === 'waiting');
-  if (waiting.length) return `arch: proposal ${waiting.map((p) => p.number).join(', ')} waits for your answer (npm run arch -- --proposals; then --approve <n> or --decline <n> "<why>" in your own terminal)`;
+  if (waiting.length) return inMode`arch: proposal ${waiting.map((p) => p.number).join(', ')} waits for your answer (npm run arch -- --proposals; then --approve <n> or --decline <n> "<why>" in your own terminal)`;
   if (!map?.list?.length) return codeFiles >= minFiles ? `arch: no module map yet (${codeFiles} code files): /arch design chooses the shape every feature plugs into, with you` : null;
   const last = fitLines({ map, proposals, baseline, today }).at(-1) ?? '';
   return last.includes('re-architecture') ? `arch: ${last}` : null;

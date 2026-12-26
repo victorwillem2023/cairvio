@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { runtimeRoot } from '../src/project.mjs';
-import { MCP_SCHEMA, PLUGIN_SCHEMA, readPlugin, reach } from '../src/plugin-format.mjs';
+import { MCP_SCHEMA, OURS, PLUGIN_SCHEMA, readPlugin, reach } from '../src/plugin-format.mjs';
 import { freeFolder, freeTools, isHere } from '../src/free-tools.mjs';
 import { editVerdict, verdict } from '../payload/workflow/scripts/stop-points.mjs';
 
@@ -312,6 +312,49 @@ test('the free tools can all be used as they are, and say what they need', () =>
     for (const n of t.needs) assert.match(n.web, /^https:\/\//);
   }
   assert.throws(() => freeFolder('../x'), /no free tool/);
+});
+
+test('free tools are read from the folder: today\'s 20 keep their order, new ones follow, broken ones are skipped, and paths are refused', t => {
+  const expected = ['blender', 'godot', 'unity', 'unreal', 'love', 'scans', 'levels', 'music', 'flstudio', 'synkopa', 'reaper', 'fmod', 'wwise', 'story', 'characters', 'balance', 'shorts', 'steam', 'jira', 'linear'];
+  const current = freeTools({ copyOf: () => join(tmpdir(), 'cairvio-nothing-here'), oursOf: () => false });
+  assert.deepEqual(current.map(x => x.name), expected);
+  const fullPath = join(runtimeRoot, 'templates', 'plugins', 'music');
+  for (const bad of ['../x', '..\\x', '/etc/passwd', fullPath, './music', 'MUSIC', 'toString']) {
+    assert.throws(() => freeFolder(bad), { message: `There is no free tool "${bad}". There are ${expected.join(', ')}.` }, bad);
+  }
+
+  const { dir } = place(t), folder = join(dir, 'free');
+  const entry = (name, own, more = {}) => ({
+    [`${name}/plugin.json`]: { $schema: PLUGIN_SCHEMA, name, description: `Does ${name}.`, ...(own ? { extensions: { [OURS]: own } } : {}), ...more },
+    [`${name}/skills/${name}/SKILL.md`]: skill(name),
+  });
+  put(folder, {
+    ...entry('music', { title: 'Music', use: 'Tunes', by: 'Cairvio', needs: [] }),
+    ...entry('blender', { title: 'Blender', use: '3D', by: 'Cairvio', needs: [] }),
+    ...entry('zebra', { title: 'Zebra', use: 'Stripes', by: 'Cairvio', needs: [{ name: 'Node.js', web: 'https://nodejs.org/', programs: ['node'] }] }),
+    ...entry('alpha', { title: 'Alpha' }),
+    'broken-json/plugin.json': '{',
+    'wrong-schema/plugin.json': { $schema: 'https://example.com/other.json', name: 'wrong-schema', extensions: { [OURS]: { title: 'Wrong' } } },
+    ...entry('no-cairvio', null),
+    ...entry('no-title', { use: 'No title' }),
+    ...entry('blank-title', { title: '   ' }),
+    'wrong-name/plugin.json': { $schema: PLUGIN_SCHEMA, name: 'other', extensions: { [OURS]: { title: 'Mismatch' } } },
+    '.hidden/plugin.json': { $schema: PLUGIN_SCHEMA, name: 'hidden', extensions: { [OURS]: { title: 'Hidden' } } },
+    'readme.txt': 'not a tool',
+  });
+  mkdirSync(join(folder, 'no-manifest'));
+
+  const found = freeTools({ copyOf: () => join(dir, 'none'), oursOf: () => false, folder }, {});
+  assert.deepEqual(found.map(x => x.name), ['blender', 'music', 'alpha', 'zebra']);
+  assert.deepEqual([found[2].title, found[2].needs, found[2].added], ['Alpha', [], 'no']);
+  assert.deepEqual([found[3].title, found[3].use, found[3].does, found[3].needs.length], ['Zebra', 'Stripes', 'Does zebra.', 1]);
+
+  assert.equal(freeFolder('alpha', folder), join(folder, 'alpha'));
+  assert.equal(freeFolder('zebra', folder), join(folder, 'zebra'));
+  assert.equal(freeFolder('blender', folder), join(folder, 'blender'));
+  for (const bad of ['../x', join(folder, 'alpha'), 'godot', 'broken-json', 'no-manifest', 'wrong-schema', 'no-cairvio', 'no-title', 'blank-title', 'wrong-name', '.hidden', 'readme.txt']) {
+    assert.throws(() => freeFolder(bad, folder), /There is no free tool ".*"\. There are blender, music, alpha, zebra\./, bad);
+  }
 });
 
 test('Jira and Linear can only be read, and signing in says the same address and version as the tool', () => {

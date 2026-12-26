@@ -3,7 +3,7 @@
 Keep kit terms in files, specs and tool output. In plans, reports and questions, use the app's own names.
 Explain design choices with a simple example from the app.
 
-`tests/plainwords.test.mjs` in the kit checks the sample answers in the skills against the first column.
+`tests/plainwords.test.mjs` in Cairvio checks the sample answers in the skills against the first column.
 
 | Kit word | Say instead (an example) |
 | --- | --- |

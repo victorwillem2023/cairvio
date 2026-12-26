@@ -1,13 +1,13 @@
 # Working in an orchestrator (Orca)
 
-**Not yet tried in a real project.** The kit's own part (`--adopt`, `--release`, a session in any folder) is tested; what it
+**Not yet tried in a real project.** Cairvio's own part (`--adopt`, `--release`, a session in any folder) is tested; what it
 asks of Orca's command line is written from Orca's own guide for agents and tested against a stand-in, not against Orca.
 
 An orchestrator is an app that runs several coding agents side by side, each in its own git worktree and terminal, with one
-window (and a phone app) to see what each is doing. The kit's session folders were that, by hand, in an editor. With an
-orchestrator the folders, the terminals and the agents in them are its work, and the kit keeps what none of them does.
+window (and a phone app) to see what each is doing. Cairvio's session folders were that, by hand, in an editor. With an
+orchestrator the folders, the terminals and the agents in them are its work, and Cairvio keeps what none of them does.
 
-The kit knows **Orca** (https://orca.dev, MIT, Windows, macOS and Linux; checked November 2026) because it runs the coding
+Cairvio knows **Orca** (https://orca.dev, MIT, Windows, macOS and Linux; checked November 2026) because it runs the coding
 agent itself (Claude Code, Antigravity/Gemini, Codex, OpenCode): every flag, mode and feature works as when you start it yourself.
 
 ## Who does what
@@ -23,7 +23,7 @@ agent itself (Claude Code, Antigravity/Gemini, Codex, OpenCode): every flag, mod
 | The card | a number in `--list` | a link on the session in the sidebar, to the issue |
 | The port, the packages, the `.env`, the spec | `session.mjs` | `session.mjs --adopt` (Orca's setup script runs it: `orca.yaml`) |
 | The card on the board | `session.mjs` | the same, and Orca's sidebar follows it |
-| The gate, the stop points, one commit on "done", `--push` | the kit | the kit, unchanged: `--finish <topic>` works wherever the folder is |
+| The gate, the stop points, one commit on "done", `--push` | Cairvio | Cairvio, unchanged: `--finish <topic>` works wherever the folder is |
 | Taking a finished session away | `--finish`, `--clean` | the same (Orca forgets a worktree git no longer has); a delete in Orca runs `--release` first |
 
 ## Setting it up, once per project
@@ -70,13 +70,13 @@ so. `"schedule"` under `session` replaces the three with your own list, or switc
 is changed on Orca's Automations page. Whether Orca has to be open at that hour, Orca's own guide does not say (checked
 November 2026).
 
-## What the kit does not hand over
+## What Cairvio does not hand over
 
 - **The stop points.** Orca can commit, push and open pull requests from its own buttons. Those go around "you say done":
-  leave them alone, or the feature is not one checked commit. The agent's own commands still go through the kit's hooks.
+  leave them alone, or the feature is not one checked commit. The agent's own commands still go through Cairvio's hooks.
 - **Orca's own orchestration** (a coordinator agent that starts workers) is experimental in Orca and has no stop for a plan's
-  yes. The kit starts one chat per approved spec instead.
-- **Ports.** Orca gives a worktree no port; the kit's `.env` does.
+  yes. Cairvio starts one chat per approved spec instead.
+- **Ports.** Orca gives a worktree no port; Cairvio's `.env` does.
 
 ## A project that has open sessions
 
@@ -86,7 +86,7 @@ sessions go to Orca's own folder. Leftover `<prefix>-*` folders git does not kno
 
 ## Another orchestrator
 
-Any tool that makes git worktrees and can run a command in a new one works with the kit's part alone: `node
+Any tool that makes git worktrees and can run a command in a new one works with Cairvio's part alone: `node
 workflow/scripts/session.mjs --adopt` as its setup command, `--release` before it deletes a folder. What to look for: it must
 run the agent's own command line in a terminal, on your system. Checked November 2026: T3 Code runs Claude through the Agent
 SDK in its own chat window, not the CLI, so it is left out; Conductor and Paradev (once Superset) have no Windows version.

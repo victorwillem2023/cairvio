@@ -1,12 +1,12 @@
 # Service mesh: whether you need one, which one, and how to run it
 
-> **Not yet tried in a real project.** This guide was written before the kit's rule that a part comes from a real project's need
+> **Not yet tried in a real project.** This guide was written before Cairvio's rule that a part comes from a real project's need
 > (README). Read it as a starting point, not as tested advice: check each step against the tool's own docs, and when a project
-> first uses it, the kit's version is reworked from what that project found (or removed).
+> first uses it, Cairvio's version is reworked from what that project found (or removed).
 
 A service mesh is a layer that handles the calls between your own services: every call encrypted and proven (mutual TLS),
 retries and timeouts, splitting traffic for a canary, and a metric for every call, without code in the app. It costs a lot to
-run. This doc helps decide if it is time, picks one, and says how to run it with the kit. Read by the section.
+run. This doc helps decide if it is time, picks one, and says how to run it with Cairvio. Read by the section.
 
 ## Do you need one yet?
 
@@ -43,7 +43,7 @@ What to do instead until then:
 **Our advice**: none until the questions above say yes. Then Istio in ambient mode, or Linkerd for a small team that wants
 only mTLS and metrics. Already running Istio with sidecars: stay, and plan the move to ambient namespace by namespace.
 
-## Running Istio with the kit
+## Running Istio with Cairvio
 
 **Install** with Helm charts or `istioctl install`, from code in `infra/` (a `helm_release` in OpenTofu, or a Helm chart in
 the Kubernetes folder), never by hand: the infra map lists what is installed, and a new cluster gets the same.

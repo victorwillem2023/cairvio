@@ -1,5 +1,6 @@
 import type { HearApi } from '../hear';
 import type { PhoneTalkApi } from '../phone-talk';
+import type { ProgramSaid } from '../offers-tools';
 import type { AccountNow } from '../account';
 import type { BalanceApi } from '../balance';
 import type { Becomes, BecomesNow } from '../becomes';
@@ -15,6 +16,7 @@ import type { MovesApi } from '../moves';
 import type { PaneOpen, PanesNow } from '../pane';
 import type { DrawnApi } from '../drawn';
 import type { MapInkApi } from '../mapink';
+import type { PaintApi } from '../paint';
 import type { TeamApi } from '../team';
 import type { MapApi } from '../partmap';
 import type { PathApi } from '../path';
@@ -135,6 +137,8 @@ export interface WorkApi {
   mapInk: MapInkApi;
   /** What was made, with its steps. */
   drawn: DrawnApi;
+  /** Paint on the 3D models of a project. */
+  paint: PaintApi;
   /** The agents of a project that can be called. */
   team: TeamApi;
   /** The story of a game, on the page that the Story plugin brings. */
@@ -309,6 +313,8 @@ export interface WorkApi {
     goOn(id: string): Promise<void>;
     /** `null` takes the answer back. */
     answer(id: string, q: About, answer: string | null): Promise<void>;
+    /** Sets or resets what the project is built with before it is made. */
+    stack(id: string, made: MadeHow | null): Promise<void>;
     /** Answers a big choice: a way, own words or `unsure`. `null` takes it back. */
     choose(id: string, choice: string, answer: string | null): Promise<void>;
     /** What sort of design they want. `null` asks it again. With looks there already, three others are drawn. */
@@ -416,6 +422,8 @@ export interface WorkApi {
   hear: HearApi;
   /** The person's phone as the microphone. */
   phoneTalk: PhoneTalkApi;
+  /** What the plugins and programs that are on in a project can do. `list` starts their tools and asks them; `close` stops them again. */
+  offers: { list(project: string): Promise<ProgramSaid[]>; run(project: string, owner: string, name: string, fields: Record<string, unknown>): Promise<{ say: string }>; close(project: string): Promise<void> };
   /** Whether Claude knows the person on this computer. */
   account: {
     now(): Promise<AccountNow>;
@@ -429,6 +437,13 @@ export interface WorkApi {
     /** Tells its agent to make it something else. */
     pick(session: string, kind: Becomes): Promise<void>;
     onChange(run: (session: string) => void): () => void;
+  };
+  /** Floating Working together list on external programs connected to the open project. */
+  overlay: {
+    get(): Promise<boolean>;
+    set(on: boolean): Promise<boolean>;
+    project(path: string | null): Promise<void>;
+    onCall(cb: (call: { project: string; role: string }) => void): () => void;
   };
   /** What the person corrects again and again, and the rules they made of it. */
   habits: {

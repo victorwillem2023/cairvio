@@ -68,7 +68,7 @@ export const COMMANDS = new Map([
   ['drill', { summary: 'Run recovery drill checks', status: 'ready', tool: 'drill' }],
   ['launch-check', { summary: 'Run launch readiness checks', status: 'ready', tool: 'launchcheck' }],
   ['costs', { summary: 'Show project cost summary', status: 'ready', tool: 'costs' }],
-  ['usage', { summary: 'Show kit usage statistics', status: 'ready', tool: 'usage' }],
+  ['usage', { summary: 'Show Cairvio usage statistics', status: 'ready', tool: 'usage' }],
   ['cost', { summary: 'Show session cost summary', status: 'ready', tool: 'sessioncost' }],
   ['shipped', { summary: 'Show shipped feature history', status: 'ready', tool: 'shipped' }],
   ['history', { summary: 'Show local plan history, decision graph, or backup/restore', usage: 'history --card N | --session ID | --graph | --export FILE | --restore FILE', status: 'ready', tool: 'history' }],
@@ -87,7 +87,6 @@ export const COMMANDS = new Map([
   ['release', { summary: 'Run release checks', status: 'ready', tool: 'release' }],
   ['schedule', { summary: 'Manage scheduled runs', status: 'ready', script: 'schedule' }],
   ['logs', { summary: 'Inspect local server logs', status: 'ready', script: 'logs' }],
-  ['notes', { summary: 'Read or manage session notes', status: 'ready', script: 'notes' }],
   ['packages', { summary: 'Check package sync across worktrees', status: 'ready', script: 'packages' }],
 ]);
 

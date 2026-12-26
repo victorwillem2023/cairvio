@@ -30,12 +30,12 @@ export function Mark({ state }: { state: SessionState }) {
 }
 
 /** What the window shows while no session is open. */
-export type Where = 'start' | 'board' | 'docs' | 'ideas' | 'brand' | 'architecture' | 'collection' | 'goes' | 'studio' | 'story' | 'characters' | 'sounds' | 'balance' | 'storm' | 'scripts' | 'allow' | 'settings' | 'project';
+export type Where = 'start' | 'board' | 'docs' | 'ideas' | 'brand' | 'architecture' | 'collection' | 'goes' | 'studio' | 'story' | 'characters' | 'sounds' | 'balance' | 'storm' | 'scripts' | 'allow' | 'settings' | 'project' | 'paint';
 
 /** Every page of a project, to find by name. In the sidebar stand only the first ones; the rest is behind Project and the gear.
  * `made`: there as soon as the project is made; `planned`: once its first cards are there; `later`: once work has started; `found`: only by its name, in Search; `plugin`: while a plugin that brings it is on. */
 export const MENUS: [Exclude<Where, 'start'>, IconName, string, 'made' | 'planned' | 'later' | 'found' | 'plugin'][] = [
-  ['project', 'collection', 'Project', 'made'], ['board', 'board', 'What’s next', 'planned'], ['studio', 'studio', 'Studio', 'planned'], ['story', 'tale', 'Story', 'plugin'], ['characters', 'cast', 'Characters', 'plugin'], ['sounds', 'sound', 'Sounds', 'plugin'], ['balance', 'scales', 'Balance', 'plugin'], ['ideas', 'light', 'How it works', 'later'], ['brand', 'pen', 'Brand', 'made'], ['architecture', 'shape', 'Architecture', 'later'],
+  ['project', 'collection', 'Project', 'made'], ['board', 'board', 'What’s next', 'planned'], ['studio', 'studio', 'Studio', 'planned'], ['story', 'tale', 'Story', 'plugin'], ['characters', 'cast', 'Characters', 'plugin'], ['sounds', 'sound', 'Sounds', 'plugin'], ['balance', 'scales', 'Balance', 'plugin'], ['ideas', 'light', 'How it works', 'later'], ['paint', 'pen', 'Paint', 'later'], ['brand', 'pen', 'Brand', 'made'], ['architecture', 'shape', 'Architecture', 'later'],
   ['docs', 'docs', 'Docs', 'made'], ['collection', 'collection', 'Collection', 'later'], ['goes', 'goes', 'How it goes', 'later'], ['allow', 'lock', 'What it may do', 'later'], ['scripts', 'run', 'Scripts', 'made'], ['storm', 'start', 'Ideas', 'found'], ['settings', 'settings', 'Settings', 'made'],
 ];
 /** The pages of a project that have something in them by now. `start`: as long as it isn't finished. */
@@ -77,6 +77,8 @@ interface Props {
   onPage: (project: string, path: string) => void;
   /** Takes a session out of the list. */
   onShut: (id: string) => void;
+  /** Permanently discards a closed session and cleans up its worktree and caches. */
+  onDiscard?: (id: string) => void;
   place: Where;
   /** The pages that plugins bring here. */
   pages?: string[];
@@ -108,7 +110,7 @@ function Tree({ linked, project, sessions, whole, onWhole, onLinked }: Pick<Prop
   );
 }
 
-export function Sidebar({ projects, project, unmade, start, onStart, linked, onLinked, under, whole, onWhole, sessions, openId, onProject, onAdd, onThrow, binned, onBin, onOpen, onPage, onShut, place, pages, onPlace, onFind }: Props) {
+export function Sidebar({ projects, project, unmade, start, onStart, linked, onLinked, under, whole, onWhole, sessions, openId, onProject, onAdd, onThrow, binned, onBin, onOpen, onPage, onShut, onDiscard, place, pages, onPlace, onFind }: Props) {
   const letter = (name: string) => <span className="letter" aria-hidden="true">{name[0]?.toUpperCase()}</span>;
   const near = inSight(sessions, project.path, linked), seen = near.filter((s) => !s.closed), shut = near.filter((s) => s.closed).sort((a, b) => b.closed! - a.closed!);
   // what waits in another project is only said in this list, and a dot on its button says that there is something
@@ -165,7 +167,7 @@ export function Sidebar({ projects, project, unmade, start, onStart, linked, onL
       {shut.length > 0 && (
         <details className="shut">
           <summary><Icon name="down" size={13} />Closed<span>{shut.length}</span></summary>
-          {shut.slice(0, SHOWN).map((s) => <Glanced key={s.id} s={s} off={s.id === openId} onOpen={() => onOpen(s.id)} onPage={onPage}>{row(s)}</Glanced>)}
+          {shut.slice(0, SHOWN).map((s) => <Glanced key={s.id} s={s} off={s.id === openId} onOpen={() => onOpen(s.id)} onPage={onPage} {...(onDiscard ? { onDiscard: () => onDiscard(s.id) } : {})}>{row(s)}</Glanced>)}
           {shut.length > SHOWN && <button className="row" onClick={onFind}><Icon name="search" size={15} /><span className="name">Find an older one</span></button>}
         </details>
       )}

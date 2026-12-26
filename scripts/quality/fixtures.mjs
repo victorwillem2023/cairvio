@@ -1,5 +1,5 @@
 // The planted projects of the quality scenarios (scripts/qualitytest.mjs): each a few files with a known flaw and, in
-// qualitytest.mjs, the answer a good skill reaches. Kept in the kit's scripts/, which is never installed into a project, so the
+// qualitytest.mjs, the answer a good skill reaches. Kept in Cairvio's scripts/, which is never installed into a project, so the
 // skill under test cannot read the answer; qualitytest.mjs also checks that no installed text names it.
 
 /** A small route planner where "to a top" is spread over the shared steps, with its rules written two and three times. */

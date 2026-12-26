@@ -11,6 +11,7 @@ import { Agreed, alarmsIn, serves } from './rest';
 import { buttonSaid } from '../shared/plain';
 import { NO_OTHERS } from '../shared/starting';
 import { ACTIONS_HINT, asksPlan, answersTo, askFrom, asksMore, agreed, plainYes, runReplyAction, stripActions } from './ask';
+import { offeredFrom } from './own-choices';
 import { givesOver, isYes } from './actions';
 import { applySaveButton, CHANGED_SINCE_SHOWN, runSaveAnswer, shownKeyOf, shownSaveOf, type ShownSave } from './save-button';
 import { confirming } from './confirming';
@@ -507,7 +508,7 @@ export class Session {
     if (!this.t.items.length) this.info.pressed ??= [];
     if (button) this.press(withoutPointed(words));
     if (typed && !button) { this.info.typed = [...new Set([...(this.info.typed ?? []), markOf(withoutPointed(words))])].slice(-MOST_TYPED); this.info.said = inShort(withoutPointed(words), YOU); }
-    const musts = this.work.waits && (plainYes(words) || agreed(words, false)) ? this.vows.musts() : null;
+    const musts = this.work.waits && (plainYes(words) || agreed(words, false, offeredFrom(this.lastSaid, this.closing))) ? this.vows.musts() : null;
     this.t = youSaid(this.t, withoutPointed(words), pointed.map(({ files: _files, ...p }) => p));
     if (planFirst) this.t = { ...this.t, wantsPlan: true };
     if (!button && !planFirst && !pointed.length && (this.info.state === 'working' || this.helped.length) && this.run?.query && !this.pending.length && asksIfBusy(words)) {

@@ -1,10 +1,10 @@
-import { Suspense, useCallback, useEffect, useMemo, useState, useRef } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState, useRef, type ReactNode } from 'react';
 import type { CodeFile } from '../shared/partcode';
 import type { Linked, Project, SessionInfo, SessionView, Start as Started, Binned } from '../shared/types';
 import logo from './brand/logo.svg';
 import { Allow } from './Allow';
 import { Bin, Thrown, ThrowAway } from './Bin';
-import { Closed, StopFirst } from './Closing';
+import { Closed, StopFirst, useDiscard } from './Closing';
 import { Boundary } from './Boundary';
 import { Cards } from './Cards';
 import { Collection } from './Collection';
@@ -16,7 +16,7 @@ import { ProjectPage } from './ProjectPage';
 import { Scripts } from './Scripts';
 import { Session } from './Session';
 import type { Page } from './settings/pages';
-import { goesTo } from './goes-to';
+import { goesTo, placeNow } from './goes-to';
 import { inSight } from './sight';
 import { Slot } from './slots';
 import { placesIn, Sidebar, type Where } from './Sidebar';
@@ -28,9 +28,12 @@ import { pastStart } from '../shared/starting';
 import { isLoose } from '../shared/storm';
 import { isPlaying, isSettled } from '../shared/quick';
 import { silent } from './twice';
-import { Architecture, Balance, Brand, Cast, Docs, Goes, Ideas, Settings, Sounds, Start, Storm, Studio, Tale } from './lazy';
+import { Architecture, Balance, Brand, Cast, Docs, Goes, Ideas, Paint, Settings, Sounds, Start, Storm, Studio, Tale } from './lazy';
 import { SignInOver } from './SignIn';
 import { Voice } from './Voice';
+import { placeNow as whoPlaceNow } from './who-where';
+import { useExtOverlay } from './useExtOverlay';
+import { useStartOffer } from './useStartOffer';
 
 const { cairvio } = window;
 
@@ -111,6 +114,7 @@ export function App() {
     const starting = starts.some((s) => s.path === to && !s.done);
     setPlace((now) => (stay && !starting && now !== 'start' ? now : opensOn(last.current, to, starting, all?.find((p) => p.path === to)?.cairvio)));
   }, [starts, path, projects]);
+  useExtOverlay(path, go);
   const [opening, setOpening] = useState(false);
   const addProject = useCallback(async (found?: string) => {
     const p = await cairvio.addProject(found);
@@ -218,6 +222,7 @@ export function App() {
     setStopping(null); setOpenId((now) => (now === id ? null : now)); setShut(id);
   };
   const asked = sessions.find((s) => s.id === stopping), gone = sessions.find((s) => s.id === shut && s.closed);
+  const discarding = useDiscard(sessions, setOpenId);
 
   const [ownWhy, setOwnWhy] = useState(''), [unsaved, setUnsaved] = useState('');
   useEffect(() => cairvio.onUnsaved(setUnsaved), []);
@@ -234,24 +239,13 @@ export function App() {
   const top = linked.find((l) => l.root)?.path;
   const all = whole && path === top;
   const here = useMemo(() => sessions.filter((s) => s.project === path), [sessions, path]);
+  useStartOffer((id) => { setOpenId(null); setUnmade(id); setPlace('start'); });
 
   if (!projects) return null;
   const begun = starts.find((s) => s.id === unmade);
   const project = unmade ? { path: '', name: begun?.name || 'New project', cairvio: false } : projects.find((p) => p.path === path);
   const waiting = starts.filter((s) => !s.path);
-  if (!project) {
-    return (
-      <main className="welcome">
-        <img src={logo} alt="" width="86" height="96" />
-        <span className="wordmark">CAIRVIO</span>
-        <h1>What do you want to work on?</h1>
-        <p>Pick a project you have, or start one with a few questions.</p>
-        <Nearby onOpen={addProject} />
-        <div className="choices"><button className="button" onClick={() => void addProject()}>Choose a folder</button><button className="button" onClick={() => setUnmade(waiting[0]?.id ?? 'new')}>{waiting[0] ? 'Go on with the one you started' : 'Start a new one'}</button>{bin.length > 0 && <button className="button quiet" onClick={() => setAsking('bin')}><Icon name="bin" />Bin</button>}</div>
-        {bins}<Opened ready={false} />
-      </main>
-    );
-  }
+  if (!project) return <Welcome addProject={addProject} waiting={waiting[0]?.id} hasBin={bin.length > 0} onStart={(id) => setUnmade(id)} onBin={() => setAsking('bin')} bins={bins} />;
   const start = begun ?? starts.find((s) => s.path === project.path && project.path !== '');
   /** A project started here keeps the name it got; its folder only has a simple one. */
   const named = (p: Project): Project => ({ ...p, name: starts.find((s) => s.path && s.path === p.path)?.name || p.name });
@@ -273,20 +267,22 @@ export function App() {
         projects={projects.map(named)} project={named(project)} unmade={waiting} start={open} onStart={(id) => { setOpenId(null); setUnmade(id ?? 'new'); setPlace('start'); }} linked={family} under={under} whole={all} onWhole={() => { if (top) go(top, undefined, true); }} onLinked={openLinked} sessions={sessions} openId={openId}
         onProject={go} onAdd={() => setOpening(true)} onThrow={() => setAsking('throw')} binned={bin.length} onBin={() => setAsking('bin')} onOpen={(id) => { if (id) show(id); else { // back from a session in one part, to the board of all of them
           if (whole && top && path !== top) go(top); setOpenId(null); setPlace('board'); setVisit((n) => n + 1); } }}
-        onPage={openPage} onShut={(id) => void close(id)} place={place} onPlace={visitPlace} onFind={() => setFinding(true)}
+        onPage={openPage} onShut={(id) => void close(id)} onDiscard={discarding.discard} place={place} onPlace={visitPlace} onFind={() => setFinding(true)}
       />
       <Opened ready={sessions.length > 0} onTalk={show} />
       {!ownWhy && unsaved && <p className="notice over" role="alert"><span>Cairvio can’t save your list of projects and sessions. Another program, the folder protection of Windows or a full disk is in the way of this file: {unsaved}. Keep Cairvio open until that is over, or what is new in the list is lost.</span><button className="tool" aria-label="Close" onClick={() => setUnsaved('')}><Icon name="close" size={14} /></button></p>}
       {ownWhy && <p className="notice over" role="alert">{ownWhy}<button className="tool" aria-label="Close" onClick={() => setOwnWhy('')}><Icon name="close" size={14} /></button></p>}
       <SignInOver hide={!!openId} />
-      <Voice project={project} onPlace={visitPlace} places={[...placesIn(project, open, pages), 'storm']} goes={goes} sessions={here} onSession={show} />
+      <Voice at={whoPlaceNow(project.path, openId, place)} project={project} onPlace={visitPlace} here={placeNow({ openId, place, settingsAt, onPlace: visitPlace, onSettings: toSettings, onSession: show })} places={[...placesIn(project, open, pages), 'storm']} goes={goes} sessions={here} onSession={show} />
       {bins}
       {asked && <StopFirst s={asked} onYes={() => void close(asked.id, true)} onClose={() => setStopping(null)} />}
+      {discarding.box}
       {gone && !asking && !thrown && <Closed key={gone.id} s={gone} onBack={() => { setShut(null); void cairvio.unshut(gone.id); }} onClose={() => setShut(null)} />}
       {asking === 'throw' && project.path && <ThrowAway project={named(project)} onDone={threw} onClose={() => setAsking(null)} />}
       {opening && <Opening onOpen={addProject} onClose={() => setOpening(false)} />}
       {finding && <Find pages={pages} project={project} projects={projects.map(named)} linked={family} sessions={sessions} onClose={() => setFinding(false)} onSession={show} onPlace={visitPlace} onProject={go} onPage={(p) => { visitPlace('docs'); setPage(p); }} />}
       <div className={says ? 'place' : 'place bare'}>
+      <Slot name="who" className="whoover" />
       <div className="pagehere">
       <Boundary at={`${openId} ${unmade} ${project.path} ${place} ${visit}`} onBack={() => visitPlace('board')}>
         <Suspense fallback={null}>
@@ -297,6 +293,7 @@ export function App() {
           : place === 'brand' ? <Brand key={`${project.path} ${visit}`} project={project} onBack={toProject} onSession={setOpenId} />
           : place === 'characters' ? <Cast key={project.path} project={project} onBack={toProject} onBoard={() => visitPlace('board')} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} />
           : place === 'story' ? <Tale key={project.path} project={project} sounds={pages.includes('sounds')} onBack={toProject} onBoard={() => visitPlace('board')} />
+          : place === 'paint' ? <Paint key={project.path} project={project} onBack={toProject} />
           : place === 'sounds' ? <Sounds key={project.path} project={project} onBack={toProject} story={pages.includes('story')} />
           : place === 'balance' ? <Balance key={project.path} project={project} onBack={toProject} onSession={setOpenId} />
           : place === 'ideas' ? <Ideas key={`${project.path} ${visit}`} project={project} {...(spot ? { from: spot } : {})} onBack={toProject} onSession={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} />
@@ -317,5 +314,19 @@ export function App() {
       {says && <footer className="dock"><div className="column">{open && !isSettled(open) ? <Along key={open.id} s={open} onSaid={() => visitPlace('start')} /> : <Say key={project.path} project={project} onOpen={setOpenId} onAgents={toAgents} />}<Slot name="bar" /></div></footer>}
       </div>
     </div>
+  );
+}
+
+function Welcome({ addProject, waiting, hasBin, onStart, onBin, bins }: { addProject: (path?: string) => Promise<void>; waiting?: string | undefined; hasBin: boolean; onStart: (id: string) => void; onBin: () => void; bins: ReactNode }) {
+  return (
+    <main className="welcome">
+      <img src={logo} alt="" width="86" height="96" />
+      <span className="wordmark">CAIRVIO</span>
+      <h1>What do you want to work on?</h1>
+      <p>Pick a project you have, or start one with a few questions.</p>
+      <Nearby onOpen={addProject} />
+      <div className="choices"><button className="button" onClick={() => void addProject()}>Choose a folder</button><button className="button" onClick={() => onStart(waiting ?? 'new')}>{waiting ? 'Go on with the one you started' : 'Start a new one'}</button>{hasBin && <button className="button quiet" onClick={onBin}><Icon name="bin" />Bin</button>}</div>
+      {bins}<Opened ready={false} />
+    </main>
   );
 }

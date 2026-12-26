@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { git } from '../engine/changes';
 import { addFree, listPlugins, switchPlugin, type Ask } from '../engine/plugins';
 import { madeFrom } from '../shared/ways';
+import { isStackPick } from '../shared/stack-advice';
 import { keepCopy } from '../engine/toolbox';
 import type { AddFirst, FreeTool, MadeHow, MadeWith, Plugin, StartTool } from '../shared/types';
 import { handleBoth, type Handle, type Runs } from './both';
@@ -12,10 +13,11 @@ export function madeOf(from: unknown, starts: StartTool[] = []): MadeHow | undef
   const picked = (from as { start?: { plugin?: unknown; print?: unknown } } | null | undefined)?.start;
   // what is said about it comes from the plugin as it is now, and only when that is what they were shown
   if (picked) { const t = starts.find((x) => x.name === picked.plugin && x.print === picked.print); if (!t) throw Error('This plugin is not what you were shown any more. Look at it again and pick it once more.'); return madeFrom(t); }
-  const m = from as { with?: unknown; add?: unknown } | null | undefined;
+  const m = from as { with?: unknown; add?: unknown; stack?: unknown } | null | undefined;
   if (m?.with !== 'code' && m?.with !== 'godot') return undefined;
   const add = (Array.isArray(m.add) ? m.add : []).flatMap((a: { name?: unknown; print?: unknown }) => ((a?.name === 'godot' || a?.name === 'blender') && typeof a.print === 'string' ? [{ name: a.name, print: a.print }] : []));
-  return { with: m.with, add };
+  const stack = m.with === 'code' && isStackPick(m.stack) ? m.stack : undefined;
+  return { with: m.with, add, ...(stack ? { stack } : {}) };
 }
 
 /** Adds the plugins they said yes to. What is switched on is exactly what they were shown: one that differs stays off. Gives the names of those that didn't work. */

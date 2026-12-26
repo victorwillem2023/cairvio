@@ -9,7 +9,7 @@ import { stopsOpenCode } from './opencode';
 import { keepCopy, readOrCopy, type Damaged } from './last-good';
 import { held, saveFile, saveFileAsync } from './save';
 
-interface Saved { /** Since a session says itself that its model was picked by hand. */ hands?: true; projects: string[]; sessions: SessionInfo[]; pages: Record<string, PageCheck & { text: string }>; aside: Record<string, Aside>; agent: Agent; /** Agents ask before each step. */ asks?: true; /** Cairvio doesn't look for things to use again by itself. */ still?: true; models?: Partial<Record<Agent, Model[]>>; wants?: Partial<Record<Agent, string>>; efforts?: Partial<Record<Agent, Effort>>; /** Where the person puts new projects. */ newIn?: string; /** What the person pays for, as they said. */ plans?: Plans; /** Programs of others the person said no to. */ without?: string[]; backup?: Backup; bin?: InBin[] }
+interface Saved { /** Since a session says itself that its model was picked by hand. */ hands?: true; projects: string[]; sessions: SessionInfo[]; pages: Record<string, PageCheck & { text: string }>; aside: Record<string, Aside>; agent: Agent; /** Agents ask before each step. */ asks?: true; /** Cairvio doesn't look for things to use again by itself. */ still?: true; /** Don't float the Working together list on external programs. */ noOverlay?: true; models?: Partial<Record<Agent, Model[]>>; wants?: Partial<Record<Agent, string>>; efforts?: Partial<Record<Agent, Effort>>; /** Where the person puts new projects. */ newIn?: string; /** What the person pays for, as they said. */ plans?: Plans; /** Programs of others the person said no to. */ without?: string[]; backup?: Backup; bin?: InBin[] }
 /** A project the person threw away. `files`: its folder goes too, once its time is up. `beside`: the folders of its sessions, kept once the project itself went. `off`: its time is up and Cairvio's files are out of it; it is only known still, so opening the folder brings its sessions back. `born`: when its git was made, to know it from another project in the same place. `why`: what kept it from going. */
 export interface InBin { path: string; at: number; files: boolean; off?: true; beside?: string[]; /** When it was thrown away, if its time began again later. */ since?: number; born: number; why?: string }
 /** A file that is held this long isn't free in a moment, and closing Cairvio would lose what wasn't written. */
@@ -21,7 +21,7 @@ const picked = (s: SessionInfo, wants: Saved['wants']): SessionInfo => ((s.agent
 /** Fails on a text that is no list. */
 function readList(text: string): Saved {
   const read = JSON.parse(text) as Partial<Saved>;
-  return { hands: true, projects: read.projects ?? [], sessions: (read.sessions ?? []).map((s) => (read.hands ? named(s) : picked(named(s), read.wants))), pages: read.pages ?? {}, aside: read.aside ?? {}, agent: AGENTS.find((a) => a === read.agent) ?? 'claude', ...(read.asks ? { asks: true } : {}), ...(read.still ? { still: true } : {}), ...(read.models ? { models: read.models } : {}), ...(read.wants ? { wants: read.wants } : {}), ...(read.efforts ? { efforts: read.efforts } : {}), ...(read.plans && typeof read.plans === 'object' ? { plans: read.plans } : {}), ...(typeof read.newIn === 'string' ? { newIn: read.newIn } : {}), ...(Array.isArray(read.without) ? { without: read.without } : {}), ...(read.backup ? { backup: read.backup } : {}), ...(Array.isArray(read.bin) ? { bin: read.bin } : {}) };
+  return { hands: true, projects: read.projects ?? [], sessions: (read.sessions ?? []).map((s) => (read.hands ? named(s) : picked(named(s), read.wants))), pages: read.pages ?? {}, aside: read.aside ?? {}, agent: AGENTS.find((a) => a === read.agent) ?? 'claude', ...(read.asks ? { asks: true } : {}), ...(read.still ? { still: true } : {}), ...(read.noOverlay ? { noOverlay: true } : {}), ...(read.models ? { models: read.models } : {}), ...(read.wants ? { wants: read.wants } : {}), ...(read.efforts ? { efforts: read.efforts } : {}), ...(read.plans && typeof read.plans === 'object' ? { plans: read.plans } : {}), ...(typeof read.newIn === 'string' ? { newIn: read.newIn } : {}), ...(Array.isArray(read.without) ? { without: read.without } : {}), ...(read.backup ? { backup: read.backup } : {}), ...(Array.isArray(read.bin) ? { bin: read.bin } : {}) };
 }
 /** An older list knows less than what happened since. So nothing in the bin goes before its full time is over again, and no session goes on by itself. */
 const fromCopy = (old: Saved): Saved => ({
@@ -94,6 +94,9 @@ export class Store {
   get looksAlone(): boolean { return !this.data.still; }
   set looksAlone(on: boolean) { if (on) delete this.data.still; else this.data.still = true; this.save(); }
 
+  get overlay(): boolean { return !this.data.noOverlay; }
+  set overlay(on: boolean) { if (on) delete this.data.noOverlay; else this.data.noOverlay = true; this.save(); }
+
   get asks(): boolean { return this.data.asks === true; }
   set asks(on: boolean) { if (on) this.data.asks = true; else delete this.data.asks; this.save(); }
 
@@ -141,6 +144,8 @@ export class Store {
   }
 
   addSession(s: SessionInfo) { this.data.sessions.unshift(s); this.save(); }
+  /** Removes a discarded session from the list. */
+  removeSession(id: string) { this.data.sessions = this.data.sessions.filter((s) => s.id !== id); this.save(); }
 
   /** What a page looked like beside the code, as long as the page still says the same. */
   page(project: string, path: string, mark: string): PageCheck | undefined {
@@ -277,9 +282,22 @@ export function heldIn(agent: Agent, path: string, there = onComputer(path)): bo
 /** Stop points for the whole computer say nothing about one project, so a project of only the newer agents is known by its own files. */
 const ofCairvio = (path: string) => existsSync(join(path, 'cairvio.json')) && ['.opencode/plugins/stop-points.js', '.agents/hooks.json', '.pi/extensions/stop-points.js'].some((f) => { try { return readFileSync(join(path, f), 'utf8').includes('stop-points'); } catch { return false; } });
 
+/** Reads the configured session orchestrator (such as "orca") from cairvio.json or legacy workflow/config/sessions.json. */
+export function orchestratorOf(path: string): string | undefined {
+  for (const rel of ['cairvio.json', join('workflow', 'config', 'sessions.json')]) {
+    try {
+      const cfg = JSON.parse(readFileSync(join(path, rel), 'utf8')) as { orchestrator?: unknown; session?: { orchestrator?: unknown } };
+      const raw = cfg.session?.orchestrator ?? cfg.orchestrator;
+      if (typeof raw === 'string' && raw.trim()) return raw.trim().toLowerCase();
+    } catch { /* missing or unreadable config */ }
+  }
+  return undefined;
+}
+
 export function projectAt(path: string): Project {
   const there = onComputer(path);
   const without = AGENTS.filter((a) => !heldIn(a, path, there));
   const cairvio = !without.includes('claude') || !without.includes('codex') || (['opencode', 'antigravity'] as const).some((a) => there.includes(a) && !without.includes(a)) || ofCairvio(path);
-  return { path, name: basename(path), cairvio, ...(cairvio && without.length ? { without } : {}) };
+  const orchestrator = orchestratorOf(path);
+  return { path, name: basename(path), cairvio, ...(cairvio && without.length ? { without } : {}), ...(orchestrator ? { orchestrator } : {}) };
 }

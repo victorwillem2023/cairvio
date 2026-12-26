@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { isOld, kindName, NEEDS, type Spot } from '../shared/partmap';
+import { isOld, isOwnGroup, kindName, NEEDS, type Spot } from '../shared/partmap';
 import { changedBelow, codeMoved, inside, leaning, names, usedBy, usesOf, type Piece } from '../shared/rounds';
 import { busyLine, layerOf } from '../shared/agent-now';
 import { isMine, type MapMark } from '../shared/mapink';
@@ -42,12 +42,14 @@ export function PartMap({ first, onFirst, map, name, sessions, looks, lies: { la
   const { looked, kept, kinds, pieces } = map, here = looked.in(layer);
   const [folds, setFolds] = useState<string[]>([]);
   const [linking, setLinking] = useState(false);
+  const [group, setGroup] = useState('');
+  useEffect(() => { if (on) setGroup(''); }, [on]);
   /** The card under the mouse: its lines show too, as long as no card is picked. */
   const [near, setNear] = useState('');
   const chosen = useMemo(() => { const parts = map.next?.parts ?? [], all = new Set<string>(); for (const { key } of parts) if (looked.of.has(key)) for (const k of [key, ...looked.up(key)]) all.add(k); return all; }, [map.next, looked]), steps = chosen.size > 0 && !every;
   const fresh = useMemo(() => placed(here, kept.at, kinds.map(([k]) => k)), [here, kept.at, kinds]);
   useEffect(() => { if (fresh) map.place(fresh); }, [fresh]);
-  const go = (to: string, pick = '') => { setFolds([]); setLinking(false); onLies({ layer: to, on: pick }); };
+  const go = (to: string, pick = '') => { setFolds([]); setLinking(false); setGroup(''); onLies({ layer: to, on: pick }); };
   const enter = (over: Element) => { const key = over.closest<HTMLElement>('[data-part]')?.dataset.part; if (!key || !looked.in(key).length) return false; go(key); return true; };
   const leave = () => { if (!layer) return false; go(looked.up(layer).at(-1) ?? '', layer); return true; };
   const { drag, spots, over, hold } = useDrag({ map, here, at: fresh ? { ...kept.at, ...fresh } : kept.at, zoom: () => cam?.k ?? 1, onInto: (key, into) => { setFolds((f) => [...new Set([...f, into])]); onLies({ layer, on: into }); void nest(map, key, into); } });
@@ -67,14 +69,15 @@ export function PartMap({ first, onFirst, map, name, sessions, looks, lies: { la
   const pick = looked.of.get(on), says = busyLine(map.ink.ink, map.game, map.team, (k) => looked.of.get(k)?.name);
   const along = { map, sessions, you: pick ? `At “${pick.name}”` : 'On the map', onCall: callInBar, onSession, onMark: (m: MapMark) => { const to = layerOf(m, looked); if (to === layer) ink.show(m.id); else { ink.showThen(m.id); go(to); } } };
   const press = (key: string, twice: boolean) => {
+    setGroup('');
     if (linking && pick && key !== on) { setLinking(false); const has = pick.uses.includes(key), other = looked.of.get(key)!.name; if (!has && pick.real?.uses.includes(key)) { map.tell(`The code of “${pick.name}” uses “${other}”, so this line stays as long as that is so.`); return; } void map.edit(on, { uses: has ? pick.uses.filter((u) => u !== key) : [...pick.uses, key] }, has ? `“${pick.name}” doesn’t use “${other}” anymore.` : `“${pick.name}” uses “${other}” now.`); return; }
     if (twice) { if (looked.in(key).length) go(key); else onOpen(key); } else onLies({ layer, on: key });
   };
-  const keys = (e: KeyboardEvent) => { if (e.key !== 'Escape' || (e.target as Element).closest('input, textarea')) return; e.stopPropagation(); if (ink.close()) return; if (linking) setLinking(false); else if (on) onLies({ layer, on: '' }); else leave(); };
+  const keys = (e: KeyboardEvent) => { if (e.key !== 'Escape' || (e.target as Element).closest('input, textarea')) return; e.stopPropagation(); if (ink.close()) return; if (linking) setLinking(false); else if (group) setGroup(''); else if (on) onLies({ layer, on: '' }); else leave(); };
   return (
-    <div className={`pmap ${drag ? 'moves' : ''} ${linking ? 'linking' : ''} ${ink.look} ${cam && cam.k < .66 ? 'away' : ''}`} ref={camera.box} tabIndex={-1} onKeyDown={keys} {...camera.hold} {...ink.hold} onPointerOver={(e) => setNear((e.target as Element).closest<HTMLElement>('[data-part]')?.dataset.part ?? '')} onPointerLeave={() => setNear('')} onClick={(e) => { if (!(e.target as Element).closest('[data-still]')) ink.rest(); if (on && !(e.target as Element).closest('button, input, [data-still], [data-part]')) onLies({ layer, on: '' }); }}>
+    <div className={`pmap ${drag ? 'moves' : ''} ${linking ? 'linking' : ''} ${ink.look} ${cam && cam.k < .66 ? 'away' : ''}`} ref={camera.box} tabIndex={-1} onKeyDown={keys} {...camera.hold} {...ink.hold} onPointerOver={(e) => setNear((e.target as Element).closest<HTMLElement>('[data-part]')?.dataset.part ?? '')} onPointerLeave={() => setNear('')} onClick={(e) => { if (!(e.target as Element).closest('[data-still]')) ink.rest(); if ((on || group) && !(e.target as Element).closest('button, input, [data-still], [data-part]')) { setGroup(''); onLies({ layer, on: '' }); } }}>
       <div className="pworld" style={camera.world}>
-        <Zones here={here} spots={spots} kinds={kinds} hold={hold} />
+        <Zones here={here} spots={spots} kinds={kinds} hold={hold} picked={on ? '' : group} onGroup={(k) => { onLies({ layer, on: '' }); setGroup((was) => (was === k ? '' : k)); }} />
         <Lines here={here} spots={spots} looked={looked} pieces={pieces} layer={layer} on={on || near} />
         {shown.map((p) => (
           <PartCard key={p.key} p={p} spot={spots[p.key]!} mark={`${p.key === on ? 'on' : ''} ${pick && p.key !== on && (usesOf(pick).includes(p.key) || usesOf(p).includes(on)) ? 'beside' : ''} ${steps && !chosen.has(p.key) ? 'waits' : ''} ${q && !hits(p) ? 'miss' : ''} ${over === p.key ? 'into' : ''} ${drag?.keys.includes(p.key) ? 'up' : ''} ${lit.ids.has(p.key) ? lit.how : ''}`} old={isOld(pieces, p)} work={workOn(p.key, kept, sessions)} look={looks[p.key]} kids={looked.in(p.key)} open={folds.includes(p.key)} hold={hold}
@@ -87,6 +90,7 @@ export function PartMap({ first, onFirst, map, name, sessions, looks, lies: { la
       {layer && <Crumb looked={looked} layer={layer} name={name} onGo={go} />}
       {layer && <Outside looked={looked} pieces={pieces} layer={layer} here={here} onGo={(k) => go(looked.up(k).at(-1) ?? '', k)} />}
       {pick && looked.on(on, layer) && <Picked map={map} p={pick} sessions={sessions} linking={linking} onLink={() => { ink.away(); setLinking(!linking); }} onIn={() => go(on)} onOpen={() => onOpen(on)} onSession={onSession} onNote={() => ink.note(on)} />}
+      {!on && group && here.some((p) => p.kind === group) && <PickedGroup map={map} kind={group} onClose={() => setGroup('')} />}
       {children}
       {ink.bar}
       <WhoPanel {...along} fold={fold} />
@@ -145,9 +149,12 @@ function useDrag({ map, here, at, zoom, onInto }: { map: PartMapNow; here: reado
 }
 type Hold = ReturnType<typeof useDrag>['hold'];
 
-function Zones({ here, spots, kinds, hold }: { here: readonly Piece[]; spots: Record<string, Spot>; kinds: readonly [string, string][]; hold: Hold }) {
+function Zones({ here, spots, kinds, hold, picked, onGroup }: { here: readonly Piece[]; spots: Record<string, Spot>; kinds: readonly [string, string][]; hold: Hold; picked: string; onGroup: (kind: string) => void }) {
   const groups = useMemo(() => { const all = new Map<string, Spot[]>(); for (const p of here) { const s = spots[p.key]; if (!s) continue; const l = all.get(p.kind); if (l) l.push(s); else all.set(p.kind, [s]); } return [...all]; }, [here, spots]);
-  return <>{groups.map(([kind, l]) => { const a = areaOf(l)!; return <section key={kind} className="zone" style={{ left: a.left - 22, top: a.top - 48, width: a.right - a.left + 44, height: a.bottom - a.top + 70 }}><button title="Drag it to move the whole group" {...hold({ kind })}>{kindName(kind, kinds)}<b>{l.length}</b></button></section>; })}</>;
+  return <>{groups.map(([kind, l]) => {
+    const a = areaOf(l)!, own = isOwnGroup(kind);
+    return <section key={kind} className={`zone ${picked === kind ? 'on' : ''}`} style={{ left: a.left - 22, top: a.top - 48, width: a.right - a.left + 44, height: a.bottom - a.top + 70 }}><button title={own ? 'Drag to move, or press to change this group' : 'Drag it to move the whole group'} aria-pressed={own ? picked === kind : undefined} onClick={own ? () => onGroup(kind) : undefined} {...hold({ kind })}>{kindName(kind, kinds)}<b>{l.length}</b></button></section>;
+  })}</>;
 }
 
 /** Who uses whom, for one card. All lines at once are a tangle that nobody can follow. Something deeper counts for the card that holds it. */
@@ -194,6 +201,19 @@ function Outside({ looked, pieces, layer, here, onGo }: { looked: PartMapNow['lo
   }, [looked, pieces, layer, here]);
   if (!out.length) return null;
   return <section className="outside" data-still><h3>Outside, but it touches</h3><div>{out.slice(0, 10).map((p) => <button key={p.key} onClick={() => onGo(p.key)}><StepDot p={p} />{p.name}</button>)}{out.length > 10 && <span className="dim">and {out.length - 10} more</span>}</div></section>;
+}
+
+/** A group the person made themselves, so they can change whether its parts meet others. */
+function PickedGroup({ map, kind, onClose }: { map: PartMapNow; kind: string; onClose: () => void }) {
+  const kept = map.kept.groups.find((g) => g.key === kind), name = kept?.name ?? kindName(kind, map.kinds), meets = kept?.meets === true;
+  return (
+    <section className="pm-picked" data-still aria-label={name}>
+      <header><p className="dim">Your group</p><button className="tool" aria-label="Close" onClick={onClose}><Icon name="close" size={14} /></button></header>
+      <h2>{name}</h2>
+      <label className="pm-check"><input type="checkbox" checked={meets} onChange={(e) => void map.keep({ group: { key: kind, name, ...(e.target.checked ? { meets: true } : {}) } })} /><span>Do these parts affect each other?</span></label>
+      <p className="soft">{meets ? 'Parts in this group show up in Together.' : 'Turn this on to see parts in this group in Together.'}</p>
+    </section>
+  );
 }
 
 /** The card they picked, in short. */

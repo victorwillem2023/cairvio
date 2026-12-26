@@ -8,8 +8,8 @@ import { networkInterfaces, tmpdir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { startHidden } from '../tools/lib/hidden.mjs';
 import { apartFileOf, dataCopyOf, pidFileOf, restSessionServer, sessionPort, uiLoopPidFileOf } from './session-stop.mjs'; import { orcaNote, orcaOpen } from './session-adopt.mjs'; import { MAIN } from '../tools/lib/branch.mjs';
-import { CHECKPOINT, FIRST_PORT, PREFIX, cardOf, eachCard, moveAndSay, catchUp, conflictsIn, ensurePackages, folderEnv, folderOf, git, gitQuiet, keepBoth, looseWork, stageLoose, main, mainState, mapPages, writePages, pagesFailed, mapScript, npmRun, sessionCfg, splitConflicts, stopServer } from './session-core.mjs';
-import { inMode } from '../tools/lib/standalone.mjs';
+import { CHECKPOINT, FIRST_PORT, PREFIX, SESSION_ENV, cardOf, eachCard, moveAndSay, catchUp, conflictsIn, ensurePackages, folderEnv, folderOf, git, gitQuiet, keepBoth, lockDivergence, looseWork, stageLoose, main, mainState, mapPages, writePages, pagesFailed, mapScript, npmRun, sessionCfg, splitConflicts, stopServer } from './session-core.mjs';
+import { inMode, standalone } from '../tools/lib/standalone.mjs';
 
 // "serve" under "session" in workflow/config/sessions.json: `lan` is what makes the app listen on every address (its own setting names),
 // `data` the setting that names the data folder and where the real one is (from the main folder).
@@ -28,11 +28,23 @@ const envValue = (dir, name) => {
   return m ? m[1].replace(/^(["'])(.*)\1$/, '$2') || undefined : undefined;
 };
 
+/** Where the main project's real data folder lives according to `.env` or `serve.data.from`. */
+function realDataDir(cfg = serveCfg()) {
+  const named = envValue(main, cfg.data.env) ?? String(cfg.data.from).split('{main}').join(main);
+  return isAbsolute(named) ? named : resolve(main, named);
+}
+
+/** True when a session preview should isolate data by default: main has a data folder and DATA_DIR is not explicitly set. */
+export function shouldAutoCopyData(dir, cfg = serveCfg()) {
+  if (cfg.data.env in (SESSION_ENV ?? {}) || envValue(dir, cfg.data.env)) return false;
+  const from = realDataDir(cfg);
+  return existsSync(from) && statSync(from).isDirectory();
+}
+
 /** Copies the real data (the folder the main folder's .env names, else `serve.data.from`) to a folder outside the session; stopping the server removes it. */
 function copyData(dir) {
   const cfg = serveCfg();
-  const named = envValue(main, cfg.data.env) ?? String(cfg.data.from).split('{main}').join(main);
-  const from = isAbsolute(named) ? named : resolve(main, named);
+  const from = realDataDir(cfg);
   if (!existsSync(from) || !statSync(from).isDirectory()) throw new Error(inMode`There is no data folder to copy at ${from} (${cfg.data.env} in the main folder's .env, else "serve": { "data": { "env": "<the setting>", "from": "<the folder>" } } under "session" in workflow/config/sessions.json).`);
   const to = dataCopyOf(dir);
   rmSync(to, { recursive: true, force: true });
@@ -59,8 +71,10 @@ async function uiLoopForDir(baseUrl, dir, devUrl) {
 
 /** Starts the session's ui-loop proxy on 127.0.0.1 when the ui module is installed, so the prompt window is live automatically. */
 async function ensureUiLoop(dir, topic, devUrl, port, { answersAt }) {
-  const script = join(dir, 'workflow/scripts/ui-loop.mjs');
-  if (!existsSync(script)) return null;
+  const launch = standalone
+    ? (standalone.modules?.includes('ui') && standalone.cliBin ? [standalone.cliBin, 'module', 'run', 'ui', 'ui:loop'] : null)
+    : (existsSync(join(dir, 'workflow/scripts/ui-loop.mjs')) ? [join(dir, 'workflow/scripts/ui-loop.mjs')] : null);
+  if (!launch) return null;
   const basePort = uiLoopPortOf(port);
   const step = basePort + 10 <= 65535 ? 1 : -1;
   const candidates = Array.from({ length: 10 }, (_, i) => basePort + i * step);
@@ -78,7 +92,7 @@ async function ensureUiLoop(dir, topic, devUrl, port, { answersAt }) {
   if (!proxyPort || !proxyUrl) return null;
   const log = join(tmpdir(), `${PREFIX}-${topic.replace(/[^\w.-]/g, '-')}-ui-loop.log`);
   // Always keep the editing proxy bound to loopback (127.0.0.1), even in --lan mode.
-  const args = [script, '--target', devUrl, '--port', String(proxyPort), '--no-dev', '--no-worktree'];
+  const args = [...launch, '--target', devUrl, '--port', String(proxyPort), '--no-dev', '--no-worktree'];
   const pid = startHidden(process.execPath, args, { cwd: dir, log, env: folderEnv(dir) });
   if (pid) writeFileSync(uiLoopPidFileOf(dir), String(pid));
   for (let i = 0; i < 40; i++) {
@@ -95,7 +109,7 @@ async function ensureUiLoop(dir, topic, devUrl, port, { answersAt }) {
  * a PORT or data folder left set in the shell. `lan`: it listens on every address, for a phone on the same Wi-Fi. `copyData`: it
  * runs on a copy of the real data. Neither is written into the folder: both end when the server is stopped.
  */
-export async function serve(topic, { lan = false, copyData: withCopy = false, phone = false, noUiLoop = false } = {}) {
+export async function serve(topic, { lan = false, copyData: withCopy = false, noCopyData = false, phone = false, noUiLoop = false } = {}) {
   const dir = folderOf(topic);
   if (!existsSync(dir)) throw new Error(`${dir} is not there.`);
   const env = join(dir, '.env');
@@ -109,7 +123,7 @@ export async function serve(topic, { lan = false, copyData: withCopy = false, ph
   // asked again a few seconds later before "runs": a server that answers once and is gone (stopped by another session's finish,
   // crashed after start) is not said to run
   const stillAnswers = async () => { await new Promise((r) => setTimeout(r, Number(process.env.WORKFLOW_SERVE_RECHECK_MS ?? 3000))); return answers(); };
-  const special = lan || withCopy;
+  const special = lan || withCopy || (noCopyData && existsSync(dataCopyOf(dir)));
   // asked to run another way than a server that is up may run: that one is stopped first
   if (special) stopServer(dir);
   else if (await answers() && await stillAnswers()) {
@@ -119,12 +133,13 @@ export async function serve(topic, { lan = false, copyData: withCopy = false, ph
     console.log([`The dev server runs already: ${url}`, loopLine, ...(phone ? [orcaOpen(dir, openUrl, serveCfg().device)].filter(Boolean) : []), watch].filter(Boolean).join('\n'));
     return;
   }
-  ensurePackages('before the dev server starts');
+  const div = lockDivergence(dir, main);
+  if (div.diverged) console.log(`Packages warning: ${div.reason}`); else ensurePackages('before the dev server starts');
   const scripts = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).scripts ?? {};
   if (!scripts.dev) throw new Error(`${dir} has no "dev" script, so there is nothing to open: a change without a screen is tried with a command (.claude/skills/build/try-it.md).`);
   const extra = {};
   const said = [];
-  if (withCopy) {
+  if (withCopy || (!noCopyData && shouldAutoCopyData(dir))) {
     const { from, to } = copyData(dir);
     const cfg = serveCfg();
     extra[cfg.data.env] = to;
@@ -137,7 +152,7 @@ export async function serve(topic, { lan = false, copyData: withCopy = false, ph
   // lib/hidden.mjs: a plain detached start opened a console window on Windows for the server and for each of its restarts
   const pid = startHidden('npm', ['run', 'dev'], { cwd: dir, log, shell: process.platform === 'win32', env: folderEnv(dir, { PORT: port, ...extra }) });
   if (pid) writeFileSync(pidFileOf(dir), String(pid));
-  if (special) writeFileSync(apartFileOf(dir), ''); else rmSync(apartFileOf(dir), { force: true });
+  if (lan || withCopy) writeFileSync(apartFileOf(dir), ''); else rmSync(apartFileOf(dir), { force: true });
   const lastLines = () => readFileSync(log, 'utf8').trim().split('\n').slice(-15).join('\n') || '(the server printed nothing)';
   for (let i = 0; i < 120; i++) {
     if (await answers()) {
@@ -160,12 +175,14 @@ export async function serve(topic, { lan = false, copyData: withCopy = false, ph
  * --rest <topic>: ends the server --serve started when nobody uses it (Cairvio's window asks this); --serve starts it again on the same
  * port. One on a copy of the data or on the Wi-Fi stays: --serve alone would bring it back on the real data, or not on the Wi-Fi.
  */
-export async function restServer(topic) {
+export async function restServer(topic, { force = false } = {}) {
   const dir = folderOf(topic);
   if (!existsSync(dir)) throw new Error(`${dir} is not there.`);
   if (!existsSync(pidFileOf(dir))) { console.log('Left running: --serve did not start it.'); return; }
-  if (existsSync(apartFileOf(dir)) || existsSync(dataCopyOf(dir))) { console.log('Left running: it was started with --lan or --copy-data.'); return; }
+  if (!force && existsSync(apartFileOf(dir))) { console.log('Left running: it was started with --lan or --copy-data.'); return; }
   if (!restSessionServer(dir)) { console.log('Left running: what --serve started is gone already.'); return; }
+  rmSync(dataCopyOf(dir), { recursive: true, force: true });
+  if (force) rmSync(apartFileOf(dir), { force: true });
   const port = sessionPort(dir);
   if (port && await fetch(`http://127.0.0.1:${port}`, { signal: AbortSignal.timeout(2000) }).then(() => true, () => false)) { console.log(`Left running: something still answers on port ${port}.`); return; }
   try { appendFileSync(devLogOf(topic), inMode`\nCairvio's window ended this server because nobody used it. Start it again: node workflow/scripts/session.mjs --serve ${topic}\n`); } catch { /* only a note */ }
@@ -254,11 +271,12 @@ export async function handover(topic) {
 /** The change as a figure for the hand-over's message (workflow/tools/picture.mjs): its verdict, a missing brief in a line each, and the
  * figure whole, between its two lines. Never fails the hand-over: a project without the picture tool, or a picture that fails, only says so. */
 function changeFigure(topic) {
-  const dir = folderOf(topic), tool = join(dir, 'workflow/tools/picture.mjs');
-  if (!existsSync(tool)) return;
+  const dir = folderOf(topic);
+  const launch = standalone?.cliBin ? [standalone.cliBin, 'picture'] : [join(dir, 'workflow/tools/picture.mjs')];
+  if (!standalone?.cliBin && !existsSync(launch[0])) return;
   // a review's findings belong to the build it read: a build handed over again starts without them
-  rmSync(join(dir, 'workflow/specs', topic + '.review.txt'), { force: true });
-  const r = spawnSync(process.execPath, [tool, topic, '--built', '--handover'], { cwd: dir, encoding: 'utf8', timeout: 120000, maxBuffer: 16 << 20 });
+  for (const specs of [...new Set([standalone?.specDir, '.cairvio/specs', 'workflow/specs'].filter(Boolean))]) rmSync(join(dir, specs, topic + '.review.txt'), { force: true });
+  const r = spawnSync(process.execPath, [...launch, topic, '--built', '--handover'], { cwd: dir, encoding: 'utf8', timeout: 120000, maxBuffer: 16 << 20 });
   const out = (r.stdout ?? '').split('\n'), from = out.findIndex((l) => l.startsWith('figure:')), to = out.indexOf('end of figure');
   const said = out.filter((l, i) => /^(verdict|brief|names):/.test(l) || (from >= 0 && i >= from && i <= (to < 0 ? from : to)));
   console.log(said.length ? said.join('\n') : inMode`figure: the change could not be drawn (npm run picture -- ` + topic + ' --built in the session folder says why)');

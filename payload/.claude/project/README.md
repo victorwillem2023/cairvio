@@ -1,8 +1,8 @@
 # This project's own steps and rules for the commands
 
-The kit's skills (`.claude/skills/`) are the kit's: an update replaces them whole. What is truly this project's goes here, one
+Cairvio's skills (`.claude/skills/`) are Cairvio's: an update replaces them whole. What is truly this project's goes here, one
 file per command, named after it: `.claude/project/spec.md` for `/spec`, `ship.md` for `/ship`, `work.md`, `ui.md` and so on.
-Each skill reads its file before it starts. The kit's updates never write in this folder (this README aside).
+Each skill reads its file before it starts. Cairvio's updates never write in this folder (this README aside).
 
 Each line says where it goes and what to do, in plain words:
 
@@ -17,8 +17,8 @@ Each line says where it goes and what to do, in plain words:
 it never takes away the owner's yes or "done", the gate, or a sign-off (a skill that meets one asks the owner instead).
 
 What goes elsewhere:
-- a rule for all the work, not one command: `CLAUDE.md`, *This project's own rules* (the kit's parts there are between
+- a rule for all the work, not one command: `CLAUDE.md`, *This project's own rules* (Cairvio's parts there are between
   `<!-- kit:... -->` markers; an update replaces only those);
 - a rule about one folder: that folder's `CLAUDE.md`;
-- a setting the kit has (a path, a list, a choice): `workflow/config/`;
+- a setting Cairvio has (a path, a list, a choice): `workflow/config/`;
 - a rule a machine can check: a check (`/lesson` says which).

@@ -204,7 +204,9 @@ export type MadeWith = 'code' | 'godot' | 'plugin';
 export interface StartIn { plugin: string; print: string; title: string; kind: 'game' | 'app'; folder: string; shown: boolean }
 /** A plugin the person said yes to before there was a project. `print`: exactly the one they were shown. */
 export interface AddFirst { name: string; print: string }
-export interface MadeHow { with: MadeWith; add: AddFirst[]; /** Only with a plugin. */ start?: StartIn }
+/** What stack the person explicitly chose for an app made from code. Left out: Cairvio picks from the idea and answers. */
+export type StackPick = 'web' | 'expo' | 'python';
+export interface MadeHow { with: MadeWith; add: AddFirst[]; /** Only with a plugin. */ start?: StartIn; /** Only when the person picked a specific code stack. */ stack?: StackPick }
 /** A first version of an app, made in one go without questions. Each one has a talk and a folder of its own. */
 export interface QuickVersion { session: string; folder: string; topic: string; /** What had to be different from the ones before it. */ asked?: string; /** Left out in one from before this was kept. */ made?: MadeWith }
 /** `said`: the person asked for it; `liked`: they said it is good as it is; `kept`: they never asked for it, and want to keep it. */
@@ -294,10 +296,16 @@ export interface BarCard { id: string; state: 'offer' | 'waits' | 'busy' | 'plan
  * more, and nothing says which; `other`: what is open there is something else. `at`: when the picture was taken; `made`: the program made it itself; `file`: what can be opened then.
  */
 export interface ProgramNow { session: string; program: string; how: 'window' | 'away' | 'unseen' | 'many' | 'other'; at: number; picture?: string; made?: true; file?: string }
+/** One person, agent, or talk shown in the floating Working together list on an external program. */
+export interface WhoEntry { kind: 'you' | 'agent' | 'session'; id: string; name: string; face: string; hue: string; is: 'you' | 'busy' | 'asks' | 'next' | ''; says: string }
+/** What the floating Working together overlay on an external program draws. */
+export interface ExternalWho { app: string; folded: boolean; entries: WhoEntry[] }
 /** What the bar on top of a real program can do. */
 export interface BarApi {
   tall(px: number): void; back(): void; draw(): void; undraw(): void; unmark(): void; drawn(line: [number, number][]): void; picture(full: string, thumb: string): void;
   say(words: string): void; stop(): void; undo(): void; job(what: 'stop' | 'put' | 'away'): void; card(what: 'yes' | 'here' | 'later' | 'see' | 'open' | 'swap'): void;
+  whoFold(folded: boolean): void; whoCall(role: string): void; whoSession(id: string): void; whoTall(px: number): void;
+  onWho(cb: (w: ExternalWho) => void): () => void;
   onCard(cb: (c: BarCard | null) => void): () => void; /** Which version of the game this is, while more than one is open. */ onWhich(cb: (name: string) => void): () => void;
   /** What the agent in the chat makes for this level. */
   onJob(cb: (j: { text: string; state: 'busy' | 'wait' | 'asks' | 'put' } | null) => void): () => void;
@@ -312,16 +320,18 @@ export type InsideFact = { name: string; under?: string } & ({ kind: 'number' | 
 export interface Inside { state: InsideFact[]; actions: { nth: number; id: string; name: string; on?: boolean }[]; bad?: string }
 /** What came of opening the app. `start`: Cairvio can start it for this session. */
 export type Opened = { ok: true; /** The person said they use it on a phone. */ phone?: true } | { ok: false; start: boolean; why?: string; /** Cairvio put it to sleep, so it starts again without a press. */ asleep?: true };
+/** Choices that a plan or turn really offered: yes-buttons and numbered ways. */
+export interface Offered { buttons: string[]; ways: { n: string; label: string }[] }
 export type Item =
   | { id: string; kind: 'you'; text: string; /** What stands there instead, when a button sent words that are for the agent. */ shown?: string; pointed?: Pointed[];
     /** Said while the agent worked: it waits for the end of a step, was read, or was taken back by Stop before the agent had it. */ heard?: 'waits' | 'read' | 'back' }
-  | { id: string; kind: 'say'; text: string }
+  | { id: string; kind: 'say'; text: string; offered?: Offered }
   /** Cairvio's own answer to "still busy?". */
   | { id: string; kind: 'busy'; text: string }
   /** What they said in a real program with Cairvio's bar on it, and what was done there. The agent didn't hear it, so it is no yes to anything here. */
   | { id: string; kind: 'elsewhere'; text: string; reply: string; pointed?: Pointed[] }
   | { id: string; kind: 'work'; steps: Step[] }
-  | { id: string; kind: 'plan'; text: string; state: 'open' | 'approved' | 'older' }
+  | { id: string; kind: 'plan'; text: string; state: 'open' | 'approved' | 'older'; offered?: Offered }
   | { id: string; kind: 'changes'; changes: Changes }
   | { id: string; kind: 'checks'; checks: Check[]; tries: number }
   | { id: string; kind: 'review'; rounds: ReviewRound[] }

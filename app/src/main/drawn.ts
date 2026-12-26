@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { markOf as lineOf } from '../engine/ink';
 import { readKept, saveFile } from '../engine/save';
 import { isHue, partsIn } from '../shared/colours';
-import { DRAWINGS, MOST_STEPS, lookOf, stepped, svgOf, type Look, type Drawn, type DrawnFiles, type DrawnPage, type DrawnStep } from '../shared/drawn';
+import { DRAWINGS, MOST_MODELS, MOST_STEPS, lookOf, stepped, svgOf, type Look, type Drawn, type DrawnFiles, type DrawnModel, type DrawnPage, type DrawnStep } from '../shared/drawn';
 import type { MapMark } from '../shared/mapink';
 import { bytes, fileNameOf, putBack, type Wrote } from './drawn-files';
 import { handleDrawnPage } from './drawn-page';
@@ -21,15 +21,17 @@ function lookIn(v: unknown): Look | null {
   return line ? lookOf({ line, hue: isHue(v.hue) ? v.hue : undefined, parts: partsIn(v.parts, line.length / 2) }) : null;
 }
 const FILE = new RegExp(`^${DRAWINGS}/[^/\\\\:]+\\.(?:svg|png)$`);
+const GLB = new RegExp(`^${DRAWINGS}/[^/\\\\:.][^/\\\\:]*\\.glb$`);
 const filesIn = (v: unknown): DrawnFiles | null => (isObject(v) && typeof v.svg === 'string' && FILE.test(v.svg) && typeof v.png === 'string' && FILE.test(v.png) && Number.isInteger(v.step) ? { svg: v.svg, png: v.png, step: v.step as number } : null);
 const PAGE = new RegExp(`^${DRAWINGS}/[^/\\\\:]+\\.html$`);
 const pageIn = (v: unknown): DrawnPage | null => (isObject(v) && typeof v.file === 'string' && PAGE.test(v.file) && Number.isInteger(v.step) && typeof v.sum === 'string' && /^[0-9a-f]{64}$/.test(v.sum) ? { file: v.file, step: v.step as number, sum: v.sum } : null);
+const modelsIn = (v: unknown, count: number): DrawnModel[] => (Array.isArray(v) ? v : []).flatMap((x: unknown): DrawnModel[] => (isObject(x) && typeof x.file === 'string' && GLB.test(x.file) && !x.file.includes('..') && Number.isInteger(x.step) && (x.step as number) >= -1 && (x.step as number) < count && (x.how === 'raised' || x.how === 'built') ? [{ file: x.file, step: x.step as number, how: x.how }] : [])).slice(-MOST_MODELS);
 /** Only what has the right shape comes through, so a damaged file never breaks the window. */
 function drawnIn(v: unknown): Drawn | null {
   if (!isObject(v)) return null;
-  const steps = (Array.isArray(v.steps) ? v.steps : []).slice(0, MOST_STEPS).flatMap((s: unknown): DrawnStep[] => { const look = isObject(s) ? lookIn(s.look) : null; return look ? [{ at: Number((s as Loose).at) || 0, look }] : []; }), id = text(v.id, 60), files = filesIn(v.files), page = pageIn(v.page);
+  const steps = (Array.isArray(v.steps) ? v.steps : []).slice(0, MOST_STEPS).flatMap((s: unknown): DrawnStep[] => { const look = isObject(s) ? lookIn(s.look) : null; return look ? [{ at: Number((s as Loose).at) || 0, look }] : []; }), id = text(v.id, 60), files = filesIn(v.files), page = pageIn(v.page), models = modelsIn(v.models, steps.length);
   if (!id || !steps.length) return null;
-  return { id, name: text(v.name, 60) || 'drawing', steps, now: Number.isInteger(v.now) && steps[v.now as number] ? v.now as number : steps.length - 1, ...(files ? { files } : {}), ...(page ? { page } : {}) };
+  return { id, name: text(v.name, 60) || 'drawing', steps, now: Number.isInteger(v.now) && steps[v.now as number] ? v.now as number : steps.length - 1, ...(files ? { files } : {}), ...(page ? { page } : {}), ...(models.length ? { models } : {}) };
 }
 
 
@@ -54,13 +56,14 @@ export function handleDrawn(handle: Handle, { file, known, mayChange, open }: Ne
   const folderFor = (p: string) => { const folder = join(p, DRAWINGS); if (existsSync(folder) && !lstatSync(folder).isDirectory()) throw Error(`“${DRAWINGS}” in this project isn’t a plain folder, so nothing was saved there.`); };
   const free = (project: string, name: string) => { const base = fileNameOf(name); for (let n = 1; ; n++) { const at = `${DRAWINGS}/${base}${n > 1 ? ` ${n}` : ''}`; if (!existsSync(join(project, `${at}.svg`)) && !existsSync(join(project, `${at}.png`))) return { svg: `${at}.svg`, png: `${at}.png` }; } };
 
-  handle('drawn-get', (project: string) => of(known(project)));
+  const beforeGet: ((project: string) => void)[] = [], afterTrim: ((project: string, id: string, over: number) => void)[] = [];
+  const advance = (p: string, had: Drawn, look: Look) => { const next = stepped(had, look, Date.now()); if (next === had) return had; const over = next.steps === had.steps ? 0 : had.steps.length + 1 - next.steps.length; keep(p, next); if (over > 0) for (const fn of afterTrim) fn(p, had.id, over); return next; };
+  handle('drawn-get', (project: string) => { const p = known(project); for (const fn of beforeGet) fn(p); return of(p); });
   handle('drawn-hold', (project: string, id: string | undefined, name: string, look: Look): Drawn => {
     const p = known(project), now = lookIn(look), had = typeof id === 'string' ? of(p).find((x) => x.id === id) : undefined;
     if (!now) throw Error('There is no drawing in that.');
     if (!had) return keep(p, { id: randomUUID(), name: text(name, 60) || 'drawing', steps: [{ at: Date.now(), look: now }], now: 0 });
-    const next = stepped(had, now, Date.now());
-    return next === had ? had : keep(p, next);
+    return advance(p, had, now);
   });
   handle('drawn-save', (project: string, id: string, png: Uint8Array): Drawn => {
     const p = mayChange(project), m = one(p, id), picture = Buffer.from(png);
@@ -86,10 +89,9 @@ export function handleDrawn(handle: Handle, { file, known, mayChange, open }: Ne
     /** A drawing on the map was changed there. When it is a thing with steps, this is its next one. */
     laid(project: string, m: MapMark) {
       const had = m.of && m.line ? of(project).find((x) => x.id === m.of) : undefined;
-      if (!had) return;
-      const next = stepped(had, lookOf({ line: m.line!, hue: m.hue, parts: m.parts }), Date.now());
-      if (next !== had) keep(project, next);
+      if (had) advance(project, had, lookOf({ line: m.line!, hue: m.hue, parts: m.parts }));
     },
+    of, one, keep, onGet(fn: (project: string) => void) { beforeGet.push(fn); }, onTrim(fn: (project: string, id: string, over: number) => void) { afterTrim.push(fn); },
     forget(project: string) { const { [project]: gone, ...rest } = all(); if (gone !== undefined) saveFile(file, JSON.stringify(rest)); },
   };
 }

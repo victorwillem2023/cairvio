@@ -98,7 +98,7 @@ const { isTest } = testAndSource(config);
 const gitText = (...args) => { try { return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 512 << 20, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return ''; } };
 const commits = Number(gitText('rev-list', '--count', '--no-merges', '--since=30.days', 'HEAD').trim()) || 0;
 if (commits) {
-  // a moved or merged test file is a rename, not a new file; test folders and test-named files of every language the kit installs
+  // a moved or merged test file is a rename, not a new file; test folders and test-named files of every language Cairvio installs
   const a = testsAdded(gitText('-c', 'core.quotePath=false', 'log', '--no-merges', '--since=30.days', '--format=commit %H', '-p', '-M', '--unified=0', '--',
     ':(glob)**/*.test.*', ':(glob)**/*.spec.*', ':(glob)**/*_test.*', ':(glob)**/test_*.py', ':(glob)**/tests/**'), isTest);
   row('tests added (last 30 days)', `${commits} commits: ${a.files} new test files (${(a.files / commits).toFixed(1)} a commit), ${a.tests >= 0 ? `${a.tests} tests more` : `${-a.tests} tests fewer`} (${(a.tests / commits).toFixed(1)} a commit)`);
@@ -110,7 +110,8 @@ row('layer exceptions in the baseline', (baseline.boundaries ?? []).length);
 // what the baseline does not record yet: a change that did not touch them passed, so they pile up unseen until the next
 // --update-baseline takes them all as that card's (gate.mjs --unrecorded counts as the gate does)
 try {
-  const out = execFileSync(process.execPath, ['workflow/tools/gate.mjs', '--unrecorded'], { encoding: 'utf8', timeout: 120_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const gateCmd = standalone?.cliBin ? [standalone.cliBin, 'gate', '--unrecorded'] : ['workflow/tools/gate.mjs', '--unrecorded'];
+  const out = execFileSync(process.execPath, gateCmd, { encoding: 'utf8', timeout: 120_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   const open = out.split('\n').filter((l) => /^ {2}\S/.test(l));
   row('not recorded in the baseline', open.length ? `${open.length}; look at each now, while it is new, and fix it or record it on its own card:` : 0);
   for (const l of open.slice(0, 12)) console.log(`  ${l.trim()}`);

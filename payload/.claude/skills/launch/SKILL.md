@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # /launch [card number]
 
-The kit's guide for every decision is `docs/run/LAUNCH.md`, read by the section, in its order. The rest, each read when its
+Cairvio's guide for every decision is `docs/run/LAUNCH.md`, read by the section, in its order. The rest, each read when its
 step needs it:
 - the edge, DNS and certificates: `docs/run/INFRA.md`; the mesh: `docs/run/MESH.md`;
 - CI/CD: `docs/run/CICD.md`; monitoring: `docs/run/MONITORING.md`;
@@ -28,8 +28,8 @@ Read `docs/PRODUCT.md` (who uses it, how many, where), `docs/STACK.md`, `workflo
 `docs/run/ENVIRONMENTS.md`, `docs/PRODUCTION.md` (what the app already does for production: settings, logs, health, stopping),
 `launch` in `workflow/config/project.json` when it is set, and the card when one was named. A cluster chosen: `docs/run/CLUSTER.md` too.
 
-**The kit's library**: `npm run library -- --list` says which guides a project takes only when it needs them, and when each
-helps. Several services that call each other: the mesh guide (`mesh`). `--show <name>` reads one from the kit to weigh it
+**Cairvio's library**: `npm run library -- --list` says which guides a project takes only when it needs them, and when each
+helps. Several services that call each other: the mesh guide (`mesh`). `--show <name>` reads one from Cairvio to weigh it
 here; `--add <name>` brings it into the project, only on the owner's yes.
 
 Say back in five lines:

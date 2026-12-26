@@ -103,7 +103,7 @@ const six = {
   })),
 };
 
-// the kinds of request, each with its page or "no page yet"; the section's name is the page's heading ("## The kinds" alone: the kit's words)
+// the kinds of request, each with its page or "no page yet"; the section's name is the page's heading ("## The kinds" alone: Cairvio's words)
 const kindsHeading = /^## (The kinds\b.*)$/m.exec(index)?.[1]?.trim() ?? 'The kinds';
 const kindLines = [...index.matchAll(/^\d+\. (.+?) \(`([^`]+)`\): (.+?)\. (?:Page: `[^`]+`|No page yet)\.\s*$/gm)];
 const kinds = {

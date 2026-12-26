@@ -4,7 +4,7 @@
 //   "shared": ["packages/**"]   code every app uses: a change there runs every app
 // A change inside an app's root reaches that app; one in shared code reaches all of them; --all runs them all. The other checks
 // (secrets, size, layers, docs...) stay once for the whole repository, and the root's own typecheck and tests still run for the
-// code outside the apps (the kit's own tools among it). No I/O here: the gate passes `run`.
+// code outside the apps (Cairvio's own tools among it). No I/O here: the gate passes `run`.
 
 /** The apps a change reaches: [app], in the config's order. */
 export function appsReached(apps, changed, { all = false, shared = [], matches }) {

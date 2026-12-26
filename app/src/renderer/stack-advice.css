@@ -1,0 +1,20 @@
+.stack-card, .birth section.stack-card { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); }
+.birth section.stack-card { margin-top: 10px; }
+.stack-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.stack-head strong { font-size: 15px; font-weight: 600; }
+.begin .stack-card p, .stack-card p { margin: 0; font-size: 13px; }
+.stack-note { padding-top: 6px; border-top: 1px solid var(--line); }
+.stack-phone { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+.stack-phone span { flex: 1 1 240px; font-size: 13px; }
+.stack-actions { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.stack-why { display: grid; gap: 10px; padding-top: 8px; border-top: 1px solid var(--line); container-type: inline-size; }
+.stack-alts { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+.stack-alts h4 { margin: 0; font-size: 12px; font-weight: 600; color: var(--soft); text-transform: uppercase; letter-spacing: .04em; }
+.stack-alts ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.stack-alts li { font-size: 13px; }
+.stack-alts li strong { font-weight: 600; }
+.stack-pick { margin: 0; padding: 0; list-style: none; }
+.stack-pick > li { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.stack-pick > li > div { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.stack-pick > li > .cost { display: block; flex: none; padding: 4px 0; font-size: 12px; }
+@media (max-width: 760px) { .stack-pick > li { flex-wrap: wrap; } }

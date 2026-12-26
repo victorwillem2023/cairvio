@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The kit's stop points, held by agent hooks instead of by the skills' wording alone (.claude/settings.json, .agents/hooks.json):
+// Cairvio's stop points, held by agent hooks instead of by the skills' wording alone (.claude/settings.json, .agents/hooks.json):
 // a commit waits for the owner's own "done" and a push for the owner's own "push".
 //   node workflow/scripts/stop-points.mjs --prompt       (Claude Code UserPromptSubmit) note the owner's words
 //   node workflow/scripts/stop-points.mjs --tool         (Claude Code PreToolUse, Bash) refuse commit/push without that word (exit 2)
@@ -85,7 +85,7 @@ export function editVerdict(main, file, { ignored = false, mainEdits = false, wo
     return at.toLowerCase().startsWith(`${r.toLowerCase()}/`) ? at.slice(r.length + 1) : null;
   };
   if (/(?:^|\/)\.git\/workflow-said\.json$/i.test(at)) {
-    return 'Refused: the stop points\' note (.git/workflow-said.json) is written only by the hook, from what the owner types. (workflow/scripts/stop-points.mjs)';
+    return `Refused: the stop points' note (.git/workflow-said.json) is written only by the hook, from what the owner types. (${standalone ? 'cairvio stop-points' : 'workflow/scripts/stop-points.mjs'})`;
   }
   if (homeGuards().some((g) => at.toLowerCase() === g || at.toLowerCase().startsWith(`${g}/`))) return `Refused: ${at} keeps Cairvio's stop-point hooks working on this computer and is protected. Ask the owner to change it.`;
   if (at.toLowerCase().startsWith(`${pluginFolder()}/`)) return `Refused: ${at} is Cairvio's copy of a plugin the owner may have switched on. Change the folder it was made from, and add that again.`;
@@ -104,7 +104,7 @@ export function editVerdict(main, file, { ignored = false, mainEdits = false, wo
       const n = norm(dir).toLowerCase();
       if (!n || n === m || n === cur) continue;
       const sibRel = relIn(dir);
-      if (sibRel) return `Refused: ${sibRel} is in another session folder (${basename(norm(dir))}). Stay in your own session folder; do not edit a sibling session's worktree. (workflow/scripts/stop-points.mjs)`;
+      if (sibRel) return `Refused: ${sibRel} is in another session folder (${basename(norm(dir))}). Stay in your own session folder; do not edit a sibling session's worktree. (${standalone ? 'cairvio stop-points' : 'workflow/scripts/stop-points.mjs'})`;
     }
   }
   if (!main || mainEdits) return null;

@@ -13,7 +13,7 @@ export async function* clearsOut(options: Options, msg: (content: unknown[]) => 
   appendFileSync(excluded, `\n/${OLD}/\n`);
   mkdirSync(at, { recursive: true });
   for (let i = 1; i <= 40; i++) writeFileSync(join(at, `route-${String(i).padStart(2, '0')}.json`), '{}\n');
-  const id = randomUUID(), input = { command: `rm -r ${OLD}`, description: 'No test reads these old routes' }, signal = new AbortController().signal;
+  const id = randomUUID(), input = { command: `rm -r ${OLD}`, description: 'This is a practice example — these 40 files were only made for practice, not in your own project. No test reads these old routes.' }, signal = new AbortController().signal;
   yield msg([{ type: 'tool_use', id, name: 'Bash', input }]);
   let no = '';
   for (const m of options.hooks?.PreToolUse ?? []) if (!m.matcher || m.matcher.split('|').includes('Bash')) for (const hook of m.hooks) {

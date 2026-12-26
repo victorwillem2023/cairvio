@@ -1,0 +1,203 @@
+# Builds the CLI tarball, Windows installer, and Mac disk images for a tagged release, verifies checksums and changelog notes,
+# and creates or updates the GitHub Release. Triggered on pushing a `v*` tag or manually via workflow_dispatch with a tag name.
+name: release
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build and publish (e.g. v6.11.0)'
+        required: true
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  check:
+    name: check version and notes
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: starter/.tool-versions
+      - name: Verify tag matches VERSION, app/package.json, and CHANGELOG.md
+        id: meta
+        shell: bash
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Invalid release tag: $TAG (expected vX.Y.Z)" >&2
+            exit 1
+          fi
+          VERSION="${TAG#v}"
+          FILE_VER="$(tr -d '\r\n' < VERSION)"
+          if [ "$FILE_VER" != "$VERSION" ]; then
+            echo "Tag $TAG does not match VERSION ($FILE_VER)" >&2
+            exit 1
+          fi
+          APP_VER="$(node -p "JSON.parse(require('node:fs').readFileSync('app/package.json', 'utf8')).version")"
+          if [ "$APP_VER" != "$VERSION" ]; then
+            echo "Tag $TAG does not match app/package.json ($APP_VER)" >&2
+            exit 1
+          fi
+          node scripts/release-notes.mjs "$VERSION" > /dev/null
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+  pack:
+    name: pack CLI tarball
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.check.outputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: starter/.tool-versions
+      - name: Pack Cairvio tarball and checksum
+        run: npm run pack:cairvio
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-pack
+          path: |
+            dist-cairvio/cairvio-${{ needs.check.outputs.version }}.tgz
+            dist-cairvio/cairvio-${{ needs.check.outputs.version }}.tgz.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    name: build Windows installer
+    needs: check
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.check.outputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: starter/.tool-versions
+      - run: npm ci
+      - run: npm run exe
+      - name: Version Windows installer and write checksum
+        shell: bash
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          node -e "
+            const fs = require('node:fs');
+            const crypto = require('node:crypto');
+            const ver = process.env.VERSION;
+            const src = 'dist/Cairvio-Setup.exe';
+            const name = 'Cairvio-Setup-' + ver + '.exe';
+            const dst = 'dist/' + name;
+            fs.copyFileSync(src, dst);
+            const hash = crypto.createHash('sha256').update(fs.readFileSync(dst)).digest('hex');
+            fs.writeFileSync(dst + '.sha256', hash + '  ' + name + '\n');
+          "
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-windows
+          path: |
+            app/dist/Cairvio-Setup-${{ needs.check.outputs.version }}.exe
+            app/dist/Cairvio-Setup-${{ needs.check.outputs.version }}.exe.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  mac:
+    name: build Mac app (${{ matrix.chip }})
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, chip: arm64 }
+          - { os: macos-15-intel, chip: x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.check.outputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: starter/.tool-versions
+      - run: npm ci
+      - run: npm run dmg
+      - run: build/try-mac.sh
+      - name: Write Mac disk image checksum
+        shell: bash
+        env:
+          CHIP: ${{ matrix.chip }}
+        run: |
+          node -e "
+            const fs = require('node:fs');
+            const crypto = require('node:crypto');
+            const name = 'Cairvio-mac-' + process.env.CHIP + '.dmg';
+            const file = 'dist/' + name;
+            const hash = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+            fs.writeFileSync(file + '.sha256', hash + '  ' + name + '\n');
+          "
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-mac-${{ matrix.chip }}
+          path: |
+            app/dist/Cairvio-mac-${{ matrix.chip }}.dmg
+            app/dist/Cairvio-mac-${{ matrix.chip }}.dmg.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: publish GitHub Release
+    needs: [check, pack, windows, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.check.outputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: starter/.tool-versions
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: release-assets
+      - name: Extract release notes and publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.check.outputs.tag }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          node scripts/release-notes.mjs "$VERSION" > release-notes.md
+          ls -la release-assets
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "Cairvio $VERSION" --notes-file release-notes.md
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* --title "Cairvio $VERSION" --notes-file release-notes.md --verify-tag
+          fi

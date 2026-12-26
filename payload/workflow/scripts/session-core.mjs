@@ -7,7 +7,9 @@ import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkPackages, checkShortcuts, describeMissing } from './packages.mjs';
+import { checkPackages, checkShortcuts, describeMissing, detachDivergedModules, isLinkedToMain, lockDivergence, locksDiffer } from './packages.mjs';
+import { searchRootsOf, worktreeRootOf, worktreeTargetOf } from './session-paths.mjs';
+export { detachDivergedModules, isLinkedToMain, lockDivergence, locksDiffer, searchRootsOf, worktreeRootOf, worktreeTargetOf };
 import { apartFileOf, dataCopyOf, restSessionServer, stopMessage, stopSessionServer } from './session-stop.mjs'; import { SIGNOFFS } from '../tools/lib/signoff.mjs'; import { folderEnv } from '../tools/lib/folderenv.mjs'; import { MAIN, ORIGIN_MAIN } from '../tools/lib/branch.mjs';
 import { replayOwn } from './session-replay.mjs'; import { ghRun } from '../tools/lib/gh.mjs'; import { changedSince, gatePassed, mapScript, shipPassOf, treeOf, writtenPages } from '../tools/lib/shippass.mjs'; export { mapScript };
 import { readConfig } from '../tools/lib/config.mjs'; import { standalone, inMode } from '../tools/lib/standalone.mjs'; import { unbornMainMessage } from './first-save.mjs';
@@ -52,15 +54,15 @@ export const sameDir = (x, y) => resolve(x).toLowerCase() === resolve(y).toLower
 
 /** The worktrees git lists, the main folder first: { dir, branch } (the porcelain form, one field per line: a path with a space stays whole). */
 export const worktrees = (ctx = getSessionContext()) => git(ctx.main, 'worktree', 'list', '--porcelain').split(/\r?\n\r?\n/).filter((b) => b.trim()).map((block) => ({
-  // (resolve: git prints a path with forward slashes on Windows too; every path the kit says or hands on is the system's own form)
+  // (resolve: git prints a path with forward slashes on Windows too; every path Cairvio says or hands on is the system's own form)
   dir: resolve(/^worktree (.+)$/m.exec(block)?.[1]?.trim() ?? ''), branch: /^branch refs\/heads\/(.+)$/m.exec(block)?.[1]?.trim(),
 }));
 
 /**
  * A session's folder: where git has its branch checked out, wherever that is (an orchestrator keeps its worktrees in a folder of
- * its own), else the place the kit makes one: ../<prefix>-<topic>, next to the main folder.
+ * its own), else the place Cairvio makes one: ../<prefix>-<topic>, next to the main folder.
  */
-export const folderOf = (topic, ctx = getSessionContext()) => worktrees(ctx).find((w) => w.branch === topic && !sameDir(w.dir, ctx.main))?.dir ?? join(dirname(ctx.main), `${ctx.PREFIX}-${topic}`);
+export const folderOf = (topic, ctx = getSessionContext()) => worktrees(ctx).find((w) => w.branch === topic && !sameDir(w.dir, ctx.main))?.dir ?? worktreeTargetOf(topic, ctx);
 
 export function usedPorts(ctx = getSessionContext()) {
   const ports = new Set();
@@ -128,7 +130,7 @@ export function catchUp(s, ctx = getSessionContext(), taken = null) {
   console.log(`main was ${s.behind} commit${s.behind === 1 ? '' : 's'} behind origin/main and is up to date now.`);
 }
 
-/** gh with an argument list and no shell, for the board library (the kit's one runner: workflow/tools/lib/gh.mjs). */
+/** gh with an argument list and no shell, for the board library (Cairvio's one runner: workflow/tools/lib/gh.mjs). */
 export { ghRun };
 
 /** Runs fn(lib, boardConfig, ghRun); any failure is one warning line, because the board never blocks a start or a finish. */
@@ -363,8 +365,8 @@ export function runChecks(dir, again, since, ctx = getSessionContext()) {
 export function finishChecks(dir, base) {
   // before the commit the same files passed already, on what the review asks for too
   if (base && shipPassOf(dir) !== treeOf(dir) && gatePassed(dir, treeOf(dir), git(dir, 'merge-base', MAIN, 'HEAD'), { extraBases: [base] })) return console.log('The checks passed on exactly these files: not run again.');
-  // the app the owner had open keeps files busy that the checks start it with; one on a copy of the data or on the Wi-Fi stays
-  if (!existsSync(apartFileOf(dir)) && !existsSync(dataCopyOf(dir)) && restSessionServer(dir)) console.log('Closed the app that was open for the owner, so the checks can start it.');
+  // the app the owner had open keeps files busy that the checks start it with; one started with --lan or explicit --copy-data stays
+  if (!existsSync(apartFileOf(dir)) && restSessionServer(dir)) { rmSync(dataCopyOf(dir), { recursive: true, force: true }); console.log('Closed the app that was open for the owner, so the checks can start it.'); }
   const passed = shipPassOf(dir);
   if (!passed) return runChecks(dir, '--finish', base);
   const pages = mapPages(dir);

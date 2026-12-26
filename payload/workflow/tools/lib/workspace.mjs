@@ -18,9 +18,11 @@ export function linkedRepos(config, root = process.cwd(), readJson = readJsonIf)
     if (!relPath) continue;
     const absPath = resolve(root, relPath);
     const siblingPkg = readJson(join(absPath, 'package.json'));
-    const siblingBoard = readJson(join(absPath, 'workflow', 'config', 'board.json'))?.board
+    const siblingCairvio = readJson(join(absPath, 'cairvio.json'));
+    const siblingBoard = siblingCairvio?.board
+      ?? readJson(join(absPath, 'workflow', 'config', 'board.json'))?.board
       ?? readJson(join(absPath, 'workflow', 'config.json'))?.board;
-    const named = String(spec.repo ?? siblingBoard?.repo ?? '').trim() || null;
+    const named = String(spec.repo ?? siblingBoard?.repo ?? siblingCairvio?.repo ?? '').trim() || null;
     const chosen = boardAt(absPath, named);
     const repo = named ?? chosen?.repo ?? null;
     const pkgName = String(spec.package ?? siblingPkg?.name ?? '').trim() || null;
@@ -183,8 +185,10 @@ export function siblingStatus(entry, { appPkg = null, appKitVersion = null, runG
   if (!exists) return { ...entry, missing: true, sessions: [], unpushed: 0, drift: null, kitVersion: null, kitBehind: false };
   const siblingPkg = readJsonIf(join(entry.absPath, 'package.json'));
   const drift = packageDrift(appPkg, siblingPkg, { repo: entry.repo, pkgName: entry.pkgName });
+  const siblingCairvio = readJsonIf(join(entry.absPath, 'cairvio.json'));
   const recordPath = join(entry.absPath, 'workflow', 'record');
-  const kitVersion = existsSync(recordPath) ? (/^version=(\S+)/m.exec(readFileSync(recordPath, 'utf8'))?.[1] ?? null) : null;
+  const kitVersion = (typeof siblingCairvio?.version === 'string' && siblingCairvio.version)
+    || (existsSync(recordPath) ? (/^version=(\S+)/m.exec(readFileSync(recordPath, 'utf8'))?.[1] ?? null) : null);
   const kitBehind = Boolean(appKitVersion && kitVersion && kitVersion !== appKitVersion);
   const wtRaw = runGit(entry.absPath, 'worktree', 'list', '--porcelain') ?? '';
   const sessions = parseWorktrees(wtRaw, entry.absPath).map((w) => {

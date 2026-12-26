@@ -31,6 +31,7 @@ interface Needs {
   beginSpike: (project: string, question: string, card?: number, title?: string) => string;
   dropWanted: (id: string) => Promise<void>;
   isGame?: (project: string) => Promise<boolean>;
+  onRenew?: () => void;
   start: (project: string, text: string, card: Card | null, title?: string, send?: (id: string) => string) => string;
 }
 
@@ -71,6 +72,7 @@ export function handlePlugins(handle: Handle, n: Needs): { renewed: (project: st
   const renewed = (project: string, only = false) => {
     for (const s of open.values()) if (!only || s.info.project === project) s.renew();
     win()?.webContents.send('pages');
+    n.onRenew?.();
     return listPlugins(askPlugin, project);
   };
   /** Only Windows has the installer that gets them. */

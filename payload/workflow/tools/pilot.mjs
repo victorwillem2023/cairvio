@@ -9,6 +9,7 @@ import { MAIN } from './lib/branch.mjs';
 import { shippedFile, shippedRecords } from './lib/codestate.mjs';
 import { recordsText } from './lib/shipped.mjs';
 import { pilotReport, qualityLines } from './lib/qualitytrends.mjs';
+import { standalone } from './lib/standalone.mjs';
 
 const pathOf = root => join(dirname(shippedFile(root)),'workflow-quality-pilot.txt');
 export function savePilot(root, records) {
@@ -22,8 +23,9 @@ export function savePilot(root, records) {
 }
 
 function healthSnapshot(cwd) {
-  return JSON.parse(execFileSync(process.execPath,['workflow/tools/health.mjs','--snapshot'],{
-    cwd, windowsHide:true, encoding:'utf8', timeout:30000, stdio:['ignore','pipe','pipe']
+  const args = standalone?.cliBin ? [standalone.cliBin, 'health', '--snapshot'] : ['workflow/tools/health.mjs', '--snapshot'];
+  return JSON.parse(execFileSync(process.execPath, args, {
+    cwd, windowsHide: true, encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'pipe'],
   }));
 }
 // The landed commit is on the main branch; the main folder may be checked out on another branch or detached.

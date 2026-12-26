@@ -13,7 +13,7 @@ Change no file or label. Start nothing until the owner answers. Offer only comma
 - `/next resume [topic]` or where to continue? Run `node workflow/scripts/session.mjs --resume [topic]` (for a card use `--resume --card <n>`). Give the existing folder and next check. With several matches, ask which to resume. Never create or reset a session. If none match, check the last stopping note.
 - Which command? Check `node workflow/tools/status.mjs --commands`, then *The commands, by stage* in
   `workflow/guides/WORKFLOW.md`. Give the command and one line explaining it.
-  For a missing skill, explain that `node <kit>/install.mjs . --update --with <part>` adds it.
+  For a missing skill, explain that `cairvio skill install` or `cairvio sync` adds it.
 - `/next board` or a request for the full board? Run `npm run board -- --next 3 --draw`. Show only the figure between
   `figure:` and `end of figure` unchanged in a code block, or nothing when that line says the window draws it. If absent, give the reason in one line.
 - Which cards go together or can run side by side? Run `npm run board -- --together`. Return only its pairing

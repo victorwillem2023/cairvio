@@ -1,5 +1,5 @@
 // Docs that name something that is gone: a repo path in backticks (src/, config/, tests/, scripts/, tools/, docs/ and the
-// project's `roots`, never the kit's workflow/), a short path whose first folder is one of the repo's (`core/geo.ts`,
+// project's `roots`, never Cairvio's workflow/), a short path whose first folder is one of the repo's (`core/geo.ts`,
 // written from src/: gone when no `tracked` path ends with it), or an `npm run <name>` with no such script. Pure: the caller says what exists. Bare names
 // (service.ts) are not checked.
 const ROOTS = ['src', 'config', 'tests', 'scripts', 'tools', 'docs'];
@@ -23,7 +23,7 @@ function endingsOf(tracked) {
 
 export function findStaleRefs(docs, exists, npmScripts, { roots = [], tracked = null } = {}) {
   const scripts = new Set(npmScripts);
-  // workflow/ is the kit's: its docs name guides a module may not bring, so it is not checked
+  // workflow/ is Cairvio's: its docs name guides a module may not bring, so it is not checked
   const rooted = new Set([...ROOTS, ...roots.map((r) => String(r).replace(/\/$/, ''))].filter((r) => r !== KIT));
   const known = tracked ? endingsOf(tracked) : null;
   const out = [];

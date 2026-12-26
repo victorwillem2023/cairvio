@@ -11,6 +11,7 @@ import { isFiller, isNothing, lastOf, next, pick, weighed, type Asks, type Next 
 import type { Setting } from '../shared/spoken-set';
 import type { Project } from '../shared/types';
 import { setTo, theBox, toNow } from './callin';
+import { noteLeft, noteStep, returnAfterPrompt, startReturn, type ReturnNote } from './drawn-return';
 import { handsNow, type Done } from './hands';
 import { said } from './Notes';
 import { finishDrawing } from './sketch';
@@ -18,6 +19,7 @@ import { useAhead } from './useAhead';
 import { begun, changed, ready, understood } from './times';
 import { fieldsNow, fill } from './fields';
 import { lightUp } from './lights';
+import { offers, withOffers } from './offers';
 import { buttonsNow, nudge, press, textNow, setHere, settingsNow } from './on-screen';
 import { clear, EMPTY, send, type } from './prompt-box';
 import { namedIn, settled, THERE } from './settled';
@@ -34,10 +36,10 @@ const MAPS: Do['do'][] = ['draw', 'part', 'idea', 'look'];
 
 /** Somewhere to go that is no page of this project: a session, another project, a page of the settings. */
 export interface GoesTo extends Named { go: () => void }
-export interface Orders { project: Project; places: Where[]; onPlace: (to: Where) => void; goes: GoesTo[]; settings: ReturnType<typeof useSettings>; /** Stops listening. */ off: () => void }
+export interface Orders { project: Project; places: Where[]; onPlace: (to: Where) => void; /** Where the person stands now, to come back to after adding a drawing to the prompt. */ here?: GoesTo; goes: GoesTo[]; settings: ReturnType<typeof useSettings>; /** Stops listening. */ off: () => void }
 /** What the model found besides what can be done. */
 interface Also { not?: string[]; /** What already is so. */ say?: string; asks?: Asks | undefined; alone?: string; /** What was done on the page before this one. */ so?: SoFar | undefined }
-interface SoFar { says: string[]; undos: Done[]; missed: Missed[]; pages: number }
+interface SoFar { says: string[]; undos: Done[]; missed: Missed[]; pages: number; from: ReturnNote }
 /** So many pages one sentence can go through. */
 const PAGES = 5;
 /** What was heard becomes what is done: one order after the other, each with its way back. */
@@ -47,12 +49,12 @@ export function useOrders(own: Orders) {
   const [shown, setShown] = useState<Shown | null>(null), [helps, setHelps] = useState(false), same = useRef({ text: '', at: 0 });
   const waits = useRef<Asks | null>(null), last = useRef<string[]>([]), before = useRef<Do | undefined>(undefined), madeBy = useRef<Do | undefined>(undefined), back = useRef<Done[]>([]), turns = useRef<Turn[]>([]), queue = useRef(Promise.resolve()), waiting = useRef(0), reads = useRef(false);
   const pages: Named[] = places.flatMap((id) => { const m = MENUS.find((x) => x[0] === id); return m ? [{ id, name: m[2], ...(ALSO[id] ? { also: ALSO[id] } : {}) }] : []; }), names = [...pages, ...goes.filter((g) => !pages.some((x) => x.name === g.name && g.id.startsWith('settings ')))];
-  const scene = (): Scene => { const h = handsNow(); return { things: h?.things ?? [], places: names, settings: settingsNow(settings), buttons: buttonsNow(), fields: fieldsNow(), reads: textNow(), roles: h?.roles ?? [], ...(h?.staff ? { staff: h.staff } : {}), ...(h?.kinds ? { kinds: h.kinds } : {}), picked: h?.picked ?? [], last: last.current.filter((id) => h?.things.some((t) => t.id === id)), ...(before.current ? { before: before.current } : {}), ...(madeBy.current ? { made: madeBy.current } : {}) }; };
+  const scene = (said = ''): Scene => { const h = handsNow(); return withOffers({ things: h?.things ?? [], places: names, settings: settingsNow(settings), buttons: buttonsNow(), fields: fieldsNow(), reads: textNow(), roles: h?.roles ?? [], ...(h?.staff ? { staff: h.staff } : {}), ...(h?.kinds ? { kinds: h.kinds } : {}), picked: h?.picked ?? [], last: last.current.filter((id) => h?.things.some((t) => t.id === id)), ...(before.current ? { before: before.current } : {}), ...(madeBy.current ? { made: madeBy.current } : {}) }, turns.current, said); };
   const nameOf = (id: string) => { const t = handsNow()?.things.find((x) => x.id === id); return t?.sort === 'mark' ? t.show ?? t.name : `“${t?.name ?? names.find((n) => n.id === id)?.name ?? buttonsNow().find((b) => b.id === id)?.name ?? id}”`; };
 
   const kindOf = (id: string) => { const t = handsNow()?.things.find((x) => x.id === id); return t?.kind ?? (t?.sort === 'mark' ? 'drawing' : 'part'); };
 
-  const one = async (d: Do): Promise<Done | null> => {
+  const one = async (d: Do, from?: ReturnNote): Promise<Done | null> => {
     if (d.do === 'undo') { const done = back.current.pop(); if (!done) throw Error('There is nothing to take back.'); await done.undo!(); return { say: 'Took it back' }; }
     if (d.do === 'off') { off(); return null; }
     if (d.do === 'window') { const was = d.to === 'maximize' ? 'restore' as const : d.to === 'restore' ? 'maximize' as const : d.to === 'full screen' ? 'leave full screen' as const : d.to === 'leave full screen' ? 'full screen' as const : null; return { say: await cairvio.hear.window(d.to), ...(was ? { undo: async () => { await cairvio.hear.window(was); } } : {}) }; }
@@ -68,12 +70,13 @@ export function useOrders(own: Orders) {
     if (d.do === 'send') return send();
     if (d.do === 'card') { const l = await cairvio.addCard(project.path, { title: d.text, kind: 'feature' }); if (!l.ok) throw Error('The card couldn’t be made.'); return { say: 'The card is on your board' }; }
     if (d.do === 'remark') { await cairvio.hear.keep(d.text); return { say: 'Kept on this computer, with what you think of Cairvio' }; }
+    if (d.do === 'use') return offers.run(d.name, d.fields, scene());
     if (d.do === 'try') { await cairvio.begin({ project: latest.current.project.path, text: d.text }); return { say: 'The maker is working on it. You find it with your sessions' }; }
     const all = handsNow()?.can, can = all?.[d.do] as ((d: Do) => Promise<Done> | Done) | undefined;
     if (can) return can(d);
     // what lies on the map can be asked for everywhere: it goes there first
     if (MAPS.includes(d.do) && !('on' in d) && !('by' in d) && latest.current.places.includes('project') && !all?.ring) {
-      latest.current.onPlace('project'); await settled();
+      noteLeft(from); latest.current.onPlace('project'); await settled();
       for (const end = Date.now() + THERE; Date.now() < end; await new Promise((r) => setTimeout(r, 60))) { const now = handsNow()?.can[d.do] as ((d: Do) => Promise<Done> | Done) | undefined; if (now) return now(d); }
     }
     // where nothing opens, it is shown
@@ -85,7 +88,7 @@ export function useOrders(own: Orders) {
 
   /** Does all of it in order. What was done is said, and what wasn’t is said too. One Undo takes all of it back. */
   const go = async (first: Next, heard: string, also: Also = {}): Promise<void> => {
-    const { says, undos, missed, pages }: SoFar = also.so ?? { says: [], undos: [], missed: [], pages: 0 }, made: string[] = [];
+    const { says, undos, missed, pages, from }: SoFar = also.so ?? { says: [], undos: [], missed: [], pages: 0, from: startReturn(latest.current.here) }, made: string[] = [];
     let n = first, typed = false, lost = false, steps = 0, what = '';
     missed.push(...(also.not ?? []).map((why) => ({ step: '', why })));
     if (also.say) says.push(also.say);
@@ -102,7 +105,7 @@ export function useOrders(own: Orders) {
       setShown(now);
     };
     /** What the model asks comes after what could be done already. */
-    const end = () => { if (also.asks) { waits.current = also.asks; return show({ asks: also.asks }); } return show({}); };
+    const end = async () => { if (also.asks) { waits.current = also.asks; return show({ asks: also.asks }); } await returnAfterPrompt(from, latest.current.here, says, settled); return show({}); };
     if (first.then === 'say') return read(first.text, false);
     for (;;) {
       waits.current = null;
@@ -124,11 +127,12 @@ export function useOrders(own: Orders) {
           try {
             made.push('');
             d = filled(step, made);
-            const kind = d.do === 'drop' ? kindOf(d.on) : '', done = await one(d);
+            const kind = d.do === 'drop' ? kindOf(d.on) : '', done = await one(d, from);
             if (!done) continue;
             requestAnimationFrame(changed); steps++; what ||= d.do;
             made[made.length - 1] = done.made ?? '';
             if (d.do === 'drop') gone.push({ kind, say: done.say }); else says.push(done.say);
+            noteStep(from, d, done.say);
             if (done.undo) undos.push(done);
             if (done.made) await there(done.made);
             last.current = done.made ? [done.made] : lastOf([d], last.current);
@@ -143,7 +147,7 @@ export function useOrders(own: Orders) {
       // what is about a step that wasn’t done can’t be done either
       if (rest && reads.current) {
         // what comes next is about what stands there now, so it is read again
-        if (!lost && pages < PAGES) { await settled(); return mean(rest, heard, { says, undos, missed, pages: pages + 1 }); }
+        if (!lost && pages < PAGES) { await settled(); return mean(rest, heard, { says, undos, missed, pages: pages + 1, from }); }
         missed.push({ step: '', why: `“${bareStep(rest)}” is still to do` });
         return end();
       }
@@ -166,7 +170,7 @@ export function useOrders(own: Orders) {
   const ahead = useAhead({ busy: () => waiting.current > 0, waits: () => waits.current, reads: () => reads.current, scene, turns: () => turns.current });
   /** What Claude makes of it. It only picks from the list; everything it picks is checked and done here. */
   const mean = async (text: string, heard = text, so?: SoFar): Promise<void> => {
-    const s = scene(), open = waits.current, prompt = promptOf(text, s, turns.current), known = ahead(prompt);
+    const s = scene(text), open = waits.current, prompt = promptOf(text, s, turns.current), known = ahead(prompt);
     setShown({ heard, tone: 'busy' });
     if (!so) lightUp(namedIn(text, s), 'about');
     let m: Meant;
@@ -186,11 +190,11 @@ export function useOrders(own: Orders) {
     if (exact?.is === 'no') return go({ then: 'let go', ...(open?.rest ? { rest: open.rest } : {}) }, text);
     // what can't be taken back needs more than a yes, because that is misheard too easily
     if (exact?.is === 'yes' && open?.ask === 'sure') return go(!open.hard || exact.sure ? { then: 'do', all: open.all, ...(open.rest ? { rest: open.rest } : {}) } : { then: 'ask', asks: open }, text);
-    if (exact?.is === 'do') return go(weighed([exact.d], scene()), text);
+    if (exact?.is === 'do') return go(weighed([exact.d], scene(text)), text);
     if (theBox() && wantsPrompt(text)) { setTo('prompt'); setShown({ heard: text, says: 'What you say now is for your prompt. Say “back to the board” to stop.' }); return; }
-    const plain = open ? null : surely(text, scene());
-    if (plain) return go(weighed(plain, scene()), text);
-    return reads.current ? mean(text) : go(next(text, scene(), open), text);
+    const plain = open ? null : surely(text, scene(text));
+    if (plain) return go(weighed(plain, scene(text)), text);
+    return reads.current ? mean(text) : go(next(text, scene(text), open), text);
   };
   /** One after the other, so the second sentence finds what the first one made. */
   const hear = (text: string, spoken = false) => {

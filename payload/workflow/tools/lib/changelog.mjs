@@ -1,6 +1,6 @@
 // The changelog from the commits (no I/O here). Every commit on main is one feature with a subject "Area: what changed for
 // the user" (docs/CONVENTIONS.md, *Commits and pushes*), so the list of what changed is already written: this groups it by
-// area for a release note, a customer update or the guide's "what is new". The kit's own workflow commits are left out.
+// area for a release note, a customer update or the guide's "what is new". Cairvio's own workflow commits are left out.
 
 /** Commits ([{ hash, subject }]) grouped by area: [{ area, items: [{ text, hash }] }], areas in order of first appearance. */
 export function groupCommits(commits, { skip = ['Workflow'] } = {}) {

@@ -1,5 +1,5 @@
-// Sessions in folders the kit did not make: an orchestrator (Orca) owns the worktrees, the terminals and the agents in them, and
-// the kit keeps what no orchestrator does: the port, the packages, the spec, the card, one commit when the owner says done.
+// Sessions in folders Cairvio did not make: an orchestrator (Orca) owns the worktrees, the terminals and the agents in them, and
+// Cairvio keeps what no orchestrator does: the port, the packages, the spec, the card, one commit when the owner says done.
 //   node workflow/scripts/session.mjs --adopt [--card 42]   in a worktree someone else made (an orchestrator's setup script, `git worktree add`,
 //                                               `claude --worktree`): it becomes a session where it is, named after its branch: its own
 //                                               PORT in .env, node_modules linked to the main folder's, the waiting spec, the card moved.
@@ -17,7 +17,7 @@
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { git, gitQuiet, main, sessionCfg, worktrees, sameDir, FIRST_PORT, SESSION_ENV, usedPorts, free, warmTypecheck, bringSpec, cardOf, moveAndSay, stopServer } from './session-core.mjs';
+import { git, gitQuiet, main, sessionCfg, worktrees, sameDir, FIRST_PORT, SESSION_ENV, usedPorts, free, warmTypecheck, bringSpec, cardOf, moveAndSay, stopServer, detachDivergedModules, locksDiffer } from './session-core.mjs';
 import { unlinkModules } from './session-stop.mjs'; import { orcaRun, quoted } from '../tools/lib/orca.mjs'; import { MAIN } from '../tools/lib/branch.mjs'; import { noteSessionFolder } from '../tools/lib/sessionfiles.mjs'; import { checkClaims } from './session-claims.mjs';
 import { readConfig, updateConfig } from '../tools/lib/config.mjs';
 import { detectAgent } from '../tools/lib/agents.mjs';
@@ -28,11 +28,11 @@ import { archivePreCleanup } from '../tools/lib/history-finish.mjs';
 import { inMode } from '../tools/lib/standalone.mjs';
 export { detectAgent };
 
-/** Who makes the session folders and runs the agents in them: 'orca', or '' (the kit itself, in folders next to the main one). */
+/** Who makes the session folders and runs the agents in them: 'orca', or '' (Cairvio itself, in folders next to the main one). */
 export const orchestrator = () => String((sessionCfg ?? {}).orchestrator ?? '').toLowerCase() === 'orca' ? 'orca' : '';
 const MARK = '# set by workflow/scripts/session.mjs for this session';
 
-/** The folder's own PORT when the kit set it (its mark is in the .env), else undefined. */
+/** The folder's own PORT when Cairvio set it (its mark is in the .env), else undefined. */
 export const keptPort = (dir) => {
   const env = join(dir, '.env');
   if (!existsSync(env)) return undefined;
@@ -63,7 +63,13 @@ export async function prepare(dir, topic) {
   const had = keptPort(dir);
   let exists = true;
   try { lstatSync(join(dir, 'node_modules')); } catch { exists = false; }
-  if (!exists && existsSync(join(main, 'node_modules'))) symlinkSync(join(main, 'node_modules'), join(dir, 'node_modules'), 'junction');
+  if (exists) {
+    const broken = detachDivergedModules(dir, main);
+    if (broken.detached) console.log(`Packages warning: ${broken.reason}`);
+  } else if (existsSync(join(main, 'node_modules'))) {
+    if (locksDiffer(dir, main)) console.log('Packages warning: this session\'s package-lock.json differs from main, so node_modules was not linked to main (run npm ci here for its own copy).');
+    else symlinkSync(join(main, 'node_modules'), join(dir, 'node_modules'), 'junction');
+  }
   warmTypecheck(dir);
   bringSpec(dir, topic);
   if (!sameDir(dirname(dir), dirname(main))) noteSessionFolder(main, dir); // for the cost report (lib/sessionfiles.mjs)
@@ -212,7 +218,7 @@ export function orcaCreate(topic, from) {
   if (!made) return warn(why.said);
   const fresh = worktrees().find((w) => !before.some((d) => sameDir(d, w.dir)));
   if (!fresh) return warn('it made no worktree git can see');
-  // the kit's names: the branch is the topic, and it starts where the local main (or the session it is built on) is now,
+  // Cairvio's names: the branch is the topic, and it starts where the local main (or the session it is built on) is now,
   // finished features that are not pushed included; a folder this new holds no work that could be lost
   if (fresh.branch !== topic) git(fresh.dir, fresh.branch ? 'branch' : 'switch', fresh.branch ? '-m' : '-c', topic);
   if (git(fresh.dir, 'rev-parse', 'HEAD') !== git(main, 'rev-parse', from)) git(fresh.dir, 'reset', '-q', '--hard', from);
@@ -306,12 +312,12 @@ export function spawnAgent(dir, topic, { task, stage, builder, profile, agent, m
 
 /** Once per project: the setting, the project in Orca with its other worktrees shown, and each session's card and port in the sidebar. */
 export function connect(name) {
-  if (name !== 'orca') throw new Error('--connect takes the orchestrator: --connect orca (the one the kit knows; any other tool that makes git worktrees works with --adopt in its setup script).');
+  if (name !== 'orca') throw new Error('--connect takes the orchestrator: --connect orca (the one Cairvio knows; any other tool that makes git worktrees works with --adopt in its setup script).');
   if (readConfig(main).session?.orchestrator !== 'orca') {
     const wrote = updateConfig(main, (c) => ({ ...c, session: { ...c.session, orchestrator: 'orca' } }));
     if (wrote.length) console.log(inMode`${wrote.join(', ')}: "orchestrator": "orca" under "session" (commit it with: node workflow/scripts/session.mjs --commit-notes "<subject>").`);
   }
-  if (!existsSync(join(main, 'orca.yaml'))) console.log('No orca.yaml in the main folder: run the kit\'s installer again, it adds one (the setup and archive scripts Orca runs for each worktree).');
+  if (!existsSync(join(main, 'orca.yaml'))) console.log('No orca.yaml in the main folder: run Cairvio\'s installer again, it adds one (the setup and archive scripts Orca runs for each worktree).');
   activeOverride = true;
   const why = {};
   const repo = orcaRepo(why);

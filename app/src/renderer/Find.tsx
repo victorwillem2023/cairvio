@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Linked, Project, SessionInfo } from '../shared/types';
-import { ask, ERRANDS, SKILLS, type Skill } from '../shared/skills';
+import { ask, errandsFor, SKILLS, type Skill } from '../shared/skills';
 import { Icon, type IconName } from './Icon';
 import { MENUS, type Where } from './Sidebar';
 import { inSight } from './sight';
@@ -37,7 +37,7 @@ export function Find({ project, projects, linked, sessions, pages, onClose, onSe
     ...projects.filter((p) => p.path !== project.path).map((p): Found => ({ key: `r${p.path}`, icon: 'app', title: p.name, more: 'Project', go: () => onProject(p.path) })),
     ...more,
     ...(project.path && project.cairvio ? SKILLS.map((s): Found => ({ key: `k${s.name}`, icon: 'start', title: s.about, more: 'Your agent does it', stays: Boolean(s.needs), go: () => { if (s.needs) { setWaits(s); setWords(''); setAt(0); field.current?.focus(); } else start(s); } })) : []),
-    ...(project.path && project.cairvio ? ERRANDS.map((e): Found => ({ key: `e${e.about}`, icon: 'start', title: e.about, more: 'Your agent does it', go: () => void cairvio.begin({ project: project.path, text: e.text, title: e.about }).then(onSession) })) : []),
+    ...(project.path && project.cairvio ? errandsFor(project).map((e): Found => ({ key: `e${e.about}`, icon: 'start', title: e.about, more: 'Your agent does it', go: () => void cairvio.begin({ project: project.path, text: e.text, title: e.about }).then(onSession) })) : []),
   ], [sessions, project, projects, linked, more, pages]);
   const asked = words.trim().toLowerCase().replace(/^#(?=\d)/, 'card #').split(/\s+/).filter(Boolean);
   // before the first letter: where you were, and what can be done from here

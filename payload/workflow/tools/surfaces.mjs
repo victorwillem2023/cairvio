@@ -17,6 +17,6 @@ const args = process.argv.slice(2);
 if (args.includes('--widths')) console.log(widthsOf(names).join(' ') || 'none (no screens)');
 else if (args.includes('--web')) console.log(hasWeb(names) ? 'yes' : 'no');
 else {
-  console.log(`surfaces: ${names.join(', ')}${config.project?.surfaces ? '' : ' (the kit\'s default: /setup asks)'} - ${surfacesLine(names)}`);
+  console.log(`surfaces: ${names.join(', ')}${config.project?.surfaces ? '' : ' (Cairvio\'s default: /setup asks)'} - ${surfacesLine(names)}`);
   console.log(`widths: ${widthsOf(names).join(', ') || 'none (no screens)'}; web pages: ${hasWeb(names) ? 'yes' : 'no'}; apps of their own: ${appsOf(names).join(', ') || 'none'}`);
 }

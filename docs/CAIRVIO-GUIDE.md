@@ -13,20 +13,27 @@
 
 ## Install the command
 
-You need Git and Node.js **24 or newer**. Run this in the folder of the Cairvio repository:
+You need Git and Node.js **24 or newer**. Download `cairvio-6.12.0.tgz` from [GitHub Releases](https://github.com/victorwillem2023/cairvio/releases) and run:
+
+```sh
+npm install --global ./cairvio-6.12.0.tgz
+cairvio setup
+```
+
+Or build the package from source in the folder of the Cairvio repository:
 
 ```sh
 npm run pack:cairvio
-npm install --global ./dist-cairvio/cairvio-6.11.0.tgz
+npm install --global ./dist-cairvio/cairvio-6.12.0.tgz
 cairvio setup
 ```
 
 ### Install a missing version
 
-Each project names the version it uses. If you don't have that one, get its package and run:
+Each project names the version it uses. If you don't have that one, download its package from [GitHub Releases](https://github.com/victorwillem2023/cairvio/releases) and run:
 
 ```sh
-cairvio setup --version 6.11.0 --from /path/to/cairvio-6.11.0.tgz
+cairvio setup --version 6.12.0 --from /path/to/cairvio-6.12.0.tgz
 ```
 
 ## Add it to a project

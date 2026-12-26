@@ -1,6 +1,6 @@
-// The kit's library: guides no project gets from the start, because few need them (4.4.0 moved four more here that real
-// projects never opened: the tool radar, the common parts, APIs and frontends; a project that has one keeps it), kept in the kit for the moment one does. An
-// agent that sees the owner's app could use one (a service mesh, ads, agents of other makers) reads it straight from the kit
+// Cairvio's library: guides no project gets from the start, because few need them (4.4.0 moved four more here that real
+// projects never opened: the tool radar, the common parts, APIs and frontends; a project that has one keeps it), kept in Cairvio for the moment one does. An
+// agent that sees the owner's app could use one (a service mesh, ads, agents of other makers) reads it straight from Cairvio
 // (`npm run library -- --show <name>`), uses it to find the right answer for this app, and brings it into the project only when
 // the owner says yes (`--add <name>`: the installer adds it as a part and keeps it current from then on). No I/O here.
 // `files`: the guide's place in a project; `when`: the sign that it may help, which the skills (/advise, /arch, /launch, /market)
@@ -71,7 +71,7 @@ export const LIBRARY = {
   },
   codex: {
     files: ['workflow/guides/CODEX.md'],
-    title: 'running the kit with ChatGPT Codex',
+    title: 'running Cairvio with ChatGPT Codex',
     when: 'the project uses Codex alongside or instead of Claude Code',
     read: '/setup',
   },
@@ -125,7 +125,7 @@ export const LIBRARY = {
   },
   takeover: {
     files: ['workflow/guides/TAKEOVER.md'],
-    title: 'adopting the kit in an existing codebase without tests',
+    title: 'adopting Cairvio in an existing codebase without tests',
     when: 'bringing an established repository under the gate',
     read: '/setup and /work',
   },

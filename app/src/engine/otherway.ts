@@ -1,10 +1,11 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { cp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { git } from './changes';
+import { git, mainOf } from './changes';
+import { isWorktreeFolder, unlinkWorktreeModules } from './discard';
 import { saveVersion } from './quick';
-import type { MadeWith } from '../shared/types';
+import type { MadeWith, QuickVersion } from '../shared/types';
 
 /** What each kind of start brings that the other has no use for. It stays in the project's history. */
 const OWN: Record<Exclude<MadeWith, 'plugin'>, string[]> = { code: ['src/index.ts', 'tests/index.test.ts', 'tsconfig.json', 'package-lock.json'], godot: ['game', 'tools/preview.mjs', 'tests/game.test.mjs'] };
@@ -42,8 +43,30 @@ export async function startOther(folder: string, to: MadeWith, name: string, cai
     await saveVersion(folder, `Start it ${to === 'godot' ? 'in Godot' : 'from code'}`, by);
   } finally { rmSync(aside, { recursive: true, force: true }); }
 }
-/** The folder that was made for a version that couldn't start goes away again. Nothing was made in it yet. */
+/** Removes a quick-version worktree and its branch safely without touching the main project or its node_modules. */
 export async function dropVersion(project: string, { folder, topic }: { folder: string; topic: string }): Promise<void> {
-  await git(project, ['worktree', 'remove', '--force', folder]).catch(() => undefined);
-  await git(project, ['branch', '-D', topic]).catch(() => undefined);
+  if (isWorktreeFolder(project, folder)) {
+    unlinkWorktreeModules(folder);
+    await git(project, ['worktree', 'remove', '--force', folder]).catch(() => undefined);
+    if (existsSync(folder) && isWorktreeFolder(project, folder)) {
+      unlinkWorktreeModules(folder);
+      if (!lstatSync(join(folder, 'node_modules'), { throwIfNoEntry: false })?.isSymbolicLink()) {
+        rmSync(folder, { recursive: true, force: true });
+      }
+    }
+    await git(project, ['worktree', 'prune']).catch(() => undefined);
+  }
+  if (topic) {
+    const main = (await mainOf(project).catch(() => 'main')).replace(/^refs\/(?:heads|remotes\/origin)\//, '');
+    if (topic !== main && topic !== 'main' && topic !== 'master') {
+      await git(project, ['branch', '-D', topic]).catch(() => undefined);
+    }
+  }
+}
+
+/** Cleans up every rejected quick-version worktree and branch after the owner picks a winning first version. */
+export async function dropRejectedVersions(project: string, versions: QuickVersion[], winnerSession: string): Promise<void> {
+  for (const v of versions) {
+    if (v.session !== winnerSession) await dropVersion(project, v).catch(() => undefined);
+  }
 }

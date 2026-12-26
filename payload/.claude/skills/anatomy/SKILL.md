@@ -6,7 +6,7 @@ tier: build
 
 # /anatomy  or  /anatomy <flow>  or  /anatomy <part> short
 
-The kit's checks stop new duplication; this goes back over code written before them, one flow at a time. A flow is one path
+Cairvio's checks stop new duplication; this goes back over code written before them, one flow at a time. A flow is one path
 through the app from what someone asks to what they get (a hike to a top, a checkout). Its **jobs** are the steps it takes in
 order, and each job should have **one home**: one file and function. The script finds where that is not so; you read the flow
 and say what it should be; the owner decides; the cards do it. Nothing in the code changes in this skill.

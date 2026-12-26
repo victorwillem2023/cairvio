@@ -1,6 +1,6 @@
 # Infrastructure choices: the network edge, DNS, private networks and certificates
 
-The kit's advice for what sits between the internet and the app, read by `/launch` and by the owner when a card needs it. Each
+Cairvio's advice for what sits between the internet and the app, read by `/launch` and by the owner when a card needs it. Each
 part starts small and says what would make it grow. Prices and products change: `/launch` looks them up the day it decides.
 The project's own answers go in its docs (`docs/run/ENVIRONMENTS.md`, `docs/run/RECOVERY.md`, and the deploy docs). Read by the section.
 
@@ -88,7 +88,7 @@ version (Renovate moves it). The gate's *image* check holds these rules; Trivy s
 | **Red Hat UBI micro** | minimal Red Hat base | free to redistribute; for RHEL shops and OpenShift |
 | `node:26-trixie-slim` | Debian slim with Node | fine for the build step; as the running image it carries a shell and apt (remove npm at least) |
 | Alpine | very small | musl instead of glibc: some native libraries break or run slower; a hardened Alpine (DHI) is the safer form |
-The kit's TypeScript `Dockerfile` builds on `node:26-trixie-slim` and runs on distroless nonroot (the same Debian 13 under
+Cairvio's TypeScript `Dockerfile` builds on `node:26-trixie-slim` and runs on distroless nonroot (the same Debian 13 under
 both, so native libraries match). Switch the last `FROM` to a DHI or Chainguard image when you want faster fixes or signed
 provenance; the rules stay the same.
 - **A frontend only** (no server code): build it, then serve the files from a small web server image: Caddy, or

@@ -1,4 +1,4 @@
-// The one way the kit's scripts run GitHub's gh: an argument list and no shell, and on Windows also where gh's installer puts
+// The one way Cairvio's scripts run GitHub's gh: an argument list and no shell, and on Windows also where gh's installer puts
 // it when the PATH lacks it. WORKFLOW_GH (tests): a node script that stands in for gh. Every script that talks to GitHub uses
 // this one, so a fix to how gh is found or run is made once.
 import { spawnSync } from 'node:child_process';

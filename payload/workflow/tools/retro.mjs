@@ -39,7 +39,7 @@ if (grew) console.log(grew);
 
 // what the cards took against their labels: the week's by name, the labels measured over every record (npm run shipped)
 console.log(tookLines(shippedRecords(process.cwd()), { since: new Date(now.getTime() - 7 * 86_400_000) }).join('\n'));
-// the five numbers the kit's changes are judged by, two weeks against the two before; /retro passes on the ones marked (moved)
+// the five numbers Cairvio's changes are judged by, two weeks against the two before; /retro passes on the ones marked (moved)
 for (const line of qualityLines(shippedRecords(process.cwd()))) console.log(line);
 console.log(trendLines(shippedRecords(process.cwd()), { now, cards: datesOfCards(config.board, new Date(now.getTime() - 28 * 86_400_000)) }).join('\n'));
 

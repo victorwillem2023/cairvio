@@ -1,7 +1,7 @@
 // The docs index (no I/O here): docs/README.md, made by `npm run map` from what is in docs/, so a project has one page that says
-// where everything is. The folders are the sections (kit 2.9, doc-layout.mjs in the kit): the product and how it is built at
+// where everything is. The folders are the sections (kit 2.9, doc-layout.mjs in Cairvio): the product and how it is built at
 // the top of docs/, then workflow/, run/, market/ and company/, each doc with one line from its own title and whether it is the
-// project's own or the kit's (replaced on update); the other folders (decisions/, design/, guide/ ...) one line each.
+// project's own or Cairvio's (replaced on update); the other folders (decisions/, design/, guide/ ...) one line each.
 
 /** The subject folders, in the order a project meets them, with what each holds. A folder that is not there is not listed. */
 export const SUBJECTS = [
@@ -24,7 +24,7 @@ export function describe(text) {
   return first.length > 120 ? `${first.slice(0, 117)}...` : first || title;
 }
 
-/** docs/README.md from the docs: docs = [{ path: 'docs/X.md' | 'docs/folder/...', text }], kit = the paths the kit wrote. */
+/** docs/README.md from the docs: docs = [{ path: 'docs/X.md' | 'docs/folder/...', text }], kit = the paths Cairvio wrote. */
 export function renderDocsIndex(docs, kit = new Set()) {
   const line = (d) => `- [${d.path.slice(5).replace(/\.md$/, '')}](${d.path.slice(5)}): ${describe(d.text)}${kit.has(d.path) ? ' *(the kit\'s)*' : ''}`;
   const top = docs.filter((d) => /^docs\/[^/]+\.md$/.test(d.path) && d.path !== 'docs/README.md').sort((a, b) => a.path.localeCompare(b.path));

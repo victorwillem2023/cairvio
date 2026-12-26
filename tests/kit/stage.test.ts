@@ -2,6 +2,11 @@
 // nothing to say.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { BEFORE_DEPLOY, readRoadmap, stageNudges, type StageFacts } from '../../payload/workflow/tools/lib/stage.mjs';
 
 const quiet: StageFacts = { firstVersion: { total: 4, open: 2 }, beforeDeploy: [], launched: false, marketPage: false,
@@ -26,12 +31,12 @@ describe('the stage nudge', () => {
     assert.match(line, /Could AI make it better for the people using it .* \/advise ai looks at it, starting from what your rules let go to a model/);
     assert.deepEqual(stageNudges({ ...built, aiConsidered: true }), [], 'answered (yes or no): it stops');
     assert.deepEqual(stageNudges({ ...quiet, aiConsidered: false }), [], 'not before the first version works');
-    assert.match(stageNudges({ ...built, aiConsidered: false, installed: { advise: false } })[0], /--with advise adds it/);
+    assert.match(stageNudges({ ...built, aiConsidered: false, installed: { advise: false } })[0], /cairvio skill install --user adds it, or run cairvio skill show advise/);
   });
 
   it('a stage whose skill is not installed says the command that adds it', () => {
     const [line] = stageNudges({ ...quiet, firstVersion: { total: 4, open: 0 }, installed: { launch: false, market: false, retro: false } });
-    assert.match(line, /\/launch is not installed: node <kit>\/install\.mjs \. --update --with launch adds it/);
+    assert.match(line, /\/launch is not installed: cairvio skill install --user adds it, or run cairvio skill show launch/);
   });
 
   it('a launch plan with nobody to tell: /market; a week shipped without a retro: /retro', () => {
@@ -70,5 +75,23 @@ describe("the kit's library", async () => {
     const lines = libraryLines(['mesh']);
     assert.equal(lines.length, Object.keys(LIBRARY).length);
     assert.match(lines.find((l) => l.startsWith('mesh')) ?? '', /\(in this project\).*When: /);
+  });
+  it('shows and adds a library guide from the Cairvio runtime without needing install.mjs', () => {
+    const root = resolve(fileURLToPath(new URL('../..', import.meta.url)));
+    const libraryTool = join(root, 'payload/workflow/tools/library.mjs');
+    const dir = mkdtempSync(join(tmpdir(), 'cairvio-library-'));
+    try {
+      const shown = spawnSync(process.execPath, [libraryTool, '--show', 'mesh'], { cwd: dir, encoding: 'utf8', windowsHide: true });
+      assert.equal(shown.status, 0, shown.stderr);
+      assert.match(shown.stdout, /service mesh/i);
+      assert.match(shown.stdout, /cairvio skill guide MESH/);
+
+      const added = spawnSync(process.execPath, [libraryTool, '--add', 'mesh'], { cwd: dir, encoding: 'utf8', windowsHide: true });
+      assert.equal(added.status, 0, added.stderr);
+      assert.match(added.stdout, /cairvio skill guide MESH/);
+      assert.doesNotMatch(added.stdout + added.stderr, /install\.mjs/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

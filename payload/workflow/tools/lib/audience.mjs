@@ -1,6 +1,6 @@
 // Who the project is for (`project.audience` in workflow/config/project.json, set by /setup): "me" (a personal, learning or hobby
 // project), "team" (people at work use it) or "customers" (people outside, who may pay). Everything about running it for others
-// (access reviews, restore drills, launch, market, privacy texts) is optional: the kit raises it only when the audience needs it.
+// (access reviews, restore drills, launch, market, privacy texts) is optional: Cairvio raises it only when the audience needs it.
 // Not set: treated as "customers", the careful default, until /setup asks.
 
 /** "me" | "team" | "customers". */

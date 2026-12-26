@@ -1,6 +1,6 @@
 # From idea to product: the whole lifecycle
 
-What {{PROJECT}} needs at each stage, what the kit already does for it, and what is decided only when a card needs it. The rule
+What {{PROJECT}} needs at each stage, what Cairvio already does for it, and what is decided only when a card needs it. The rule
 for the later stages: lay the basis from the first day (it costs little and is hard to add later), ask the big questions when
 they become real (choosing a cluster for an app with no users yet is waste). Read by the section.
 
@@ -107,7 +107,7 @@ whether AdSense fits), the launch checklist, and a monthly review where each cha
 before the launch: `docs/run/RELEASES.md`. Every piece of feedback becomes a card on the board (below).
 
 ## 7. A small company
-When the first person pays, or a second person works on it, the product needs a business around it. The kit does not give
+When the first person pays, or a second person works on it, the product needs a business around it. Cairvio does not give
 legal or tax advice: each line below names who to ask. A checklist, in about the order it comes:
 - **The entity and the money**: a sole trader or a company (an accountant, before the first invoice); a business bank account;
   invoices with the legally required fields and VAT handled by the payment provider where it can (Stripe Tax, Paddle or Lemon
@@ -139,7 +139,7 @@ What happens after a feature ships comes back as cards, the same way security do
 `/work` with no number ranks what can be started (`npm run board -- --next`: first version first, then value for the effort)
 and says how many issues wait in the inbox; `/tidy` sorts what piles up.
 
-**Feature flags** (**not yet in the kit**: no flag code ships; this is how to add it), for a change that should reach a few
+**Feature flags** (**not yet in Cairvio**: no flag code ships; this is how to add it), for a change that should reach a few
 people first or be switched off without a deploy: one file reads them from the settings (`FEATURES=new-plan,export` in `.env`, so every name is in `.env.example`), the code asks that file and
 nothing else, each flag names its card, and the card is not done until the flag and the old path are taken out. A flag
 service (OpenFeature with Unleash or Flagsmith) only when flags must change per user or without a restart.

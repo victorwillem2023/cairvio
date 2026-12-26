@@ -8,7 +8,8 @@ import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } fro
 import { fileURLToPath } from 'node:url';
 import { getSessionMessages, query as askClaude, startup as startClaude } from '@anthropic-ai/claude-agent-sdk';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, shell, type IpcMainInvokeEvent } from 'electron';
-import { askNeeded, inItsPlace } from './mac';
+import { inItsPlace } from './mac';
+import { settleIn } from './settle';
 import { terminalPath, widerPath } from '../engine/mac';
 import { acceptLoosened, holdsProposal } from '../engine/arch';
 import { who } from '../engine/asking';
@@ -19,7 +20,7 @@ import { buttonSaid } from '../shared/plain';
 import { addressOf, answers, listens, localAddress, serve } from '../engine/live';
 import { codex, codexFull, codexHistory, codexModels, codexOnce, codexSignIn, findCodex } from '../engine/codex';
 import { clashing } from '../engine/beside';
-import { addToPath, fetchNeeded, keepOnPath, keepVersion, leave, missing, npmKit, ownNode, putCommand, putModels, putStopPoints, runNode, staysOff, takenOff } from '../engine/computer';
+import { addToPath, fetchNeeded, keepVersion, leave, missing, ownNode, putCommand, putModels, putStopPoints, runNode, staysOff } from '../engine/computer';
 import { wayTools } from '../engine/pulls';
 import { handlePulls } from './pulls';
 import { handlePlaces } from './places';
@@ -63,6 +64,7 @@ import { finder as pictureFinder, practiceFinds } from '../engine/finds';
 import { wantedOf } from '../engine/given';
 import { dropVersion, startOther } from '../engine/otherway';
 import { canCompare, madeWith, titleOf } from '../shared/ways';
+import { isStackPick, stackOf } from '../shared/stack-advice';
 import { addFirst, handleWays } from './ways';
 import { minds as voices } from '../engine/minds';
 import { aboutApp, LooseBoards, StormShelf } from '../engine/storm';
@@ -124,16 +126,16 @@ import { handleExported } from './exported';
 import { choicesHint } from '../engine/choices';
 import { handleDecisions } from './decisions';
 import { shortName } from '../shared/short';
-import { onComputer, projectAt, Store } from '../engine/store';
+import { projectAt, Store } from '../engine/store';
 import { Stills } from '../engine/stills';
 import { barCard } from '../engine/barcards';
 import { planner } from '../engine/atop';
 import { stepAside } from './aside';
 import { handleAtop } from './atop';
+import { handleExternalOverlay } from './ext-overlay';
 import { readTeam } from '../engine/team';
 import { handlePrograms } from './programs';
 import { godotEngine, hasGodot } from '../engine/engine';
-import { nameGodot } from '../engine/getting';
 import { Studio } from '../engine/studio';
 import { Keep } from '../engine/keep';
 import { Models } from '../engine/models';
@@ -150,6 +152,7 @@ import { handleDocs, markOf } from './docs';
 import { handlePhone } from './phone-ipc';
 import { handlePlugins } from './plugins';
 import { handleSettings } from './settings';
+import { handleSafetyActions } from './safety-actions';
 import { handleStarting, newIn } from './starting';
 import { handleStudio, type ReelFile } from './studio';
 import { handleAllow } from './allow';
@@ -222,12 +225,14 @@ import { handleWanted, WantedShelf, wantedTools } from './wanted';
 import { kindOf as likeKind, LikesShelf } from '../engine/likes';
 import { handleLikes, likesTools } from './likes';
 import { handleBeside, UNNAMED } from './beside';
+import { handleDiscard, quitServed } from './discard';
 import { handleSeen } from './seen';
 import { closeUnseen, tryUnseen } from './shoot';
 import { handleUsing } from './using';
 import { Door } from './door';
 import { LiveApp, type PointedAt } from './live';
 import { handlePhoneTalk } from './phone-talk';
+import { handleOffers } from './offers';
 import { handleScans } from './scan';
 import { ScanWay } from '../engine/scanway';
 import { lanAddress } from '../engine/phone';
@@ -293,7 +298,7 @@ function lettersOf(project: string): Promise<Fonts> {
   const fonts = fontsOf(project); letters.set(project, { at: Date.now(), fonts }); return fonts;
 }
 /** What counts for everyone in the studio of the person. */
-const rules = new StudioRules(home, askPlugins(program), () => { for (const s of open.values()) s.renew(); win?.webContents.send('pages'); });
+const rules = new StudioRules(home, askPlugins(program), () => { for (const s of open.values()) s.renew(); win?.webContents.send('pages'); extOverlay?.refresh(); });
 /** Claude for everything in this window. In the exe the SDK looks for its program inside the archive, where it can't be started. */
 const inSession: typeof askClaude = heldToRules((p) => askClaude(app.isPackaged ? { ...p, options: { pathToClaudeCodeExecutable: claudeProgram(), ...p.options } } : p), () => rules.offline);
 const account = new Account(demo ? practiceAccount : claudeKnows(claudeProgram, cleanEnv), (now) => win?.webContents.send('account', now), () => { for (const s of open.values()) if ((s.info.agent ?? 'claude') === 'claude') s.signedIn(); });
@@ -635,8 +640,8 @@ async function makeVersion(s: Start, nth: number, asked?: string, made = madeWit
   // without what they have already it is a first version just the same
   const words = asked ? `${wantedOf(s)}\n\n${asked}` : wantedOf(s), have = await again.bring(s).then((bring) => bring?.(id) ?? null).catch(() => null);
   const info = add(project, titleOf(s, nth, made), null, id, at);
-  const by = made === 'plugin' ? s.made?.start : undefined;
-  info.first = { start: s.id, nth, made, ...(by ? { by } : {}), ...(canCompare(s) || by?.kind === 'game' ? { game: true as const } : {}) };
+  const by = made === 'plugin' ? s.made?.start : undefined, st = made === 'code' && !canCompare(s) ? stackOf(s) : undefined;
+  info.first = { start: s.id, nth, made, ...(by ? { by } : {}), ...(isStackPick(st) ? { stack: st } : {}), ...(canCompare(s) || by?.kind === 'game' ? { game: true as const } : {}) };
   sendNews();
   await say(id, have ? withShelf(words, have) : words, [], true);
   return { session: id, ...at, made };
@@ -697,6 +702,7 @@ async function openTerminal(id: string) {
 
 /** A terminal of the person's own, in the project, with a command running in it. */
 function terminalWith(cwd: string, command: string[]) {
+  if (/[\u0000-\u001f\u007f]/.test(cwd) || command.some((w) => /[\u0000-\u001f\u007f]/.test(w))) throw Error('This terminal command is not allowed.');
   // Windows would take a program of that name in the project before the person's own
   const at = { cwd, env: { ...cleanEnv(), ...(rules.offline ? OFFLINE_ENV : {}), NoDefaultCurrentDirectoryInExePath: '1' }, detached: true, stdio: 'ignore' as const };
   // "start" needs its title in quotes
@@ -767,7 +773,7 @@ const thrownAway = handleBin(handle, {
     try { worthShelf.forget(project); } catch { /* the list can't be written now; it says nothing without its project */ }
     // the keys of its Android apps stay: without them an app that people have can never get a new version
     const data = app.getPath('userData');
-    await Promise.all([...['ideas', 'brand', 'storm', 'allow', 'scripts'].map((f) => join(data, f, `${markOf(project)}.json`)), ...sessions.filter((id) => /^[\w-]+$/.test(id)).flatMap((id) => [join(data, 'collection', id), join(data, 'talks', id)])].map((f) => rm(f, { recursive: true, force: true }).catch(() => undefined)));
+    await Promise.all([...['ideas', 'brand', 'storm', 'allow', 'scripts'].map((f) => join(data, f, `${markOf(project)}.json`)), ...sessions.filter((id) => /^[\w-]+$/.test(id)).flatMap((id) => [join(data, 'collection', id), join(data, 'talks', id), join(data, 'seen', id), join(data, 'used', id), join(notes, id)])].map((f) => rm(f, { recursive: true, force: true }).catch(() => undefined)));
     sendNews();
   },
 });
@@ -1023,6 +1029,7 @@ const everywhere = handleEverywhere(handle, {
 handlePlaces(handle, { ask: ownProgram, data: app.getPath('userData'), demo, known, mayChange, saved: () => { invalidateCards(); clearAdvice(); } });
 const rolesFile = join(home, 'config.json');
 handleSettings(handle, { store: () => store, open, reviewers, locals, rolesFile, program, ownCairvio, demo, known, mayChange, agents, modelsOf, learnCodex });
+handleSafetyActions(handle, { program, demo, known, mayChange, terminal: terminalWith, practiceRaw: practiceAnswers.raw });
 handle('sessions', () => store.sessions);
 handleGlance(handle, { sessions: () => store.sessions, open: (id) => open.get(id), toolsFor, talks: join(app.getPath('userData'), 'talks') });
 handle('open', async (id: string) => { shownNow = id; await shutting.get(id); const s = sessionOf(id); unshut(id); delete s.info.unread; await s.load(); return s.view(); });
@@ -1033,6 +1040,11 @@ handle('shut', (id: string, sure?: boolean) => {
   if (info && sure !== true && asksFirst(info, Boolean(open.get(id)?.busy || open.get(id)?.unsure))) return false;
   void shutNow(id, true).catch(() => undefined);
   return true;
+});
+handleDiscard(handle, {
+  sessions: () => store.sessions, topicOf: (info) => open.get(info.id)?.topic ?? topics.get(info.id), data: app.getPath('userData'), temp: app.getPath('temp'),
+  stop: async (id, info, topic) => { if (wanted === id) await closeApp(); await shutNow(id, false); shop.stop(id); if (!demo && topic && !info.beside) await askCairvio(info.project, ['session', '--rest', topic, '--force'], 30).catch(() => undefined); },
+  remove: (id) => { open.delete(id); topics.delete(id); notices.get(id)?.close(); notices.delete(id); store.removeSession(id); if (shownNow === id) shownNow = null; win?.webContents.send('sessions', store.sessions); },
 });
 /** The sessions that are being closed. Opening one waits for that, so two programs never write in one talk. */
 const shutting = new Map<string, Promise<void>>();
@@ -1121,6 +1133,7 @@ const askPlugin = askPlugins(program);
 // a session never waits long for them
 tools.plugins = codexTools.plugins = async (folder) => { await rules.follow(); return pluginsFor(askPlugins(program, 8000), folder); };
 const askQuick = askPlugins(program, 8000);
+const offered = handleOffers(handle, { ask: askQuick, known: (project) => store.projects.some((p) => p.path === project), practice: demo });
 tools.toolbox = {
   ready: async (project) => { const [plugins, free] = await Promise.all([listPlugins(askQuick, project), listFree(askQuick, project)]); return { plugins, free, have: demo ? practiceHave.list : worth!.have(project) }; },
   terms: async (id, project) => {
@@ -1136,6 +1149,7 @@ tools.toolbox = {
     await switchPlugin(askPlugin, mayChange(project), name, print, 'here');
     // the talk it was asked in gets it at once, the others with their next words
     for (const s of open.values()) if (s.info.project === project && s.info.id !== session) s.renew();
+    extOverlay?.refresh();
   },
   refused: (project) => wantedShelf.unwanted(project),
   refuse: (project, name) => wantedShelf.without(project, name),
@@ -1157,7 +1171,7 @@ fitting = handleFitting(handle, {
   tight: () => room.tight, quiet: (project) => wantedShelf.resting(project), tell: (project) => win?.webContents.send('fits', project),
 });
 const { renewed, freeHere, getProgram } = handlePlugins(handle, {
-  store: () => store, open, win: () => win, fitting: () => fitting, askPlugin, program, demo, known, mayChange, isGame: isGameAt, sessionOf, folderOfApp: (s) => folderOfApp(s), godotScript, beginSpike,
+  store: () => store, open, win: () => win, fitting: () => fitting, askPlugin, program, demo, known, mayChange, isGame: isGameAt, onRenew: () => extOverlay?.refresh(), sessionOf, folderOfApp: (s) => folderOfApp(s), godotScript, beginSpike,
   // the page of the try-out is served from the folder that goes
   dropWanted: async (id) => { if (wanted === id) { wanted = null; game.closed(); live?.close(); await phone.close(); } }, start,
 });
@@ -1293,10 +1307,10 @@ function letRest() {
 const napping = new Set<string>();
 const shownAt = (port: number) => { const at = live?.at; return Boolean(at && Number(new URL(at).port) === port); };
 const served = new Served({
-  works: () => store.sessions.flatMap((s) => { const topic = open.get(s.id)?.topic ?? topics.get(s.id) ?? s.changes?.at(-1)?.topic; return s.beside || !topic ? [] : [{ id: s.id, project: s.project, topic }]; }),
+  works: () => store.sessions.flatMap((s) => { const topic = open.get(s.id)?.topic ?? topics.get(s.id) ?? s.changes?.at(-1)?.topic; return s.beside || !topic ? [] : [{ id: s.id, project: s.project, topic, ...(s.keepRunning ? { keepRunning: true } : {}) }]; }),
   needed: (id, port) => id === wanted || shownAt(port) || Boolean(open.get(id)?.busy),
   connected, listens: portListens, gone: (id) => napping.add(id),
-  rest: (project, topic) => { mayChange(project); return askCairvio(project, ['session', '--rest', topic], 60); },
+  rest: (project, topic, force) => { mayChange(project); return askCairvio(project, ['session', '--rest', topic, ...(force ? ['--force'] : [])], 60); },
 });
 const ownApps = new Unwatched(HANDED);
 /** The localhost apps of work that nobody looks at: those Cairvio started for the agent, and those that Claude keeps running itself. */
@@ -1425,13 +1439,14 @@ async function openApp(id: string, nth: number, page: string | null, started?: s
   }
   if (at && still()) {
     if (page && at !== page && (found.other || found.unknown)) at = pageOn(at, page);
-    const kept = live!.shows(at, join(notes, id)) && openedIn === folder && await live!.page!.takesIn();
+    const ownSession = samePlace(resolve(folder)) !== samePlace(resolve(project)) ? id : undefined;
+    const kept = live!.shows(at, join(notes, id), ownSession) && openedIn === folder && await live!.page!.takesIn();
     if (!still()) return { ok: false, start: false };
     surely = sure;
     phone.follow(at);
     openedIn = folder;
     // a page that takes in changes by itself is up to date: a model that was turned, or a form that was half filled in, stays as it is
-    if (!kept || !live!.shows(at, join(notes, id))) void live!.open(at, project, join(notes, id));
+    if (!kept || !live!.shows(at, join(notes, id), ownSession)) void live!.open(at, project, join(notes, id), false, ownSession);
     beside.opened(id);
     void untilGone(id);
     // the app of the project itself stays: nothing has to let go of that folder
@@ -1569,8 +1584,8 @@ function tryQuietly(s: Session) {
       // asked for each test, because an app that was started for this stops by itself after a while
       const stopped = new Promise<null>((r) => { if (signal.aborted) r(null); signal.addEventListener('abort', () => r(null), { once: true }); });
       const fresh = () => Promise.race([running(), stopped]);
-      const url = await fresh();
-      const how = (clean: boolean): Doer => async (test, h) => (url ? tryUnseen(s.info.project, url, test, clean, { ...h, start: startOf(url, test.page) }) : { state: 'stuck', steps: 0, why: 'Your app didn’t answer.', silent: true });
+      const url = await fresh(), own = samePlace(resolve(await folderOfApp(s).catch(() => s.info.project))) !== samePlace(resolve(s.info.project)) ? s.info.id : undefined;
+      const how = (clean: boolean): Doer => async (test, h) => (url ? tryUnseen(s.info.project, url, test, clean, { ...h, start: startOf(url, test.page) }, own) : { state: 'stuck', steps: 0, why: 'Your app didn’t answer.', silent: true });
       // Clean first, so it goes the same each time and leaves nothing behind in the person's own app. One that asks who you are stops at its first step: a test that only
       // looks is then done as the person, and any other waits for their press.
       return { first: how(true), again: async (run, go) => (run.state !== 'good' && onlyLooks(asked) && await fresh() ? go(how(false)) : null), counts: (_clean, own) => own, skip: (run) => saysNothing(asked, run) };
@@ -1624,6 +1639,7 @@ const atop = handleAtop(handle, {
   },
   tell: (now) => win?.webContents.send('atop', now),
 });
+const extOverlay = handleExternalOverlay(handle, { demo, store: () => store, win: () => win, known, askPlugin: askQuick, templatesDir: join(dirname(dirname(program)), 'templates', 'plugins'), godotAtopOpen: (p) => atop.openIn(p), sessions: () => store.sessions });
 handleStyle(handle, {
   live: (id) => (wanted === id ? live : null), project: (id) => sessionOf(id).info.project, forWindow: (p) => forWindow(p)!,
   shelf: styleShelf, maker: demo ? practiceStyles() : styleMaker(query, cleanEnv()),
@@ -1726,7 +1742,7 @@ function createWindow() {
   live = new LiveApp(win, (s) => win?.webContents.send('app', s), join(here, '../preload/beside.cjs'), () => { const to = wanted; return (text, note) => { if (to && to === wanted) win?.webContents.send('app-said', { session: to, text, ...(note ? { pointed: forWindow(note)! } : {}) }); }; });
   win.once('ready-to-show', () => win?.show());
   win.on('focus', () => { win?.flashFrame(false); atop.home(); const at = shownNow && open.get(shownNow); if (at) delete at.info.unread; });
-  win.on('closed', () => { win = null; live = null; atop.close(); programs.close(); using.closeAll(); closeUnseen(); void phone.close(); void scanWay.close(); apk.stopNow(); });
+  win.on('closed', () => { win = null; live = null; atop.close(); extOverlay.close(); programs.close(); using.closeAll(); closeUnseen(); void phone.close(); void scanWay.close(); apk.stopNow(); });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
@@ -1747,45 +1763,14 @@ function createWindow() {
   else void win.loadFile(join(here, '../renderer/index.html'));
 }
 
-/** The exe is all a person installs: it asks for Git and Node.js when they are missing, and keeps the stop points on the computer. */
-async function settleIn() {
-  if (process.platform === 'win32') try { nameGodot(); } catch { /* then it is offered again */ }
-  if (bin) void keepOnPath(bin, true);
-  const kit = dirname(dirname(program)), npm = npmKit();
-  void keepVersion(kit, String(statSync(process.execPath).mtimeMs)).then(() => (npm ? keepVersion(npm) : undefined)).catch(() => undefined);
-  if (mac && win) await askNeeded(win, store.without, (names) => store.goWithout(names));
-  const without = missing().filter((n) => !store.without.includes(n.name));
-  if (without.length && process.platform === 'win32' && win) {
-    const names = without.map((n) => n.name).join(' and ');
-    const { response } = await dialog.showMessageBox(win, {
-      type: 'question', title: 'Cairvio', message: `Shall I install ${names} too?`, buttons: [`Install ${names}`, 'Not now'], defaultId: 0, cancelId: 1, noLink: true,
-      detail: `${without.map((n) => `${n.name} ${n.why}.`).join(' ')} ${without.length > 1 ? 'Both are' : 'It is'} free. Windows can ask for your permission.`,
-    });
-    if (response) store.goWithout(without.filter((n) => n.program !== 'git').map((n) => n.name));
-    else {
-      win?.setProgressBar(2);
-      const failed: typeof without = [];
-      for (const n of without) if (!await fetchNeeded(n)) failed.push(n);
-      win?.setProgressBar(-1);
-      for (const n of failed) {
-        const { response: no } = await dialog.showMessageBox({ type: 'warning', title: 'Cairvio', message: `${n.name} didn’t install.`, detail: 'You can get it from its own page. Start Cairvio again after that.', buttons: ['Open the page', 'Close'], defaultId: 0, cancelId: 1, noLink: true });
-        if (!no) void shell.openExternal(n.page);
-      }
-      // what is running already doesn't see the new ones
-      if (failed.length < without.length && !underWay()) { app.relaunch(); app.quit(); return; }
-    }
-  }
-  const off = takenOff(), counting = [...new Set(store.projects.flatMap((p) => onComputer(p.path)))].filter((a) => !off.includes(a));
-  if (counting.length) { await putStopPoints(ownCairvio, counting); store.invalidateProject(); }
-}
-
 if (leaving) void leave(program).finally(() => app.exit());
 else void (demo ? Promise.resolve(true) : mac ? inItsPlace().then((stays) => stays && alone()) : alone()).then((mine) => (mine ? run() : app.quit())).catch(cantStart);
 
 function run(): Promise<void> {
   app.on('second-instance', () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); });
   // what runs for this window ends with it, whichever way the program closes
-  app.on('will-quit', () => { ears.stop(); store?.saveNow(); gate?.shut(); stopScripts(); endApps(); stopRounds(); shots.stop(); stopGuards(); apk.stopNow(); account.close(); });
+  quitServed(app, served, demo);
+  app.on('will-quit', () => { ears.stop(); offered.stop(); extOverlay.close(); store?.saveNow(); gate?.shut(); stopScripts(); endApps(); stopRounds(); shots.stop(); stopGuards(); apk.stopNow(); account.close(); });
   app.on('window-all-closed', () => { stopScripts(); endApps(); if (sendSoon) { clearTimeout(sendSoon); sendNews(); } store?.saveNow(); app.quit(); });
   void leftover.clear();
   return app.whenReady().then(() => {
@@ -1812,7 +1797,7 @@ function run(): Promise<void> {
         talked: async (id) => { const s = sessionOf(id); await s.load(); return s.talked; },
         // also one that waits for a yes on the way, or until the plan opens again
         busy: (id) => store.sessions.some((s) => s.id === id && (s.state === 'working' || Boolean(s.wakeAt))) || Boolean(open.get(id)?.busy),
-        over: (all) => { for (const s of store.sessions) if (all.includes(s.id)) { if (s.first) s.first.over = true; void shutNow(s.id).catch(() => undefined); } store.save(); },
+        over: async (all) => { await Promise.all(store.sessions.filter((s) => all.includes(s.id)).map(async (s) => { if (s.first) s.first.over = true; shop.stop(s.id); await shutNow(s.id).catch(() => undefined); })); store.save(); },
         packages: async (path) => { if (!demo && existsSync(join(path, 'package.json'))) await ownPackages(path); }, ...(demo ? { by: PRACTICE_NAME } : {}),
       },
       changed: (all) => { win?.webContents.send('starting', all); looseWall.settle(); },
@@ -1830,10 +1815,10 @@ function run(): Promise<void> {
     const stills = new Stills((id, version) => studio.file(id, version), stillOf, (scene) => models.has(readScene(scene)));
     serveDrawings({ piece: (path) => working.answer(path), pane: (path) => panes!.answer(path), concept: conceptAt, still: (id, version, dark) => stills.of(id, version, dark), shape: (id) => (id === SHELF ? 'scene' : studio.get(id).shape), model: (from, name, path) => models.file(from, name, path), html: async (id, version) => (id === SHELF ? kept.text(version) : studio.html(id, version)), kept: (id, name) => studio.kept(id, name), fonts: (id) => lettersOf(studio.get(id).project) });
     createWindow();
-    if (bin && !apart) win!.once('show', () => void settleIn().catch(() => undefined));
+    if (bin && !apart) win!.once('show', () => void settleIn({ win, bin, mac, program, store, ownCairvio, underWay }).catch(() => undefined));
     if (demo) practiceTurns();
     turns.watch();
-    everywhere.begin();
+    everywhere.begin(); extOverlay.start();
     follows?.after();
     setInterval(legsSoon, 60_000).unref();
     setInterval(letRest, 60_000).unref();

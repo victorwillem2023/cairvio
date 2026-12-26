@@ -26,7 +26,7 @@ because Runward would route with it too.
 
 ## As cards, in this order
 1. **The front door** (a refactor card, no change anyone sees): the app reaches the part only through it.
-2. **The split**: the history, the kit there with "a package other apps use", the part's cards moved (`npm run board --
+2. **The split**: the history, Cairvio there with "a package other apps use", the part's cards moved (`npm run board --
    --move-to`).
 3. **The app takes the package** (one card): the line in its package.json, the imports, the old folder gone.
 

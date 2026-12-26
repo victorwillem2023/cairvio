@@ -1,6 +1,7 @@
 // Every stylesheet of the window, in one order. A screen that loads later (lazy.ts) would bring its own sheet last, and then its
 // rules win over the shared ones: a button gets another size once such a screen was open. styles.css stays the last.
 import './pixels.css';
+import './paint.css';
 import './likes.css';
 import './reel.css';
 import './bin.css';
@@ -9,6 +10,7 @@ import './decisions.css';
 import './storm.css';
 import './pencil.css';
 import './ways.css';
+import './stack-advice.css';
 import './becomes.css';
 import './letin.css';
 import './again.css';
@@ -70,4 +72,5 @@ import './team.css';
 import './whoishere.css';
 import './whopanel.css';
 import './voice.css';
+import './start-summary.css';
 import './styles.css';

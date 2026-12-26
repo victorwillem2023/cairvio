@@ -91,7 +91,7 @@ const knownAfter = new Set(all.map((f) => moves.get(f) ?? f));
 // is named again by the folders side by side, the way the gate names it after a folder moved deeper or higher)
 const gateBaseline = config.baseline ?? 'workflow/tools/baseline.json';
 const linesIn = (text, keys) => { try { const b = JSON.parse(text); return new Set(keys.flatMap((k) => b[k] ?? [])); } catch { return new Set(); } };
-// the settings as the code reads them (the kit's defaults too, so a default glob that named a moved folder is written into the
+// the settings as the code reads them (Cairvio's defaults too, so a default glob that named a moved folder is written into the
 // project's own file under its new name; lib/config.mjs writes only what differs)
 const settingsAt = hasConfigFolder() ? `${CONFIG_DIR}/` : LEGACY;
 const unusedBaseline = standalone ? '.cairvio/unused-baseline.json' : 'workflow/tools/unused-baseline.json';

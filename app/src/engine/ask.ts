@@ -1,6 +1,11 @@
-import type { Asks, Choice, Question } from '../shared/types';
+import type { Asks, Choice, Offered, Question } from '../shared/types';
 import { actionsFrom, besides, isYes, stripActions } from './actions';
+import { matchesOffered, offeredFrom } from './own-choices';
+import { readPlanReply } from './own-words';
 export { ACTIONS_HINT, runReplyAction, stripActions } from './actions';
+export type { Offered };
+/** Choices really offered by an agent turn, always computed on the full text before stripping. */
+export const offeredIn = (text: string): Offered => offeredFrom(text, askFrom(text, ''));
 
 const plain = (s: string) => stripActions(s).replace(/[*_`]/g, '').replace(/^>\s?/gm, '').trim();
 
@@ -222,12 +227,14 @@ function yesNo(ask: string, act: string): boolean {
 }
 
 /** A plain yes, and nothing more: "yes, but smaller" is not one. */
-export const plainYes = (text: string) => /^(?:y|yes|yep|yeah|ok|okay|sure|go|go ahead|do it|please do|sounds good|lgtm|approved|perfect)(?:(?:\s*,\s*|\s+)(?:please|thanks|thank you|go ahead|do it|build it|go for it)(?![a-z]))*[.!\s]*$/i.test(text.trim());
-/** Whether what the person said about a plan can be the yes to it. `told`: the agent said so itself when it started. */
-export function agreed(text: string, told: boolean): boolean {
-  const said = text.trim();
-  if (/\b(?:wait|not yet|don['’]?t|do not|but first)\b/i.test(said)) return false;
-  return /^(?:y|yes|yep|yup|yeah|ja|ok|okay|sure|go|do it|build it|start|please do|(?:looks|sounds) good|great|fine|lgtm|approved|perfect)\b/i.test(said) || (told && !/^(?:no|nope|not|stop|hold|never)\b|\?$/i.test(said));
+export const plainYes = (text: string) => readPlanReply(text) === 'yes';
+/** Whether what the person said about a plan can be the yes to it. A choice only counts when `offered` shows it really stood in the plan or its buttons. */
+export function agreed(text: string, _told: boolean, offered?: Offered | Question | string | null): boolean {
+  const reply = readPlanReply(text);
+  if (reply === 'yes') return true;
+  if (!offered) return false;
+  const choices = typeof offered === 'string' ? offeredFrom(offered, askFrom(offered, '')) : 'kind' in offered ? offeredFrom('', offered) : offered;
+  return matchesOffered(text, choices);
 }
 
 const BUILD = new RegExp(String.raw`^(?:(?:go ahead|proceed|start|begin|continue)(?: with (?:it|this|that|the plan|the changes?))?$|(?:build|make|implement|apply|do|add|change|fix|start on)\s+(?:it|this|that|these|them|the (?:plan|changes?|fix|feature))\b)`);

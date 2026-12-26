@@ -1,0 +1,19 @@
+/* One unified card for everything settled so far when starting a new project. */
+.setup-card { margin-top: 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); overflow: hidden; }
+.setup-rows { display: flex; flex-direction: column; }
+.setup-row + .setup-row { border-top: 1px solid var(--line); }
+.setup-toggle { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 16px; border: 0; background: transparent; color: inherit; text-align: left; }
+.setup-toggle:hover { background: var(--hover); }
+.setup-icon { flex: none; display: grid; place-items: center; color: var(--soft); }
+.setup-label { flex: 0 0 156px; font-weight: 600; color: var(--text); }
+.setup-preview { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.setup-row.is-open .setup-preview { font-size: 12px; color: var(--dim); }
+.setup-chevron { flex: none; display: grid; place-items: center; color: var(--dim); transition: transform 140ms; }
+.setup-body { padding: 4px 16px 14px; border-top: 1px solid var(--line); animation: come 160ms ease-out; }
+.setup-body .given { margin-top: 0; border-top: 0; }
+.setup-body .given li:last-child { border-bottom: 0; }
+.setup-body .brief { padding: 0; }
+.birth .setup-body .frame { margin-top: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.birth .setup-body section.stack-card, .setup-body .stack-card { margin-top: 4px; padding: 8px 0 0; border: 0; border-radius: 0; background: transparent; }
+.setup-body .big-nothing { margin-top: 4px; }
+@media (max-width: 640px) { .setup-label { flex: 0 0 auto; } }

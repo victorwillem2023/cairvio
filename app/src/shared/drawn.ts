@@ -9,7 +9,9 @@ export interface DrawnStep { at: number; look: Look }
 export interface DrawnFiles { svg: string; png: string; step: number }
 /** The page that was made of it: a file in the project, the step it shows, and a mark of what Cairvio wrote there. */
 export interface DrawnPage { file: string; step: number; sum: string }
-export interface Drawn { id: string; name: string; steps: DrawnStep[]; /** The step it is on now. Later ones are kept, until something else is changed. */ now: number; files?: DrawnFiles; page?: DrawnPage }
+/** A 3D model made from a step of this drawing, kept in the project. */
+export interface DrawnModel { file: string; step: number; how: 'raised' | 'built' }
+export interface Drawn { id: string; name: string; steps: DrawnStep[]; /** The step it is on now. Later ones are kept, until something else is changed. */ now: number; files?: DrawnFiles; page?: DrawnPage; models?: DrawnModel[] }
 export interface DrawnApi {
   get(project: string): Promise<Drawn[]>;
   /** Takes over how it looks now, and gives the thing. Without `id`, or with one that is gone, it is a new thing. */
@@ -23,10 +25,25 @@ export interface DrawnApi {
   unpage(project: string, id: string): Promise<void>;
   /** Opens that page in the person's browser. */
   show(project: string, id: string): Promise<void>;
+  /** Whether Blender was found on this computer, and about how many seconds raising takes. */
+  blender(): Promise<{ here: boolean; seconds: number }>;
+  /** Raises the drawing into a flat 3D shape with depth, through Blender without a window. */
+  raise(project: string, id: string): Promise<{ thing: Drawn; file: string }>;
+  /** Takes the last raised 3D file back: puts back what was there before. */
+  unraise(project: string, id: string): Promise<void>;
+  /** Checks Blender and picks a free `drawings/<name>.glb` path before the maker starts building. */
+  plan(project: string, id: string): Promise<{ file: string; step: number }>;
+  /** Watches for a built `.glb` file and adds it to the drawing only once it is really on disk. */
+  watch(project: string, id: string, file: string, step: number, session: string): Promise<void>;
+  /** Stops watching for a background build that was taken back. */
+  unbuild(project: string, id: string, session: string): Promise<void>;
 }
-export const MOST_STEPS = 40, OWN_HUE = '#e5ae52';
+export const MOST_STEPS = 40, MOST_MODELS = 40, OWN_HUE = '#e5ae52';
 /** The folder in the project. */
 export const DRAWINGS = 'drawings';
+
+/** Shifts a saved step index when `over` middle steps were trimmed after the first. */
+export const shiftStep = (n: number, over: number) => (over > 0 && n > 0 ? (n > over ? n - over : -1) : n);
 
 /** The look of something that was drawn, without the place where it lies. */
 export function lookOf({ line, hue, parts }: { line: readonly number[]; hue?: string | undefined; parts?: Part[] | undefined }): Look {
@@ -40,10 +57,10 @@ export function stepped(m: Drawn, look: Look, at: number): Drawn {
   if (m.steps[m.now] && key(m.steps[m.now]!.look) === same) return m;
   const had = m.steps.findLastIndex((s) => key(s.look) === same);
   if (had >= 0) return { ...m, now: had };
-  const all = [...m.steps, { at, look }], over = Math.max(0, all.length - MOST_STEPS), { files, ...bare } = m;
+  const all = [...m.steps, { at, look }], over = Math.max(0, all.length - MOST_STEPS), { files, models, ...bare } = m;
   // the first one is how it began, so the ones after it go first
-  const steps = over ? [all[0]!, ...all.slice(1 + over)] : all, step = files && over && files.step > 0 ? (files.step > over ? files.step - over : -1) : files?.step;
-  return { ...bare, steps, now: steps.length - 1, ...(files ? { files: { ...files, step: step! } } : {}) };
+  const steps = over ? [all[0]!, ...all.slice(1 + over)] : all;
+  return { ...bare, steps, now: steps.length - 1, ...(files ? { files: { ...files, step: shiftStep(files.step, over) } } : {}), ...(models ? { models: models.map((x) => ({ ...x, step: shiftStep(x.step, over) })) } : {}) };
 }
 /** The file in the project shows how it looks now. */
 export const isSaved = (m: Drawn) => m.files?.step === m.now;
@@ -63,7 +80,8 @@ export function svgOf(name: string, look: Look): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${wide} ${tall}" width="${wide}" height="${tall}" fill="none" stroke-width="${pen}" stroke-linecap="round" stroke-linejoin="round">\n  <title>${safe(name)}</title>\n${lines.map((l) => `  <path stroke="${safe(l.hue)}" d="${l.points.map(([x, y], i) => `${i ? 'L' : 'M'}${n(x)} ${n(y)}`).join('')}"/>`).join('\n')}\n</svg>\n`;
 }
 const pictureOf = (look: Look, label: string) => { const { wide, tall, pen, lines } = sheetOf(look), n = (v: number) => String(Math.round(v * 10) / 10); return `<svg viewBox="0 0 ${wide} ${tall}" role="img" aria-label="${safe(label)}" fill="none" stroke-width="${pen}" stroke-linecap="round" stroke-linejoin="round">${lines.map((l) => `<path stroke="${safe(l.hue)}" d="${l.points.map(([x, y], i) => `${i ? 'L' : 'M'}${n(x)} ${n(y)}`).join('')}"/>`).join('')}</svg>`; };
-const PAGE_LOOK = 'html{color-scheme:dark}body{margin:0;padding:40px 24px 64px;background:#0e0e10;color:#f2f2f4;font:16px/1.5 system-ui,sans-serif}main{max-width:760px;margin:0 auto}h1{margin:0 0 4px;font-size:28px}h2{margin:40px 0 12px;font-size:16px}p{margin:0;color:#a9a9b2}svg{display:block;width:100%;height:auto}.now{margin-top:24px;padding:32px;border:1px solid #2c2c33;border-radius:16px;background:#151518}.now svg{max-height:60vh}ol{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px;margin:0;padding:0;list-style:none}li{padding:12px;border:1px solid #2c2c33;border-radius:12px;background:#151518;color:#a9a9b2;font-size:13px}li[aria-current]{border-color:#e5ae52;color:#f2f2f4}li svg{height:90px;margin-bottom:8px}';
+/** Cairvio's own colours and corners, written out, because the page stands alone. Its letters are Inter where the reader has that. */
+const PAGE_LOOK = 'html{color-scheme:dark}body{margin:0;padding:40px 24px 64px;background:#0e0e10;color:#ececee;font:400 15px/1.5 "Inter Variable",Inter,system-ui,sans-serif}main{max-width:760px;margin:0 auto}h1{margin:0 0 4px;font-size:26px;font-weight:600}h2{margin:40px 0 12px;font-size:15px;font-weight:600}p{margin:0;color:#b0b0b8}svg{display:block;width:100%;height:auto}.now{margin-top:24px;padding:32px;border:1px solid #29292e;border-radius:11px;background:#18181b}.now svg{max-height:60vh}ol{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px;margin:0;padding:0;list-style:none}li{padding:12px;border:1px solid #29292e;border-radius:8px;background:#18181b;color:#b0b0b8;font-size:13px}li[aria-current]{border-color:#e5ae52;color:#ececee}li svg{height:90px;margin-bottom:8px}';
 /** One page of it that stands on its own: how it looks now, and every step it had. No script and nothing from the internet is in it. */
 export function pageOf(m: Drawn): string {
   const title = safe(m.name.replace(/^./, (c) => c.toUpperCase())), many = m.steps.length;

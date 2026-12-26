@@ -229,7 +229,7 @@ export function restSessionServer(dir) {
 /**
  * Stops the process --serve recorded for this folder, whatever port it listens on (a server that came up on another port than the
  * .env names was never found by its port, and kept the folder busy). The number may be another program's by now, so it is only
- * stopped when it is still a server/runner process that names this folder (on Windows: the kit's own launcher, lib/hidden.mjs).
+ * stopped when it is still a server/runner process that names this folder (on Windows: Cairvio's own launcher, lib/hidden.mjs).
  */
 function stopRecorded(dir, deps, file = pidFileOf(dir), seen = new Set()) {
   if (!existsSync(file)) return [];

@@ -11,7 +11,7 @@
 // Pages built apart from the image (a static host) get the same APP_BUILT_AT as the server; a page with none is never offered
 // or reloaded, since a time of its own would never match the server's.
 //   a .d.ts beside it: declare const __BUILT_AT__: string;
-// An older /health that sends no `built` (a server copied from the kit before it had one): nothing is offered or reloaded.
+// An older /health that sends no `built` (a server copied from Cairvio before it had one): nothing is offered or reloaded.
 
 export type Running = { built?: unknown; minBuilt?: unknown };
 export type UpdateState = 'current' | 'newer' | 'too-old';

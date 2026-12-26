@@ -1,6 +1,6 @@
 # Taking over existing code
 
-The kit was made for a project it starts, but most code it meets already exists: an app someone wrote, with no tests in places,
+Cairvio was made for a project it starts, but most code it meets already exists: an app someone wrote, with no tests in places,
 long files and habits of its own. This page is the path from "installed" to "safe to change", in order. `/setup` reads it for a
 project that already has code, `/work` before the first change to code that has no tests, `/retro` when it looks at the debt.
 Read by the section.
@@ -36,13 +36,13 @@ Code with no tests is changed safely in two steps: first pin down what it does n
 - **The riskiest first**: what breaks most (the bug cards, the files the most changes touch: `git log --format= --name-only |
   sort | uniq -c | sort -rn | head`) and what costs most when it breaks (money, personal data) get their tests before the rest.
 
-## 4. When the old shape fights the kit's
+## 4. When the old shape fights Cairvio's
 - **Layers that do not exist yet** (no `src/core`, logic inside the routes): the layer rules in `workflow/config/` start with
   the folders that exist; a new feature goes in the new shape, and old code moves only when a card touches it.
-- **A framework's own way** (a Next.js app, a Django project) wins over the kit's folder names: the folder notes say where its
+- **A framework's own way** (a Next.js app, a Django project) wins over Cairvio's folder names: the folder notes say where its
   rules live, and the boundaries in the config follow the framework.
 - **A different test runner**: keep it; set `commands.testAll` (and `commands.testFiles`, how to run some files) and `tests`
-  (where they are) in `workflow/config/`. The kit needs a command that passes or fails, not its own runner.
+  (where they are) in `workflow/config/`. Cairvio needs a command that passes or fails, not its own runner.
 
 ## For the agent
 - Before changing a file, check whether a test reaches it: is it in the gate's *untested* list (`workflow/tools/baseline.json`),

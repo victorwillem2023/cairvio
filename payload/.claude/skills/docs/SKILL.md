@@ -45,7 +45,7 @@ since the last pass, instead of a little in every card. `/next` offers it once f
 
 ## `/docs names`
 
-Names a whole app at once (an app that had the kit before the names, or never got them): the figures of a change, a plan
+Names a whole app at once (an app that had Cairvio before the names, or never got them): the figures of a change, a plan
 and a card's trouble spots say each part and file by its name instead of a path or a long comment.
 - `npm run names` (`--all` for the full list) lists each part, folder and file with no name, parts first, each with the first
   sentence of its opening comment, then the settings and functions five files or more use, with the comment over each.

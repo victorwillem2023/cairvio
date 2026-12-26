@@ -9,6 +9,7 @@ export const Docs = lazy(() => import('./Docs').then((m) => ({ default: m.Docs }
 export const GameMap = lazy(() => import('./GameMap').then((m) => ({ default: m.GameMap })));
 export const Goes = lazy(() => import('./Goes').then((m) => ({ default: m.Goes })));
 export const Ideas = lazy(() => import('./Ideas').then((m) => ({ default: m.Ideas })));
+export const Paint = lazy(() => import('./Paint').then((m) => ({ default: m.Paint })));
 export const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })));
 export const Sounds = lazy(() => import('./Sounds').then((m) => ({ default: m.Sounds })));
 export const Start = lazy(() => import('./Start').then((m) => ({ default: m.Start })));

@@ -1,11 +1,16 @@
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { PartFinder } from '../engine/partpages';
 import { handleCodeMap } from './code-map';
 import { handleCompass } from './compass';
 import type { MapHelpers } from '../engine/mapink';
 import type { MapInk } from '../shared/mapink';
 import { handleDrawn } from './drawn';
+import { handleDrawn3d } from './drawn-3d';
 import { handleMapInk } from './mapink';
+import { handlePaint } from './paint';
+import { handlePaintModels } from './paint-models';
+import { handlePaintOut } from './paint-out';
 import { handlePartMap } from './partmap';
 import { handleTeam } from './team';
 import { handlePath, type About } from './path';
@@ -38,7 +43,12 @@ export function handleProjectPage(handle: Needs['handle'], { data, known, mayCha
   const map = handlePartMap(handle, { family, file: join(data, 'map.json'), written: join(data, 'parts-written.json'), known, mayChange, think, game, plays, start });
   const team = handleTeam(handle, { known, mayChange, idea: helpers.idea, game });
   const drawn = handleDrawn(handle, { file: join(data, 'drawn.json'), known, mayChange, open });
+  const drawn3d = handleDrawn3d(handle, { drawn, file: join(data, 'drawn-building.json'), known, mayChange });
+  const paint = handlePaint(handle, { file: join(data, 'paint.json'), known });
+  handlePaintModels(handle, known);
+  const unwrapScript = join(dirname(fileURLToPath(import.meta.url)), '../../beside/unwrap.py').replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked');
+  const paintOut = handlePaintOut(handle, { file: join(data, 'paint-out.json'), known, mayChange, script: unwrapScript });
   const ink = handleMapInk(handle, { laid: drawn.laid, team: team.of, file: join(data, 'map-ink.json'), known, kinds: map.kinds, helpers, tell: tellInk });
   const path = handlePath(handle, { file: join(data, 'path.json'), known, show, about: async (project) => ({ ...about(project), pages: await pages(project).catch(() => []), start: start(project) }) });
-  return { /** The project is gone from Cairvio. */ forget(project: string) { try { map.forget(project); } finally { try { ink.forget(project); drawn.forget(project); team.forget(project); } finally { path.forget(project); } } } };
+  return { /** The project is gone from Cairvio. */ forget(project: string) { try { map.forget(project); } finally { try { ink.forget(project); drawn3d.forget(project); drawn.forget(project); paint.forget(project); paintOut.forget(project); team.forget(project); } finally { path.forget(project); } } } };
 }

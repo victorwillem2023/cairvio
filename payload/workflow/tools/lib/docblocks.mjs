@@ -10,6 +10,7 @@
 // (the rules every kind of a seam keeps, one row per contract test, lib/contracts.mjs).
 import { fromWords, levelOf, readLevels } from './levels.mjs';
 import { contractRows } from './contracts.mjs';
+import { inMode } from './standalone.mjs';
 
 const list = (xs) => xs.map((x) => `\`${x}\``).join(', ');
 
@@ -27,7 +28,7 @@ export function phaseBlock(levelsText, config = {}) {
     : p.upkeep === 'always' ? 'Every card keeps the user guide and the app map up.'
       : `The user guide and the app map are kept up in ${fromWords(p.upkeep)}; the rest wait for one \`/docs catch-up\` pass.`;
   const step = lv.phase === 'prototype' ? ' A step toward the end state is fine (rule 6): the spec names the end state and its card.' : '';
-  return `**Phase: ${lv.phase}** (\`workflow/levels.json\`, \`npm run levels\`). ${rules} ${ceremony} ${docs}${step}`;
+  return inMode`**Phase: ${lv.phase}** (\`workflow/levels.json\`, \`npm run levels\`). ${rules} ${ceremony} ${docs}${step}`;
 }
 
 /**
@@ -50,7 +51,7 @@ export function blockMakers({ config = {}, toolVersions = '', envExample = '', l
     bigdocs: () => bigDocs(docSizes, config.map?.bigDoc ?? 12000),
     layers: () => {
       const rules = config.boundaries ?? [];
-      if (!rules.length) return '_No import rules yet (`boundaries` in workflow/config/rules.json)._';
+      if (!rules.length) return inMode`_No import rules yet (\`boundaries\` in workflow/config/rules.json)._`;
       return rules.map((r) => `- **${r.name}**: ${list([].concat(r.from))} may not import ${[r.forbid?.length ? list(r.forbid) : '', r.forbidNode ? "Node's own modules (no files, network or processes)" : ''].filter(Boolean).join(' or ')}${r.except?.length ? ` (except ${list(r.except)})` : ''}.`).join('\n');
     },
     versions: () => {
@@ -78,16 +79,16 @@ export function blockMakers({ config = {}, toolVersions = '', envExample = '', l
     },
     sensitive: () => {
       const p = config.sensitive?.paths ?? [];
-      return p.length ? p.map((x) => `- \`${x}\``).join('\n') : '_None yet: no file needs a sign-off (`sensitive.paths` in workflow/config/security.json)._';
+      return p.length ? p.map((x) => `- \`${x}\``).join('\n') : inMode`_None yet: no file needs a sign-off (\`sensitive.paths\` in workflow/config/security.json)._`;
     },
     egress: () => {
       const e = config.security?.egress;
-      if (!Array.isArray(e)) return '_No outbound allowlist yet (`security.egress` in workflow/config/security.json)._';
+      if (!Array.isArray(e)) return inMode`_No outbound allowlist yet (\`security.egress\` in workflow/config/security.json)._`;
       return e.length ? e.map((h) => `- \`${h}\``).join('\n') : '_None: the app calls no outside host._';
     },
     iprules: () => {
       const r = config.security?.ipRules ?? [];
-      if (!r.length) return '_No IP rules yet (`security.ipRules` in workflow/config/security.json)._';
+      if (!r.length) return inMode`_No IP rules yet (\`security.ipRules\` in workflow/config/security.json)._`;
       return ['| Range | Rule | For | Why | Until |', '|---|---|---|---|---|', ...r.map((x) => `| \`${x.cidr}\` | ${x.action ?? ''} | ${x.for ?? 'everything'} | ${String(x.why ?? '').replace(/\|/g, '\\|')} | ${x.until ?? ''} |`)].join('\n');
     },
     naming: () => {
@@ -95,7 +96,7 @@ export function blockMakers({ config = {}, toolVersions = '', envExample = '', l
       const rows = (n.files ?? []).map((r) => `| \`${r.glob}\` | ${r.style}${r.except?.length ? ` (except ${list(r.except)})` : ''} |`);
       const res = (n.resources ?? []).map((r) => `| names in \`${r.glob}\` | ${r.say ?? `\`${r.pattern}\``} |`);
       const all = [...rows, ...res];
-      return all.length ? ['| Files | Rule |', '|---|---|', ...all].join('\n') : '_No naming rules yet (`naming` in workflow/config/rules.json)._';
+      return all.length ? ['| Files | Rule |', '|---|---|', ...all].join('\n') : inMode`_No naming rules yet (\`naming\` in workflow/config/rules.json)._`;
     },
   };
 }

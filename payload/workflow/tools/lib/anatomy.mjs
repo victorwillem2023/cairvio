@@ -1,5 +1,5 @@
 // What the shape of the code says, flow by flow (no I/O here; npm run anatomy reads the project and prints it, /anatomy works
-// from it one flow at a time). The kit's other checks stop new duplication; this goes back over code written before them:
+// from it one flow at a time). Cairvio's other checks stop new duplication; this goes back over code written before them:
 //   flows          a kind of request: each value of a field the code asks about (`shape: summit`), the app map's kinds, or
 //                  the `seams` in workflow/config/code.json (lib/seams.mjs); the files it lives in (following imports reaches most of the app)
 //   kind checks    a branch on what kind of thing a step handles, in a file that asks about two or more kinds (a shared step),

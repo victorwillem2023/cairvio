@@ -2,7 +2,7 @@
 // it adds a kind to or changes, "a new seam: <name>" (made first), or "none: <why>". A spec that adds a seam's second kind is
 // where a wrong interface is still cheap to change: its "Interface:" line says whether the interface keeps or changes. Every
 // approved spec is read (specs are local and `--finish` deletes one once it ships, so each is work still to come); one waiting
-// from before the kit asked for the line gets it added once. Pure: the specs and seams come in.
+// from before Cairvio asked for the line gets it added once. Pure: the specs and seams come in.
 import { isApproved } from './endstate.mjs';
 import { slug } from './anatomy.mjs';
 import { inMode } from './standalone.mjs';
@@ -19,10 +19,10 @@ const unfilled = (line) => !line || /^<[^>]*>/.test(line);
  */
 export function extendsProblems(specs, { seams = [], kinds = () => 0 } = {}) {
   const fails = []; const advice = [];
-  const how = '(.claude/skills/spec/SKILL.md, step 1: the seam it builds on, "a new seam: <name>", or "none: <why>")';
+  const how = inMode`(.claude/skills/spec/SKILL.md, step 1: the seam it builds on, "a new seam: <name>", or "none: <why>")`;
   for (const [name, text] of specs) {
     if (!isApproved(text)) continue;
-    const at = `workflow/specs/${name}`;
+    const at = inMode`workflow/specs/${name}`;
     const line = extendsLineOf(text);
     if (line == null) { fails.push(`${at}: the "Extends:" line is missing ${how}`); continue; }
     if (unfilled(line)) { fails.push(`${at}: the "Extends:" line is empty ${how}`); continue; }
@@ -37,7 +37,7 @@ export function extendsProblems(specs, { seams = [], kinds = () => 0 } = {}) {
     if (newKind != null && !seam.values?.length) { advice.push(`advice: ${at} adds a kind to "${seam.name}", which lists no kind names (values): put them in the seam, so the gate can tell its second kind`); continue; }
     if (newKind != null && kinds(seam, newKind) === 1) {
       const face = interfaceLineOf(text);
-      if (unfilled(face) || !/^keeps\b|^changes\s*:\s*\S.{3,}/i.test(face)) fails.push(`${at}: it adds the second kind to "${seam.name}": the "Interface:" line says whether the interface keeps (the second kind fits it as it is) or changes: <what>, first (.claude/skills/spec/SKILL.md, step 2, the second kind)`);
+      if (unfilled(face) || !/^keeps\b|^changes\s*:\s*\S.{3,}/i.test(face)) fails.push(inMode`${at}: it adds the second kind to "${seam.name}": the "Interface:" line says whether the interface keeps (the second kind fits it as it is) or changes: <what>, first (.claude/skills/spec/SKILL.md, step 2, the second kind)`);
     }
   }
   return { fails, advice };

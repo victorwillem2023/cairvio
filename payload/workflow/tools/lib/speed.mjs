@@ -14,7 +14,7 @@ export const GOOD = { firstMs: 2500, tapMs: 200 };
 const NAMES = { firstMs: 'first screen', usableMs: 'usable', tapMs: 'a tap answered' };
 
 /** The two networks a walk is timed on: the floor Google tests a phone on (Lighthouse: 150 ms, 1.6 Mbit/s, the processor slowed
- * 4 times) and the normal case (the kit's own: fast 4G, 40 ms, 9 Mbit/s, full speed). */
+ * 4 times) and the normal case (Cairvio's own: fast 4G, 40 ms, 9 Mbit/s, full speed). */
 export const LINES = {
   slow: { label: 'slow 4G', latency: 150, downKbit: 1600, upKbit: 750, cpu: 4 },
   fast: { label: 'fast 4G', latency: 40, downKbit: 9000, upKbit: 1500, cpu: 1 },

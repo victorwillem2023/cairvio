@@ -2,10 +2,12 @@ import type { ApkLook, ApkShown, ApkState } from '../apk';
 import type { LetIn, LetInTo } from '../letin';
 import type { PhoneOpened, PhoneState } from '../phone';
 import type { Play } from '../played';
+import type { ProtectApplyOptions, ProtectStatus } from '../protect';
 import type { WorkWay } from '../pull-types';
+import type { SafetyAction, SafetyResult, SafetyStatus } from '../safety';
 import type { ShareLook } from '../share';
 import type { Agent, Also, Card, CodeAt, Effort, Job, Learned, Phase, Pickable, Plans, ReadyLists, Rules, Settings, Story, UsedNow, Way, Who } from './core';
-import type { Agents, Begin, Example, Fit, FitChoice, FreeTool, HowOpened, LastWords, NotIn, OpenQuestion, Peek, PlanNote, Plugin, PluginWhere, SessionInfo, SessionView, SpikeRow, TurnNow } from './session';
+import type { Agents, Begin, DiscardResult, Example, Fit, FitChoice, FreeTool, HowOpened, LastWords, NotIn, OpenQuestion, Peek, PlanNote, Plugin, PluginWhere, SessionInfo, SessionView, SpikeRow, TurnNow } from './session';
 import type { Answer, AppState, Asking, AtopNow, AtopOpened, CodePlace, Extra, ExtraChange, Inside, Opened, PhoneWay, Place, PlaceNow, Pointed, ProgramNow, Risk, ScanInto, Script, ScriptRun, Service } from './studio';
 
 export interface SessionApi {
@@ -43,6 +45,11 @@ export interface SessionApi {
     /** Whether GitHub takes work on main only through a pull request there. */
     asksForPulls(project: string): Promise<boolean>;
   };
+  /** Branch protection on this computer and on GitHub/GitLab. */
+  protect: {
+    status(project: string): Promise<ProtectStatus>;
+    apply(project: string, opts?: ProtectApplyOptions): Promise<ProtectStatus>;
+  };
   settings: {
     /** Null: the project doesn't use Cairvio. */
     read(project: string): Promise<Settings | null>;
@@ -71,6 +78,11 @@ export interface SessionApi {
     /** Brings up again what the person said to leave for later. */
     lookNow(project: string, id: string): Promise<void>;
   };
+  /** Owner-only actions offered on the Safety tab of How it goes. */
+  safety: {
+    status(project: string): Promise<SafetyStatus>;
+    run(project: string, action: SafetyAction): Promise<SafetyResult>;
+  };
   sessions(): Promise<SessionInfo[]>;
   open(id: string): Promise<SessionView>;
   /** The person looks at something else now. */
@@ -79,6 +91,8 @@ export interface SessionApi {
   shut(id: string, sure?: boolean): Promise<boolean>;
   /** Back in the list. */
   unshut(id: string): Promise<void>;
+  /** Stops the session, removes its worktree and branch, and clears its caches. Refuses dirty/unmerged work until `sure` is true. */
+  discard(id: string, sure?: boolean): Promise<DiscardResult>;
   scripts: {
     list(project: string): Promise<Script[]>;
     /** Runs one in the project. `sure`: what can't be undone, as it stood on the page when the person said yes. */

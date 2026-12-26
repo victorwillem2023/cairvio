@@ -31,9 +31,21 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: starter/.tool-versions
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Cache Electron binary
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ${{ runner.temp }}/electron-cache
+          key: electron-${{ runner.os }}-${{ matrix.chip }}-${{ hashFiles('app/package-lock.json') }}
+          restore-keys: |
+            electron-${{ runner.os }}-${{ matrix.chip }}-
       - run: npm ci
+        env:
+          electron_config_cache: ${{ runner.temp }}/electron-cache
       - run: npm run dmg
         env:
+          electron_config_cache: ${{ runner.temp }}/electron-cache
           CSC_FOR_PULL_REQUEST: true # it signs with no certificate, so there is no secret a pull request could reach
       - run: build/try-mac.sh
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

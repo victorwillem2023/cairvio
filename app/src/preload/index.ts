@@ -81,7 +81,8 @@ const api: Api = {
   },
   team: calls<Api['team']>('team', ['get', 'change', 'idea']),
   mapInk: { ...calls<Api['mapInk']>('map-ink', ['get', 'change', 'ask', 'call', 'look', 'stop']), onChange: on('map-ink') },
-  drawn: calls<Api['drawn']>('drawn', ['get', 'hold', 'save', 'unsave', 'page', 'unpage', 'show']),
+  paint: calls<Api['paint']>('paint', ['get', 'keep', 'models', 'model', 'save', 'unsave', 'unwrap', 'ununwrap', 'blender']),
+  drawn: calls<Api['drawn']>('drawn', ['get', 'hold', 'save', 'unsave', 'page', 'unpage', 'show', 'blender', 'raise', 'unraise', 'plan', 'watch', 'unbuild']),
   path: { cover: (project, key) => ipcRenderer.invoke('path-cover', project, key), show: (project) => ipcRenderer.invoke('path-show', project), get: (project) => ipcRenderer.invoke('path', project), done: (project, id, print) => ipcRenderer.invoke('path-done', project, id, print), later: (project, id, print) => ipcRenderer.invoke('path-later', project, id, print) },
   compass: { get: (project) => ipcRenderer.invoke('compass', project), guess: (project) => ipcRenderer.invoke('compass-guess', project), save: (project, lines, was) => ipcRenderer.invoke('compass-save', project, lines, was) },
   brand: {
@@ -280,6 +281,7 @@ const api: Api = {
     way: (id, way) => ipcRenderer.invoke('starting-way', id, way),
     goOn: (id) => ipcRenderer.invoke('starting-go-on', id),
     answer: (id, q, answer) => ipcRenderer.invoke('starting-answer', id, q, answer),
+    stack: (id, made) => ipcRenderer.invoke('starting-stack', id, made),
     choose: (id, choice, answer) => ipcRenderer.invoke('starting-choose', id, choice, answer),
     feel: (id, feel) => ipcRenderer.invoke('starting-feel', id, feel),
     unweighed: (id) => ipcRenderer.invoke('starting-unweighed', id),
@@ -351,6 +353,7 @@ const api: Api = {
     pick: (session, kind) => ipcRenderer.invoke('becomes-pick', session, kind),
     onChange: on('becomes'),
   },
+  overlay: { get: () => ipcRenderer.invoke('overlay-get'), set: (on) => ipcRenderer.invoke('overlay-set', on), project: (p) => ipcRenderer.invoke('overlay-project', p), onCall: on('who-call') },
   habits: {
     list: () => ipcRenderer.invoke('habits'),
     on: (to) => ipcRenderer.invoke('habits-on', to),
@@ -383,6 +386,10 @@ const api: Api = {
     save: (project, place, work) => ipcRenderer.invoke('places-save', project, place, work),
     asksForPulls: (project) => ipcRenderer.invoke('places-pulls', project),
   },
+  protect: {
+    status: (project) => ipcRenderer.invoke('protect-status', project),
+    apply: (project, opts) => ipcRenderer.invoke('protect-apply', project, opts),
+  },
   settings: {
     read: (project) => ipcRenderer.invoke('settings', project),
     save: (project, rules, stamp) => ipcRenderer.invoke('settings-save', project, rules, stamp),
@@ -400,9 +407,10 @@ const api: Api = {
     extraSwitch: (project, id, on) => ipcRenderer.invoke('extra-switch', project, id, on),
     extras: (project) => ipcRenderer.invoke('extras', project),
   },
+  safety: calls<Api['safety']>('safety', ['status', 'run']),
   sessions: () => ipcRenderer.invoke('sessions'),
   open: (id) => ipcRenderer.invoke('open', id),
-  left: (id) => ipcRenderer.invoke('left', id), shut: (id, sure) => ipcRenderer.invoke('shut', id, sure), unshut: (id) => ipcRenderer.invoke('unshut', id),
+  left: (id) => ipcRenderer.invoke('left', id), shut: (id, sure) => ipcRenderer.invoke('shut', id, sure), unshut: (id) => ipcRenderer.invoke('unshut', id), discard: (id, sure) => ipcRenderer.invoke('discard', id, sure),
   scripts: {
     list: (project) => ipcRenderer.invoke('scripts', project),
     run: (project, id, typed, sure) => ipcRenderer.invoke('script-run', project, id, typed, sure),
@@ -476,6 +484,7 @@ const api: Api = {
     state: () => ipcRenderer.invoke('hear'), onState: on('hearing'), onWords: on('heard'), onSentence: on('sentence'), onShut: on('hearing-shut'), onEarly: on('heard-early'), onDrawn: on('drawn'),
   },
   phoneTalk: { ...calls<Omit<Api['phoneTalk'], 'onTalk'>>('phone-talk', ['open', 'leave', 'stop', 'names', 'show', 'listen', 'to']), onTalk: on('phone-talk') },
+  offers: calls<Api['offers']>('offers', ['list', 'run', 'close']),
   game: { ...calls<Omit<Api['game'], 'onNow'>>('game', ['is', 'hold', 'frame', 'on', 'moment', 'feel', 'turn', 'keep', 'play', 'stop', 'picked']), onNow: on('game') },
   players: calls('players', ['list', 'start', 'hold', 'note', 'stop', 'give', 'picture', 'rename', 'remove', 'take', 'send', 'picked']),
   program: { now: (session) => ipcRenderer.invoke('program-now', session), open: (session) => ipcRenderer.invoke('program-open', session), onNow: on('program') },

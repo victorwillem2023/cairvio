@@ -1,5 +1,5 @@
 {
-  "$comment": "The kit's defaults for workflow/config/ (lib/config.mjs): replaced by every update, never edited in a project. Write a setting in its workflow/config/ file to change it, or null there to turn it off. Kept in step with starter/workflow/config.json (the kit's test says so).",
+  "$comment": "Cairvio's defaults for workflow/config/ (lib/config.mjs): replaced by every update, never edited in a project. Write a setting in its workflow/config/ file to change it, or null there to turn it off. Kept in step with starter/workflow/config.json (Cairvio's test says so).",
   "project": { "$comment": "what people use it on (lib/surfaces.mjs): web, web-phone, phone-companion, phone, desktop, cli, api, package; /setup asks. A package: usedBy, its apps' folders (release.mjs)", "surfaces": ["web-phone"] },
   "roots": ["src", "tests", "scripts", "tools", "workflow"],
   "skipFiles": [],

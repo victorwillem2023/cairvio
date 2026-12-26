@@ -2,6 +2,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { isCairvioHook } from './project.mjs';
 import { needsApproval } from './runtime.mjs';
 
 /** What it is now. A project that said it is for a team has someone else approve it. */
@@ -29,7 +30,7 @@ export function straight(doc) {
 export function guardAgain(root, runtimeRoot) {
   const common = execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: root, encoding: 'utf8', windowsHide: true }).trim();
   const hook = join(resolve(root, common), 'hooks', 'pre-push');
-  if (!existsSync(hook) || !/protect\.mjs: main on the remote/.test(readFileSync(hook, 'utf8'))) return false;
+  if (!existsSync(hook) || !isCairvioHook(readFileSync(hook, 'utf8'))) return false;
   const r = spawnSync(process.execPath, [join(runtimeRoot, 'bin/cairvio.mjs'), '--project', root, 'protect', '--local'], { cwd: root, encoding: 'utf8', windowsHide: true });
   if (r.status !== 0) console.error('The guard before a push could not be renewed. Run: cairvio protect --local');
   return true;

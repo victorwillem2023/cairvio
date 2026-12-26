@@ -2,7 +2,7 @@
 // depends on it: which widths the UI is drawn and checked at, whether there are web pages to weigh and test in a browser, and
 // whether a phone app is its own app in the repository. One or more of:
 //   web              a web app on a computer (no phone layout to keep)
-//   web-phone        a web app that is also used on phones: the same pages at phone width (the kit's default)
+//   web-phone        a web app that is also used on phones: the same pages at phone width (Cairvio's default)
 //   phone-companion  a phone app beside the web app, doing less (logging a ride on the go): its own app, its own screens
 //   phone            a phone app only, no web pages (the store app is the product)
 //   desktop          a desktop app (Tauri or Electron)
@@ -24,7 +24,7 @@ export const SURFACES = {
 
 export const DEFAULT_SURFACES = ['web-phone'];
 
-/** The surfaces in a config: its own list, else the kit's default; [names] and the problems with it. */
+/** The surfaces in a config: its own list, else Cairvio's default; [names] and the problems with it. */
 export function surfacesOf(config) {
   const list = config?.project?.surfaces ?? DEFAULT_SURFACES;
   const names = (Array.isArray(list) ? list : [list]).map(String);

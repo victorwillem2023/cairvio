@@ -18,6 +18,7 @@ import { loopEventFiles, recordFiles } from './lib/sessionfiles.mjs';
 import { shippedRecords } from './lib/codestate.mjs';
 import { efficiency, readCounts } from './lib/efficiency.mjs';
 import { readConfig } from './lib/config.mjs';
+import { standalone } from './lib/standalone.mjs';
 
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 // the main folder (a session folder's records belong to the same project): git's common folder is the main one's .git
@@ -78,11 +79,17 @@ if (unused) {
   process.exit(0);
 }
 if (byKit) {
-  // when the project got each kit version: the commits on main that changed workflow/record, and the version each one names
+  // when the project got each kit version: commits on main that changed cairvio.json (standalone) or workflow/record (5.x)
   const git = (...a) => { try { return execFileSync('git', a, { cwd: main, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
-  const periods = git('log', MAIN, '--first-parent', '--format=%H %cI', '--', 'workflow/record').split('\n').filter(Boolean).map((l) => {
+  const versionAt = (hash) => {
+    const raw = git('show', `${hash}:cairvio.json`);
+    if (raw) { try { const v = JSON.parse(raw)?.version; if (typeof v === 'string' && v) return v; } catch { /* fall through */ } }
+    return /^version=(\S+)/m.exec(git('show', `${hash}:workflow/record`))?.[1] ?? null;
+  };
+  const files = standalone || existsSync(join(main, 'cairvio.json')) ? ['cairvio.json', 'workflow/record'] : ['workflow/record'];
+  const periods = git('log', MAIN, '--first-parent', '--format=%H %cI', '--', ...files).split('\n').filter(Boolean).map((l) => {
     const [hash, from] = l.split(' ');
-    return { from, version: /^version=(\S+)/m.exec(git('show', `${hash}:workflow/record`))?.[1] ?? null };
+    return { from, version: versionAt(hash) };
   }).filter((p) => p.version);
   console.log(kitLines(useByKit(answers.filter((a) => !a.at || new Date(a.at) >= since), periods), { label: `the last ${days} days` }).join('\n'));
   process.exit(0);

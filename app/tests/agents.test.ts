@@ -299,8 +299,9 @@ test('two ways to say yes stand there without a bare yes, which would not say wh
   const ways = [{ kind: 'reply', label: 'Yes, in my browser', main: true }, { kind: 'reply', label: 'Yes, in a file' }, { kind: 'reply', label: 'Change the plan first' }];
   expect(buttons(words, 'Build this plan?', ...ways).map((c) => c.label)).toEqual(['Yes, in my browser', 'Yes, in a file', 'Change the plan first']);
   // it is still a plan that waits, and the answer is a yes to it
-  expect(asksToBuild(`${words}\n\n\`\`\`cairvio-actions\n${JSON.stringify({ title: 'Build this plan?', actions: ways })}\n\`\`\``)).toEqual({ sure: true });
-  expect(agreed('Yes, in my browser', true)).toBe(true);
+  const asked = `${words}\n\n\`\`\`cairvio-actions\n${JSON.stringify({ title: 'Build this plan?', actions: ways })}\n\`\`\``;
+  expect(asksToBuild(asked)).toEqual({ sure: true });
+  expect(agreed('Yes, in my browser', true, askFrom(asked, 'q'))).toBe(true);
   // with one way there is nothing to choose
   expect(buttons(words, 'Build this plan?', ways[0]!, ways[2]!).map((c) => c.label)).toEqual(['Yes, go ahead', 'Yes, in my browser', 'Change the plan first']);
 });
@@ -318,7 +319,7 @@ test('a yes that picks a way gets a button for each way', () => {
   const plan = '**Which food it starts on:**\n1. **Water (my advice).** Every time the page loads, it starts the same way.\n2. **The food you used last in this sitting.** If you refresh, it is still there.\n\nNeeded from you: ';
   const q = askFrom(`${plan}say "yes, with 1" or "yes, with 2", or tell me what to change.`, 'q');
   expect(q).toMatchObject({ kind: 'reply', choices: [{ key: 'reply:yes, with 1', label: 'Yes, with 1', hint: 'Water (my advice)' }, { key: 'reply:yes, with 2', label: 'Yes, with 2', hint: 'The food you used last in this sitting' }] });
-  expect(agreed('yes, with 1', false)).toBe(true);
+  expect(agreed('yes, with 1', false, q)).toBe(true);
   // one way is no choice, and no button ever stands for a push
   for (const ask of ['say "yes, with 1", or tell me what to change.', 'say "yes, to push" or "yes, to commit"']) expect((askFrom(plan + ask, 'q') as { choices: Choice[] }).choices.filter((c) => c.key.startsWith('reply:'))).toEqual([]);
 });

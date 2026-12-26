@@ -4,7 +4,7 @@ The options for running the gate on every push (CI) and for getting a release on
 how much work it is, and how well an AI agent can work with it. Prices are rough, from late 2026: `/launch` looks them up on
 the day it decides. Read by the section.
 
-## What the kit already does (GitHub Actions)
+## What Cairvio already does (GitHub Actions)
 
 | Workflow | When | What |
 |---|---|---|
@@ -12,7 +12,7 @@ the day it decides. Read by the section.
 | release (deploy module) | after the gate passes on main | builds the image, names it after the commit, pushes it to GitHub's registry (GHCR) |
 | deploy (deploy module) | after a release, or by hand | staging first, the smoke check and the watch; production only when you run it by hand, or after a required reviewer's approval (below) |
 | secops | weekly | the scanners and the report (`npm run secops`) |
-| setup check | when the kit is updated | that a fresh install still passes |
+| setup check | when Cairvio is updated | that a fresh install still passes |
 
 The scripts do the work (`npm run gate`, the deploy module's deploy script with --env staging); a workflow only calls them. So moving to another
 CI later is a few small files, not a rewrite.
@@ -21,13 +21,13 @@ CI later is a few small files, not a rewrite.
 
 | Service | Cost | Convenience | With AI agents | Pick it when |
 |---|---|---|---|---|
-| **GitHub Actions** | public repositories free; private: 2,000 minutes a month on Free, 3,000 on Pro and Team, then under a cent a minute on Linux (Windows 2x, macOS 10x) | built in where the code and the board are; a large catalogue of actions; environments with approvals | the best today: the `gh` CLI (`gh run view --log-failed`), GitHub's MCP server, Claude Code's GitHub Action and Copilot's coding agent all read runs and open pull requests | **the default**: the kit's board, Renovate and releases already live there |
+| **GitHub Actions** | public repositories free; private: 2,000 minutes a month on Free, 3,000 on Pro and Team, then under a cent a minute on Linux (Windows 2x, macOS 10x) | built in where the code and the board are; a large catalogue of actions; environments with approvals | the best today: the `gh` CLI (`gh run view --log-failed`), GitHub's MCP server, Claude Code's GitHub Action and Copilot's coding agent all read runs and open pull requests | **the default**: Cairvio's board, Renovate and releases already live there |
 | GitHub Actions, self-hosted runner | your server's price; check GitHub's current terms for self-hosted minutes | runs on your machine: big builds, fixed cost, inside your network | the same as above | long builds or many minutes; a runner on a separate small server, never on production |
 | GitLab CI | Free: 400 compute minutes a month; Premium per user | strong pipelines, its own registry, self-hostable | its CLI (`glab`) and MCP server; Duo is GitLab's own assistant | the company is on GitLab |
 | Forgejo Actions (Codeberg, or your own Forgejo) | free (Codeberg runs on donations, in the EU); your own server's price | GitHub Actions syntax, mostly compatible; fewer ready actions | fewer agent tools: the API and `tea` CLI | code must stay in the EU on open source, or off US platforms |
 | Woodpecker CI | free, self-hosted | small, simple, container steps | the API only | next to a self-hosted Forgejo or Gitea |
 | CircleCI, Buildkite | a free tier, then by usage or by user | fast, good caching, big-team features | APIs and MCP servers exist | a team with heavy builds |
-| Dagger | free (the engine), runs inside any CI | pipelines written in TypeScript, the same on your computer and in CI | an agent can run the same pipeline locally | pipelines grow complicated; the kit's scripts cover this until then |
+| Dagger | free (the engine), runs inside any CI | pipelines written in TypeScript, the same on your computer and in CI | an agent can run the same pipeline locally | pipelines grow complicated; Cairvio's scripts cover this until then |
 
 **Our pick**: GitHub Actions. Public repositories run free; a private one on the Free plan uses about 3 to 6 minutes per push
 for the gate, so 2,000 minutes is a few hundred pushes a month.
@@ -47,7 +47,7 @@ no job that runs code from a fork's pull request with secrets.
 
 | Tool | Cost | Convenience | Fits |
 |---|---|---|---|
-| **The kit's deploy script** (the deploy module, `deploy.command`) | free | the host's own command, then the health check, the watch, and a rollback on failure | any host: the command is a `docker pull` and restart over SSH, `kamal deploy`, `kubectl set image`, a platform's CLI |
+| **Cairvio's deploy script** (the deploy module, `deploy.command`) | free | the host's own command, then the health check, the watch, and a rollback on failure | any host: the command is a `docker pull` and restart over SSH, `kamal deploy`, `kubectl set image`, a platform's CLI |
 | **Kamal** | free, open source | Docker over SSH to plain servers, zero-downtime swaps through its proxy, certificates from Let's Encrypt | **one to a few servers** (Hetzner, Scaleway, OVHcloud, your own): our default with `deploy.command: "kamal deploy --version {version}"` |
 | Coolify, Dokploy | free self-hosted (Coolify's hosted panel costs a few euros a month) | a Heroku-like panel on your own server, deploys on push | owners who prefer a panel to config; check how it handles rollbacks and secrets |
 | Docker Compose over SSH | free | the simplest, a short downtime on each deploy unless a proxy swaps | a side project, an internal tool |
@@ -61,7 +61,7 @@ changes only through `docs/run/IAC.md`'s plan and review.
 
 ## What works well with AI
 
-- **Text in, text out.** An agent fixes a red build fastest when the log is a few clear lines: the kit's scripts print only
+- **Text in, text out.** An agent fixes a red build fastest when the log is a few clear lines: Cairvio's scripts print only
   failures. Prefer CI and deploy tools with a CLI and plain output over dashboards.
 - **Read rights for agents, write rights for people.** An agent may read runs, logs and the deploy log (`gh run view`, an MCP
   server with a read-only token). It may open a pull request. It never holds the production deploy token or the apply rights.

@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { groupKey, isOld, kindName, STEP_NAMES, stepName, VIEW_SAYS, VIEWS, type NewPart, type Thought, type ViewKey } from '../shared/partmap';
+import { groupKey, isOld, isOwnGroup, kindName, STEP_NAMES, stepName, VIEW_SAYS, VIEWS, type NewPart, type Thought, type ViewKey } from '../shared/partmap';
 import { isBack, PART_STEPS, type Piece } from '../shared/rounds';
 import { Icon } from './Icon';
 import { said } from './Notes';
@@ -73,16 +73,21 @@ export function Views({ on, onTurn, onClose, onPlugins, children }: { children?:
 const OWN = ' own';
 /** Asks for a name and one sentence. The first part of a project gets the question that begins everything. */
 export function NewPart({ map, within, first, onMade, onClose }: { map: PartMapNow; within: string; first?: boolean; onMade: (key: string) => void; onClose?: () => void }) {
-  const [part, setPart] = useState<NewPart>({ kind: map.looked.of.get(within)?.kind ?? map.kinds[0]![0], name: '', is: '', not: '' }), [group, setGroup] = useState(''), [busy, setBusy] = useState(false);
+  const startKind = map.looked.of.get(within)?.kind ?? map.kinds[0]![0];
+  const [part, setPart] = useState<NewPart>({ kind: startKind, name: '', is: '', not: '' }), [group, setGroup] = useState(''), [meets, setMeets] = useState(() => map.kept.groups.find((g) => g.key === startKind)?.meets === true), [busy, setBusy] = useState(false);
   const inside = map.looked.of.get(within), { kinds } = map, set = (by: Partial<NewPart>) => setPart({ ...part, ...by }), kind = kinds.some(([k]) => k === part.kind) || part.kind === OWN ? part.kind : kinds[0]![0];
+  const keptGroup = map.kept.groups.find((g) => g.key === kind), custom = kind === OWN || isOwnGroup(kind);
+  const pickKind = (k: string) => { set({ kind: k }); setMeets(k !== OWN && map.kept.groups.find((g) => g.key === k)?.meets === true); };
   const make = async (e: FormEvent) => {
     e.preventDefault();
     const own = kind === OWN ? groupKey(group) : '';
     if (!part.name.trim() || busy) return;
     if (kind === OWN && !own) { map.setWhy('Give the group a name with at least one ordinary letter.'); return; }
+    if (kind === OWN && !isOwnGroup(own)) { map.setWhy('Choose a name that isn’t already a group.'); return; }
     setBusy(true);
     const made = await map.make({ ...part, kind: own || kind, ...(within ? { within } : {}) });
-    if (made && own) await map.keep({ group: { key: own, name: group.trim() } });
+    if (made && own) await map.keep({ group: { key: own, name: group.trim(), ...(meets ? { meets: true } : {}) } });
+    else if (made && isOwnGroup(kind) && meets !== (keptGroup?.meets === true)) await map.keep({ group: { key: kind, name: keptGroup?.name ?? kindName(kind, kinds), ...(meets ? { meets: true } : {}) } });
     setBusy(false);
     if (made) onMade(made.piece.key);
   };
@@ -93,8 +98,9 @@ export function NewPart({ map, within, first, onMade, onClose }: { map: PartMapN
       <label>What it is, in one sentence<input value={part.is} maxLength={300} onChange={(e) => set({ is: e.target.value })} /></label>
       {!first && <>
         <label>What it must not become<input value={part.not} maxLength={300} onChange={(e) => set({ not: e.target.value })} /></label>
-        <label>Where it belongs<select value={kind} onChange={(e) => set({ kind: e.target.value })}>{kinds.map(([k, n]) => <option key={k} value={k}>{n}</option>)}<option value={OWN}>A group of your own</option></select></label>
+        <label>Where it belongs<select value={kind} onChange={(e) => pickKind(e.target.value)}>{kinds.map(([k, n]) => <option key={k} value={k}>{n}</option>)}<option value={OWN}>A group of your own</option></select></label>
         {kind === OWN && <label>Name of the group<input value={group} maxLength={40} autoFocus onChange={(e) => setGroup(e.target.value)} /></label>}
+        {custom && <label className="pm-check"><input type="checkbox" checked={meets} onChange={(e) => setMeets(e.target.checked)} /><span>Do these parts affect each other?</span></label>}
       </>}
       <button className="button main-one" disabled={busy || !part.name.trim()}>{first ? 'Begin with this' : 'Make the part'}</button>
     </form>

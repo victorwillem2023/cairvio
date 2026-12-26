@@ -4,15 +4,17 @@ import type { Named } from '../shared/sounds-like';
 import type { Do } from '../shared/spoken';
 import { setTo, theBox, useCalled, useTo, useWhere } from './callin';
 import { Everywhere } from './Everywhere';
+import type { WhoPlace } from './who-where';
 import { handsNow, pageHasRoles, useHandsKey } from './hands';
 import type { SessionInfo } from '../shared/types';
 import { Icon } from './Icon';
 import { Menu } from './Menu';
 import { NeedsModel } from './NeedsModel';
+import { useLinkedPrograms } from './offers';
 import { PhoneMic } from './PhoneMic';
 import { Into, Slot, useSlot } from './slots';
 import { useHearing, useListening } from './talk';
-import type { Shown } from './spoken-answers';
+import { hardHint, type Shown } from './spoken-answers';
 import { useOrders, type Orders } from './useOrders';
 import { usePhoneTalk } from './usePhoneTalk';
 import { PACES, pacePicked, setPace, type Pace } from './sketch';
@@ -44,13 +46,13 @@ const calledIn = (text: string, roles: Named[]) => roles.filter((r) => text.toLo
 
 /** Talking to Cairvio itself, with one button for all of it: it understands by a script, shows what it understood, and one word takes it back. */
 const SOME = 4;
-export function Voice({ sessions, onSession, ...own }: Omit<Orders, 'off' | 'settings'> & { sessions: readonly SessionInfo[]; onSession: (id: string) => void }) {
+export function Voice({ at, sessions, onSession, ...own }: Omit<Orders, 'off' | 'settings'> & { at: WhoPlace; sessions: readonly SessionInfo[]; onSession: (id: string) => void }) {
   const [quiet, setQuiet] = useState(() => localStorage.getItem(NO_TIPS) === '1'), tipsOn = (on: boolean) => { if (on) localStorage.removeItem(NO_TIPS); else localStorage.setItem(NO_TIPS, '1'); setQuiet(!on); };
   const settings = useSettings(own.project, { id: 'tips', name: 'Tips', also: ['hints', 'advice'], options: ON_OFF, now: quiet ? 'off' : 'on', set: (to) => { tipsOn(to === 'on'); return to; } }, { id: 'drawing', name: 'Show me the drawing', also: ['drawing speed', 'the pencil', 'drawing'], options: PACES, now: pacePicked(), set: (to) => { setPace(to as Pace); return pacePicked(); } });
   const stop = useRef(() => {}), orders = useOrders({ ...own, settings, off: () => stop.current() }), { shown, helps, setHelps, hear, scene, setShown } = orders;
   const hearing = useHearing(), [asksModel, setAsksModel] = useState(false), near = useListening((t) => hear(t, true), orders.onPage), talk = useMic(orders, near), { far, mic, on } = talk, to = useTo(), bar = useSlot('bar');
   const [code, setCode] = useState(false), [text, setText] = useState(''), field = useRef<HTMLInputElement>(null);
-  useWhere(); useHandsKey();
+  useWhere(); useHandsKey(); useLinkedPrograms(on, own.project.path);
   stop.current = () => { if (far.on) far.listen(false); near.stop(); };
   const ready = () => { if (hearing?.is === 'ready') { setAsksModel(false); return true; } setAsksModel(!asksModel); return false; };
   const turn = () => {
@@ -110,7 +112,7 @@ export function Voice({ sessions, onSession, ...own }: Omit<Orders, 'off' | 'set
           <button className="round" disabled={!text.trim()} aria-label="Do it" title="Do it"><Icon name="up" /></button>
         </form>
       </Into>
-      {own.project.path && <Everywhere project={own.project.path} sessions={sessions} page={pageHasRoles()} onSession={onSession} onMap={() => own.onPlace('project')} />}
+      {own.project.path && <Everywhere project={own.project.path} place={at} sessions={sessions} page={pageHasRoles()} onSession={onSession} onMap={() => own.onPlace('project')} />}
       {code && <PhoneMic phone={far.phone} shut={far.shut} onClose={() => setCode(false)} />}
     </aside>
   );
@@ -125,7 +127,7 @@ function Understood({ shown, orders: { go, setHelps, choices, question } }: { sh
         {shown.says && <span className={shown.tone === 'no' ? 'amber' : ''}>{shown.says}</span>}{shown.left && <span className="amber">{shown.left}</span>}{(shown.says || shown.left) && !rows && all.map((c) => <button key={c.id} className="link" onClick={() => void go(c.to, c.id === 'clear' ? 'Clear all' : c.label)}>{c.label}</button>)}</p>
       {shown.alone && <p className="soft">{shown.alone.replace(/[.!]*$/, '.')} Until Claude reads along again, only short, simple orders work.</p>}
       {asks && <><div className="voicepicks"><span>{question(shown)}</span>{all.map((c, i) => <button key={c.id} className={c.id === 'no' ? 'link' : `button ${c.main ? 'main-one' : ''}`} onClick={() => void go(c.to, heard)}>{asks.ask === 'which' && c.id.startsWith('pick') && <b>{i + 1}</b>}{c.label}</button>)}{asks.ask === 'free' && <button className="link" onClick={() => setHelps(true)}>What can I say?</button>}</div>
-        {asks.ask === 'sure' && asks.hard && <p className="soft">Or say “Yes, {asks.all.some((d) => d.do === 'drop') ? 'remove' : 'send'} it”.</p>}</>}
+        {asks.ask === 'sure' && asks.hard && <p className="soft">Or say “{hardHint(asks.all)}”.</p>}</>}
     </>
   );
 }

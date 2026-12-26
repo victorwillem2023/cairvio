@@ -17,6 +17,8 @@ export type BlockKey = (typeof BLOCKS)[number];
 /** `b`: a block Cairvio knows, or `own:` with the heading on the page. */
 export interface Block { b: string; wide?: true; /** Taken off: it stands in the list so it doesn't come back by itself. */ off?: true }
 export type Spot = [number, number];
+/** A group the person named themselves. `meets`: its parts can affect each other and other rules in Together. */
+export interface MapGroup { key: string; name: string; meets?: true }
 /** How the person looks at the parts. It says nothing about the parts themselves, so it stays out of their pages. */
 export interface MapKept {
   at: Record<string, Spot>;
@@ -25,7 +27,7 @@ export interface MapKept {
   /** What got "Not now", with what it was about then. */
   later: Record<string, string>;
   /** Groups the person named, also while nothing is in them. */
-  groups: { key: string; name: string }[];
+  groups: MapGroup[];
   /** The sessions that work on a part, the newest last. */
   work: Record<string, string[]>;
   /** The shelves that stand beside each other in Systems, by name. Left out: those that meet most. */
@@ -51,7 +53,7 @@ export type Edit =
   | { mine: boolean }
   | { ask: string } | { answer: string; to: string } | { made: string; done: boolean } | { grow: string } | { tried: string; people: number };
 /** `only` what is given changes; a spot or a list of null is forgotten. */
-export type KeptChange = { at?: Record<string, Spot | null>; blocks?: Record<string, Block[] | null>; on?: ViewKey[]; later?: Record<string, string>; group?: { key: string; name: string }; work?: { key: string; session: string }; quiet?: boolean; /** Null: those that meet most again. */ shelves?: string[] | null };
+export type KeptChange = { at?: Record<string, Spot | null>; blocks?: Record<string, Block[] | null>; on?: ViewKey[]; later?: Record<string, string>; group?: { key: string; name: string; meets?: boolean }; work?: { key: string; session: string }; quiet?: boolean; /** Null: those that meet most again. */ shelves?: string[] | null };
 export interface MapApi {
   get(project: string): Promise<MapNow>;
   part(project: string, key: string): Promise<PartNow>;
@@ -88,6 +90,9 @@ const KINDS = {
   game: { mechanic: 'What you do', system: 'What runs below', place: 'Places', quest: 'Story', character: 'Characters' },
   app: { action: 'What you do', page: 'Screens', system: 'What runs below' },
 } as const;
+const BUILTIN = new Set([...Object.keys(KINDS.game), ...Object.keys(KINDS.app), 'other']);
+/** Whether a group is one the person made themselves, rather than one of Cairvio's built-in kinds. */
+export const isOwnGroup = (kind: string) => !BUILTIN.has(kind);
 /** The groups a new part can go in, with the person's own after them. */
 export const kindsOf = (game: boolean, groups: MapKept['groups'] = []): [string, string][] => { const all = Object.entries(KINDS[game ? 'game' : 'app']); return [...all, ...groups.filter((g) => !all.some(([k]) => k === g.key)).map((g): [string, string] => [g.key, g.name])]; };
 export const kindName = (kind: string, kinds: readonly [string, string][]) => kinds.find(([k]) => k === kind)?.[1] ?? (kind === 'other' ? 'Other parts' : { ...KINDS.game, ...KINDS.app }[kind as 'system'] ?? `${kind.charAt(0).toUpperCase()}${kind.slice(1).replaceAll('_', ' ')}`);
@@ -139,7 +144,7 @@ export function offerOf(pieces: readonly Piece[], kept: MapKept, next: NextVersi
   const steps = new Set(pieces.flatMap((p) => (p.step ? [p.step] : []))).size, again = pieces.filter(isAgain).length;
   const made = pieces.filter((p) => stageOf(p.step) >= 3).length;
   if (free('next') && (made >= LIMITS.made || pieces.length >= LIMITS.all)) return { view: 'next', title: 'Choose what goes in the next version', why: made >= LIMITS.made ? `${made} parts are made. Which few have to be ready together, so somebody can try it?` : `You have ${pieces.length} parts. Nobody can finish all of them at once, so choose the few that come first.` };
-  const ask = free('pairs') ? worthAsking(pieces, next) : undefined;
+  const ask = free('pairs') ? worthAsking(pieces, next, kept.groups) : undefined;
   if (ask) return { view: 'pairs', title: 'See how your parts work together', why: `“${ask.a.name}” and “${ask.b.name}” meet in ${names(ask.via)}. Nobody said yet what happens then.` };
   const no = kept.later[offerName('systems')], grown = !kept.on.includes('systems') && (no === undefined || sizeOf(content) >= Number(no) * 2) ? grownOf(content) : null;
   if (grown) return { view: 'systems', title: 'Your game is big enough for a map', why: grown };

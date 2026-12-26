@@ -127,7 +127,7 @@ export function shortLine(prs, alerts, { selfMerging = false } = {}) {
   // with automerge on (renovate.json), the small ones are not the owner's job: they merge once their checks pass
   if (n('take')) bits.push(selfMerging ? `${n('take')} merge by themselves once their checks pass` : `${n('take')} to take`);
   if (!bits.length) return 'updates: nothing waiting';
-  return `updates: ${bits.join('; ')}${alerts.length || needs || !selfMerging ? ' (npm run updates)' : ''}`;
+  return `updates: ${bits.join('; ')}${alerts.length || needs || !selfMerging ? inMode` (npm run updates)` : ''}`;
 }
 
 /** Whether the project's renovate.json merges small updates by itself (a package rule with automerge on). */
@@ -135,7 +135,7 @@ export function autoMerges(renovateJson) {
   try { return (JSON.parse(String(renovateJson ?? '')).packageRules ?? []).some((r) => r.automerge === true); } catch { return false; }
 }
 
-/** The tool images the kit's tools run with Docker, by their `// renovate: docker` mark: updates to these are the owner's to try. */
+/** The tool images Cairvio's tools run with Docker, by their `// renovate: docker` mark: updates to these are the owner's to try. */
 export function toolImages(texts) {
   return new Set(texts.flatMap((t) => [...String(t ?? '').matchAll(/'([a-z0-9][a-z0-9./_-]*):v?[0-9][\w.-]*'[,;]?\s*\/\/ renovate: docker/g)].map((m) => m[1])));
 }

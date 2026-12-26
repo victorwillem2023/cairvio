@@ -49,7 +49,7 @@ export function removedDependencies(file, before, after) {
 }
 
 /** The names `stack` (the text of docs/STACK.md) never mentions; a Go module counts when its last part is named. */
-/** The tools the kit itself adds (its install line and its modules): a decision the kit made, not one the project must explain. */
+/** The tools Cairvio itself adds (its install line and its modules): a decision Cairvio made, not one the project must explain. */
 export const KIT_TOOLS = ['tsx', 'typescript', '@types/node', 'knip', '@babel/parser', '@biomejs/biome', '@happy-dom/global-registrator', 'esbuild'];
 
 export function unnamedDependencies(names, stack) {

@@ -85,7 +85,7 @@ export function withLock(lock, fn, { waitMs = 3_000, staleMs = 30_000, pollMs = 
 
 /**
  * Runs the picked tests. `ctx`: { config, plan, graph, changed, levels, isTest, run, readIf, paths, fresh }.
- * Returns { r: { ok, out, note }, seconds (the project's whole suite's time, the kit's own tests left out, or 0), kitSeconds,
+ * Returns { r: { ok, out, note }, seconds (the project's whole suite's time, Cairvio's own tests left out, or 0), kitSeconds,
  * crowded (how many other gates ran tests at the same time, as far as seen at its start and end) }.
  */
 export function runTests(ctx) {
@@ -104,7 +104,7 @@ export function runTests(ctx) {
     const salt = cacheSalt(leaning.map((f) => [f, readIf(f)]));
     keys = Object.fromEntries(candidates.map((f) => [f, testKey(f, graph, salt)]));
   }
-  // (testAll is the project's own suite: the kit's tests, when due, by their own script)
+  // (testAll is the project's own suite: Cairvio's tests, when due, by their own script)
   const kitToo = plan.kit && /"test:kit"\s*:/.test(readIf('package.json') ?? '') ? ' && npm run test:kit' : '';
   const { run: files, skipped } = skipping ? splitByCache(candidates, keys, record.passed) : { run: candidates, skipped: [] };
   if (skipping && !files.length && !kitToo) return { r: { ok: true, note: `${plan.note}; all ${skipped.length} passed before with the same code (--fresh runs them)` }, seconds: 0, kitSeconds: 0, crowded: 0 };
@@ -132,7 +132,7 @@ export function runTests(ctx) {
         ran.push(...batch);
       }
     }
-    // the project's own tests end here: only their time is held against testSeconds, the kit's is said beside it
+    // the project's own tests end here: only their time is held against testSeconds, Cairvio's is said beside it
     ownEnd = Date.now();
     crowded = Math.max(crowded, load.othersNow());
     if (r.ok && kitToo) {

@@ -7,7 +7,7 @@ import { Unwatched } from './rest';
 export const HANDED = 3 * 60 * 60_000;
 
 /** A session of the window that isn't a talk beside an app; `topic`: its folder in Cairvio. */
-export interface Work { id: string; project: string; topic: string }
+export interface Work { id: string; project: string; topic: string; /** Explicitly marked to stay running when Cairvio quits. */ keepRunning?: boolean }
 interface With {
   works: () => Work[];
   /** The agent works, or this app stands in the window. */
@@ -16,7 +16,7 @@ interface With {
   connected: (port: number) => Promise<boolean>;
   listens: (port: number) => Promise<boolean>;
   /** `cairvio session --rest`: ends only what `--serve` started, and says so. */
-  rest: (project: string, topic: string) => Promise<string>;
+  rest: (project: string, topic: string, force?: boolean) => Promise<string>;
   /** It ended. */
   gone: (id: string) => void;
 }
@@ -69,11 +69,27 @@ export class Served {
     } finally { this.busy = false; }
   }
 
-  private async finish({ project, topic, ids }: { project: string; topic: string; ids: string[] }) {
-    const end = this.w.rest(project, topic).catch(() => '').then((said) => { if (/^The dev server of .+ rests\.$/m.test(said)) ids.forEach(this.w.gone); });
+  private async finish({ project, topic, ids }: { project: string; topic: string; ids: string[] }, force = false) {
+    const end = this.w.rest(project, topic, force).catch(() => '').then((said) => { if (/^The dev server of .+ rests\.$/m.test(said)) ids.forEach(this.w.gone); });
     for (const id of ids) this.going.set(id, end);
     await end;
     for (const id of ids) this.going.delete(id);
+  }
+
+  /** Stops all listening dev servers cleanly when Cairvio quits, skipping any explicitly marked to stay running. */
+  async stopAll(keep?: (id: string) => boolean): Promise<void> {
+    const all = new Map<string, { project: string; topic: string; port: number; ids: string[]; keep: boolean }>(), works = this.w.works();
+    for (const project of new Set(works.map((x) => x.project))) {
+      const folders = await foldersOf(project).catch(() => new Map<string, string>());
+      for (const { id, topic, keepRunning } of works.filter((x) => x.project === project)) {
+        const folder = folders.get(topic), stays = Boolean(keepRunning || keep?.(id));
+        const known = folder && all.get(folder);
+        if (known) { known.ids.push(id); if (stays) known.keep = true; continue; }
+        const port = folder && folder !== project ? portIn(folder) : 0;
+        if (folder && port && await this.w.listens(port)) all.set(folder, { project, topic, port, ids: [id], keep: stays });
+      }
+    }
+    await Promise.all([...all.values()].filter((x) => !x.keep).map((x) => this.finish(x, true)));
   }
 
   /** The person closed this session: its app doesn't wait for the hours to pass. One that is open in a browser, or that other work needs, stays. */

@@ -1,6 +1,6 @@
 // Before and after a change: what moved between two runs of a project's own measuring script (no I/O here; npm run measure
 // reads the files). The cases and how they are measured are the project's (ten mountains, its own router); recording a run in
-// one shape and showing only what moved is the same in every project, so it is the kit's. The shape, `results.json`:
+// one shape and showing only what moved is the same in every project, so it is Cairvio's. The shape, `results.json`:
 //   { "name": "tops", "at": "<ISO date>", "tolerance": { "<value>": <how much it may move> },
 //     "cases": [ { "id": "aconcagua", "values": { "<name>": 12.3 | "text" | true | null },
 //                  "items": [ { "id": "<one option>", "values": { ... } } ] } ] }

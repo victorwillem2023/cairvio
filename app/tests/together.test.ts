@@ -6,7 +6,7 @@ import { editPart, partBack } from '../src/engine/partpages';
 import { readPieces } from '../src/engine/rounds';
 import { offerOf, NOTHING_KEPT } from '../src/shared/partmap';
 import type { Piece } from '../src/shared/rounds';
-import { inOrder, kindOf, pairOf, pairsOf, worthAsking } from '../src/shared/together';
+import { inOrder, isRule, kindOf, pairOf, pairsOf, worthAsking } from '../src/shared/together';
 
 let dir = '';
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'cairvio together ')); });
@@ -90,4 +90,31 @@ test('any two can be picked, also when nothing brings them together', () => {
   const a = piece('a'), b = piece('b'), now = pairsOf([b, a]);
   expect(now.pairs).toEqual([]);
   expect(pairOf(now, b, a)).toMatchObject({ id: 'a b', holder: 'a', via: [], direct: false });
+});
+
+test('an own group shows up in Together only when meets is true', () => {
+  const prices = piece('prices', [], { kind: 'economy' }), tax = piece('tax', ['tide'], { kind: 'economy' }), tide = piece('tide', [], { kind: 'system' }), market = place('market', ['prices', 'tax', 'tide']);
+  const parts = [prices, tax, tide, market];
+  const off = [{ key: 'economy', name: 'Economy' }], on = [{ key: 'economy', name: 'Economy', meets: true as const }];
+  const bad = [{ key: 'economy', meets: 'true' as never }, { key: 'economy', meets: 1 as never }, { key: 'economy', meets: {} as never }, { key: 'economy', meets: null as never }];
+  expect(isRule(prices)).toBe(false);
+  expect(isRule(prices, off)).toBe(false);
+  expect(isRule(prices, bad)).toBe(false);
+  expect(isRule(prices, on)).toBe(true);
+  expect(pairsOf(parts).rules.map((p) => p.key)).toEqual(['tide']);
+  expect(pairsOf(parts, off).pairs).toEqual([]);
+  expect(pairsOf(parts, bad).pairs).toEqual([]);
+  const found = pairsOf(parts, on);
+  expect(found.rules.map((p) => p.key)).toEqual(['prices', 'tax', 'tide']);
+  expect(found.pairs.map((p) => [p.id, p.via.map((v) => v.key), p.direct])).toEqual([['tax tide', ['market'], true], ['prices tax', ['market'], false], ['prices tide', ['market'], false]]);
+});
+
+test('an own group with meets counts for offering Together, and one without stays quiet', () => {
+  const own = ['prices', 'tax', 'trade', 'debt', 'rent'].map((k) => piece(k, [], { kind: 'economy' })), market = place('market', ['prices', 'tax']);
+  const off = [{ key: 'economy', name: 'Economy' }], on = [{ key: 'economy', name: 'Economy', meets: true as const }];
+  expect(worthAsking([...own, market], null)).toBeUndefined();
+  expect(worthAsking([...own, market], null, off)).toBeUndefined();
+  expect(offerOf([...own, market], { ...NOTHING_KEPT, groups: off })).toBeNull();
+  expect(worthAsking([...own, market], null, on)?.id).toBe('prices tax');
+  expect(offerOf([...own, market], { ...NOTHING_KEPT, groups: on })).toEqual({ view: 'pairs', title: 'See how your parts work together', why: '“prices” and “tax” meet in market. Nobody said yet what happens then.' });
 });

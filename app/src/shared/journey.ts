@@ -63,7 +63,7 @@ export function notesOf(pieces: readonly Piece[], plan: Plan, world: World, play
     say(`early ${p.key} ${k}`, 'bad', `“${p.name}” needs ${need.name} too early`, `It is over after ${unit} ${p.when[1]}, and ${need.name} only comes in ${unit} ${need.when[0]}.`, `${p.when[1]} ${need.when[0]}`, p.key);
   }
   out.push(...doorNotes(pieces, unit, world), ...playNotes(pieces, unit, plays));
-  const rules = on.filter(isRule);
+  const rules = on.filter((p) => isRule(p));
   for (const at of new Set(rules.map((p) => p.when[0]))) {
     const now = rules.filter((p) => p.when[0] === at);
     if (now.length >= LIMITS.new) say(`many ${at}`, 'ask', `${now.length} new things in ${unit} ${at}`, `${names(now)}. That is a lot to learn at once.`, now.map((p) => p.key).join(' '));

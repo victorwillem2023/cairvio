@@ -34,13 +34,16 @@ export async function addFree(ask: Ask, project: string, name: string) { await a
 type Servers = NonNullable<Options['mcpServers']>;
 interface Tool { plugin: string; tool: string; type: 'stdio' | 'streamable-http' | 'sse'; command?: string; args?: string[]; env?: Record<string, string>; url?: string; headers?: Record<string, string> }
 
+/** The tool servers of the plugins that are on in a folder, each as the command that Cairvio itself guards. */
+export const toolsOn = async (ask: Ask, folder: string) => JSON.parse(await ask(folder, ['plugin', 'tools', '--json'])) as Tool[];
+
 /** What an agent gets of the plugins that are on in its folder: their tools, and a line that names their skills. */
 export async function pluginsFor(ask: Ask, folder: string): Promise<{ servers: Servers; hint: string }> {
   const on = (await listPlugins(ask, folder)).filter((p) => p.state === 'on');
   if (!on.length) return { servers: {}, hint: '' };
   const servers: Servers = {};
   if (on.some((p) => p.tools.length)) {
-    for (const t of JSON.parse(await ask(folder, ['plugin', 'tools', '--json'])) as Tool[]) {
+    for (const t of await toolsOn(ask, folder)) {
       const plain = `${t.plugin}-${t.tool}`.replace(/[^\w-]/g, '-');
       let name = plain;
       // "a-b" with "c" and "a" with "b-c" would be one name, and one tool would take the place of the other

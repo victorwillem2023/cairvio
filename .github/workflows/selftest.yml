@@ -1,7 +1,7 @@
-# Cairvio self-test: runs once on Linux, once on Windows and once on a Mac on every push and pull request.
+# Cairvio self-test: runs on Linux, Windows and Mac on every push and pull request.
 # Covers all unit & integration tests (including TypeScript & Python starters), kit & module tests,
 # slow skill tests, typecheck across all 9 modules, packed tarball dry-run, and text-size budgets.
-# The app in app/ has a job of its own with its typecheck, tests and build, and it is opened once.
+# Linux and Windows split selftest and app across parallel sharded jobs with dependency caching.
 # "ready for main" is the one answer of all of them. GitHub can refuse whatever hasn't got it: .github/main-ruleset.json.
 name: selftest
 on:
@@ -12,14 +12,252 @@ on:
 permissions:
   contents: read
 jobs:
-  selftest:
+  selftest-checks:
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    name: selftest (${{ matrix.os }})
-    steps: &selftest
+    name: selftest-checks (${{ matrix.os }})
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exclude workspace and temp from Windows Defender
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          try {
+            Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, $env:RUNNER_TEMP, $env:TEMP, "$env:APPDATA\npm-cache"
+          } catch {}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: starter/.tool-versions
+          cache: npm
+          cache-dependency-path: |
+            scripts/typecheck.mjs
+            starter/lang.json
+            package.json
+      - name: Cache typecheck dependencies
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ${{ runner.temp }}/cairvio-typecheck-cache
+          key: typecheck-deps-${{ runner.os }}-${{ hashFiles('scripts/typecheck.mjs', 'starter/.tool-versions') }}
+          restore-keys: |
+            typecheck-deps-${{ runner.os }}-
+      - name: Audit recorded quality scores
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: node scripts/qualitytest.mjs --audit | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run static checks, typecheck, tarball dry-run, and slow skill tests
+        env:
+          CAIRVIO_TYPECHECK_CACHE: ${{ runner.temp }}/cairvio-typecheck-cache
+        run: node scripts/selftest.mjs --only checks
+
+  selftest-root:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, shard: '1/2' }
+          - { os: ubuntu-latest, shard: '2/2' }
+          - { os: windows-latest, shard: '1/2' }
+          - { os: windows-latest, shard: '2/2' }
+    runs-on: ${{ matrix.os }}
+    name: selftest-root (${{ matrix.os }} ${{ matrix.shard }})
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exclude workspace and temp from Windows Defender
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          try {
+            Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, $env:RUNNER_TEMP, $env:TEMP, "$env:APPDATA\npm-cache"
+          } catch {}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: starter/.tool-versions
+          cache: npm
+          cache-dependency-path: |
+            scripts/typecheck.mjs
+            starter/lang.json
+            package.json
+      - name: Cache AI SDK test dependencies
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ${{ runner.temp }}/cairvio-ai-sdk-cache
+          key: ai-sdk-test-${{ runner.os }}-${{ hashFiles('tests/cairvio-ai-retry.test.mjs', 'starter/.tool-versions') }}
+          restore-keys: |
+            ai-sdk-test-${{ runner.os }}-
+      - name: Cache uv downloads
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ${{ runner.temp }}/uv-cache
+          key: uv-cache-${{ runner.os }}-${{ hashFiles('starter-python/pyproject.toml') }}
+          restore-keys: |
+            uv-cache-${{ runner.os }}-
+      - name: Install uv for Python starter test
+        shell: bash
+        run: |
+          if ! command -v uv >/dev/null 2>&1; then
+            python3 -m pip install --user uv || python -m pip install --user uv
+          fi
+      - name: Run Cairvio & tooling tests (including TypeScript and Python starters)
+        env:
+          CAIRVIO_AI_SDK_CACHE: ${{ runner.temp }}/cairvio-ai-sdk-cache
+          UV_CACHE_DIR: ${{ runner.temp }}/uv-cache
+        run: node scripts/selftest.mjs --only root --shard ${{ matrix.shard }}
+
+  selftest-kit:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, shard: '1/2' }
+          - { os: ubuntu-latest, shard: '2/2' }
+          - { os: windows-latest, shard: '1/2' }
+          - { os: windows-latest, shard: '2/2' }
+    runs-on: ${{ matrix.os }}
+    name: selftest-kit (${{ matrix.os }} ${{ matrix.shard }})
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exclude workspace and temp from Windows Defender
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          try {
+            Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, $env:RUNNER_TEMP, $env:TEMP, "$env:APPDATA\npm-cache"
+          } catch {}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: starter/.tool-versions
+      - name: Run kit and module tests
+        run: node scripts/selftest.mjs --only kit --shard ${{ matrix.shard }}
+
+  # The window has its own packages and tests, and the self-test above knows nothing of them. One of its tests runs the real
+  # Claude Code program with a made-up model behind it, so it needs no sign-in.
+  app-build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    name: app-build (${{ matrix.os }})
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Exclude workspace and temp from Windows Defender
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          try {
+            Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, $env:RUNNER_TEMP, $env:TEMP, "$env:APPDATA\npm-cache"
+          } catch {}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: starter/.tool-versions
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Cache Electron binary
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ${{ runner.temp }}/electron-cache
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('app/package-lock.json') }}
+          restore-keys: |
+            electron-${{ runner.os }}-${{ runner.arch }}-
+      - name: Cache app/node_modules
+        id: app-nm
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: app/node_modules
+          key: app-nm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('app/package.json', 'app/package-lock.json', 'starter/.tool-versions') }}
+      - name: Install app dependencies
+        if: steps.app-nm.outputs.cache-hit != 'true'
+        env:
+          electron_config_cache: ${{ runner.temp }}/electron-cache
+        run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      # tests can all pass while the program stops at its start
+      - name: Open it
+        shell: bash
+        run: if [ "$RUNNER_OS" = Linux ]; then OPENS_FLAGS=--no-sandbox xvfb-run -a npm run opens; else npm run opens; fi
+
+  app-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, shard: '1/2' }
+          - { os: ubuntu-latest, shard: '2/2' }
+          - { os: windows-latest, shard: '1/4' }
+          - { os: windows-latest, shard: '2/4' }
+          - { os: windows-latest, shard: '3/4' }
+          - { os: windows-latest, shard: '4/4' }
+    runs-on: ${{ matrix.os }}
+    name: app-tests (${{ matrix.os }} ${{ matrix.shard }})
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Exclude workspace and temp from Windows Defender
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          try {
+            Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, $env:RUNNER_TEMP, $env:TEMP, "$env:APPDATA\npm-cache"
+          } catch {}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: starter/.tool-versions
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Cache Electron binary
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ${{ runner.temp }}/electron-cache
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('app/package-lock.json') }}
+          restore-keys: |
+            electron-${{ runner.os }}-${{ runner.arch }}-
+      - name: Cache app/node_modules
+        id: app-nm
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: app/node_modules
+          key: app-nm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('app/package.json', 'app/package-lock.json', 'starter/.tool-versions') }}
+      - name: Install app dependencies
+        if: steps.app-nm.outputs.cache-hit != 'true'
+        env:
+          electron_config_cache: ${{ runner.temp }}/electron-cache
+        run: npm ci
+      - name: Run app tests
+        run: npx vitest run --shard=${{ matrix.shard }}
+
+  # The same on a Mac. Apart, because GitHub often has no Mac free for a long time, and main doesn't wait for that.
+  selftest-mac:
+    runs-on: macos-15
+    name: selftest (macos-15)
+    timeout-minutes: 45
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -27,76 +265,100 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: starter/.tool-versions
+          cache: npm
+          cache-dependency-path: |
+            scripts/typecheck.mjs
+            starter/lang.json
+            package.json
+      - name: Cache typecheck dependencies
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ${{ runner.temp }}/cairvio-typecheck-cache
+          key: typecheck-deps-${{ runner.os }}-${{ hashFiles('scripts/typecheck.mjs', 'starter/.tool-versions') }}
+          restore-keys: |
+            typecheck-deps-${{ runner.os }}-
+      - name: Cache AI SDK test dependencies
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ${{ runner.temp }}/cairvio-ai-sdk-cache
+          key: ai-sdk-test-${{ runner.os }}-${{ hashFiles('tests/cairvio-ai-retry.test.mjs', 'starter/.tool-versions') }}
+          restore-keys: |
+            ai-sdk-test-${{ runner.os }}-
+      - name: Cache uv downloads
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ${{ runner.temp }}/uv-cache
+          key: uv-cache-${{ runner.os }}-${{ hashFiles('starter-python/pyproject.toml') }}
+          restore-keys: |
+            uv-cache-${{ runner.os }}-
       - name: Install uv for Python starter test
         shell: bash
         run: |
           if ! command -v uv >/dev/null 2>&1; then
             python3 -m pip install --user uv || python -m pip install --user uv
           fi
-      - name: Audit recorded quality scores
-        if: matrix.os == 'ubuntu-latest'
-        shell: bash
-        run: node scripts/qualitytest.mjs --audit | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run self-test (including TypeScript and Python starters)
+        env:
+          CAIRVIO_TYPECHECK_CACHE: ${{ runner.temp }}/cairvio-typecheck-cache
+          CAIRVIO_AI_SDK_CACHE: ${{ runner.temp }}/cairvio-ai-sdk-cache
+          UV_CACHE_DIR: ${{ runner.temp }}/uv-cache
         run: npm test
-  # The window has its own packages and tests, and the self-test above knows nothing of them. One of its tests runs the real
-  # Claude Code program with a made-up model behind it, so it needs no sign-in.
-  app:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    name: app (${{ matrix.os }})
+
+  app-mac:
+    runs-on: macos-15
+    name: app (macos-15)
     timeout-minutes: 45
     defaults:
       run:
         working-directory: app
-    steps: &app
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: starter/.tool-versions
-      - run: npm ci
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Cache Electron binary
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ${{ runner.temp }}/electron-cache
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('app/package-lock.json') }}
+          restore-keys: |
+            electron-${{ runner.os }}-${{ runner.arch }}-
+      - name: Cache app/node_modules
+        id: app-nm
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: app/node_modules
+          key: app-nm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('app/package.json', 'app/package-lock.json', 'starter/.tool-versions') }}
+      - name: Install app dependencies
+        if: steps.app-nm.outputs.cache-hit != 'true'
+        env:
+          electron_config_cache: ${{ runner.temp }}/electron-cache
+        run: npm ci
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      # tests can all pass while the program stops at its start
       - name: Open it
         shell: bash
-        run: if [ "$RUNNER_OS" = Linux ]; then OPENS_FLAGS=--no-sandbox xvfb-run -a npm run opens; else npm run opens; fi
-  # The same on a Mac. Apart, because GitHub often has no Mac free for a long time, and main doesn't wait for that.
-  selftest-mac:
-    strategy:
-      matrix:
-        os: [macos-15]
-    runs-on: ${{ matrix.os }}
-    name: selftest (${{ matrix.os }})
-    steps: *selftest
-  app-mac:
-    strategy:
-      matrix:
-        os: [macos-15]
-    runs-on: ${{ matrix.os }}
-    name: app (${{ matrix.os }})
-    timeout-minutes: 45
-    defaults:
-      run:
-        working-directory: app
-    steps: *app
+        run: npm run opens
+
   # A job that was skipped counts as passed on GitHub, so this one always runs and asks for a real pass of each.
   ready:
     name: ready for main
-    needs: [selftest, app]
+    needs: [selftest-checks, selftest-root, selftest-kit, app-build, app-tests]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Every check passed on Linux and Windows
         env:
-          SELFTEST: ${{ needs.selftest.result }}
-          APP: ${{ needs.app.result }}
+          CHECKS: ${{ needs.selftest-checks.result }}
+          ROOT: ${{ needs.selftest-root.result }}
+          KIT: ${{ needs.selftest-kit.result }}
+          APP_BUILD: ${{ needs.app-build.result }}
+          APP_TESTS: ${{ needs.app-tests.result }}
         run: |
-          echo "selftest: $SELFTEST, app: $APP"
-          [ "$SELFTEST" = success ] && [ "$APP" = success ]
+          echo "selftest-checks: $CHECKS, selftest-root: $ROOT, selftest-kit: $KIT, app-build: $APP_BUILD, app-tests: $APP_TESTS"
+          [ "$CHECKS" = success ] && [ "$ROOT" = success ] && [ "$KIT" = success ] && [ "$APP_BUILD" = success ] && [ "$APP_TESTS" = success ]

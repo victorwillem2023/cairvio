@@ -15,12 +15,12 @@ let dir = '';
 const put = (path: string, text: string) => { mkdirSync(dirname(join(dir, path)), { recursive: true }); writeFileSync(join(dir, path), text); };
 const git = (...a: string[]) => execFileSync('git', a, { cwd: dir, encoding: 'utf8' });
 const part = (key: string, more = '', kind = 'mechanic') => put(`world/${key}.md`, `# ${key[0]!.toUpperCase()}${key.slice(1).replaceAll('_', ' ')}\n\n\`\`\`yaml\nkind: ${kind}\n${more}\`\`\`\n`);
-beforeEach(() => { dir = realpathSync(mkdtempSync(join(tmpdir(), 'cairvio code '))); git('init', '-q', '-b', 'main'); git('config', 'user.name', 'T'); git('config', 'user.email', 't@example.invalid'); git('commit', '-q', '--allow-empty', '-m', 'Begin'); });
-afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
 const look = () => codeOfParts(readPieces(dir).pieces, [{ name: 'app', path: dir, root: true }]);
 const piece = (key: string, step: string, more: Partial<Piece> = {}): Piece => ({ key, name: key, kind: 'mechanic', step, uses: [], own: {}, rounds: [], ...more });
 
 describe('the code of a part', () => {
+  beforeEach(() => { dir = realpathSync(mkdtempSync(join(tmpdir(), 'cairvio code '))); git('init', '-q', '-b', 'main'); git('config', 'user.name', 'T'); git('config', 'user.email', 't@example.invalid'); git('commit', '-q', '--allow-empty', '-m', 'Begin'); });
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
   it('is found by a script: a file or folder with its name, or what its page says', async () => {
     put('src/SwimController.ts', "import { tide } from './water/tide';\nexport const swim = () => tide;\n");
     put('src/water/tide.ts', 'export const tide = 1;\n');

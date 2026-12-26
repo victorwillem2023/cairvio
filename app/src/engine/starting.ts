@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { askOther, canCompare, madeWith, otherWay, wayOf } from '../shared/ways';
+import { madeAsOf, newArgsOf, stackPage, withStack } from './stack-page';
 import { answerOf, chosen, firstOf, firstsOf, folderFor, gameOf, keepsNothing, laterOf, nextQuestion, piecesOf, said, UNSURE } from '../shared/starting';
 import { Hearings, type Hearing } from './idea';
 import { answered, decidedPart, freshStart, heardAgain } from './starting-heard';
@@ -27,6 +28,7 @@ import { firstPage, lookKey, nameFrom, repairCards, saveVersion, takeData, takeV
 import { coloursOf } from './taste';
 import { besideIn } from './engine';
 import { git, treeOf } from './changes';
+import { dropRejectedVersions } from './otherway';
 import { putStopPoints } from './computer';
 import type { OneShot } from './reader';
 import { moveHeld, readKept, saveFile } from './save';
@@ -168,7 +170,7 @@ ${areasPart(s)}${choicesPart(s, new Date().toISOString().slice(0, 10))}`;
 }
 
 /** What a new project says about itself. A first version in one go decided nothing yet, so then there is only the wish. */
-export const pagesOf = (s: Start): Record<string, string | Buffer> => ({ ...boardFiles(s), ...(s.quick
+export const pagesOf = (s: Start): Record<string, string | Buffer> => ({ ...boardFiles(s), 'docs/STACK.md': stackPage(s), ...(s.quick
   ? { 'docs/PRODUCT.md': `# ${cell(s.name)}: the product\n\n## What it is\n${s.words.trim().split('\n').map((l) => `> ${l}`).join('\n')}\n\nNothing is decided yet. The first version is being made, and what it has to keep doing comes here once the owner builds on it.\n${boardPart(s)}` }
   : { 'docs/PRODUCT.md': productPage(s), 'docs/ARCHITECTURE.md': architecturePage(s), ...areaFiles(s) }) });
 
@@ -281,10 +283,8 @@ export function maker(cairvio: (cwd: string, args: string[]) => Promise<string>,
         const make = async (...more: string[]) => cairvio(parent, ['new', folder, ...more, '--agents', agents().join(','), ...await putStopPoints(cairvio, agents())]);
         try {
           // a Cairvio from before this start says so before it makes anything
-          const { start } = s.made ?? {};
-          if (madeWith(s) === 'plugin' && start) await make('--with', start.plugin, '--as', start.print);
-          else if (madeWith(s) === 'godot') await make('--lang', 'godot').catch((e) => { if (!/--lang/.test(lastLine(e))) throw e; return make(); });
-          else await make();
+          const more = newArgsOf(s);
+          await make(...more).catch((e) => { if (!more.includes('--lang') || !/--lang/.test(lastLine(e))) throw e; return make(); });
         } catch (e) { throw Error(`Cairvio couldn’t make the project: ${lastLine(e)}`); }
         writeFileSync(marker, s.id);
       }
@@ -331,7 +331,7 @@ export interface First {
   busy(session: string): boolean;
   judge: Judge;
   /** These versions are done with: their apps stop and their talks leave the list. */
-  over(sessions: string[]): void;
+  over(sessions: string[]): void | Promise<void>;
   /** Fetches the packages the version brought into the project. */
   packages(path: string): Promise<unknown>;
   /** Who git says it is from, when that isn't the person themselves. */
@@ -675,7 +675,7 @@ export class Starts {
       this.set(id, { doing: 'Planning the first cards' });
       const cards = way === 'repair' ? repairCards(look) : await this.tools.think.cards(page).catch(() => []);
       this.set(id, { ...(one.made ? { made: { add: [], ...s.made, with: one.made } } : {}), cards: cards.length ? cards : [{ title: 'Build the first screen again', what: 'It works like your first version.', size: 'Medium' }], quick: { parent: s.quick!.parent, versions, look, end: { session: one.session, way } } });
-      first.over(versions.map((v) => v.session));
+      await first.over(versions.map((v) => v.session)); await dropRejectedVersions(s.path!, versions, one.session);
     });
   }
 
@@ -702,6 +702,8 @@ export class Starts {
     if (said) { this.taken.delete(key); if (was !== undefined && was !== said) this.did(id, { kind: 'answer', about: q, text: said, was }); } else if (old !== undefined) this.taken.set(key, old);
     try { this.put(id, fitFeel({ ...this.get(id), answers: said ? { ...others, [q]: said } : others, ...(heard ? { heard } : {}) })); } finally { this.reweigh(id); }
   }
+  /** Changes the chosen stack before the project is made, and re-checks big choices. */
+  stack(id: string, made: MadeHow | null) { try { this.put(id, withStack(this.get(id), made)); } finally { this.reweigh(id); } }
 
   /** What a start was when its choices were looked for. An answer for an older one is thrown away. */
   private readonly weighing = new Map<string, string>();
@@ -719,7 +721,7 @@ export class Starts {
     this.weighing.set(id, mine);
     // an open one stays until this look has an answer: without one, it still has to be asked
     this.set(id, { weighed: { big: s.weighed?.big ?? [], small: [], busy: true } });
-    const madeAs = s.made?.start ? `${s.made.start.kind === 'game' ? 'a game' : 'an app'} in ${s.made.start.title}` : madeWith(s) === 'godot' ? 'a game in Godot' : gameOf(s) ? 'a game that plays in a browser, in TypeScript' : 'an app with web technology, in TypeScript';
+    const madeAs = madeAsOf(s);
     const found = await this.tools.think.weigh(weighedOn(s), madeAs, kept).catch(() => null);
     const now = this.all.find((x) => x.id === id);
     if (!now || now.path || now.doing || this.weighing.get(id) !== mine) return;

@@ -2,7 +2,7 @@
 
 A wrong number in a price, a tax rate, a medical limit, a contract clause or a privacy rule is not a bug like any other: it
 can cost customers, fines or a lawsuit. A language model writes such numbers fluently and sometimes wrongly, and it sounds
-just as sure either way. So for this work the kit trusts sources, scripts and a person, never the model's memory. Read by the
+just as sure either way. So for this work Cairvio trusts sources, scripts and a person, never the model's memory. Read by the
 section.
 
 ## What counts
@@ -44,7 +44,7 @@ an entry that covers no file, and from the pilot phase on it fails on one, so a 
 - With pull requests on a paid or public repository, add a `CODEOWNERS` line for the same folders and require the owner's
   review on GitHub too: a second lock on the same door.
 
-## What the kit does not do for you
+## What Cairvio does not do for you
 It does not know the law, the tax office's rates or medical practice, and neither does the model: it checks that someone who
 does has looked. Before money changes hands or health advice ships, the sources are checked by the right person (an accountant,
-a lawyer, a doctor or a sports scientist), and the docs say who checked and when. The kit's texts are not legal advice.
+a lawyer, a doctor or a sports scientist), and the docs say who checked and when. Cairvio's texts are not legal advice.

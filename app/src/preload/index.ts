@@ -384,6 +384,10 @@ const api: Api = {
     save: (project, place, work) => ipcRenderer.invoke('places-save', project, place, work),
     asksForPulls: (project) => ipcRenderer.invoke('places-pulls', project),
   },
+  protect: {
+    status: (project) => ipcRenderer.invoke('protect-status', project),
+    apply: (project, opts) => ipcRenderer.invoke('protect-apply', project, opts),
+  },
   settings: {
     read: (project) => ipcRenderer.invoke('settings', project),
     save: (project, rules, stamp) => ipcRenderer.invoke('settings-save', project, rules, stamp),

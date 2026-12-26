@@ -10,6 +10,7 @@ import { applyPlan, buildPlan, formatPlan } from './engine.mjs';
 import { checkComputer } from './computer.mjs';
 import { ADAPTERS, canonicalRulesFile, mergeMarkedBlock, withoutCairvioHooks } from './integrations/index.mjs';
 import { SERVICES } from './services.mjs';
+import { syncBranchGuardNote } from './protect-local.mjs';
 
 const sha256 = text => createHash('sha256').update(String(text).replace(/\r\n/g, '\n'), 'utf8').digest('hex');
 
@@ -330,7 +331,7 @@ export function runSyncCli(args, context, project) {
     else console.log(formatPlan(plan));
     return;
   }
-  const applied = applyPlan(plan);
+  const applied = applyPlan(plan), guard = syncBranchGuardNote(context.worktreeRoot, project);
   if (json) console.log(JSON.stringify({ dryRun: false, changed: applied.changed, managed: glue.managed.length }, null, 2));
-  else console.log(`Synced Cairvio integrations (${applied.changed} file${applied.changed === 1 ? '' : 's'} updated).${game?.said ?? ''}`);
+  else console.log(`Synced Cairvio integrations (${applied.changed} file${applied.changed === 1 ? '' : 's'} updated).${game?.said ?? ''}${guard ? `\n${guard}` : ''}`);
 }

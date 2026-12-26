@@ -2,6 +2,7 @@ import type { ApkLook, ApkShown, ApkState } from '../apk';
 import type { LetIn, LetInTo } from '../letin';
 import type { PhoneOpened, PhoneState } from '../phone';
 import type { Play } from '../played';
+import type { ProtectApplyOptions, ProtectStatus } from '../protect';
 import type { WorkWay } from '../pull-types';
 import type { ShareLook } from '../share';
 import type { Agent, Also, Card, CodeAt, Effort, Job, Learned, Phase, Pickable, Plans, ReadyLists, Rules, Settings, Story, UsedNow, Way, Who } from './core';
@@ -42,6 +43,11 @@ export interface SessionApi {
     save(project: string, place: CodePlace, work: WorkWay): Promise<PlaceNow>;
     /** Whether GitHub takes work on main only through a pull request there. */
     asksForPulls(project: string): Promise<boolean>;
+  };
+  /** Branch protection on this computer and on GitHub/GitLab. */
+  protect: {
+    status(project: string): Promise<ProtectStatus>;
+    apply(project: string, opts?: ProtectApplyOptions): Promise<ProtectStatus>;
   };
   settings: {
     /** Null: the project doesn't use Cairvio. */

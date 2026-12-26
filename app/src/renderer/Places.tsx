@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { WorkWay } from '../shared/pull-types';
 import type { CodePlace, Project, PlaceNow, Service } from '../shared/types';
 import { complete, HERE, placeFrom, type Picked } from '../shared/places';
+import { BranchProtect } from './settings/Protect';
 import { Line } from './settings/rows';
 
 const { cairvio } = window;
@@ -64,6 +65,7 @@ export function Places({ project }: { project: Project }) {
   const [asks, setAsks] = useState(false);
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState('');
+  const [refresh, setRefresh] = useState(0);
   const fail = (e: Error) => setWhy(e.message.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, ''));
   const services = useServices(fail);
   useEffect(() => { let here = true; cairvio.places.read(project.path).then((n) => { if (here) setNow(n); }, (e: Error) => { if (here) fail(e); }); return () => { here = false; }; }, [project.path]);
@@ -75,7 +77,7 @@ export function Places({ project }: { project: Project }) {
   const changed = JSON.stringify(placeFrom(p)) !== JSON.stringify(placeFrom(was)) || now.cards === null || JSON.stringify(work) !== JSON.stringify(now.work);
   const save = async () => {
     setBusy(true); setWhy('');
-    try { setNow(await cairvio.places.save(project.path, placeFrom(p), work)); setPicked(null); setWay(null); } catch (e) { fail(e as Error); }
+    try { setNow(await cairvio.places.save(project.path, placeFrom(p), work)); setPicked(null); setWay(null); setRefresh((n) => n + 1); } catch (e) { fail(e as Error); }
     setBusy(false);
   };
   return (
@@ -87,6 +89,7 @@ export function Places({ project }: { project: Project }) {
       {now.cards === 'cairvio' && p.cards === 'github' && <p className="soft">New cards go to GitHub from then on. The ones you have stay on this computer.</p>}
       {why && <p className="notice" role="status">{why}</p>}
       {changed && <div className="choices"><button className="button" disabled={busy} onClick={() => { setPicked(null); setWay(null); setWhy(''); }}>Put back</button><button className="button main" disabled={busy || !complete(p)} onClick={() => void save()}>{busy && <span className="spin" />}Save</button></div>}
+      <BranchProtect project={project} refreshKey={refresh} />
     </>
   );
 }

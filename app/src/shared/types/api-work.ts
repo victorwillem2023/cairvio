@@ -13,6 +13,7 @@ import type { FirstCommit } from '../first';
 import type { Found, From } from '../found';
 import type { MovesApi } from '../moves';
 import type { PaneOpen, PanesNow } from '../pane';
+import type { DrawnApi } from '../drawn';
 import type { MapInkApi } from '../mapink';
 import type { TeamApi } from '../team';
 import type { MapApi } from '../partmap';
@@ -132,6 +133,8 @@ export interface WorkApi {
   /** The parts of the project, on a map that grows with it. */
   map: MapApi;
   mapInk: MapInkApi;
+  /** What was made, with its steps. */
+  drawn: DrawnApi;
   /** The agents of a project that can be called. */
   team: TeamApi;
   /** The story of a game, on the page that the Story plugin brings. */

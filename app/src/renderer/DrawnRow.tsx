@@ -1,0 +1,22 @@
+import { useState } from 'react';
+import type { MapMark } from '../shared/mapink';
+import type { Done } from './hands';
+import { said } from './Notes';
+import { promptDrawn, saveDrawn, stepDrawn, useDrawn } from './useDrawn';
+import type { PartMapNow } from './usePartMap';
+
+/** What can be done with something that was drawn. The buttons have the words that people say, so they can be said too. */
+export function DrawnRow({ map, m }: { map: PartMapNow; m: MapMark }) {
+  const project = map.project!, { change } = map.ink, { thing, saved, read } = useDrawn(project, m), [busy, setBusy] = useState(false), [why, setWhy] = useState('');
+  const back = (d: Done) => void Promise.resolve(d.undo?.()).then(read, (e: unknown) => map.tell(said(e)));
+  const run = (what: Promise<Done>) => { setBusy(true); setWhy(''); void what.then(async (d) => { await read(); map.tell(`${d.say}.`, d.undo && (() => back(d))); }).catch((e: unknown) => setWhy(said(e))).finally(() => setBusy(false)); };
+  const step = thing?.now ?? 0, last = (thing?.steps.length ?? 1) - 1, to = (n: number) => run(stepDrawn(thing, n, m, change));
+  return <>
+    <div className="drawnrow" role="group" aria-label="Use this drawing">
+      <button className="button" disabled={busy} onClick={() => run(promptDrawn(project, m, change))}>Add to my prompt</button>
+      <button className="button" disabled={busy || saved} title={thing?.files ? thing.files.svg : 'In the folder drawings of your project'} onClick={() => run(saveDrawn(project, m, change))}>{saved ? 'Saved' : thing?.files ? 'Save again' : 'Save it'}</button>
+      {last > 0 && <span className="drawnsteps"><button className="tool" aria-label="How it was before" title="How it was before" disabled={busy || step === 0} onClick={() => to(step - 1)}>‹</button><small>{step + 1} of {last + 1}</small><button className="tool" aria-label="How it was after" title="How it was after" disabled={busy || step === last} onClick={() => to(step + 1)}>›</button></span>}
+    </div>
+    {why && <p className="amber" role="alert">{why}</p>}
+  </>;
+}

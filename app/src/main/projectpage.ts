@@ -4,6 +4,7 @@ import { handleCodeMap } from './code-map';
 import { handleCompass } from './compass';
 import type { MapHelpers } from '../engine/mapink';
 import type { MapInk } from '../shared/mapink';
+import { handleDrawn } from './drawn';
 import { handleMapInk } from './mapink';
 import { handlePartMap } from './partmap';
 import { handleTeam } from './team';
@@ -34,7 +35,8 @@ export function handleProjectPage(handle: Needs['handle'], { data, known, mayCha
   handleCompass(handle, { guess, known, mayChange });
   const map = handlePartMap(handle, { family, file: join(data, 'map.json'), written: join(data, 'parts-written.json'), known, mayChange, think, game, words: (project) => start(project)?.words });
   const team = handleTeam(handle, { known, mayChange, idea: helpers.idea, game });
-  const ink = handleMapInk(handle, { team: team.of, file: join(data, 'map-ink.json'), known, kinds: map.kinds, helpers, tell: tellInk });
+  const drawn = handleDrawn(handle, { file: join(data, 'drawn.json'), known, mayChange });
+  const ink = handleMapInk(handle, { laid: drawn.laid, team: team.of, file: join(data, 'map-ink.json'), known, kinds: map.kinds, helpers, tell: tellInk });
   const path = handlePath(handle, { file: join(data, 'path.json'), known, show, about: async (project) => ({ ...about(project), pages: await pages(project).catch(() => []), start: start(project) }) });
-  return { /** The project is gone from Cairvio. */ forget(project: string) { try { map.forget(project); } finally { try { ink.forget(project); team.forget(project); } finally { path.forget(project); } } } };
+  return { /** The project is gone from Cairvio. */ forget(project: string) { try { map.forget(project); } finally { try { ink.forget(project); drawn.forget(project); team.forget(project); } finally { path.forget(project); } } } };
 }

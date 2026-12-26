@@ -91,10 +91,21 @@ describe('merge requests on GitLab', () => {
   });
 
   it('merging and opening wait for the owner, and no agent approves', () => {
-    for (const c of ['glab mr merge 7', 'glab mr accept 7 --yes', 'glab api -X PUT projects/a%2Fb/merge_requests/7/merge', 'GLAB.EXE mr merge 7']) assert.equal(needsWord(c), 'merge', c);
-    for (const c of ['glab mr create --fill', 'glab mr update 7 --ready', 'glab api projects/1/merge_requests -f title=x', 'glab api -X POST projects/1/repository/commits --input x']) assert.equal(needsWord(c), 'push', c);
-    for (const c of ['glab mr view 7', 'glab mr list', 'glab api projects/1/merge_requests/7', 'glab api projects/1/merge_requests?state=opened', 'echo "about glab mr things"']) assert.equal(needsWord(c), null, c);
-    for (const c of ['glab mr approve 7', 'glab -R a/b mr approve', 'glab api -X POST projects/1/merge_requests/7/approve']) assert.match(String(deniedShell(c)), /for a person/, c);
+    for (const c of ['glab mr merge 7', 'glab mr accept 7 --yes', 'glab api -X PUT projects/a%2Fb/merge_requests/7/merge', 'glab api -X PUT projects/a%2Fb/merge_requests/7/merge?sha=abc', 'GLAB.EXE mr merge 7']) assert.equal(needsWord(c), 'merge', c);
+    for (const c of [
+      'glab mr create --fill', 'glab mr update 7 --ready', 'glab api projects/1/merge_requests -f title=x',
+      'glab api -X POST "projects/123/merge_requests?source_branch=feat&target_branch=main&title=hi"',
+      'glab api -X POST projects/123/merge_requests/ -f title=hi',
+      'glab api -X POST "projects/123/repository/branches?branch=feat&ref=main"',
+      'glab api -X POST projects/1/repository/commits --input x',
+    ]) assert.equal(needsWord(c), 'push', c);
+    for (const c of ['glab mr view 7', 'glab mr list', 'glab api projects/1/merge_requests/7', 'glab api projects/1/merge_requests?state=opened', 'glab api -X POST projects/1/merge_requests/7/notes -f body=hi', 'echo "about glab mr things"']) assert.equal(needsWord(c), null, c);
+    for (const c of [
+      'glab mr approve 7', 'glab -R a/b mr approve', 'glab api -X POST projects/1/merge_requests/7/approve',
+      'glab api -X POST projects/123/merge_requests/7/approve?sha=deadbeef',
+      'glab api -X POST "projects/studio%2Fgame/merge_requests/7/approve?sha=deadbeef"',
+      'glab api -X POST projects/123/merge_requests/7/approve/',
+    ]) assert.match(String(deniedShell(c)), /for a person/, c);
     for (const c of ['glab mr view 7', 'glab api projects/1/merge_requests/7/approvals', 'glab mr list --search "approve"']) assert.equal(deniedShell(c), null, c);
   });
 });

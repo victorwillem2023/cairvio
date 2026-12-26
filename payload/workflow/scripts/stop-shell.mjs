@@ -59,7 +59,7 @@ function labWord(c) {
   const mr = (verbs) => glab(`mr["']?(?:\\s+(?:-R|--repo)[\\s=]+\\S+)*\\s+["']?(?:${verbs})(?![\\w-])`);
   const api = glab('api\\b'), sends = /\s(?:-f|-F|--field|--raw-field|--input|--form)\b|(?:-X|--method)[\s=]*["']?(?:POST|PUT|DELETE)\b/i.test(c);
   if (mr('merge|accept') || (api && ((/\bmerge_requests\/[^\s/"']+\/merge(?![\w-])/i.test(c) && sends) || /\bmergeRequestAccept\b/.test(c)))) return 'merge';
-  if (mr('create|new|for|reopen|rebase') || (mr('update') && /\s(?:--ready|-r)\b/.test(c)) || (api && ((/\/(?:merge_requests|repository\/(?:commits|branches|files\/[^\s"']+))["']?(?=\s|$)/i.test(c) && sends) || /\bmergeRequestCreate\b/.test(c)))) return 'push';
+  if (mr('create|new|for|reopen|rebase') || (mr('update') && /\s(?:--ready|-r)\b/.test(c)) || (api && ((/\/(?:merge_requests|repository\/(?:commits|branches|files\/[^\s"'?#]+))\/?(?=[?#"'\s)}]|$)/i.test(c) && sends) || /\bmergeRequestCreate\b/.test(c)))) return 'push';
   return null;
 }
 
@@ -73,10 +73,10 @@ function pullWord(c) {
   const api = gh('api\\b');
   // a list of pull requests is only read; fields or a method make one
   const sends = /\s(?:-f|-F|--field|--raw-field|--input)\b|(?:-X|--method)[\s=]*["']?(?:POST|PATCH)\b/.test(c);
-  if (pr('merge') || (api && (/\bpulls\/(?:\$\([^)]*\)|[^\s/"'])+\/merge\b/i.test(c) && /(?:-X|--method)[\s=]*["']?PUT\b/i.test(c) || (/\brepos\/[^\s"']+\/merges(?![\w/-])/i.test(c) && sends) || /\b(?:merge|enqueue)PullRequest\b|\benablePullRequestAutoMerge\b/.test(c)))) return 'merge';
+  if (pr('merge') || (api && (/\bpulls\/(?:\$\([^)]*\)|[^\s/"'])+\/merge\b/i.test(c) && /(?:-X|--method)[\s=]*["']?PUT\b/i.test(c) || (/\brepos\/[^\s"']+\/merges\/?(?=[?#"'\s)}]|$)/i.test(c) && sends) || /\b(?:merge|enqueue)PullRequest\b|\benablePullRequestAutoMerge\b/.test(c)))) return 'merge';
   // a branch moved straight on GitHub is a push
   if (api && /\bgit\/refs\/heads\//i.test(c) && (sends || /(?:-X|--method)[\s=]*["']?(?:PUT|DELETE)\b/i.test(c))) return 'push';
-  if (pr('create|new|ready|reopen|revert') || (api && ((/\brepos\/[^\s"']+\/pulls["']?(?=\s|$)/i.test(c) && sends && !/(?:-X|--method)[\s=]*["']?GET\b/i.test(c)) || /\b(?:createPullRequest|markPullRequestReadyForReview)\b/.test(c)))) return 'push';
+  if (pr('create|new|ready|reopen|revert') || (api && ((/\brepos\/[^\s"']+\/pulls\/?(?=[?#"'\s)}]|$)/i.test(c) && sends && !/(?:-X|--method)[\s=]*["']?GET\b/i.test(c)) || /\b(?:createPullRequest|markPullRequestReadyForReview)\b/.test(c)))) return 'push';
   return null;
 }
 
@@ -177,7 +177,7 @@ export function deniedShell(command, { standalone = false, pulls = false } = {},
       continue;
     }
     if (GLAB_CMD.test(seg)) {
-      if (/\smr["']?(?:\s+(?:-R|--repo)[\s=]+\S+)*\s+["']?approve["']?(?=\s|$)/i.test(seg) || (/\sapi\b/i.test(seg) && /\/approve["']?(?=\s|$)|\bmergeRequestApprove\b/i.test(seg))) return 'approving a merge request is for a person, never for an agent';
+      if (/\smr["']?(?:\s+(?:-R|--repo)[\s=]+\S+)*\s+["']?approve(?![\w-])/i.test(seg) || (/\sapi\b/i.test(seg) && /\/approve(?=[/?#"'\s)}]|$)|\bmergeRequestApprove\b/i.test(seg))) return 'approving a merge request is for a person, never for an agent';
       continue;
     }
     if (GH_CMD.test(seg)) {

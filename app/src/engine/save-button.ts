@@ -22,7 +22,7 @@ export function isWorkSaveLabel(label: string): boolean {
 export function isHandoverTitle(title: string): boolean {
   const clean = title.trim();
   if (!clean) return true;
-  return /^(?:what(?:’s|'s)? next|what would you like to do(?: next)?|how does (?:it|this|that) look|does (?:it|this|that) (?:work|look)|(?:is|are) (?:it|this|that|everything|all) (?:ok|okay|good|ready|right|fine)|ready\b|all (?:good|set)\b|looks? good\b|try it(?: out)?\b|are you happy\b|happy with\b|(?:shall|should|may|can|want me to|would you like me to) .*\b(?:save|commit|push|ship)\b)/i.test(clean);
+  return /^(?:what(?:’s|'s)? next|what would you like to do(?: next)?|how does (?:it|this|that) look|does (?:it|this|that) (?:work|look)|(?:is|are) (?:it|this|that|everything|all) (?:ok|okay|good|ready|right|fine)|(?:ready(?:\s+(?:to\s+(?:save|commit|push|ship|finish)|for\s+(?:you|review)))?|all (?:good|set)|looks? good|try it(?: out)?)[?!.\s]*$|are you happy\b|happy with\b|(?:shall|should|may|can|want me to|would you like me to) .*\b(?:save|commit|push|ship)\b)/i.test(clean);
 }
 
 /** Whether an agent's reply choice is trying to offer a commit/save button under this question. */

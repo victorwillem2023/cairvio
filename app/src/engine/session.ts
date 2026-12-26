@@ -322,7 +322,7 @@ export class Session {
     this.ownAsk = q;
     const res = applySaveButton(q, { playing: this.playing, spiking: this.spiking, trouble: Boolean(this.trouble), helped: this.helped.length > 0, wakeAt: this.info.wakeAt, stages: this.t.stages, due: this.info.due, planned: this.work.planned, changes: this.info.changes, halfway: this.work.halfway, checkedWork: this.work.checkedWork, loose: this.t.loose, pull: Boolean(this.info.pull), was, nextId: () => this.nextId() });
     this.added = res.replaced ? '' : res.added; this.replaced = res.replaced ? res.added : '';
-    if (res.replaced && this.work.planned) this.info.due = 'commit';
+    if (res.replaced && this.work.planned) this.info.due = res.q?.kind === 'reply' && res.q.choices.some((c) => c.key === 'push') ? 'push' : 'commit';
     this.saveShown = res.q?.kind === 'reply' && res.q.choices.some((c) => givesOver(c.key)) ? shownSaveOf(res.q.id, this.info.project, this.cwd, this.info.changes, this.t.loose) : null;
     return res.q;
   }
@@ -1016,7 +1016,7 @@ export class Session {
     this.unglance();
     if (person && this.info.state === 'working') this.more = true;
     // new words of the person are new work, and that may go back again
-    this.handover.stopWaiting(false); if (person) this.looks.dropLook();
+    this.handover.stopWaiting(false); this.looks.dropLook();
     if (person) this.answered = [];
     if (person && this.info.looked) this.info.looked = { ...this.info.looked, repairs: 0 };
     if (person) { this.glances = 0; this.offered = ''; if (this.info.state !== 'working') this.tools.see?.before(this.info, { topic: this.topic, url: this.liveUrl }); }

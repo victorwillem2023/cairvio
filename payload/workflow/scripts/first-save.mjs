@@ -93,7 +93,7 @@ function nearestRepo(dir) {
 
 function expandPath(raw, at, vars) {
   let s = String(raw ?? '').replace(/^["']|["']$/g, '');
-  s = s.replace(/^\$\{?([A-Za-z_]\w*)\}?/, (m, k) => (k === 'HOME' ? homedir() : vars.get(k) ?? vars.get(k.toLowerCase()) ?? m));
+  s = s.replace(/\$(?:env:|\{)?([A-Za-z_]\w*)\}?/gi, (m, k) => (/^(?:HOME|USERPROFILE)$/i.test(k) ? homedir() : vars.get(k) ?? vars.get(k.toLowerCase()) ?? m));
   s = s.replace(/^~(?=[\\/]|$)/, () => homedir());
   s = windowsDrive(s);
   return resolve(at, s);
@@ -147,31 +147,36 @@ function explicitTargets(seg, at, vars) {
   for (const tok of words) {
     if (/(?:^|[\\/])workflow[\\/]scripts[\\/]session\.mjs$/i.test(tok)) dirs.push(resolve(expandPath(tok, at, vars), '../../..'));
   }
+  const head = (stripEnv(rawTokens)[0] ?? '').replace(/\\/g, '/').split('/').at(-1).replace(/\.exe$/i, '');
   for (let i = 0; i < rawTokens.length; i++) {
     const tok = rawTokens[i];
-    if (/^(?:-C|--chdir)$/i.test(tok) && rawTokens[i + 1] && /^(?:env|start-process|saps)$/i.test(first)) dirs.push(expandPath(rawTokens[++i], at, vars));
+    if (/^(?:-C|--chdir)$/i.test(tok) && rawTokens[i + 1] && /^(?:env|start-process|saps|start)$/i.test(head)) dirs.push(expandPath(rawTokens[++i], at, vars));
     if (/^--chdir=(.+)$/i.test(tok)) dirs.push(expandPath(tok.slice(8), at, vars));
     const wd = /^-WorkingDirectory(?:[:=](.+))?$/i.exec(tok);
     if (wd) { const arg = wd[1] ?? rawTokens[++i]; if (arg) dirs.push(expandPath(arg, at, vars)); }
   }
   if (/^(?:start-process|saps|start)$/i.test(first) && words.some(isGit)) {
     const al = seg.match(/-ArgumentList(?:\s+|:)([\s\S]+)$/i)?.[1];
-    if (al) dirs.push(...gitFlagDirs(shellTokens(al.replace(/[@(),]+/g, ' ')), at, vars));
+    if (al) {
+      const toks = shellTokens(al.replace(/[@(),]+/g, ' '));
+      dirs.push(...gitFlagDirs(toks.length === 1 && /\s/.test(toks[0]) ? shellTokens(toks[0]) : toks, at, vars));
+    }
   }
   return dirs;
 }
 
 function recordAssigns(raw, at, vars, exported) {
   const trimmed = raw.trim();
-  const setItem = /^(?:set-item|si)\s+(?:-Path\s+)?env:([A-Za-z_]\w*)\s+(?:-Value\s+)?(.+)$/i.exec(trimmed);
+  const setItem = /^(?:set-item|si)\s+(?:-Path\s+)?env:\\?([A-Za-z_]\w*)\s+(?:-Value\s+)?(.+)$/i.exec(trimmed);
   if (setItem) {
     const val = setItem[2].trim().replace(/^["']|["']$/g, '');
     vars.set(setItem[1], val); vars.set(setItem[1].toLowerCase(), val);
     if (/^GIT_(?:DIR|WORK_TREE)$/i.test(setItem[1])) exported.push(expandPath(val, at, vars));
     return true;
   }
-  if (!/^(?:export\s+)?(?:\$env:|\$)?[A-Za-z_]\w*\s*=/.test(trimmed) || needsWords(raw).length) return false;
-  for (const m of trimmed.matchAll(/(?:^|\s)(?:export\s+)?(?:\$env:|\$)?([A-Za-z_]\w*)\s*=\s*("[^"]*"|'[^']*'|[^\s;&|]+)/g)) {
+  const kw = '(?:export|declare(?:\\s+-[a-zA-Z]+)*|typeset(?:\\s+-[a-zA-Z]+)*|local)';
+  if (!new RegExp(`^(?:${kw}\\s+)?(?:\\$env:|\\$)?[A-Za-z_]\\w*\\s*=`).test(trimmed) || needsWords(raw).length) return false;
+  for (const m of trimmed.matchAll(new RegExp(`(?:^|\\s)(?:${kw}\\s+)?(?:\\$env:|\\$)?([A-Za-z_]\\w*)\\s*=\\s*("[^"]*"|'[^']*'|[^\\s;&|]+)`, 'g'))) {
     const val = m[2].replace(/^["']|["']$/g, '');
     vars.set(m[1], val); vars.set(m[1].toLowerCase(), val);
     if (/^GIT_(?:DIR|WORK_TREE)$/i.test(m[1])) exported.push(expandPath(val, at, vars));
@@ -183,7 +188,7 @@ function recordAssigns(raw, at, vars, exported) {
  * Checks whether a commit, push, or merge command targets another Git project (or a new project created in the same command).
  * Returns a plain-English refusal string when it crosses project boundaries, or null when it stays in the current project.
  */
-export function otherProjectCommit(command, ctx, depth = 0) {
+export function otherProjectCommit(command, ctx, depth = 0, inherited = null) {
   if (!ctx?.cwd || !ctx?.main) return null;
   const real = ctx.real ?? realOf;
   const known = new Set([ctx.main, ...(ctx.worktrees ?? [])].filter(Boolean).map((w) => norm(real(w))));
@@ -197,25 +202,26 @@ export function otherProjectCommit(command, ctx, depth = 0) {
     if (common && mine && norm(common) === norm(mine)) return null;
     return crossProjectMessage(repo, ctx.cwd, { unborn: !hasFirstCommit(repo) });
   };
-  const vars = new Map(), exported = [];
-  let created = null, refused = null;
+  const vars = new Map(inherited?.vars ?? []), exported = [...(inherited?.exported ?? [])], created = [...(inherited?.created ?? [])];
+  let refused = null;
   const shell = standing(ctx.cwd, (at, folder) => expandPath(folder, at, vars));
   const inspect = (seg, raw) => {
     if (refused || !seg.trim() || recordAssigns(raw, shell.at, vars, exported)) return;
     if (depth < 4) {
-      const inner = givenText(shellTokens(seg));
-      if (inner) { refused = otherProjectCommit(inner, { ...ctx, cwd: shell.at }, depth + 1); if (refused) return; }
+      const inner = givenText(shellTokens(seg)), pass = { vars, exported, created };
+      if (inner) { refused = otherProjectCommit(inner, { ...ctx, cwd: shell.at }, depth + 1, pass); if (refused) return; }
       for (const sub of insides(raw)) {
-        if (needsWords(sub).length) { refused = otherProjectCommit(sub, { ...ctx, cwd: shell.at }, depth + 1); if (refused) return; }
+        if (needsWords(sub).length) { refused = otherProjectCommit(sub, { ...ctx, cwd: shell.at }, depth + 1, pass); if (refused) return; }
       }
     }
     const made = createdProjectIn(seg, shell.at) ?? gitInitDir(stripEnv(bareWords(shellTokens(raw)).flatMap(braced)), shell.at, vars);
-    if (made && !known.has(norm(real(made)))) created = made;
+    if (made && !known.has(norm(real(made)))) created.push(made);
     if (!needsWords(raw).length) return;
     const explicit = explicitTargets(raw, shell.at, vars);
     const dirs = explicit.length || exported.length ? [...explicit, ...exported] : [shell.at];
     for (const d of dirs) {
-      if (created && sameOrInside(d, created)) { refused = crossProjectMessage(created, ctx.cwd, { unborn: true }); return; }
+      const madeHit = created.find((c) => sameOrInside(d, c));
+      if (madeHit) { refused = crossProjectMessage(madeHit, ctx.cwd, { unborn: true }); return; }
       refused = checkDir(d);
       if (refused) return;
     }

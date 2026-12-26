@@ -18,8 +18,8 @@ const TOPIC_RE = /^[A-Za-z0-9._/@-]+$/;
 const QUOTED_RE = /["“”][^"“”]*["“”]|(^|\s)'[^'\n]*'(?=[\s.,!?;]|$)/g;
 const CAIRVIO_FOOTER = /(?:\r?\n){2}(?:From Cairvio: (?:where this work stands is in this file \(read it first\)|what I decided in another talk[^:\n]*)|What I get, and when it must still work, is in this file \(read it first\)[^:\n]*|What I see in the app now[^:\n]*):\r?\n(?:- [^\n]+(?:\r?\n|$))+$/;
 const SCOPE_TAIL = /\n*\[cairvio-save:\s+project=([0-9a-f]{16})\s+work=([A-Za-z0-9._/@=,-]+)\]\s*$/;
-/** Plain doc/note files agents legitimately touch during /ship (never code, tests, scripts, settings, or sign-off records). */
-const DOC_NOTE = /^(?!docs\/company\/(?:signoffs|signers)\.md$)(?:[^/]+\.md|docs\/(?!.*\.(?:[cm]js|[cm]?tsx?|jsx)$).+)$/i;
+/** Plain doc/note files agents legitimately touch during /ship (never code, tests, scripts, config, or sign-off records). */
+const DOC_NOTE = /^(?!docs\/company\/(?:signoffs|signers)\.md$)(?:[^/]+\.md|docs\/.+\.(?:md|txt|rst|adoc))$/i;
 const GIT_ENV = { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
 
 const gitSync = (cwd, args, env = GIT_ENV) => execFileSync('git', ['-c', 'core.quotepath=off', '-c', 'core.longpaths=true', ...args], {
@@ -128,33 +128,32 @@ const SAFE_NAV = /^(?:cd|chdir|pushd|popd|set-location|sl)$/i;
 const SAFE_GIT = new Set(['add', 'commit', 'merge', 'cherry-pick', 'revert', 'am', 'rebase', 'push', 'status', 'diff', 'log', 'show', 'rev-parse', 'branch']);
 const COMMIT_GIT = new Set(['commit', 'merge', 'cherry-pick', 'revert', 'am', 'rebase']);
 const isGitBin = (t) => /^(?:.*[\\/])?git(?:\.exe)?$/i.test(t);
-const isCairvioBin = (t) => /(?:^|[\\/])cairvio(?:\.cmd|\.exe|\.ps1|\.mjs|@[\w.^~-]+)?$/i.test(t);
+const isCairvioBin = (t) => /^cairvio(?:\.cmd|\.exe|\.ps1|@[\w.^~-]+)?$/i.test(t);
 
 /** Strips benign stderr redirections (2>&1, 2>/dev/null, 2>$null) before checking for file-writing redirections. */
 const withoutSafeRedir = (s) => s.replace(/\b2>(?:&1|\s*(?:\/dev\/null|\$null))\b/gi, '');
 /** Strips literal quoted heredoc commit messages (e.g. git commit -m "$(cat <<'EOF'\n...\nEOF\n)" or -F - <<'EOF'). */
 function withoutCommitHeredocs(s) {
-  let out = String(s ?? '').replace(/(\bgit(?:\.exe)?\b[^\n;&|]*\bcommit\b[^\n;&|]*?(?:-[a-z]*m|--message)[\s=]+)"\$\(\s*cat\s+<<-?\s*(['"])(\w+)\2[ \t]*\r?\n(?:[\s\S]*?\r?\n)?[ \t]*\3\s*\)"/gi, '$1""');
-  return out.replace(/(\bgit(?:\.exe)?\b[^\n;&|]*\bcommit\b[^\n;&|]*?(?:-F|--file)[\s=]+-\s*)<<-?\s*(['"])(\w+)\2[ \t]*\r?\n(?:[\s\S]*?\r?\n)?[ \t]*\3(?=[ \t]*(?:\r?\n|$))/gi, '$1');
+  let out = String(s ?? '').replace(/(\bgit(?:\.exe)?\b[^\n;&|]*\bcommit\b[^\n;&|]*?(?:-[a-z]*m|--message)[\s=]+)"\$\(\s*cat\s+<<-?\s*(['"])(\w+)\2[ \t]*\r?\n(?:(?![ \t]*\3[ \t]*(?:\r?\n|$))[^\n]*\r?\n)*[ \t]*\3[ \t]*(?:\r?\n)?[ \t]*\)"/gi, '$1""');
+  return out.replace(/(\bgit(?:\.exe)?\b[^\n;&|]*\bcommit\b[^\n;&|]*?(?:-F|--file)[\s=]+-\s*)<<-?\s*(['"])(\w+)\2[ \t]*\r?\n(?:(?![ \t]*\3[ \t]*(?:\r?\n|$))[^\n]*\r?\n)*[ \t]*\3(?=[ \t]*(?:\r?\n|$))/gi, '$1');
 }
 
 function cleanSegment(seg) {
   let bad = false;
   const clean = withoutSafeRedir(seg).replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, (m) => {
     if (m[0] === "'") return "''";
-    if (/(?:^|[^\\])\$\(/.test(m)) { bad = true; return m; }
-    if (m.includes('`')) {
-      const ticks = m.match(/`/g) ?? [];
-      const allPsQuote = !m.replace(/`\n?["']/g, '').includes('`');
-      const onePsEsc = ticks.length === 1 && /`\n?[nrt0abfv"'$]/.test(m);
-      if (!allPsQuote && !onePsEsc) { bad = true; return m; }
+    const inner = m.slice(1, -1);
+    if (/(?<!\\)(?:\\\\)*\$\(/.test(inner)) { bad = true; return m; }
+    if (inner.includes('`')) {
+      const ticks = inner.match(/`/g) ?? [];
+      if (!(ticks.length === 1 && /`\n?[nrt0abfv"'$]/.test(inner))) { bad = true; return m; }
     }
     return '""';
   });
-  return bad || /(?:^|[^\\])(?:\$\(|`)/.test(clean) || /[<>]/.test(clean) || WRITES.test(clean) ? null : clean;
+  return bad || /(?<!\\)(?:\\\\)*(?:\$\(|`)/.test(clean) || /[<>]/.test(clean) || WRITES.test(clean) ? null : clean;
 }
 
-function sessionCall(words) {
+function sessionCall(words, at) {
   const first = (words[0] ?? '').replace(/\\/g, '/').split('/').at(-1).replace(/\.exe$/i, '').toLowerCase();
   if (isCairvioBin(words[0] ?? '')) return sessionVerb(words.slice(1));
   if (first === 'npx') {
@@ -162,26 +161,32 @@ function sessionCall(words) {
     while (words[i] && /^(?:--no-install|-y|--yes|--)$/.test(words[i])) i++;
     return isCairvioBin(words[i] ?? '') ? sessionVerb(words.slice(i + 1)) : null;
   }
-  if (first === 'node') return /(?:^|[\\/])session\.mjs$/i.test(words[1] ?? '') ? sessionVerb(['session', ...words.slice(2)]) : null;
+  if (first === 'node') {
+    if (!/(?:^|[\\/])workflow[\\/]scripts[\\/]session\.mjs$/i.test(words[1] ?? '')) return null;
+    const sv = sessionVerb(['session', ...words.slice(2)]);
+    return sv ? { ...sv, scriptDir: resolve(at, windowsDrive(words[1]), '../../..') } : null;
+  }
   if (first === 'npm' && words[1] === 'run' && words[2] === 'session') return sessionVerb(['session', ...(words[3] === '--' ? words.slice(4) : words.slice(3))]);
   return null;
 }
 
 /** Whether a shell segment is safe to run alongside a scoped save commit (navigation, read-only, git save, or cairvio session). */
-function safeSegment(seg) {
-  if (cleanSegment(seg) === null) return false;
+function safeSegment(seg, raw, at) {
+  if (cleanSegment(raw) === null || cleanSegment(seg) === null) return false;
+  if (/^(?:export\s+|declare(?:\s+-[a-zA-Z]+)*\s+)?(?!GIT_(?:AUTHOR|COMMITTER)_\w*=|GIT_OPTIONAL_LOCKS=)[A-Za-z_]\w*=/i.test(raw.replace(/^[({\s]+/, ''))) return false;
   const words = shellTokens(seg).flatMap(braced);
   const first = (words[0] ?? '').replace(/\\/g, '/').split('/').at(-1).replace(/\.exe$/i, '');
   if (!first || SAFE_NAV.test(first)) return true;
-  if (LOOKS.test(first)) return !TAKES_AWAY.test(first) && !/^(?:find|command)$/i.test(first);
+  if (LOOKS.test(first)) return !TAKES_AWAY.test(first) && !/^(?:find|command)$/i.test(first) && !words.slice(1).some((a) => /^--(?:pre|hostname-bin)(?:=|$)/i.test(a));
   if (isGitBin(words[0] ?? '')) {
     const sub = gitSub(words.slice(1));
     if (!sub || sub.hasConfig || !SAFE_GIT.has(sub.verb)) return false;
     if (/^(?:diff|log|show)$/.test(sub.verb) && sub.args.some((a) => /^--(?:output|ext-diff)(?:=|$)/.test(a))) return false;
     if (sub.verb === 'branch' && sub.args.some((a) => /^-(?:[dDmMfFcC]|-[dfm]|-delete|--move|--copy|--force|--set-upstream)/.test(a))) return false;
+    if (sub.verb === 'rebase' && sub.args.some((a) => /^(?:-[a-zA-Z]*x|--exec(?:=|$))/.test(a))) return false;
     return true;
   }
-  return sessionCall(words) !== null;
+  return sessionCall(words, at) !== null;
 }
 
 function gitSub(rest) {
@@ -220,7 +225,7 @@ function onlyDocChanges(folder, shownTree, nowTree) {
 function onlyDocDirty(dir) {
   try {
     const raw = execFileSync('git', ['-c', 'core.quotepath=off', 'status', '--porcelain', '-uall'], { cwd: dir, env: GIT_ENV, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
-    const files = raw.split(/\r?\n/).filter(Boolean).map((l) => l.slice(3).replace(/^.* -> /, '').replace(/^"|"$/g, '')).filter((f) => !/^node_modules\/?$/.test(f));
+    const files = raw.split(/\r?\n/).filter(Boolean).flatMap((l) => l.slice(3).split(' -> ')).map((f) => f.replace(/^"|"$/g, '')).filter((f) => !/^node_modules\/?$/.test(f));
     return files.every((f) => DOC_NOTE.test(f));
   } catch { return false; }
 }
@@ -239,13 +244,13 @@ function worktreeForTopic(dir, topic) {
 
 const PS_IF_OK = /^if\s*\(\s*(?:\$\?|\$LASTEXITCODE\s*-eq\s*0)\s*\)\s*\{([\s\S]*)\}$/i;
 function collectTargets(read, cwd, real) {
-  if (/\bGIT_(?:DIR|WORK_TREE)\b/.test(read)) return null;
+  if (/\bGIT_(?!AUTHOR_|COMMITTER_|OPTIONAL_LOCKS\b)\w+/.test(read)) return null;
   const to = (at, folder) => { const p = windowsDrive(folder); return /[$`%*]/.test(p) ? '\0' : real(resolve(at, p)); };
   const shell = standing(cwd, to), targets = [];
   let bad = false;
-  const inspect = (seg) => {
+  const inspect = (seg, raw) => {
     if (bad || !seg.trim()) return;
-    if (!safeSegment(seg) || shell.at === '\0') { bad = true; return; }
+    if (!safeSegment(seg, raw, shell.at) || shell.at === '\0') { bad = true; return; }
     const words = shellTokens(seg).flatMap(braced);
     if (isGitBin(words[0] ?? '')) {
       const sub = gitSub(words.slice(1));
@@ -255,15 +260,16 @@ function collectTargets(read, cwd, real) {
       targets.push({ kind: 'dir', dir });
       return;
     }
-    const sv = sessionCall(words);
+    const sv = sessionCall(words, shell.at);
     if (!sv || sv.kind === 'push') return;
     const dir = sv.proj ? to(shell.at, sv.proj) : shell.at;
     if (dir === '\0' || (sv.kind === 'finish' && !TOPIC_RE.test(sv.topic))) { bad = true; return; }
-    targets.push(sv.kind === 'finish' ? { kind: 'finish', dir, topic: sv.topic } : { kind: sv.kind, dir });
+    const scriptDir = sv.scriptDir ? real(sv.scriptDir) : null;
+    targets.push(sv.kind === 'finish' ? { kind: 'finish', dir, topic: sv.topic, scriptDir } : { kind: sv.kind, dir, scriptDir });
   };
   for (const s of shellSegments(read)) {
     const ps = PS_IF_OK.exec(s.trim());
-    for (const raw of ps ? shellSegments(ps[1]) : [s, ...blocksOf(s)]) shell.step(raw, inspect);
+    for (const raw of ps ? shellSegments(ps[1]) : [s, ...blocksOf(s)]) shell.step(raw, (seg) => inspect(seg, raw));
   }
   return bad || !targets.length ? null : targets;
 }
@@ -287,7 +293,7 @@ export function verifySaveScope(command, scope, ctx = {}) {
   }
   for (const t of targets) {
     const mark = projectMark(t.dir);
-    if (!mark || mark !== scope.project) {
+    if (!mark || mark !== scope.project || (t.scriptDir && projectMark(t.scriptDir) !== scope.project)) {
       return 'Stop point: this commit waits for the owner. That Save button was for another project, so it does not count here.';
     }
     if (t.kind === 'commit-notes') {

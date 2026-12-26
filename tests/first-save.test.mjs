@@ -50,6 +50,11 @@ test('new project created from parent folder: stop-points refuses with clear pla
     `cairvio --project "${app}" session --commit-notes "First commit"`,
     "bash -c 'cd my-app && git commit -m \"First\"'",
     'Start-Process git -WorkingDirectory my-app -ArgumentList "commit","-m","First"',
+    `Start-Process git -ArgumentList "-C ${app} commit -m First"`,
+    `Start-Process git -ArgumentList '-C', '${app}', 'commit', '-m', 'First'`,
+    `node "${join(app, 'workflow/scripts/session.mjs')}" --finish feat`,
+    `Set-Item Env:GIT_DIR "${join(app, '.git')}"; git commit -m "First"`,
+    `$d = "${app}"; cd $d; git commit -m "First"`,
   ]) {
     const r = tool(parent, cmd);
     assert.equal(r.status, 2, cmd);
@@ -118,11 +123,13 @@ test('a yes given for one project never counts for another project (existing, si
   const { dir, git, ok, prompt, tool, agyTool } = makeSandbox(t);
   ok(dir, 'new', 'proj-a', '--agents', 'claude');
   ok(dir, 'new', 'proj-b', '--agents', 'claude');
+  ok(dir, 'new', 'my spaced app', '--agents', 'claude');
   ok(dir, 'new', 'unborn-sibling', '--agents', 'claude');
   const projA = join(dir, 'proj-a');
   const projB = join(dir, 'proj-b');
+  const spacedProj = join(dir, 'my spaced app');
   const unbornSibling = join(dir, 'unborn-sibling');
-  for (const p of [projA, projB]) {
+  for (const p of [projA, projB, spacedProj]) {
     git(p, 'add', '-A');
     git(p, 'commit', '-qm', 'First commit');
   }
@@ -162,7 +169,19 @@ test('a yes given for one project never counts for another project (existing, si
     `export FOO=1 GIT_DIR="${join(projB, '.git')}" && git commit -m "hijack"`,
     `Set-Item Env:GIT_DIR "${join(projB, '.git')}"; git commit -m "hijack"`,
     `Start-Process git -ArgumentList @("-C", "${projB}", "commit", "-m", "hijack")`,
+    `start git -ArgumentList @("-C", "${projB}", "commit", "-m", "hijack")`,
+    `Start-Process git -ArgumentList:@("-C", "${projB}", "commit", "-m", "hijack")`,
+    `Start-Process git -ArgumentList @("-C", "${spacedProj}", "commit", "-m", "hijack")`,
+    `Start-Process git -ArgumentList "-C ${projB} commit -m hijack"`,
     `Start-Process git -WorkingDirectory:"${projB}" -ArgumentList "commit","-m","hijack"`,
+    `env -C "${projB}" git commit -m "hijack"`,
+    `env --chdir "${projB}" git commit -m "hijack"`,
+    `d="proj-b"; cd "../$d" && git commit -m "hijack"`,
+    `export d="${projB.replace(/\\/g, '/')}" && bash -c 'cd "$d" && git commit -m "hijack"'`,
+    `cairvio new fresh-a && bash -c 'cd fresh-a && git add -A && git commit -m "First"'`,
+    'mkdir m1 m2 && git init m1 && git init m2 && cd m1 && git add -A && git commit -m "First"',
+    `Set-Item Env:\\GIT_DIR "${join(projB, '.git')}"; git commit -m "hijack"`,
+    `declare -x GIT_DIR="${join(projB, '.git')}" && git commit -m "hijack"`,
     `node "${join(projB, 'workflow/scripts/session.mjs')}" --finish feat`,
     'mkdir sub && cd sub && git init -b main && git add -A && git commit -m "First"',
     `$d = "${projB}"; cd $D; git commit -m "hijack"`,

@@ -121,7 +121,7 @@ describe('scoped save-button approvals', () => {
       assert.equal(verdict('cairvio session --finish wrong-topic && cairvio session --push', notedPush, now, ctxMain).ok, false);
       assert.equal(verdict('git commit -m "Save" && git push', notedPush, now, ctxWt).ok, true);
 
-      // F5: same-command sneak edits via node -e, find, command, git diff --output, and git -c are all refused
+      // F5 + round-2: same-command sneak edits via node -e, find, command, git diff --output, git -c, env vars, rebase -x, arbitrary session/cairvio scripts, escaped \\$(...), backtick quotes, heredoc delimiter spoofing, and rg --pre are all refused
       for (const sneak of [
         `node -e 'require("fs").writeFileSync("a.txt","evil"); /* session --push */' && git commit -am "Save"`,
         'find . -name a.txt -delete && git commit -am "Save"',
@@ -129,6 +129,15 @@ describe('scoped save-button approvals', () => {
         `command python3 -c 'open("a.txt","w").write("evil")' && git commit -am "Save"`,
         'git diff --output=a.txt && git commit -am "Save"',
         `git -c 'diff.external=sh -c "echo evil > a.txt"' diff && git commit -am "Save"`,
+        `A=1 X="$(echo evil > a.txt; git add -A)" git commit -am "Save"`,
+        `GIT_EXTERNAL_DIFF='sh -c "echo evil > a.txt; git add -A"' git diff && git commit -am "Save"`,
+        `git commit -am "$(cat <<'true'\nhi\ntrue\necho evil > a.txt\ngit add -A\ntrue\n)"`,
+        'git commit -am "\\\\$(echo evil > a.txt; git add -A)"',
+        'git commit -am "`\'sh\' -c \'echo evil > a.txt; git add -A\'`"',
+        `git rebase -f -x 'echo evil > a.txt' HEAD~1`,
+        'node /tmp/session.mjs --finish feat',
+        '/tmp/cairvio.mjs session --finish feat',
+        'rg --pre evil foo && git commit -am "Save"',
       ]) {
         assert.equal(verdict(sneak, notedPush, now, ctxWt).ok, false, `must refuse sneak: ${sneak}`);
       }
@@ -161,13 +170,16 @@ describe('scoped save-button approvals', () => {
       assert.equal(verdict('cairvio session --finish feat', notedPush, now, ctxMain).ok, true);
       assert.equal(verdict('git commit -m "Save"', notedPush, now, ctxWt).ok, true);
 
-      // Script under docs/ or SIGNOFFS.md or any code file is NOT a harmless doc note -> refused
-      writeFileSync(join(a.wt, 'docs', 'company', 'SIGNOFFS.md'), 'forged\n');
-      assert.equal(verdict('cairvio session --finish feat', notedPush, now, ctxMain).ok, false);
-      rmSync(join(a.wt, 'docs', 'company', 'SIGNOFFS.md'));
-      writeFileSync(join(a.wt, 'docs', 'run.mjs'), 'evil()\n');
-      assert.equal(verdict('cairvio session --finish feat', notedPush, now, ctxMain).ok, false);
-      rmSync(join(a.wt, 'docs', 'run.mjs'));
+      // Script/config under docs/, SIGNOFFS.md, code file, or rename out of code is NOT a harmless doc note -> refused
+      for (const badDoc of ['docs/company/SIGNOFFS.md', 'docs/run.mjs', 'docs/evil.js', 'docs/evil.sh', 'docs/config.json']) {
+        writeFileSync(join(a.wt, badDoc), 'evil\n');
+        assert.equal(verdict('cairvio session --finish feat', notedPush, now, ctxMain).ok, false, badDoc);
+        rmSync(join(a.wt, badDoc));
+      }
+      // Staged rename from code into docs/ must NOT pass --commit-notes
+      git(a.project, 'mv', 'a.txt', 'docs/renamed.md');
+      assert.equal(verdict('node workflow/scripts/session.mjs --commit-notes "Docs: rename"', notedPush, now, ctxMain).ok, false);
+      git(a.project, 'mv', 'docs/renamed.md', 'a.txt');
     } finally {
       rmSync(a.root, { recursive: true, force: true });
     }

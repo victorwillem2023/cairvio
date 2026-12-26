@@ -38,17 +38,22 @@ const opened = (from = process.env.CLAUDE_PROJECT_DIR) => {
   return folder && existsSync(folder) ? projectOf(folder) : null;
 };
 
-/** Folders a shell command goes to: cd and pushd (by their PowerShell names too), git -C, --git-dir, --work-tree, --project, -WorkingDirectory and GIT_DIR/GIT_WORK_TREE. As far as they are written out. */
+/** Folders a shell command goes to: cd and pushd (by their PowerShell names too), git -C, --git-dir, --work-tree, --project, -WorkingDirectory, session.mjs and GIT_DIR/GIT_WORK_TREE. As far as they are written out. */
 function foldersIn(command, cwd) {
-  const out = [], joinedCmd = joined(command);
+  const out = [], joinedCmd = joined(command), vars = new Map();
+  for (const m of joinedCmd.matchAll(/(?:^|[;\n&|]\s*)(?:(?:export|declare(?:\s+-[a-zA-Z]+)*|local)\s+)?(?:\$env:|\$)?([A-Za-z_]\w*)\s*=\s*("[^"]*"|'[^']*'|[^\s;&|]+)/g)) {
+    const val = m[2].replace(/^["']|["']$/g, '');
+    vars.set(m[1], val); vars.set(m[1].toLowerCase(), val);
+  }
   const add = (raw) => {
-    let to = raw.replace(/^(["'])(.*)\1$/, '$2').replace(/^(?:~|\$HOME|\$\{HOME\})(?=[\\/]|$)/, () => homedir());
+    let to = raw.replace(/^(["'])(.*)\1$/, '$2').replace(/\$(?:env:|\{)?([A-Za-z_]\w*)\}?/gi, (m, k) => (/^(?:HOME|USERPROFILE)$/i.test(k) ? homedir() : vars.get(k) ?? vars.get(k.toLowerCase()) ?? m)).replace(/^~(?=[\\/]|$)/, () => homedir());
     if (process.platform === 'win32') to = to.replace(/^\/([a-z])(?=\/|$)/i, '$1:/'); // Git Bash writes C:\ as /c/
     to = to.replace(/[\\/]\.git[\\/]?$/, '');
     out.push(resolve(out.at(-1) ?? cwd, to), resolve(cwd, to));
   };
-  for (const m of joinedCmd.matchAll(/(?:(?:^|[\s;&|({"'])(?:cd|chdir|pushd|sl|(?:Set|Push)-Location)(?:\s+(?:--|\/d|-StackName\s+\S+|-\w+(?![\w:])))*(?:\s+-\w+:\s*|\s+)|\s--(?:git-dir|work-tree|project)[=\s]\s*|\s-WorkingDirectory[:=\s]\s*|(?:^|[\s;&|({"'])GIT_(?:DIR|WORK_TREE)=)("[^"]+"|'[^']+'|[^\s;&|)"']+)/gi)) add(m[1]);
-  for (const m of joinedCmd.matchAll(/(?:\s-C(?:\s+|=)|"-C"\s*,\s*)("[^"]+"|'[^']+'|[^\s;&|)"']+)/g)) add(m[1]);
+  for (const m of joinedCmd.matchAll(/(?:(?:^|[\s;&|({"'])(?:cd|chdir|pushd|sl|(?:Set|Push)-Location)(?:\s+(?:--|\/d|-StackName\s+\S+|-\w+(?![\w:])))*(?:\s+-\w+:\s*|\s+)|\s--(?:git-dir|work-tree|project)[=\s]\s*|\s-WorkingDirectory[:=\s]\s*|(?:^|[\s;&|({"'])GIT_(?:DIR|WORK_TREE)=|(?:^|[\s;&|({])(?:set-item|si)\s+(?:-Path\s+)?env:\\?GIT_(?:DIR|WORK_TREE)\s+(?:-Value\s+)?)("[^"]+"|'[^']+'|[^\s;&|)"']+)/gi)) add(m[1]);
+  for (const m of joinedCmd.matchAll(/(?:\s-C(?:\s+|=)|[\s:=]["']-C(?:\s+|["']\s*,\s*))("[^"]+"|'[^']+'|[^\s;&|)"']+)/g)) add(m[1]);
+  for (const m of joinedCmd.matchAll(/(?:^|[\s;&|({])("[^"]*[\\/]workflow[\\/]scripts[\\/]session\.mjs"|'[^']*[\\/]workflow[\\/]scripts[\\/]session\.mjs'|[^\s;&|)"']*[\\/]workflow[\\/]scripts[\\/]session\.mjs)(?=[\s;&|)]|$)/gi)) add(resolve(cwd, m[1].replace(/^["']|["']$/g, ''), '../../..'));
   return out;
 }
 

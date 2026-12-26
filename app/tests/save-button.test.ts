@@ -254,8 +254,31 @@ describe('Cairvio save button under finished work', () => {
     expect(step.replaced).toBe(false);
     expect(step.q?.kind === 'reply' && step.q.choices.some((c) => c.key === 'done')).toBe(false);
 
+    // Mid-work "Ready to ..." / "Try it with ..." questions must not hijack "Yes" into Cairvio's Save it button
+    for (const title of ['Ready to run the database migration?', 'Try it with mock data first?', 'All good to delete the old table?']) {
+      const mid = applySaveButton({
+        kind: 'reply', id: 'qm', title,
+        choices: [{ key: 'reply:Yes', label: 'Yes', main: true }, { key: 'reply:No', label: 'No' }],
+      }, baseState);
+      expect(mid.replaced, title).toBe(false);
+      expect(mid.q?.kind === 'reply' && mid.q.choices.some((c) => c.key === 'done'), title).toBe(false);
+    }
+
     // F7: aboutPull still matches PULL_IT when scopedSaveWords appends [cairvio-save: ...]
     const scopedPull = scopedSaveWords(PULL_IT, { project: '0123456789abcdef', work: [{ topic: 'city-options', tree: 'a'.repeat(40) }] });
     expect(aboutPull(scopedPull)).toBe(true);
+  });
+
+  it('keeps info.due as push when replacing an agent Push button on planned committed work', async () => {
+    const { project } = makeRepo();
+    const pushPrompt = `All committed.${block('What’s next?', { kind: 'reply', label: 'Push it now', main: true })}`;
+    const { s, say, settled } = makeSession(project, [pushPrompt]);
+    const inside = s as unknown as { t: { stages: string[] }; info: { due?: string } };
+    inside.t = { ...inside.t, stages: ['plan', 'build', 'commit'] };
+    await say('Check status');
+    await settled();
+    const pq = s.view().question;
+    expect(pq?.kind === 'reply' && pq.choices[0]?.key).toBe('push');
+    expect(s.info.due).toBe('push');
   });
 });

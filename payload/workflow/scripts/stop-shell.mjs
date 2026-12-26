@@ -80,8 +80,11 @@ export const needsWord = (command) => needsWords(command)[0] ?? null;
 /** Every word it waits for: a merge is no yes to the commit or the push in the same line. */
 export function needsWords(command) {
   const read = asRun(command);
-  // Start-Process git -ArgumentList @("-C","C:\app","push"): the list as plain words
-  const lists = shellSegments(read).filter((s) => /\b(?:start-process|saps)\b/i.test(s)).map((s) => s.replace(/[@()"',]+/g, ' '));
+  // Start-Process/start git -ArgumentList @("-C","./my app","push"): normalize both quoted-space arrays and single-string args
+  const lists = shellSegments(read).filter((s) => /\b(?:start-process|saps|start)\b/i.test(s)).flatMap((s) => {
+    const noAl = s.replace(/\s+-ArgumentList(?:\s+|:\s*)/i, ' ');
+    return [noAl.replace(/[@(),]+/g, ' ').replace(/(["'])([^\s"']+)\1/g, '$2'), noAl.replace(/[@()"',]+/g, ' ')];
+  });
   const c = [read, ...lists].join('\n');
   // not the word in a path or a message. In capitals only where a command starts: Windows runs GIT.EXE, a message may say "Git push"
   const sub = (name) => new RegExp(`(?:^|[\\s;&|({/\\\\"'])${GIT_TO}${name}(?![\\w-])`).test(c) || new RegExp(`${START}${GIT_TO}${name}(?![\\w-])`, 'i').test(c);

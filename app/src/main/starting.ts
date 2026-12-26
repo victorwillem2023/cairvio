@@ -9,7 +9,8 @@ import type { Store } from '../engine/store';
 import { isSettled } from '../shared/quick';
 import { isGoal } from '../shared/scout';
 import { NO_OTHERS } from '../shared/starting';
-import type { About, Card, CodePlace, Feel, QuickWay, Start } from '../shared/types';
+import type { About, Card, CodePlace, Feel, Heard, MadeHow, QuickWay, Start } from '../shared/types';
+import { madeWith } from '../shared/ways';
 import type { Fitting } from './fitting';
 import type { handleLoose } from './storm-loose';
 import { madeOf } from './ways';
@@ -35,10 +36,16 @@ interface Needs {
   start: (project: string, text: string, card: Card | null, title?: string, send?: (id: string) => string) => string;
 }
 
+const kindOf = (v: unknown) => (v === 'game' || v === 'app' ? v : undefined);
+/** A Godot project never starts without the person's yes to “May Cairvio add this?”. */
+const noUnaskedGodot = (words: string, heard: Heard | undefined, made: MadeHow | undefined): MadeHow | undefined =>
+  made ?? (madeWith({ words, ...(heard ? { heard } : {}) }) === 'godot' ? { with: 'code', add: [] } : undefined);
 function registerStartingFlow(handle: Handle, n: Needs, newIn: () => string): void {
   const { starts, fitting } = n;
   handle('starting', () => starts().list());
-  handle('starting-begin', (words: string, board?: string, made?: unknown) => n.fromBoard(board, (given) => starts().begin(words, given, madeOf(made))));
+  // what was understood is there before anything is decided with it; pressed too soon, it waits for that a moment
+  handle('starting-understand', (words: string) => starts().heard.soon(String(words)));
+  handle('starting-begin', async (words: string, board?: string, made?: unknown, kind?: unknown) => { await starts().heard.soon(String(words)); const how = noUnaskedGodot(String(words), starts().heard.known(String(words)), madeOf(made)); return n.fromBoard(board, (given) => starts().begin(words, given, how, kindOf(kind))); });
   handle('starting-board', (id: string, words: string) => { const key = starts().get(id).board?.key; if (key) n.fromBoard(key, (given) => { starts().board(id, words, given!); return id; }); });
   handle('starting-choose', (id: string, choice: string, answer: string | null) => starts().choose(id, String(choice), answer));
   handle('starting-again', (id: string, keys: unknown) => starts().again(id, Array.isArray(keys) ? keys.map(String) : null));
@@ -51,7 +58,7 @@ function registerStartingFlow(handle: Handle, n: Needs, newIn: () => string): vo
   handle('starting-lesson', (id: string, lesson: string, on: unknown) => starts().players.take(id, String(lesson), on === true));
   handle('starting-feel', (id: string, feel: Feel | null) => starts().feel(id, feel));
   handle('starting-unweighed', (id: string) => starts().unweighed(id));
-  handle('starting-quick', (words: string, board?: string, made?: unknown) => n.fromBoard(board, (given) => starts().quick(words, newIn(), given, madeOf(made))));
+  handle('starting-quick', async (words: string, board?: string, made?: unknown, kind?: unknown) => { await starts().heard.soon(String(words)); const how = noUnaskedGodot(String(words), starts().heard.known(String(words)), madeOf(made)); return n.fromBoard(board, (given) => starts().quick(words, newIn(), given, how, kindOf(kind))); });
   handle('starting-quick-on', (id: string) => starts().quickOn(id));
   handle('starting-another', (id: string, asked: string, from?: string) => starts().another(id, asked, from));
   handle('starting-build-on', (id: string, session: string) => starts().buildOn(id, session));
@@ -90,9 +97,10 @@ export function handleStarting(handle: Handle, n: Needs): void {
     if (picked && picked.filePaths[0]) n.store().newIn = picked.filePaths[0];
     return into();
   });
-  handle('starting-make', async (id: string, name: string, place: CodePlace) => {
-    const was = n.starts().get(id).path;
-    await n.starts().make(id, name, into(), place);
+  handle('starting-make', async (id: string, name: string, place: CodePlace, made?: unknown) => {
+    const s0 = n.starts().get(id), how = madeOf(made), was = s0.path;
+    if (!was && madeWith(how ? { ...s0, made: how } : s0) === 'godot' && (how ?? s0.made)?.with !== 'godot') throw Error('Say first whether Cairvio may add Godot.');
+    await n.starts().make(id, name, into(), place, how);
     const s = n.starts().get(id);
     // the project is there either way
     if (s.path && !was) try { n.starts().copying(id, n.again.copies(s)); } catch { /* then its files come as they are */ }

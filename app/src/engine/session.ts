@@ -1151,7 +1151,7 @@ export class Session {
       await this.leaving?.gone;
       const notes = this.tools.notes && join(this.tools.notes, this.info.id);
       // a plugin that can't be read never keeps the agent from working; Settings says what is wrong with it
-      const { toolbox } = this.tools, [own, ready, game] = await Promise.all([this.tools.plugins?.(this.cwd).catch(() => undefined), toolbox?.ready(this.info.project).catch(() => undefined), this.tools.cards?.(this.info.project) ? this.tools.ideas?.game(this.cwd).catch(() => false) : false, this.builders.read(), this.tools.decided?.(this.info).catch(() => undefined)]);
+      const { toolbox } = this.tools, [own, ready, game] = await Promise.all([this.tools.plugins?.(this.cwd).catch(() => undefined), toolbox?.ready(this.info.project).catch(() => undefined), this.tools.cards?.(this.info.project) ? this.tools.ideas?.game(this.cwd, this.info.project).catch(() => false) : false, this.builders.read(), this.tools.decided?.(this.info).catch(() => undefined)]);
       const agents = this.builders.agents();
       if (this.run !== run) return;
       this.offers.game = game === true;

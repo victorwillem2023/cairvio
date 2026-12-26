@@ -90,7 +90,11 @@ export interface Drawing {
 /** A drawing that moves, picture by picture. */
 export interface Film { width: number; height: number; perSecond: number; pictures: Uint8Array[] }
 /** A new project, from the first sentence about it to its first card. */
-export type About = 'who' | 'where' | 'offline' | 'first';
+export type About = 'kind' | 'who' | 'where' | 'offline' | 'first' | `own:${number}`;
+/** A question that belongs to this one idea. */
+export interface OwnAsk { id: `own:${number}`; ask: string; why: string; choices: string[] }
+/** What a small AI read in the idea, after a script checked it. `mixed`: an app with parts of a game in it; `says`: the idea in a few words; `engine`: the program they want to make it in, `told`: answers their words gave already; `skip`: what needs no question here; `nothing`: they say that it keeps nothing. */
+export interface Heard { kind: 'game' | 'app' | 'unsure'; mixed?: true; says: string; engine?: string; told: Partial<Record<'who' | 'where' | 'offline', string>>; skip: About[]; asks: OwnAsk[]; nothing?: true }
 /** Something it could do first, with the part of the app that would hold it. */
 export interface Wish { label: string; part: string; does: string }
 export interface FirstCard { title: string; what: string; size: 'Small' | 'Medium' | 'Large'; /** The session that works on it. */ session?: string; /** The session that did this one too, with its own card. */ covered?: string }
@@ -189,6 +193,8 @@ export interface Start {
   done?: true;
   /** What the person picked to make it with, and the plugins they said yes to. Left out: their words say it. */
   made?: MadeHow;
+  /** What was read in the idea. Left out: nobody could read it, and a guess by its words stands in. */
+  heard?: Heard;
   /** It began with a first version, made in one go. */
   quick?: Quick;
 }

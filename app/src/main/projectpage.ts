@@ -35,7 +35,7 @@ export function handleProjectPage(handle: Needs['handle'], { data, known, mayCha
   handle('pages', (project: string) => pages(known(project)));
   handleCodeMap(handle, family);
   handleCompass(handle, { guess, known, mayChange });
-  const map = handlePartMap(handle, { family, file: join(data, 'map.json'), written: join(data, 'parts-written.json'), known, mayChange, think, game, plays, words: (project) => start(project)?.words });
+  const map = handlePartMap(handle, { family, file: join(data, 'map.json'), written: join(data, 'parts-written.json'), known, mayChange, think, game, plays, start });
   const team = handleTeam(handle, { known, mayChange, idea: helpers.idea, game });
   const drawn = handleDrawn(handle, { file: join(data, 'drawn.json'), known, mayChange, open });
   const ink = handleMapInk(handle, { laid: drawn.laid, team: team.of, file: join(data, 'map-ink.json'), known, kinds: map.kinds, helpers, tell: tellInk });

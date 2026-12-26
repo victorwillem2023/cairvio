@@ -69,7 +69,7 @@ export interface Live { project: string; key: string; parts: Part[] }
 /** One small thing to try, made out of what was kept. `of`: the thoughts it came from; `page`: where it stands, once it is made. */
 export interface Concept { of: string[]; at: number; name: string; say: string; page?: string; /** So many lines are written. */ lines?: number }
 /** `spots`: where the person put an idea that was tried and has no thought here, by its session or its page. */
-export interface Storm { thoughts: Thought[]; spots: Record<string, Spot>; coming: Coming[]; /** These don't think along now. */ off: Mind[]; /** Those of the person's own team, also who left but said something here. */ guests?: Guest[]; concept?: Concept; /** The thought that was dropped last can come back. */ back?: true; /** What the person drew on it. */ marks?: Mark[]; /** What the person connected. */ ties?: [string, string][] }
+export interface Storm { thoughts: Thought[]; spots: Record<string, Spot>; coming: Coming[]; /** These don't think along now. */ off: Mind[]; /** Those of the person's own team, also who left but said something here. */ guests?: Guest[]; concept?: Concept; /** The thought that was dropped last can come back. */ back?: true; /** What the person drew on it. */ marks?: Mark[]; /** What the person connected. */ ties?: [string, string][]; /** Whether the ideas are about a game. Left out: only the words tell. */ play?: boolean }
 
 /** Somebody thinks along on it. */
 export const isAwake = (b: Pick<Storm, 'off' | 'guests'>) => b.off.length < MINDS.length || !!b.guests?.some((g) => g.on);

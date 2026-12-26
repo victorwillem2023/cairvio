@@ -7,7 +7,14 @@ import { describe, expect, it } from 'vitest';
 import { CLOCK, clockSource, type GameClock } from '../src/engine/clock';
 import { feelFile, feelOf, keepFeel, lookFeel, readFeel, turnFeel, withValues } from '../src/engine/feel';
 import { MAKE_FEEL } from '../src/engine/feel-words';
-import { isForGame, isGame } from '../src/engine/menus';
+import { startsAsGame } from '../src/engine/fitting';
+import { isForGame, isGame, projectIsGame } from '../src/engine/menus';
+import { pathFacts } from '../src/engine/path';
+import { firstPage } from '../src/engine/quick';
+import { pagesOf, productPage } from '../src/engine/starting';
+import { handlePartMap } from '../src/main/partmap';
+import type { MapNow } from '../src/shared/partmap';
+import type { Start } from '../src/shared/types';
 import { withoutPointed } from '../src/engine/pointed';
 import { playtester, spread, type Hands, type PlayWork } from '../src/engine/playtest';
 import { keyOf } from '../src/shared/keys';
@@ -197,6 +204,51 @@ describe('what counts as a game', () => {
     // before there is code, its own page tells
     expect(await isForGame(repo({ 'docs/PRODUCT.md': '# Jump: the product\n\n## What it is\n> A game where you run and jump\n' }))).toBe(true);
     expect(await isForGame(repo({ 'docs/PRODUCT.md': '# Loops: the product\n\nNot a game.\n\n> Finds bike loops\n' }))).toBe(false);
+    // "What is it?" in PRODUCT.md takes precedence over the quoted idea words
+    const appAboutGames: Start = {
+      id: 's1', at: 1, name: 'Balance', words: 'A tool that helps me balance my game', wishes: [],
+      heard: { kind: 'app', says: 'A game balancing tool', told: {}, skip: [], asks: [] },
+      answers: { kind: 'app', who: 'me', where: 'computer', offline: 'no', first: 'Edit unit stats' },
+    };
+    const gameWithoutWord: Start = {
+      id: 's2', at: 1, name: 'Fox', words: 'A metroidvania about a deaf fox in a drowned city', wishes: [],
+      heard: { kind: 'game', says: 'A metroidvania about a deaf fox', told: {}, skip: ['who', 'offline'], asks: [] },
+      answers: { where: 'computer', first: 'Explore the drowned plaza' },
+    };
+    const appDir = repo({ 'docs/PRODUCT.md': productPage(appAboutGames) });
+    const gameDir = repo({ 'docs/PRODUCT.md': productPage(gameWithoutWord) });
+    expect(await isForGame(appDir)).toBe(false);
+    expect(await isForGame(gameDir)).toBe(true);
+    expect((await isForGame(appDir)) || startsAsGame(appAboutGames)).toBe(false);
+    expect((await pathFacts(appDir, { start: appAboutGames, cairvio: true, pages: [], ideas: 0, built: 0, drawn: 0 })).game).toBe(false);
+    // quick starts omit "What is it?" in PRODUCT.md, so pathFacts and projectIsGame trust the start's known kind
+    const quickApp: Start = { ...appAboutGames, quick: { parent: appDir, versions: [] } };
+    const quickDir = repo({ 'docs/PRODUCT.md': String(pagesOf(quickApp)['docs/PRODUCT.md']) });
+    expect((await pathFacts(quickDir, { start: quickApp, cairvio: true, pages: [], ideas: 0, built: 0, drawn: 0 })).game).toBe(false);
+    expect(await projectIsGame(quickDir, quickApp)).toBe(false);
+    const quickGame: Start = { ...gameWithoutWord, quick: { parent: gameDir, versions: [] } };
+    const quickGameDir = repo({ 'docs/PRODUCT.md': String(pagesOf(quickGame)['docs/PRODUCT.md']) });
+    expect(await projectIsGame(quickGameDir, quickGame)).toBe(true);
+    // settled quick starts write "What is it?" in firstPage so isForGame stays accurate even without a start record
+    const settledLook = { session: 's1', key: 'k', open: true, advice: 'repair' as const, because: '', keeps: [], extras: [], weak: [] };
+    expect(await isForGame(repo({ 'docs/PRODUCT.md': firstPage(quickApp, settledLook, 'v1') }))).toBe(false);
+    expect(await isForGame(repo({ 'docs/PRODUCT.md': firstPage(quickGame, settledLook, 'v1') }))).toBe(true);
+    // offline planned starts (no heard, no explicit kind) still write "What is it?" so isForGame never misclassifies them
+    const offlineApp: Start = {
+      id: 's3', at: 1, name: 'Nights', words: 'An app that tracks board game nights', wishes: [],
+      answers: { who: 'house', where: 'both', offline: 'no', first: 'Log game scores' },
+    };
+    const offlineDir = repo({ 'docs/PRODUCT.md': productPage(offlineApp) });
+    expect(await isForGame(offlineDir)).toBe(false);
+    expect(await projectIsGame(offlineDir, offlineApp)).toBe(false);
+    const run = new Map<string, (...a: unknown[]) => unknown>();
+    handlePartMap((name, f) => { run.set(name, f as never); }, {
+      file: join(appDir, 'map.json'), written: join(appDir, 'written.json'),
+      known: (p) => p, mayChange: (p) => p, plays: () => [],
+      start: () => appAboutGames, game: isForGame,
+      think: () => Promise.resolve([]), family: (path) => Promise.resolve([{ name: 'app', path, root: true }]),
+    });
+    expect(((await run.get('map')!(appDir)) as MapNow).game).toBe(false);
   });
 });
 

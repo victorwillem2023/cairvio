@@ -42,6 +42,7 @@ interface Needs {
   store: () => Store;
   known: (path: string) => string;
   family: (project: string) => Promise<Linked[]>;
+  isGame?: (project: string) => Promise<boolean>;
   /** Why this drawing can't be thrown away yet. */ needed: (id: string) => string | null;
   drop: (id: string) => void;
   /** They go on with this version: it stands for the drawing from now on, and says what they like. */
@@ -127,7 +128,7 @@ function registerStudioCore(handle: Handle, n: Needs): void {
   handle('studio', (project: string) => studio.list(known(project)));
   handle('studio-game', async (project: string) => {
     const parts = [known(project), ...(await family(project).catch(() => [])).flatMap((l) => l.path ?? [])];
-    return (await Promise.all([...new Set(parts)].map((p) => isForGame(p).catch(() => false)))).includes(true);
+    return (await Promise.all([...new Set(parts)].map((p) => (n.isGame ?? isForGame)(p).catch(() => false)))).includes(true);
   });
   handle('studio-make', (project: string, shape: Shape, words: string, style?: Style, own?: string) => (shape === 'own' ? studio.make(known(project), 'own', String(words), undefined, undefined, undefined, wantedShelf.kinds.find((k) => k.id === own))
     : studio.make(known(project), (['post', 'story', 'banner', 'scene', 'sprite', 'video', 'music'] as const).find((s) => s === shape) ?? 'screen', String(words), undefined, undefined, STYLES.find((s) => s === style))));

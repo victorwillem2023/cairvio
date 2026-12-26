@@ -67,7 +67,9 @@ import { addFirst, handleWays } from './ways';
 import { minds as voices } from '../engine/minds';
 import { aboutApp, LooseBoards, StormShelf } from '../engine/storm';
 import { isLoose } from '../shared/storm';
+import { hearing, practiceHearing } from '../engine/idea';
 import { practiceMaker, practiceThinker } from '../engine/practice-start';
+import { small } from '../engine/small';
 import { PRACTICE_NAME, practiceVersion } from '../engine/practice-first';
 import { judgeVersion } from '../engine/quick';
 import { qrOf } from '../engine/qr';
@@ -101,7 +103,7 @@ import { AllowShelf } from '../engine/allow';
 import { looseIn, reachOf } from '../engine/reach';
 import { practiceAllow } from '../engine/practice-allow';
 import { weighed, type Asked } from '../engine/grow';
-import { isForGame, isGame } from '../engine/menus';
+import { isForGame, isGame, projectIsGame } from '../engine/menus';
 import { lookOf as seenIn, startsQuietly } from '../engine/seen';
 import { connected, listens as portListens, whose } from '../engine/whose';
 import { playtester } from '../engine/playtest';
@@ -205,7 +207,7 @@ import { becomesOf, orderOf } from '../shared/becomes';
 import { handleHabits, type Habits, HabitsShelf } from './habits';
 import { noticer, practiceNoticer } from '../engine/habits';
 import { FittingShelf, handleFitting, type Fitting } from './fitting';
-import { judge, practiceJudge, soundsLikeGame } from '../engine/fitting';
+import { judge, practiceJudge, startsAsGame } from '../engine/fitting';
 import { everyoneReads } from '../engine/open-repo';
 import { Room } from '../engine/room';
 import { finder } from '../engine/worth';
@@ -425,7 +427,7 @@ const tools: Tools = {
   guard: demo ? practiceGuard() : async (project, c, list) => { const folder = await folderOf(project, c.topic); if (!folder) throw Error('The session has no folder anymore.'); return guard(project, c, folder, list); },
   scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv()), (project) => [ownersHint(project), choicesHint(project), systemsHint(project), partsHint(home), startHint(project)].filter(Boolean).join('\n\n'), (project, h, file) => worth?.script(project, h, file)),
   // where nobody said yet which board it uses, there is nothing to add to
-  ideas: { game: (folder) => (demo ? Promise.resolve(true) : isForGame(folder)), refused: (project) => wantedShelf.unwantedIdeas(project) },
+  ideas: { game: (folder, project) => (demo ? Promise.resolve(true) : isGameAt(folder, project)), refused: (project) => wantedShelf.unwantedIdeas(project) },
   cards: (project) => demo || ownBoard(project) || Boolean(boardRepo(project)),
   wanted: ((w) => ({ ...w, hint: (project, file) => [habits?.hint(project), sessionIn(file)?.spike ? '' : compassHint(compassOf(project), join(dirname(file), CARDS_FILE)), decisions.hint(file), becomes?.hint(file), w.hint(project, file)].filter(Boolean).join('\n\n') }) satisfies typeof w)(wantedTools(wantedShelf, home, (project, w) => worth?.suggested(project, w))),
   likes: ((l) => ({ ...l, heard: (info, typed, folder) => { l.heard(info, typed, folder); void habits?.heard(info, typed); } }) satisfies typeof l)(likesTools(likes)),
@@ -884,7 +886,7 @@ handleBrand(handle, {
   }),
 });
 const projectPage = handleProjectPage(handle, {
-  data: app.getPath('userData'), known, mayChange, game: isForGame, show: (file) => shell.showItemInFolder(file), open: (file) => shell.openPath(file), start: (project) => starts.list().find((s) => s.path === project), family: async (project) => { const all = await family(project); return all.length ? all : [{ name: basename(known(project)), path: known(project), root: true }]; }, think: demo ? practicePartFinder : partFinder(query, cleanEnv()), helpers: madeUp ? practiceMapHelpers() : mapHelpers(query, cleanEnv()), tellInk: (now) => win?.webContents.send('map-ink', now),
+  data: app.getPath('userData'), known, mayChange, game: (p) => projectIsGame(p, starts.list().find((s) => s.path === p)), show: (file) => shell.showItemInFolder(file), open: (file) => shell.openPath(file), start: (project) => starts.list().find((s) => s.path === project), family: async (project) => { const all = await family(project); return all.length ? all : [{ name: basename(known(project)), path: known(project), root: true }]; }, think: demo ? practicePartFinder : partFinder(query, cleanEnv()), helpers: madeUp ? practiceMapHelpers() : mapHelpers(query, cleanEnv()), tellInk: (now) => win?.webContents.send('map-ink', now),
   plugins: (project) => listPlugins(askQuick, project), plays: (project) => visits.list(project), about: (project) => ({ cairvio: projectAt(project).cairvio, ideas: stormShelf.get(project).thoughts.length, sessions: store.sessions, drawings: studio.list(project), played: visits.list(project).length }), guess: demo ? practiceGuesser : guesser(query, cleanEnv()) });
 const stormFolder = join(app.getPath('userData'), 'storm'), stormShelf = new StormShelf(stormFolder), looseBoards = new LooseBoards(stormFolder, stormShelf);
 const board = stormBoard({
@@ -897,7 +899,7 @@ const appNow = async (project: string) => {
   return { about, does: (ideaShelf.get(project)?.ideas ?? []).map(({ name, idea }) => ({ name, idea })), cards };
 };
 handleStorm(handle, board, (project, words) => studio.sketch(known(project), words));
-handleWall(handle, board, { think: demo ? practiceVoices() : voices(query, cleanEnv()), finds: demo ? practiceFinds() : pictureFinder(query, cleanEnv()), app: appNow, games: demo ? practiceGames() : gameFinder(query, notes, cleanEnv()), learn: demo ? practiceLearner() : learner(query, notes, steamReviews(), cleanEnv()), live: (now) => win?.webContents.send('storm-live', now) });
+handleWall(handle, board, { ideas: () => starts, think: demo ? practiceVoices() : voices(query, cleanEnv()), finds: demo ? practiceFinds() : pictureFinder(query, cleanEnv()), app: appNow, games: demo ? practiceGames() : gameFinder(query, notes, cleanEnv()), learn: demo ? practiceLearner() : learner(query, notes, steamReviews(), cleanEnv()), live: (now) => win?.webContents.send('storm-live', now) });
 handleConcept(handle, board, demo ? practiceConcepts() : concepts(query, cleanEnv()), appNow);
 const looseWall = handleLoose(handle, board, looseBoards, () => starts?.list() ?? []), fromBoard = looseWall.from;
 /** Starts work from a button. What it is about goes along as a file. */
@@ -947,7 +949,8 @@ handleExported(handle, known);
 /** They go on with this version: it stands for the drawing from now on, and says what they like. */
 const took = (d: Drawing, version: string) => { studio.pick(d.id, version); likes.picked(d, version); };
 const dropping = droppingOf({ studio, starts: () => starts.list(), store: () => store, sessionOf });
-const { filesOf } = handleStudio(handle, { studio, models, kept, likes, wantedShelf, notes, win: () => win, live: () => live, wanted: () => wanted, store: () => store, known, family, start, took, ...dropping,
+const isGameAt = (p: string, project = p) => projectIsGame(p, starts?.list().find((s) => s.path === project));
+const { filesOf } = handleStudio(handle, { studio, models, kept, likes, wantedShelf, notes, win: () => win, live: () => live, wanted: () => wanted, store: () => store, known, family, isGame: isGameAt, start, took, ...dropping,
   say: async (id, words) => { await shutting.get(id); unshut(id); const s = sessionOf(id); await s.load(); s.say(words, [], true); } });
 handleLikes(handle, likes);
 handle('decided-change', (id: string, choice: string, to: string) => sessionOf(id).otherwise(String(choice), String(to)));
@@ -1011,7 +1014,7 @@ handle('promise-mine', (id: string, promise: unknown) => sessionOf(id).looked(St
 const decisions = handleDecisions(handle, { sessions: () => store.sessions, known, notes, start: (project, words, title) => start(project, words, null, title), startAbout });
 const examples = handleExamples(handle, { data: app.getPath('userData'), starts: () => starts?.list() ?? [], tell: (now) => win?.webContents.send('examples', now) });
 const both = handleWays(handle, {
-  other: (id, session, made) => starts.other(id, session, made), known, temp: app.getPath('temp'), here: () => freeHere(app.getPath('temp')), get: (at, tool, need) => getProgram(at, tool, need), picked: (project) => starts.list().find((s) => s.path === project)?.made?.with, isForGame, plugins: (project) => listPlugins(askQuick, project), win: () => win,
+  other: (id, session, made) => starts.other(id, session, made), known, temp: app.getPath('temp'), here: () => freeHere(app.getPath('temp')), get: (at, tool, need) => getProgram(at, tool, need), picked: (project) => starts.list().find((s) => s.path === project)?.made?.with, isForGame: isGameAt, plugins: (project) => listPlugins(askQuick, project), win: () => win,
   start: async (id) => {
     const s = sessionOf(id), folder = await folderOfApp(s), way = s.info.beside ? wayOf(folder) : null;
     if (!way) return { why: 'This version has nothing to play yet.' };
@@ -1157,14 +1160,14 @@ fitting = handleFitting(handle, {
   lay: (project, name) => { keepCopy(name); return addFree(askPlugin, project, name); },
   on: async (project, name, print) => { await switchPlugin(askPlugin, project, name, print, 'here'); await renewed(project, true); },
   about: async (project) => {
-    const words = starts.list().find((s) => s.path === project)?.words ?? '';
-    const [files, game] = await Promise.all([git(project, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']).then((l) => l.split('\0'), () => []), isForGame(project).catch(() => false)]);
-    return { about: [basename(project), words].filter(Boolean).join(': '), files, game: game || soundsLikeGame(words) };
+    const begun = starts.list().find((s) => s.path === project), words = begun?.words ?? '';
+    const [files, game] = await Promise.all([git(project, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']).then((l) => l.split('\0'), () => []), (begun ? isGame(project) : isForGame(project)).catch(() => false)]);
+    return { about: [basename(project), words].filter(Boolean).join(': '), files, game: game || startsAsGame(begun) };
   },
   tight: () => room.tight, quiet: (project) => wantedShelf.resting(project), tell: (project) => win?.webContents.send('fits', project),
 });
 const { renewed, freeHere, getProgram } = handlePlugins(handle, {
-  store: () => store, open, win: () => win, fitting: () => fitting, askPlugin, program, demo, known, mayChange, sessionOf, folderOfApp: (s) => folderOfApp(s), godotScript, beginSpike,
+  store: () => store, open, win: () => win, fitting: () => fitting, askPlugin, program, demo, known, mayChange, isGame: isGameAt, sessionOf, folderOfApp: (s) => folderOfApp(s), godotScript, beginSpike,
   // the page of the try-out is served from the folder that goes
   dropWanted: async (id) => { if (wanted === id) { wanted = null; game.closed(); live?.close(); await phone.close(); } }, start,
 });
@@ -1807,7 +1810,7 @@ function run(): Promise<void> {
       again,
       scout: demo ? practiceScout() : scout(query, notes, cleanEnv()),
       learn: demo ? practiceLearner() : learner(query, notes, steamReviews(), cleanEnv()),
-      think: demo ? practiceThinker() : thinker(query, notes, cleanEnv()), answer: demo ? refusing(account, practiceAnswerer) : answerer(query, notes, cleanEnv()),
+      hear: demo ? practiceHearing() : hearing(small(query, notes, cleanEnv())), think: demo ? practiceThinker() : thinker(query, notes, cleanEnv()), answer: demo ? refusing(account, practiceAnswerer) : answerer(query, notes, cleanEnv()),
       maker: keepingLines(demo ? practiceMaker() : maker(ownCairvio, always, ownPackages)),
       draw: { make: (project, words) => studio.make(project, 'screen', words, 'The first screen'), others: (id, words) => studio.others(id, words), change: (id, version, words) => studio.again(id, version, words, false), halt: (id) => studio.halt(id), better: (id, version, words) => studio.better(id, version, words), rest: (id) => studio.rest(id), get: (id) => studio.get(id), html: (id, version) => studio.html(id, version), beside: async (id, name) => ({ bytes: (await studio.kept(id, name)).bytes, scene: studio.sceneOf(id, name) }) },
       likes: { picked: took, turnedDown: (d, why) => likes.turnedDown(d, why) },

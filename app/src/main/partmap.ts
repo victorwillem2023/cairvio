@@ -6,7 +6,7 @@ import { doneNext, editPart, isLook, keepNext, keepParts, makePart, partBack, pa
 import { pageOfPiece, readNext, readPieces } from '../engine/rounds';
 import { handleJourney, type PlaysOf } from './journey';
 import { readKept, saveFile } from '../engine/save';
-import { isGameIdea } from '../shared/starting';
+import { gameOf, type IdeaNow } from '../shared/starting';
 import type { NextVersion } from '../shared/rounds';
 import { kindsOf, NOTHING_KEPT, VIEWS, type Block, type Edit, type KeptChange, type MapKept, type MapNow, type NewPart, type Spot, type ViewKey } from '../shared/partmap';
 
@@ -57,14 +57,15 @@ export class MapShelf {
   forget(project: string) { const { [project]: gone, ...all } = this.all(); if (gone !== undefined) saveFile(this.file, JSON.stringify(all)); }
 }
 
-/** `mayChange`: refuses where nothing may be written. `words`: the idea it began with. `game`: whether its files are those of a game, which gives the groups their names. */
-interface Needs { file: string; written: string; known: (project: string) => string; mayChange: (project: string) => string; words: (project: string) => string | undefined; /** The project with the repos it is built on. */ family: (project: string) => Promise<Parameters<typeof codeOfParts>[1]>; game: (project: string) => Promise<boolean>; think: PartFinder; plays: PlaysOf }
+/** `mayChange`: refuses where nothing may be written. `start`: the idea it began with. `game`: whether its files are those of a game, which gives the groups their names. */
+interface Needs { file: string; written: string; known: (project: string) => string; mayChange: (project: string) => string; start: (project: string) => IdeaNow | undefined; /** The project with the repos it is built on. */ family: (project: string) => Promise<Parameters<typeof codeOfParts>[1]>; game: (project: string) => Promise<boolean>; think: PartFinder; plays: PlaysOf }
 
 /** The map of a project and the pages of its parts. */
-export function handlePartMap(handle: Handle, { file, written, known, mayChange, words, game: files, think, family, plays }: Needs) {
+export function handlePartMap(handle: Handle, { file, written, known, mayChange, start, game: files, think, family, plays }: Needs) {
   // the parts say it best: a game doesn't turn into an app when it gets more files
   const byParts = (project: string) => { const kinds = new Set(readPieces(project).pieces.map((p) => p.kind)); return ['mechanic', 'place', 'quest'].some((k) => kinds.has(k)) || (['action', 'page'].some((k) => kinds.has(k)) ? false : null); };
-  const game = async (project: string) => byParts(project) ?? (isGameIdea(words(project) ?? '') || files(project).catch(() => false));
+  const begunAsGame = (project: string) => { const idea = start(project); return !!idea && gameOf(idea); };
+  const game = async (project: string) => byParts(project) ?? (begunAsGame(project) || files(project).catch(() => false));
   const shelf = new MapShelf(file);
   wroteParts.in(written);
   /** The same question twice at once is one question: it costs some of the person's plan. */

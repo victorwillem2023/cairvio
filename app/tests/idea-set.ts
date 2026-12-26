@@ -1,0 +1,48 @@
+/** Ideas as people write them, with what they are. `built`: known while the reading was made; the others were written after its instructions were done, to see whether it only knows its own examples. */
+export interface Example { idea: string; is: 'game' | 'app' | 'unsure' | 'game or unsure' | 'app or unsure'; engine?: string; mixed?: true; /** What the words answer already. */ told?: Partial<Record<'who' | 'where' | 'offline', string>>; built?: true }
+export const IDEAS: Example[] = [
+  { built: true, is: 'game', idea: 'A cosy farming sim where the village slowly forgets you' },
+  { built: true, is: 'game', idea: 'A metroidvania about a deaf fox in a drowned city' },
+  { built: true, is: 'game', idea: 'An RPG where you talk monsters out of fighting' },
+  { built: true, is: 'game', idea: 'A Zelda-like with one island that changes every night' },
+  { built: true, is: 'game', idea: 'A deckbuilder about running a lighthouse' },
+  { built: true, is: 'game', idea: 'A visual novel about two sisters' },
+  { built: true, is: 'game', idea: 'A horror game in a hotel with an app store on the in-game phone' },
+  { built: true, is: 'game', idea: 'A racing game that tracks your ghost laps' },
+  { built: true, is: 'game', idea: 'A game about a website that comes alive' },
+  { built: true, is: 'game', idea: 'A management sim about a hospital' },
+  { built: true, is: 'game', idea: 'A puzzle platformer about shadows' },
+  { built: true, is: 'game', idea: 'Een gezellig spel over een bakkerij' },
+  { built: true, is: 'game', idea: 'A city builder on the back of a turtle' },
+  { built: true, is: 'game', idea: 'A tactics game with a time tracker' },
+  { built: true, is: 'game', idea: 'A 3D game in Bevy about bees', engine: 'Bevy' },
+  { built: true, is: 'game', idea: 'A platformer in GameMaker', engine: 'GameMaker' },
+  { built: true, is: 'game', idea: 'A game in Love2D about tides', engine: 'Love2D' },
+  { built: true, is: 'game', idea: 'A shooter in Unreal Engine 5', engine: 'Unreal' },
+  { built: true, is: 'app', idea: 'A quiz app for my class' },
+  { built: true, is: 'app', idea: 'A tool that helps me balance my game' },
+  { built: true, is: 'app', idea: 'A recipe book for our house', told: { who: 'house' } },
+  // an app with parts of a game in it, and the other way round
+  { is: 'app', mixed: true, idea: 'A habit tracker where your habits feed a little dragon that levels up' },
+  { is: 'app', mixed: true, idea: 'Learn Spanish with streaks, points and boss battles against irregular verbs' },
+  { is: 'app', idea: 'A site where people trade second hand board games' },
+  { is: 'app', idea: 'An app that explains how to make levels in Godot' },
+  { is: 'app', idea: 'Something to keep score when we play cards on Friday' },
+  { is: 'game', idea: 'You run a failing newspaper and decide what gets printed, and the town changes with it' },
+  { is: 'game', idea: 'Papers Please but at a zoo' },
+  // short and vague
+  { is: 'game or unsure', idea: 'pirates' },
+  { is: 'unsure', idea: 'something with birds' },
+  { is: 'unsure', idea: 'an idea I had about time' },
+  { is: 'app', idea: 'invoices' },
+  // misspelled, or as somebody types on a phone
+  { is: 'game', idea: 'a plaftormer were u play a snial with a jetpak' },
+  { is: 'app', idea: 'websit for my moms bakrey so ppl can order cakes' },
+  { is: 'game', idea: 'soulslike in goddot, u are the boss', engine: 'Godot' },
+  // Dutch
+  { is: 'game', idea: 'Een spookhuis waar je zelf het spook bent en de bewoners moet wegjagen' },
+  { is: 'app', idea: 'Iets waarmee ik de verjaardagen van de familie kan bijhouden op mijn telefoon', told: { where: 'phone' } },
+  { is: 'app', idea: 'Een boodschappenlijst voor ons huis die ook werkt zonder internet', told: { who: 'house', offline: 'yes' } },
+  { is: 'game', idea: 'een fiets race door gent met de kasseien enzo, in Unity', engine: 'Unity' },
+  { is: 'app', idea: 'een planning voor de vrijwilligers van het festival, iedereen maakt een account', told: { who: 'anyone' } },
+];

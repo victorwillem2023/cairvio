@@ -1,5 +1,5 @@
 import type { Feel, Start } from './types';
-import { isGameIdea } from './starting';
+import { gameOf, type IdeaNow } from './starting';
 
 /** A sort of design to choose, before anything is drawn. */
 export interface FeelKind { id: string; name: string; /** How it is said to who draws. */ means: string }
@@ -21,10 +21,11 @@ export const GAME_FEELS: FeelKind[] = [
   { id: 'pixel', name: 'Pixel art', means: 'made of clear pixels, a small set of colours' },
 ];
 export const MOST_KINDS = 2, MOST_WORDS = 600, MOST_IDEAS = 14;
-export const feelsFor = (s: Pick<Start, 'words'>) => (isGameIdea(s.words) ? GAME_FEELS : APP_FEELS);
+/** An app with parts of a game in it can look like either. */
+export const feelsFor = (s: IdeaNow) => (gameOf(s) ? GAME_FEELS : s.heard?.mixed ? [...APP_FEELS, ...GAME_FEELS] : APP_FEELS);
 
 /** Only what can be in it, whoever sends it. */
-export function readFeel(s: Pick<Start, 'words'>, f: Feel): Feel {
+export function readFeel(s: IdeaNow, f: Feel): Feel {
   const known = feelsFor(s), words = String(f.words ?? '').trim().slice(0, MOST_WORDS);
   const ideas = (Array.isArray(f.ideas) ? f.ideas : []).flatMap((x) => { const t = String(x).trim().slice(0, 400); return t ? [t] : []; }).slice(0, MOST_IDEAS);
   return { kinds: known.filter((k) => Array.isArray(f.kinds) && f.kinds.includes(k.id)).slice(0, MOST_KINDS).map((k) => k.id), ...(words ? { words } : {}), ...(ideas.length ? { ideas } : {}) };
@@ -38,6 +39,14 @@ export function feelFor(s: Start, f: Feel | null): Feel | undefined {
 }
 /** What they said about the looks before belonged to the design they had in mind then. */
 export function withFeel({ look: _look, feel: _feel, ...rest }: Start, feel: Feel | undefined): Start { return feel ? { ...rest, feel } : rest; }
+/** Drops design kinds that no longer fit after switching between game and app; asks again if nothing of their choice remains. */
+export function fitFeel(s: Start): Start {
+  if (!s.feel?.kinds.length) return s;
+  const next = readFeel(s, s.feel);
+  if (next.kinds.length === s.feel.kinds.length) return s;
+  const { feel: _feel, ...rest } = s;
+  return next.kinds.length || next.words || next.ideas ? { ...rest, feel: next } : rest;
+}
 const kindsIn = (f?: Feel) => [...APP_FEELS, ...GAME_FEELS].filter((k) => f?.kinds.includes(k.id));
 /** For the person: what they chose, in one line. */
 export const feelSaid = (f: Feel) => [kindsIn(f).map((k) => k.name).join(' + '), f.words && `“${f.words}”`, f.ideas && 'What you kept on the board'].filter(Boolean).join(', ') || 'Surprise me';

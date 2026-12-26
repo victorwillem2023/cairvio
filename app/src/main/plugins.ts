@@ -30,6 +30,7 @@ interface Needs {
   godotScript: (name: string) => string;
   beginSpike: (project: string, question: string, card?: number, title?: string) => string;
   dropWanted: (id: string) => Promise<void>;
+  isGame?: (project: string) => Promise<boolean>;
   start: (project: string, text: string, card: Card | null, title?: string, send?: (id: string) => string) => string;
 }
 
@@ -94,7 +95,7 @@ export function handlePlugins(handle: Handle, n: Needs): { renewed: (project: st
     const need = (await freeHere(project)).find((t) => t.name === 'godot')?.needs.find((x) => x.name === 'Godot');
     return need?.winget && !need.here ? { project, tool: 'godot', need: need.name, web: need.web } : null;
   });
-  handle('plugins-free', async (project: string) => ({ tools: await freeHere(known(project)), game: await isForGame(project).catch(() => false) }));
+  handle('plugins-free', async (project: string) => ({ tools: await freeHere(known(project)), game: await (n.isGame ?? isForGame)(project).catch(() => false) }));
   handle('plugin-free', async (project: string, name: string) => { keepCopy(name); await addFree(askPlugin, mayChange(project), name); return listPlugins(askPlugin, project); });
   handle('plugin-on', async (project: string, name: string, print: string, where: PluginWhere) => { await switchPlugin(askPlugin, mayChange(project), name, String(print), where); fitting()?.gone(project, name); return renewed(project, where === 'here'); });
   handle('plugin-off', async (project: string, name: string) => { await stopPlugin(askPlugin, mayChange(project), name); return renewed(project); });

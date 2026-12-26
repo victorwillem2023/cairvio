@@ -1,10 +1,23 @@
-import { isPhoto, spotOf, thoughtOf } from '../engine/storm';
+import { isPhoto, spotOf, thoughtOf, type Kept } from '../engine/storm';
 import { boxOf, freeSpot, MOST_NOTES, NOTE_WORDS, hits, triedBox, type Goes, type Spot, type Topic } from '../shared/storm';
 import { handleInk } from './storm-ink';
 import { wordsOf, type Handle, type StormBoard } from './storm-board';
 
 const AS: Goes[] = ['try', 'real', 'keep'];
 export const placeOf = (v: Spot) => { const s = spotOf(v); if (!s) throw Error('That isn’t a place on the board.'); return s; };
+/** Replaces a thought's words and clears cached play when it was among the leading thoughts read for it. */
+function rewritten({ play, ...k }: Kept, id: string, words: string): Kept {
+  const keepPlay = play && play.of !== id && !k.thoughts.filter((t) => t.by === 'you' && !t.topic).slice(0, 3).some((t) => t.id === id);
+  return {
+    ...k, ...(keepPlay ? { play } : {}),
+    thoughts: k.thoughts.map((t) => {
+      if (t.id !== id) return t;
+      // the box held all its words, so nothing of them is lost; the sketch was of the old ones, and stays in the Studio. What players said was about the old ones too
+      const { more: _more, drawing: _drawing, art, mind: _mind, find: _find, notes: _notes, source: _source, ...rest } = t;
+      return { ...rest, ...(isPhoto(art) ? { art } : {}), text: words, by: 'you' };
+    }),
+  };
+}
 
 /** The ideas board: everything on it is free play. Nothing here asks a model, starts work or counts as a yes. `draw`: a drawing in the Studio, for the board of a project. */
 export function handleStorm(handle: Handle, board: StormBoard, draw: (project: string, words: string) => string) {
@@ -22,13 +35,10 @@ export function handleStorm(handle: Handle, board: StormBoard, draw: (project: s
     if (!t.asks?.answers.includes(answer)) throw Error('That isn’t one of the answers.');
     return { ...t, asks: { answers: t.asks.answers, ...(t.asks.given === answer ? {} : { given: answer }) } };
   }));
-  handle('storm-say', (project: string, id: string, text: string) => one(known(project), id, (t) => {
-    const words = said(text);
-    if (words === wordsOf(t)) return t;
-    // the box held all its words, so nothing of them is lost; the sketch was of the old ones, and stays in the Studio. What players said was about the old ones too
-    const { more: _more, drawing: _drawing, art, mind: _mind, find: _find, notes: _notes, source: _source, ...rest } = t;
-    return { ...rest, ...(isPhoto(art) ? { art } : {}), text: words, by: 'you' };
-  }));
+  handle('storm-say', (project: string, id: string, text: string) => {
+    const p = known(project), words = said(text);
+    if (words !== wordsOf(find(p, id))) change(p, (k) => rewritten(k, id, words));
+  });
   /** A note of the person that nobody has to answer. The same note again takes it away. */
   handle('storm-note', (project: string, id: string, text: string) => one(known(project), id, (t) => {
     const words = said(text).slice(0, NOTE_WORDS), notes = t.notes ?? [], had = notes.findIndex((n) => n.by === 'you' && n.text === words);

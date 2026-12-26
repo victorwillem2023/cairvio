@@ -1,6 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Advised } from '../shared/types';
+import { gameOf } from '../shared/starting';
+import type { Advised, Start } from '../shared/types';
 import { git, mainOf } from './changes';
 import { HOOK, HOOK_WORDS } from './inside';
 import { withBrief } from './pointed';
@@ -93,10 +94,17 @@ export async function isGame(folder: string): Promise<boolean> {
   return own.length <= 6 && own.some((t) => DRAWS.test(t) && PLAYS.test(t));
 }
 
+const WHAT = /^- \*\*What is it\?\*\* (.+)$/m;
 /** The same, for a project that can still be only words: its own page says what it is. */
 export async function isForGame(folder: string): Promise<boolean> {
   const page = await readFile(join(folder, 'docs', 'PRODUCT.md'), 'utf8').catch(() => '');
-  return /^>.*\b(?:games?|spel(?:letje)?)\b/im.test(page) || isGame(folder);
+  const what = WHAT.exec(page)?.[1]?.trim();
+  if (what) return /^(?:Not sure yet; for now: )?A game$/.test(what) || isGame(folder).catch(() => false);
+  return /^>.*\b(?:games?|spel(?:letje)?)\b/im.test(page) || isGame(folder).catch(() => false);
+}
+/** Whether a project is a game, trusting its start record over PRODUCT.md's quote fallback. */
+export async function projectIsGame(folder: string, start?: Start): Promise<boolean> {
+  return start ? gameOf(start) || isGame(folder).catch(() => false) : isForGame(folder);
 }
 
 const AWAY = `It is for building only. Keep it out of the release build, so load it only behind the development flag of our build tool, and add a test that builds the release and fails when ${HOOK} is in it. Never put a password, a key or something personal of a user in it.`;

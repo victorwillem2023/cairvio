@@ -2,7 +2,7 @@ import type { Linked, Project, SessionInfo, SessionState, Start } from '../share
 import { toChoose } from '../shared/again';
 import { comingUp, waitsNote } from '../shared/followup';
 import { nextBig } from '../shared/choices';
-import { nextQuestion, QUESTIONS } from '../shared/starting';
+import { atQuestion, nextQuestion } from '../shared/starting';
 import { isSettled, whereQuick } from '../shared/quick';
 import logo from './brand/logo-small.svg';
 import { Glanced } from './Glance';
@@ -44,7 +44,7 @@ export const placesIn = (project: Project, start?: Start, pages: string[] = []):
 const whereIn = (s: Start, busy: boolean) => {
   if (s.quick) return s.doing ?? whereQuick(s.quick, busy);
   const q = nextQuestion(s);
-  return s.doing ?? (q ? `Question ${QUESTIONS.indexOf(q) + 1} of ${QUESTIONS.length}` : toChoose(s).length ? 'What it builds on' : nextBig(s) ? 'A big choice' : !s.path ? (s.feel ? 'How it fits together' : 'The design you want') : !s.taste ? 'The look' : 'The first cards');
+  return s.doing ?? (q ? atQuestion(s, q) : toChoose(s).length ? 'What it builds on' : nextBig(s) ? 'A big choice' : !s.path ? (s.feel ? 'How it fits together' : 'The design you want') : !s.taste ? 'The look' : 'The first cards');
 };
 
 interface Props {

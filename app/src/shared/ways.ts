@@ -1,4 +1,4 @@
-import { isGameIdea, isGodotIdea } from './starting';
+import { gameOf, isGameIdea, isGodotIdea, type IdeaNow } from './starting';
 import type { MadeWith, Quick, QuickVersion, Start } from './types';
 
 /** A program that the person named in their idea. For Unity and Unreal they make the empty project there themselves. */
@@ -7,19 +7,35 @@ export function namedIn(words: string): 'godot' | 'unity' | 'unreal' | null {
   const named = /\b(?:in|with|using) (Unity|Unreal)\b/.exec(words) ?? (isGameIdea(words) ? /\b(?:in|with|using) (unity|unreal)\b|\b(unity|unreal)(?: engine)? (?:\w+ )?game\b/i.exec(words) : null);
   return ((named?.[1] ?? named?.[2])?.toLowerCase() as 'unity' | 'unreal' | undefined) ?? null;
 }
+type Program = 'godot' | 'unity' | 'unreal';
+/** The programs Cairvio knows a way for, by the start of their name. */
+const KNOWN: [RegExp, Program, string][] = [[/^godot\b/i, 'godot', 'Godot'], [/^unity\b/i, 'unity', 'Unity'], [/^(?:unreal\b|ue ?\d)/i, 'unreal', 'Unreal']];
+/** The program they want to make it in, by name. `key`: left out when Cairvio has no way to start in it yet. */
+export function engineOf(s: IdeaNow): { name: string; key?: Program } | null {
+  const said = s.heard ? s.heard.engine : namedIn(s.words);
+  if (!said) return null;
+  const known = KNOWN.find(([is]) => is.test(said));
+  return known ? { name: known[2], key: known[1] } : { name: said };
+}
+/** What happens with a program they named that a project can't start in here. Empty when there is nothing to say. */
+export function notStarted(s: IdeaNow): string {
+  const e = engineOf(s);
+  return !e || e.key === 'godot' ? '' : e.key ? `You named ${e.name}. Make an empty project in ${e.name} first and open its folder here, or go on and it starts from code.` : `You named ${e.name}. Cairvio can’t start a project in it yet, so this starts from code.`;
+}
+type Made = IdeaNow & Pick<Start, 'made'>;
 /** What this project is made with: what they picked, or else what their words name. */
-export const madeWith = (s: Pick<Start, 'words' | 'made'>): MadeWith => s.made?.with ?? (isGodotIdea(s.words) ? 'godot' : 'code');
+export const madeWith = (s: Made): MadeWith => s.made?.with ?? (engineOf(s)?.key === 'godot' ? 'godot' : 'code');
 /** How one version was made. One from before this was kept follows the words of its project. */
-export const wayOf = (s: Pick<Start, 'words' | 'made'>, v: Pick<QuickVersion, 'made'>): MadeWith => v.made ?? madeWith(s);
+export const wayOf = (s: Made, v: Pick<QuickVersion, 'made'>): MadeWith => v.made ?? madeWith(s);
 export const otherWay = (w: MadeWith): MadeWith => (w === 'godot' ? 'code' : 'godot');
 export const WAY_NAME: Record<MadeWith, string> = { code: 'From code', godot: 'In Godot' };
 /** The name of the talk of a version. */
-export const titleOf = (s: Pick<Start, 'words' | 'made'>, nth: number, made: MadeWith) => `Version ${nth}${canCompare(s) ? { code: ', from code', godot: ', in Godot' }[made] : ''}`;
+export const titleOf = (s: Made, nth: number, made: MadeWith) => `Version ${nth}${canCompare(s) ? { code: ', from code', godot: ', in Godot' }[made] : ''}`;
 
 /** A game can be felt in both ways. For an app a game engine adds nothing. */
-export const canCompare = (s: Pick<Start, 'words' | 'made'>) => madeWith(s) === 'godot' || isGameIdea(s.words);
+export const canCompare = (s: Made) => madeWith(s) === 'godot' || gameOf(s);
 /** The two that stand beside each other: this one, and the newest that was made in the other way, or else the one before it. */
-export function pairOf(s: Pick<Start, 'words' | 'made'> & { quick?: Quick }, session: string): [string, string] | null {
+export function pairOf(s: Made & { quick?: Quick }, session: string): [string, string] | null {
   const q = s.quick;
   if (!q) return null;
   const at = q.versions.findIndex((v) => v.session === session), one = q.versions[at];

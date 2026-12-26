@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FreeTool, MadeHow, MadeWith } from '../shared/types';
-import { GROWS, namedIn, WAY_NAME } from '../shared/ways';
-import { isGameIdea } from '../shared/starting';
+import { engineOf, GROWS, notStarted, WAY_NAME } from '../shared/ways';
+import { gameOf, type IdeaNow } from '../shared/starting';
 import { Icon } from './Icon';
 import { said } from './Studio';
 import './ways.css';
@@ -19,16 +19,18 @@ const LIST: [Picked, string, string, string][] = [
 ];
 const PROGRAM = { unity: 'Unity', unreal: 'Unreal' };
 /** What it becomes now: their pick, what their words name, or a draft from code. Null for an app, where there is nothing to pick. */
-export const wayNow = (words: string, pick: Picked | null): Picked | null => pick ?? namedIn(words) ?? (isGameIdea(words) ? 'code' : null);
+export const wayNow = (idea: IdeaNow, pick: Picked | null): Picked | null => pick ?? engineOf(idea)?.key ?? (gameOf(idea) ? 'code' : null);
+/** What is fixed before starting without asking about adding anything: only an explicit choice of code. */
+export const madeNow = (pick: Picked | null): MadeHow | undefined => (pick === 'code' ? { with: 'code', add: [] } : undefined);
 
 /** One line under the idea: how it starts, and the way to a program they know. */
-export function HowItStarts({ words, pick, onPick }: { words: string; pick: Picked | null; onPick: (p: Picked | null) => void }) {
-  const [open, setOpen] = useState(false), now = wayNow(words, pick), named = namedIn(words);
+export function HowItStarts({ idea, pick, onPick }: { idea: IdeaNow; pick: Picked | null; onPick: (p: Picked | null) => void }) {
+  const [open, setOpen] = useState(false), now = wayNow(idea, pick), named = engineOf(idea), { words } = idea;
   // the picked one goes away with the idea it was picked for
   useEffect(() => { if (!words.trim()) { setOpen(false); onPick(null); } }, [words]);
-  if (!now) return null;
+  if (!now) return named ? <section className="how-starts" aria-label="How it is made"><p>{notStarted(idea)}</p></section> : null;
   const choose = (p: Picked) => { onPick(p); setOpen(false); };
-  const says = now === 'code' ? (named ? 'It is made from code, so there is nothing to install.' : 'It starts with a draft from code, so there is nothing to install. After that you can feel the same in a game engine.')
+  const says = now === 'code' ? (named && !named.key ? notStarted(idea) : named ? 'It is made from code, so there is nothing to install.' : 'It starts with a draft from code, so there is nothing to install. After that you can feel the same in a game engine.')
     : now === 'unity' || now === 'unreal' ? `Make an empty project in ${PROGRAM[now]} first, and open its folder here. Cairvio then suggests the plugin that lets your agent work in it.`
       : `${named && !pick ? 'You named Godot, so it' : 'It'} starts there.${now === 'blender' ? ' Blender comes along for the models.' : ''} Cairvio asks once before it adds anything.`;
   return (

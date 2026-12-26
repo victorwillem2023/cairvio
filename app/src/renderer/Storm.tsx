@@ -261,7 +261,7 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing,
   const chosenRow = picked ? loose.find((r) => keyOf(r) === picked) : undefined;
   const sketch = chosen?.drawing ? drawings.find((d) => d.id === chosen.drawing) : undefined;
   const further: Item[] = [...(project.cairvio ? [{ value: 'try', label: ONWARD.try[0], mark: <Icon name="light" />, act: true }] : []), { value: 'real', label: ONWARD.real[0], mark: <Icon name="run" />, act: true }, ...(project.cairvio ? [{ value: 'keep', label: ONWARD.keep[0], mark: <Icon name="board" />, act: true }] : [])];
-  const kind = chosen && kindOf(chosen), drawn = sketch?.rounds.some((x) => x.versions.length), first = thoughts.find((t) => t.by === 'you')?.id, play = thoughts.some((t) => t.by === 'you' && isGameIdea(t.text));
+  const kind = chosen && kindOf(chosen), drawn = sketch?.rounds.some((x) => x.versions.length), first = thoughts.find((t) => t.by === 'you')?.id, play = board?.play ?? thoughts.some((t) => t.by === 'you' && isGameIdea(t.text));
   const others: Item[] = [...(pen.drawnOn(picked ?? '') ? [{ value: 'rub', label: 'Rub out what you drew', mark: <Icon name="undo" />, act: true }] : []), ...(own || kind === 'photo' || kind === 'ask' ? [] : [{ value: 'draw', label: drawn ? 'Open the drawing' : 'Draw it in the Studio', mark: <Icon name="studio" />, act: true, off: sketch?.state === 'drawing' }]), { value: 'say', label: kind === 'photo' ? 'Give it another name' : ONWARD.say[0], mark: <Icon name="change" />, act: true }, { value: 'drop', label: kind === 'find' ? 'Not this' : 'Drop it', mark: <Icon name="close" />, act: true, apart: true }];
   const other = (t: Thought, what: string) => {
     if (what === 'drop') drop(t.id);

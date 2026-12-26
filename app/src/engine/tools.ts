@@ -92,7 +92,7 @@ export interface Tools<S> {
   /** Whether a card can go on a board of this project. */
   cards?: (project: string) => boolean;
   /** Ideas of the agent itself, only in a game. */
-  ideas?: { game: (folder: string) => Promise<boolean>; refused: (project: string) => string[] };
+  ideas?: { game: (folder: string, project?: string) => Promise<boolean>; refused: (project: string) => string[] };
   wanted?: { hint: (project: string, file: string) => string; take: (project: string, file: string) => Wanted | null };
   /** Looks up what the person decided in other talks, before this one starts. */
   decided?: (info: SessionInfo) => Promise<void>;

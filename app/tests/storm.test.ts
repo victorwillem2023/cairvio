@@ -21,6 +21,7 @@ import { practiceLearner } from '../src/engine/practice-lessons';
 import { handleStorm } from '../src/main/storm';
 import { stormBoard } from '../src/main/storm-board';
 import { conceptPage, handleConcept, handleLoose } from '../src/main/storm-loose';
+import { Hearings, type Hearing } from '../src/engine/idea';
 import { handleWall } from '../src/main/storm-wall';
 import { boxOf, freeSpot, givenText, hits, isLoose, makeIt, settle, spread, TALL, tallOf, WIDE, type Given, type How, type Live, type Spot, type Storm } from '../src/shared/storm';
 import type { Start } from '../src/shared/types';
@@ -37,14 +38,15 @@ const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200"><rect
 const gives = (...parts: { text: string; more: string }[]): Minds => async ({ count }) => ({ on: 'ME', says: '', parts: parts.slice(0, count).map((p) => ({ ...p, art: SVG })) });
 
 /** The board as the window talks to it. */
-function board(think: Minds = practiceMinds(0), at = folder(), finds: Finder = practiceFinds(), learn: Learner = practiceLearner(0), games: GameFinder = practiceGames(), team: () => Team = () => []) {
+function board(think: Minds = practiceMinds(0), at = folder(), finds: Finder = practiceFinds(), learn: Learner = practiceLearner(0), games: GameFinder = practiceGames(), team: () => Team = () => [], hear?: Hearing) {
   const calls = new Map<string, (...a: never[]) => unknown>(), drawn: string[] = [], live: Live[] = [], starts: Start[] = [];
   const handle = (name: string, run: unknown) => { calls.set(name, run as never); };
   const shelf = new StormShelf(at), loose = new LooseBoards(at, shelf);
   const b = stormBoard({ shelf, known: (p) => { if (p !== P && !loose.has(p)) throw Error('unknown'); return p; }, changed: () => undefined, team, page: (_p, n) => `page ${n}` });
+  const ideas = { list: () => starts, heard: new Hearings(() => hear) };
   const app = async () => ({ about: 'Bike loops', does: [], cards: [] });
   handleStorm(handle as never, b, (_p, words) => { drawn.push(words); return 'drawing-1'; });
-  handleWall(handle as never, b, { think, finds, games, learn, app, live: (l) => { live.push(l); } });
+  handleWall(handle as never, b, { ideas: () => ideas, think, finds, games, learn, app, live: (l) => { live.push(l); } });
   handleConcept(handle as never, b, practiceConcepts(0), app);
   const { from, settle: settleNow } = handleLoose(handle as never, b, loose, () => starts);
   const call = async <T>(name: string, ...a: unknown[]) => await (calls.get(name) as (...x: unknown[]) => T)(...a);
@@ -321,6 +323,60 @@ describe('a picture on the board', () => {
   });
 });
 
+describe('what a board is about', () => {
+  it('is read once in what the person threw in, and again when that is gone', async () => {
+    const asked: boolean[] = [], read: string[] = [];
+    const minds: Minds = async (a, ...more) => { asked.push(a.play); return practiceMinds(0)(a, ...more); };
+    const b = board(minds, folder(), undefined, undefined, undefined, undefined, async (idea) => { read.push(idea); return { kind: idea.includes('fox') ? 'game' : 'app', says: '', told: {}, skip: [], asks: [] }; });
+    const id = await b.add('A metroidvania about a deaf fox');
+    await b.wild('wild', id); await b.wild('wild', id);
+    expect([read.length, asked.every(Boolean), (await b.now()).play]).toEqual([1, true, true]);
+    await b.call('storm-drop', P, id);
+    expect((await b.now()).play).toBeUndefined();
+  });
+  it('is guessed by the words when nobody can read it', async () => {
+    const asked: boolean[] = [], b = board(async (a, ...more) => { asked.push(a.play); return practiceMinds(0)(a, ...more); });
+    await b.wild('wild', await b.add('A game about bakeries'));
+    expect([asked.every(Boolean), (await b.now()).play]).toEqual([true, undefined]);
+  });
+  it('re-reads when an edited thought changes what the board is about', async () => {
+    const asked: boolean[] = [];
+    const minds: Minds = async (a, ...more) => { asked.push(a.play); return practiceMinds(0)(a, ...more); };
+    const b = board(minds, folder(), undefined, undefined, undefined, undefined, async (idea) => ({
+      kind: idea.includes('metroidvania') ? 'game' : 'app', says: '', told: {}, skip: [], asks: [],
+    }));
+    const id = await b.add('A recipe book for our house');
+    await b.wild('wild', id);
+    expect((await b.now()).play).toBe(false);
+
+    asked.length = 0;
+    await b.call('storm-say', P, id, 'A metroidvania about a deaf fox');
+    await b.wild('wild', id);
+    expect(asked.every(Boolean)).toBe(true);
+    expect((await b.now()).play).toBe(true);
+  });
+  it('exposes play from a project started in Cairvio and names the failing user mind The player', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const asked: boolean[] = [];
+    const minds: Minds = async (a, ...more) => {
+      asked.push(a.play);
+      if (a.mind === 'user') throw Error('failed');
+      return practiceMinds(0)(a, ...more);
+    };
+    const b = board(minds);
+    b.starts.push({
+      id: 's1', at: 1, path: P, name: 'Fox', words: 'A metroidvania about a deaf fox', wishes: [],
+      heard: { kind: 'game', says: 'A fox metroidvania', told: {}, skip: ['who', 'offline'], asks: [] }, answers: {},
+    });
+    expect((await b.now()).play).toBe(true);
+    const id = await b.add('Drowned rooftops');
+    let err = '';
+    try { await b.wild('wild', id); } catch (e) { err = (e as Error).message; }
+    expect(asked.every(Boolean)).toBe(true);
+    expect(err).toContain('The player');
+    expect((await b.now()).play).toBe(true);
+  });
+});
 describe('what players say about similar games', () => {
   const FISH = { name: 'Fish', link: 'https://store.steampowered.com/app/42/' };
   it('comes as cards that say where they are from, and what was dropped stays away', async () => {

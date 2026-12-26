@@ -13,7 +13,7 @@ interface SettleNeeds {
   program: string;
   store: Store;
   ownCairvio: (cwd: string, args: string[]) => Promise<string>;
-  underWay: () => boolean;
+  underWay: () => unknown;
 }
 
 /** The exe is all a person installs: it asks for Git and Node.js when they are missing, and keeps the stop points on the computer. */

@@ -5,7 +5,8 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readKept, saveFile } from '../engine/save';
 import { DRAWINGS, MOST_MODELS, shiftStep, svgOf, type Drawn, type DrawnModel } from '../shared/drawn';
-import { fileNameOf, type handleDrawn } from './drawn';
+import type { handleDrawn } from './drawn';
+import { fileNameOf } from './drawn-files';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
 type DrawnStore = Pick<ReturnType<typeof handleDrawn>, 'of' | 'one' | 'keep' | 'onGet' | 'onTrim'>;

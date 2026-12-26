@@ -1,6 +1,7 @@
 const PAGE_LABELS = {
   board: 'On the board',
   studio: 'In Studio',
+  paint: 'In Paint',
   sounds: 'In Sounds',
   story: 'In Story',
   characters: 'In Characters',

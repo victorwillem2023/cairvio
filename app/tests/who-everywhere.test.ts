@@ -24,7 +24,7 @@ function memoryStorage(initial: Record<string, string> = {}): FoldStorage & { da
 
 describe('where the floating Working together list shows', () => {
   const pages: Where[] = [
-    'board', 'studio', 'sounds', 'architecture', 'goes', 'project', 'brand', 'story',
+    'board', 'studio', 'paint', 'sounds', 'architecture', 'goes', 'project', 'brand', 'story',
     'characters', 'balance', 'ideas', 'collection', 'docs', 'storm', 'scripts', 'allow', 'settings', 'start',
   ];
 
@@ -60,6 +60,7 @@ describe('plain-English labels for You on each screen', () => {
     const expected: Record<Where, string> = {
       board: 'On the board',
       studio: 'In Studio',
+      paint: 'In Paint',
       sounds: 'In Sounds',
       story: 'In Story',
       characters: 'In Characters',

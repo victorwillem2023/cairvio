@@ -314,8 +314,8 @@ test('the free tools can all be used as they are, and say what they need', () =>
   assert.throws(() => freeFolder('../x'), /no free tool/);
 });
 
-test('free tools are read from the folder: today\'s 15 keep their order, new ones follow, broken ones are skipped, and paths are refused', t => {
-  const expected = ['blender', 'godot', 'unity', 'unreal', 'love', 'scans', 'levels', 'music', 'story', 'characters', 'balance', 'shorts', 'steam', 'jira', 'linear'];
+test('free tools are read from the folder: today\'s 20 keep their order, new ones follow, broken ones are skipped, and paths are refused', t => {
+  const expected = ['blender', 'godot', 'unity', 'unreal', 'love', 'scans', 'levels', 'music', 'flstudio', 'synkopa', 'reaper', 'fmod', 'wwise', 'story', 'characters', 'balance', 'shorts', 'steam', 'jira', 'linear'];
   const current = freeTools({ copyOf: () => join(tmpdir(), 'cairvio-nothing-here'), oursOf: () => false });
   assert.deepEqual(current.map(x => x.name), expected);
   const fullPath = join(runtimeRoot, 'templates', 'plugins', 'music');

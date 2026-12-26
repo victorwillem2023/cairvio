@@ -32,7 +32,7 @@ function open({ blender = '/fake/blender', run }: OpenOpts = {}) {
     seenSvg.push(readFileSync(svg, 'utf8'));
     writeFileSync(out, glb(seenSvg.length));
   };
-  const drawn = handleDrawn((name, fn) => { all.set(name, fn as (...a: unknown[]) => unknown); }, { file: join(kept, 'drawn.json'), known: (p) => p, mayChange: (p) => p });
+  const drawn = handleDrawn((name, fn) => { all.set(name, fn as (...a: unknown[]) => unknown); }, { file: join(kept, 'drawn.json'), known: (p) => p, mayChange: (p) => p, open: async () => '' });
   const three = handleDrawn3d((name, fn) => { all.set(name, fn as (...a: unknown[]) => unknown); }, {
     drawn, file: join(kept, 'drawn-building.json'), known: (p) => p, mayChange: (p) => p,
     find: () => blender, run: run ?? defaultRun,
@@ -43,6 +43,9 @@ function open({ blender = '/fake/blender', run }: OpenOpts = {}) {
     hold: async (p, id, name, l) => call<Drawn>('hold', p, id, name, l),
     save: async (p, id, png) => call<Drawn>('save', p, id, png),
     unsave: async (p, id) => { call('unsave', p, id); },
+    page: async (p, id) => call<Drawn>('page', p, id),
+    unpage: async (p, id) => { call('unpage', p, id); },
+    show: async (p, id) => { await call('show', p, id); },
     blender: async () => call('blender'),
     raise: async (p, id) => call('raise', p, id),
     unraise: async (p, id) => call('unraise', p, id),

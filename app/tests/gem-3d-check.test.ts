@@ -18,7 +18,7 @@ const png = () => Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1
 function open(run?: RunBlender) {
   const all = new Map<string, (...a: unknown[]) => unknown>();
   const defaultRun: RunBlender = async ({ out }) => { writeFileSync(out, glb(1)); };
-  const drawn = handleDrawn((name, fn) => { all.set(name, fn as (...a: unknown[]) => unknown); }, { file: join(kept, 'drawn.json'), known: (p) => p, mayChange: (p) => p });
+  const drawn = handleDrawn((name, fn) => { all.set(name, fn as (...a: unknown[]) => unknown); }, { file: join(kept, 'drawn.json'), known: (p) => p, mayChange: (p) => p, open: async () => '' });
   const three = handleDrawn3d((name, fn) => { all.set(name, fn as (...a: unknown[]) => unknown); }, {
     drawn, file: join(kept, 'drawn-building.json'), known: (p) => p, mayChange: (p) => p,
     find: () => '/fake/blender', run: run ?? defaultRun,
@@ -183,7 +183,7 @@ describe('drawing-3d fault checks', () => {
   it.runIf(Boolean(findBlender()))('Fault 9: raise.py keeps a one-line drawing with branches/acute corners within ~1 m instead of exploding via unclamped miter joins', async () => {
     const blender = findBlender()!;
     const all = new Map<string, (...a: unknown[]) => unknown>();
-    const drawn = handleDrawn((name, fn) => { all.set(name, fn as (...a: unknown[]) => unknown); }, { file: join(kept, 'drawn.json'), known: (p) => p, mayChange: (p) => p });
+    const drawn = handleDrawn((name, fn) => { all.set(name, fn as (...a: unknown[]) => unknown); }, { file: join(kept, 'drawn.json'), known: (p) => p, mayChange: (p) => p, open: async () => '' });
     handleDrawn3d((name, fn) => { all.set(name, fn as (...a: unknown[]) => unknown); }, {
       drawn, file: join(kept, 'drawn-building.json'), known: (p) => p, mayChange: (p) => p,
       find: () => blender, run: runBlender,

@@ -87,6 +87,7 @@ function folderFor(top, name, ref) {
   if (cloned.status !== 0) throw Error(`Git couldn’t make the folder: ${cloned.stderr.trim().split('\n').at(-1)}`);
   // what is big stays where it is: files kept by LFS are read from the project's own store when the server doesn't have them yet
   if (online) { run(dir, 'remote', 'set-url', 'origin', online); quiet(dir, 'fetch', '-q', top, '+refs/remotes/origin/*:refs/remotes/origin/*'); }
+  else run(dir, 'remote', 'remove', 'origin');
   run(dir, 'fetch', '-q', top, ref);
   return { dir, board, into: hash => { run(dir, 'checkout', '-q', '-B', name, hash ?? 'FETCH_HEAD'); } };
 }

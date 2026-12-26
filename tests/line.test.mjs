@@ -119,3 +119,17 @@ test('a new release line in a pull-request project with a push guard can be publ
   assert.notEqual(second.status, 0);
   assert.match(second.stdout + second.stderr, /works with pull requests/);
 });
+
+test('a release line on a local-only project has no origin pointing at the main project folder', t => {
+  const temp = realpathSync(mkdtempSync(join(tmpdir(), 'line-local-')));
+  t.after(() => rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const top = join(temp, 'game'), line = join(temp, 'game-release-1.0');
+  mkdirSync(join(top, 'src'), { recursive: true });
+  git(top, 'init', '-q', '-b', 'main');
+  git(top, 'config', 'user.name', 'Sam'); git(top, 'config', 'user.email', 't@t');
+  writeFileSync(join(top, 'cairvio.json'), `${JSON.stringify({ schemaVersion: 1, version, profile: 'solo', language: 'typescript', modules: [], commands: { test: 'node --version', typecheck: 'node --version' } }, null, 2)}\n`);
+  save(top, 'src/jump.txt', 'low\n', 'v1.0');
+  ok(cairvio(top, 'line', '--new', '1.0'));
+  assert.equal(JSON.parse(ok(cairvio(line, 'code', '--json'))).code.value, 'here');
+  assert.equal(git(line, 'remote'), '');
+});

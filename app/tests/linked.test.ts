@@ -157,6 +157,7 @@ describe('work that crosses repos', () => {
     expect(after('npm run gate', 'ok   tests')).toBeUndefined();
     // its folder couldn't go, or a command behind it failed: the work is saved all the same
     expect(after('cairvio session --finish loops', 'Exit code 1\nCommitted as: x\nOn local main: x\nnpm install failed', true)).toBe('main');
+    expect(after('cairvio session --finish loops 2>&1; echo "finish exit $?"; git log --oneline -2; git status --short; ls -d ../app-loops', 'Exit code 2\ngate passed in 19.5s, 4 changed files\nSquashed 2 commits into one: x\nSession loops is removed.\nOn local main. This project is on this computer only, so there is nothing to push.\nfinish exit 0\n1a2b3c4 x\nls: cannot access: No such file or directory', true)).toBe('main');
     expect(after('cairvio session --finish loops', 'Exit code 1\nCommitted as: x\nFAIL tests (1.0s)', true)).toBeUndefined();
     expect(after('git commit -m x', 'Exit code 1\nnothing to commit', true)).toBeUndefined();
   });

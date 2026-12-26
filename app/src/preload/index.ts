@@ -281,6 +281,7 @@ const api: Api = {
     way: (id, way) => ipcRenderer.invoke('starting-way', id, way),
     goOn: (id) => ipcRenderer.invoke('starting-go-on', id),
     answer: (id, q, answer) => ipcRenderer.invoke('starting-answer', id, q, answer),
+    stack: (id, made) => ipcRenderer.invoke('starting-stack', id, made),
     choose: (id, choice, answer) => ipcRenderer.invoke('starting-choose', id, choice, answer),
     feel: (id, feel) => ipcRenderer.invoke('starting-feel', id, feel),
     unweighed: (id) => ipcRenderer.invoke('starting-unweighed', id),

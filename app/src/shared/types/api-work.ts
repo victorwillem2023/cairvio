@@ -313,6 +313,8 @@ export interface WorkApi {
     goOn(id: string): Promise<void>;
     /** `null` takes the answer back. */
     answer(id: string, q: About, answer: string | null): Promise<void>;
+    /** Sets or resets what the project is built with before it is made. */
+    stack(id: string, made: MadeHow | null): Promise<void>;
     /** Answers a big choice: a way, own words or `unsure`. `null` takes it back. */
     choose(id: string, choice: string, answer: string | null): Promise<void>;
     /** What sort of design they want. `null` asks it again. With looks there already, three others are drawn. */

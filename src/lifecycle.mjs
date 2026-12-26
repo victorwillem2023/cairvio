@@ -10,6 +10,7 @@ import { SUPPORTED_AGENTS } from './integrations/index.mjs';
 import { createContext, defaultRoots, js, LANGUAGES, version as bundledVersion } from './project.mjs';
 import { isAgentEnvironment } from './config.mjs';
 import { godotStarter } from './starter-godot.mjs';
+import { withStarterStack } from './starter-stack.mjs';
 import { askAtTerminal, findUses, formatUses } from './uses.mjs';
 import { listStarts, madeInOn, startWith } from './start-with.mjs';
 import { whatIsHere } from './what-is-here.mjs';
@@ -240,7 +241,7 @@ export async function runNewCli(args, context) {
     },
     include: ['src', 'tests'],
   }, null, 2).replace(/\[\s+([^\]]*?)\s+\]/g, (_, all) => `[${all.replace(/\s+/g, ' ')}]`) + '\n'; // short lists on one line, as Biome writes them
-  const starterOps = brought ? brought.files(name) : godot ? godotStarter(name, context.runtimeRoot, blockNet) : language === 'typescript' ? [
+  const starterOps = withStarterStack(brought ? brought.files(name) : godot ? godotStarter(name, context.runtimeRoot, blockNet) : language === 'typescript' ? [
     {
       kind: 'write', path: 'package.json', owner: 'project',
       content: JSON.stringify({
@@ -299,7 +300,7 @@ export async function runNewCli(args, context) {
     { kind: 'write', path: 'README.md', owner: 'project', content: `# ${name}\n\nScaffolded with Cairvio.\n` },
     { kind: 'write', path: 'src/__init__.py', owner: 'project', content: 'def greet(name: str) -> str:\n    return f"Hello, {name}!"\n' },
     { kind: 'write', path: 'tests/test_index.py', owner: 'project', content: 'from src import greet\n\n\ndef test_greet() -> None:\n    assert greet("Cairvio") == "Hello, Cairvio!"\n' },
-  ];
+  ], name, language, brought?.start);
 
   if (opts.dryRun) {
     const preview = starterOps.map(o => `  [project] create ${o.path}`).join('\n');

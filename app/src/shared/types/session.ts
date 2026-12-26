@@ -1,7 +1,7 @@
 import type { Becomes } from '../becomes';
 import type { Pull } from '../pull-types';
 import type { Agent, BuildJob, BuildPart, Card, CardKey, Changes, Effect, Effort, Guarded, Intent, Leg, Made, PromiseView, Promises, Reach, Reviewer, Stage, Story, Swap, Trouble, TryTest } from './core';
-import type { Brief, ChatCard, FindKind, Item, Looked, MadeWith, Outcome, Question, Remark, Reuse, Said, Second, Seen, SessionState, StartIn, Tries, Wanted } from './studio';
+import type { Brief, ChatCard, FindKind, Item, Looked, MadeWith, Outcome, Question, Remark, Reuse, Said, Second, Seen, SessionState, StackPick, StartIn, Tries, Wanted } from './studio';
 
 interface Named { id: string; title: string }
 /** What an app that opened from the project doesn't show. */
@@ -154,7 +154,7 @@ export interface SessionInfo {
   /** Explicitly marked to keep its preview dev server running when Cairvio quits. */
   keepRunning?: true;
   /** It makes a first version of an app in one go: the start it belongs to, and which version it is, from 1. */
-  first?: { start: string; nth: number; /** How it is made, and whether it is a game. */ made?: MadeWith; by?: StartIn; game?: true; /** The person built on one of them, so from here this is a talk like any other. */ over?: true };
+  first?: { start: string; nth: number; /** How it is made, and whether it is a game. */ made?: MadeWith; by?: StartIn; stack?: StackPick; game?: true; /** The person built on one of them, so from here this is a talk like any other. */ over?: true };
   updated: number;
 }
 export interface Model { value: string; name: string; about: string; /** The full name it stands for. */ full?: string; efforts?: Effort[] }

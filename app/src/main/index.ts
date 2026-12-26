@@ -63,6 +63,7 @@ import { finder as pictureFinder, practiceFinds } from '../engine/finds';
 import { wantedOf } from '../engine/given';
 import { dropVersion, startOther } from '../engine/otherway';
 import { canCompare, madeWith, titleOf } from '../shared/ways';
+import { isStackPick, stackOf } from '../shared/stack-advice';
 import { addFirst, handleWays } from './ways';
 import { minds as voices } from '../engine/minds';
 import { aboutApp, LooseBoards, StormShelf } from '../engine/storm';
@@ -638,8 +639,8 @@ async function makeVersion(s: Start, nth: number, asked?: string, made = madeWit
   // without what they have already it is a first version just the same
   const words = asked ? `${wantedOf(s)}\n\n${asked}` : wantedOf(s), have = await again.bring(s).then((bring) => bring?.(id) ?? null).catch(() => null);
   const info = add(project, titleOf(s, nth, made), null, id, at);
-  const by = made === 'plugin' ? s.made?.start : undefined;
-  info.first = { start: s.id, nth, made, ...(by ? { by } : {}), ...(canCompare(s) || by?.kind === 'game' ? { game: true as const } : {}) };
+  const by = made === 'plugin' ? s.made?.start : undefined, st = made === 'code' && !canCompare(s) ? stackOf(s) : undefined;
+  info.first = { start: s.id, nth, made, ...(by ? { by } : {}), ...(isStackPick(st) ? { stack: st } : {}), ...(canCompare(s) || by?.kind === 'game' ? { game: true as const } : {}) };
   sendNews();
   await say(id, have ? withShelf(words, have) : words, [], true);
   return { session: id, ...at, made };

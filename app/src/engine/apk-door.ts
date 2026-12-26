@@ -4,9 +4,10 @@ import type { AddressInfo } from 'node:net';
 import { pipeline, Readable } from 'node:stream';
 import type { ApkDoor } from '../shared/apk';
 import { ASKS } from '../shared/apk-words';
-import { CODES, isPrivate, lock, page, type Came } from './entry';
+import { CODES, isPrivate, lock, type Came } from './entry';
 import { doorOpened, knocks } from './letin';
 import { lanAddress } from './phone';
+import { escaped, icon, phoneNote, phonePage } from './phone-look';
 import { freePort } from './ports';
 
 export interface FileDoor { state(): ApkDoor; close(): Promise<void> }
@@ -24,12 +25,12 @@ interface Options {
 }
 
 const FILE = '/app.apk';
-const REFUSED = page('<p>Scan the code in Cairvio to get the app here.</p>');
-const safe = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const REFUSED = phoneNote('Scan the code', 'It is in Cairvio, on your computer. Then you can get the app here.');
 
-const landing = (name: string, bytes: number) => page(
-  `<h1 style="font-size:1.3em">${safe(name)}</h1><p><a href="${FILE}" style="display:inline-block;padding:.8em 1.2em;border-radius:.6em;background:#1769e0;color:#fff;text-decoration:none">Get the app (${Math.max(1, Math.round(bytes / 1e6))} MB)</a></p>`,
-  `<p>Open the file when it is there. The first time, Android asks this:</p><ul>${ASKS.map((a) => `<li style="margin:.6em 0">${safe(a)}</li>`).join('')}</ul>`);
+const landing = (name: string, bytes: number) => phonePage({
+  title: name, style: 'li{margin:0 0 10px}ul{margin:0;padding:0 0 0 18px;color:var(--soft)}main>p{margin-top:12px}',
+  body: `<main><h1>${escaped(name)}</h1><p>An app from your computer.</p><a class="big main" href="${FILE}">${icon('down')}Get the app (${Math.max(1, Math.round(bytes / 1e6))} MB)</a><p>Open the file when it is there. The first time, Android asks this:</p><ul>${ASKS.map((a) => `<li>${escaped(a)}</li>`).join('')}</ul></main>`,
+});
 
 /** The one range a request asks for. Null: the whole file. False: outside of it. */
 export function rangeOf(header: string | undefined, size: number): { from: number; to: number } | null | false {

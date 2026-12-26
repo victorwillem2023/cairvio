@@ -5,3 +5,5 @@
 .voiceheard { color: var(--soft); font-size: 13px; } .voiceheard.now { color: var(--text); font-size: 15px; }
 .voicepicks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .voicepicks b { margin-right: 8px; color: var(--teal); }
 .voicehelp header { display: flex; align-items: center; justify-content: space-between; } .voicehelp ul { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; color: var(--soft); font-size: 13px; }
+.voicerow { display: flex; gap: 8px; } .voicebutton.phone { justify-content: center; width: 38px; padding: 0; } .voicebutton.phone[data-on='true'] { border-color: var(--teal); color: var(--teal); }
+.phonemic .ends { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .phonemic .at { justify-content: flex-start; } .phonemic ul { display: grid; gap: 4px; margin: 0 0 14px; padding-left: 18px; color: var(--soft); list-style: disc; }

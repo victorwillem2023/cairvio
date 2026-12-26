@@ -5,10 +5,11 @@ import { handsNow } from './hands';
 import { Icon } from './Icon';
 import { NeedsModel } from './NeedsModel';
 import { useHearing, useListening } from './talk';
-import { useOrders, type Orders, type Shown } from './useOrders';
+import { asksSure, useOrders, type Orders, type Shown } from './useOrders';
+import { PhoneMic } from './PhoneMic';
+import { usePhoneTalk } from './usePhoneTalk';
 import './voice.css';
 
-const asksSure = (all: Do[], name: (id: string) => string) => all.map((d) => (d.do === 'drop' ? `Delete ${name(d.on)}?` : d.do === 'send' ? 'Send what stands in the box?' : d.do === 'card' ? `Make this card? “${d.text}”` : '')).filter(Boolean).join(' ');
 const SAY = ['Circle the …', 'Connect the … with the …', 'Put a note on the … saying …', 'Draw a star on the …', 'Make a part called …', 'Maker, what do you think?', 'Go to the Studio', 'Undo that'];
 
 /** Talking to Cairvio itself: it understands by a script, shows what it understood, and one word takes it back. */
@@ -17,6 +18,7 @@ export function Voice(own: Omit<Orders, 'off'>) {
   const hearing = useHearing(), [asksModel, setAsksModel] = useState(false), listening = useListening(orders.hear, orders.onPage), { on, words, loud, why } = listening;
   stop.current = listening.stop;
   const turn = () => { if (on) { listening.stop(); return; } if (hearing?.is !== 'ready') { setAsksModel(!asksModel); return; } setAsksModel(false); orders.setShown(null); void listening.start(); };
+  const [code, setCode] = useState(false), far = usePhoneTalk(orders), live = words || far.words;
   const key = useRef(turn);
   key.current = turn;
   useEffect(() => {
@@ -27,13 +29,15 @@ export function Voice(own: Omit<Orders, 'off'>) {
 
   return (
     <aside className="voice" aria-label="Talk to Cairvio" data-on={on}>
-      {(words || shown || why || asksModel || helps) && <div className="voicesays" role="status">
+      {(live || shown || why || asksModel || helps) && <div className="voicesays" role="status">
         {helps && <div className="voicehelp"><header><strong>You can say</strong><button className="tool" aria-label="Close" onClick={() => setHelps(false)}><Icon name="close" size={14} /></button></header><ul>{SAY.map((s) => <li key={s}>{s}</li>)}</ul></div>}
         {asksModel && <NeedsModel onReady={() => setAsksModel(false)} />}
         {why && <p className="red">{why}</p>}
-        {words ? <p className="voiceheard now">{words}</p> : shown && <Understood shown={shown} on={on} orders={orders} />}
+        {live ? <p className="voiceheard now">{live}</p> : shown && <Understood shown={shown} on={on} orders={orders} />}
       </div>}
-      <button className="voicebutton" aria-pressed={on} style={{ '--loud': loud } as CSSProperties} onClick={turn} title={on ? 'Stop listening (Ctrl Shift Space)' : 'Talk to Cairvio (Ctrl Shift Space)'}><Icon name="mic" size={18} />{on ? 'Listening' : 'Talk'}</button>
+      <div className="voicerow"><button className="voicebutton phone" data-on={Boolean(far.phone)} aria-label="Use your phone as the microphone" title={far.phone ? `Your ${far.phone} is the microphone` : 'Use your phone as the microphone'} onClick={() => { if (hearing?.is === 'ready') setCode(true); else setAsksModel(!asksModel); }}><Icon name="phone" size={18} /></button>
+      <button className="voicebutton" aria-pressed={on} style={{ '--loud': loud } as CSSProperties} onClick={turn} title={on ? 'Stop listening (Ctrl Shift Space)' : 'Talk to Cairvio (Ctrl Shift Space)'}><Icon name="mic" size={18} />{on ? 'Listening' : 'Talk'}</button></div>
+      {code && <PhoneMic phone={far.phone} shut={far.shut} onClose={() => setCode(false)} />}
     </aside>
   );
 }

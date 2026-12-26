@@ -134,6 +134,11 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   you send those, reaches the agent as a file with a name of ours, and one you leave out is thrown away. The desk only takes in files. The way
   to it (`scanway.ts`) is a port like the one of "On your phone", with a code that works once, and plain http too. It opens when you press the button, leads to the desk only,
   and shuts when Cairvio closes, with the code when no phone came in, soon after the last page on a phone closes, or when the phones were silent for ten minutes.
+- **Your phone can be the microphone.** The phone button beside "Talk" shows a code. The page behind it (`src/engine/talkpage.ts`, `talkdesk.ts`, `src/main/phone-talk.ts`) has one button to hold while you talk, or to tap twice.
+  The sound goes over your own network to the speech model on the computer, and what comes of it goes through the same orders as "Talk"; "Type for me" puts it in the message box, and you send it.
+  A phone only gives a page its microphone over https, so this port has a certificate that Cairvio makes itself (`own-cert.ts`), and the phone warns about it once. The model loads when the code opens and stays while a phone is in.
+  Letting go says that a sentence is over, so Cairvio doesn't wait for a silence. The code works once, and it shuts like the one for papers.
+- **Every page of Cairvio on a phone has one look** (`src/engine/phone-look.ts`): the letters, the lines and the logo are in the page itself, so nothing is fetched from elsewhere.
 - **The firewall opens for your phone, and closes again.** Windows keeps phones out until a rule lets them in. When a code for your phone shows and there is no such rule, Windows asks for your permission, once for as long as a code or phone page is open.
   Then `src/engine/letin.ts` makes a rule for Cairvio only, on private networks only, for devices on your own network. A small helper takes it away when the last phone page shuts, and also when Cairvio stops or crashes.
   Shutting Windows down or a power cut while it is open can leave that rule behind, until the next time you say yes. It never touches a rule you made yourself.

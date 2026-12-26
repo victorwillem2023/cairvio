@@ -25,6 +25,9 @@ function send(): Done {
 }
 const WHAT: Partial<Record<Do['do'], string>> = { ring: 'Circling', keep: 'Keeping', think: 'Thinking along', sign: 'Drawing signs', draw: 'Drawing', tie: 'Connecting', note: 'Notes', part: 'Making a part', call: 'Calling an agent', idea: 'Ideas', move: 'Moving', zoom: 'Zooming', drop: 'Deleting' };
 
+/** What Cairvio asks before it does this. */
+export const asksSure = (all: Do[], name: (id: string) => string) => all.map((d) => (d.do === 'drop' ? `Delete ${name(d.on)}?` : d.do === 'send' ? 'Send what stands in the box?' : d.do === 'card' ? `Make this card? “${d.text}”` : '')).filter(Boolean).join(' ');
+
 export interface Shown { heard: string; says?: string; tone?: 'no' | 'busy'; undo?: true; asks?: Asks; free?: true }
 export interface Orders { project: Project; places: Where[]; onPlace: (to: Where) => void; /** Stops listening. */ off: () => void }
 /** What was heard becomes what is done: one order after the other, each with its way back. */

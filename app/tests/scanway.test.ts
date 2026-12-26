@@ -13,7 +13,7 @@ afterEach(async () => { for (const end of ends.splice(0)) await end(); });
 function start(every?: number) {
   let now = 0, address = '127.0.0.1';
   const desk = new ScanDesk(join(mkdtempSync(join(tmpdir(), 'cairvio-')), 'scans'), () => undefined, () => now), changed = vi.fn();
-  const way = new ScanWay(changed, () => address, every);
+  const way = new ScanWay(changed, () => address, every ? { every } : {});
   ends.push(() => way.close());
   return { desk, way, changed, later: (ms: number) => { now += ms; }, move: (to: string) => { address = to; } };
 }

@@ -1,4 +1,5 @@
 import type { HearApi } from '../hear';
+import type { PhoneTalkApi } from '../phone-talk';
 import type { AccountNow } from '../account';
 import type { BalanceApi } from '../balance';
 import type { Becomes, BecomesNow } from '../becomes';
@@ -394,6 +395,8 @@ export interface WorkApi {
   };
   /** The person talks, and it becomes words on this computer. */
   hear: HearApi;
+  /** The person's phone as the microphone. */
+  phoneTalk: PhoneTalkApi;
   /** Whether Claude knows the person on this computer. */
   account: {
     now(): Promise<AccountNow>;

@@ -1,15 +1,16 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, request as plainRequest, type ClientRequest, type IncomingHttpHeaders, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http';
-import { request as safeRequest } from 'node:https';
+import { createServer as createSafeServer, request as safeRequest } from 'node:https';
 import { isIPv4, type AddressInfo } from 'node:net';
 import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os';
 import { pipeline, Transform, type Duplex } from 'node:stream';
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
 import { MOST_EVENTS, type PhoneEvent, type PhoneState, type ServerLine } from '../shared/phone';
 import type { Fix } from '../shared/played';
-import { CODES, isPrivate, lock, page } from './entry';
+import { CODES, isPrivate, lock } from './entry';
 import { doorOpened, knocks } from './letin';
 import { localAddress } from './live';
+import { phoneNote } from './phone-look';
 import { serverLine, short, tail, type Heard } from './phone-log';
 import { OWN, watchScript } from './phone-watch';
 import { freePort } from './ports';
@@ -21,6 +22,8 @@ export interface DoorOptions {
   /** Pages of Cairvio itself for the phone, in place of an app. Then `target` only says where the phone lands. */
   pages?: (req: IncomingMessage, res: ServerResponse) => void;
   address?: string;
+  /** With these it speaks https: a phone only gives a page its microphone there. */
+  safe?: { key: string; cert: string };
   /** The file the app's server writes to. */
   log?: string | null;
   changed: (s: PhoneState) => void;
@@ -63,8 +66,8 @@ function endToEnd(headers: IncomingHttpHeaders): OutgoingHttpHeaders {
   const drop = new Set([...HOP, ...String(headers.connection ?? '').toLowerCase().split(',').map((n) => n.trim()).filter((n) => n !== 'content-length')]);
   return Object.fromEntries(Object.entries(headers).filter(([k, v]) => v !== undefined && !drop.has(k)));
 }
-const REFUSED = page('<p>Scan the code in Cairvio to open the app here.</p>');
-const DEAD = page('<p>The app doesn’t answer.</p><p>Is it still running on the computer?</p>');
+const REFUSED = phoneNote('Scan the code', 'It is in Cairvio, on your computer. Then this opens here.');
+const DEAD = phoneNote('The app doesn’t answer', 'Is it still running on the computer?');
 
 /** What asks for html, but not from code that says so itself (jQuery and the like). An Android app that shows pages puts its own name in that header. It can be a page, or a piece of one. */
 const maybePage = (req: IncomingMessage) => /^text\/html\b/.test(String(req.headers.accept ?? '')) && !/^XMLHttpRequest$/i.test(String(req.headers['x-requested-with'] ?? ''));
@@ -170,7 +173,7 @@ export async function openDoor(o: DoorOptions): Promise<Door> {
   const send = target.protocol === 'https:' ? safeRequest : plainRequest;
 
   let events: PhoneEvent[] = [], count = 0, closed = false;
-  const guard = lock({ landing, button: o.pages ? 'Open' : 'Open the app', refused: REFUSED, came: () => { wasLive = true; tell(); } });
+  const guard = lock({ landing, button: o.pages ? 'Open' : 'Open the app', refused: REFUSED, safe: Boolean(o.safe), came: () => { wasLive = true; tell(); } });
   const { phones, who, answer, comeIn } = guard;
   const open = new Set<{ destroy: () => unknown }>();
   const hold = <T extends Duplex | ClientRequest>(x: T): T => { open.add(x); x.once('close', () => open.delete(x)); return x; };
@@ -394,7 +397,7 @@ export async function openDoor(o: DoorOptions): Promise<Door> {
     } catch { return location; }
   };
 
-  const server = createServer((req, res) => {
+  const take = (req: IncomingMessage, res: ServerResponse) => {
     res.on('error', () => {});
     const url = req.url ?? '';
     // Another host here means that a web page elsewhere made its own name point at this computer.
@@ -406,7 +409,8 @@ export async function openDoor(o: DoorOptions): Promise<Door> {
     if (o.pages) return o.pages(req, res);
     if (url.startsWith(OWN)) return ours(req, res);
     forward(req, res);
-  });
+  };
+  const server = o.safe ? createSafeServer(o.safe, take) : createServer(take);
   // a big scan over slow Wi-Fi takes longer than the five minutes Node gives a request
   if (o.pages) server.requestTimeout = 0;
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
@@ -454,7 +458,7 @@ export async function openDoor(o: DoorOptions): Promise<Door> {
   server.once('close', doorOpened());
   const port = (server.address() as AddressInfo).port;
   host = `${address}:${port}`;
-  door = `http://${host}`;
+  door = `${o.safe ? 'https' : 'http'}://${host}`;
   // a cookie is shared by all ports of an address, so each door has a name of its own
   guard.cookie = `cairvio_${port}`;
 

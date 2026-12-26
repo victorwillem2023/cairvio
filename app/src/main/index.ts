@@ -219,8 +219,10 @@ import { closeUnseen, tryUnseen } from './shoot';
 import { handleUsing } from './using';
 import { Door } from './door';
 import { LiveApp, type PointedAt } from './live';
+import { handlePhoneTalk } from './phone-talk';
 import { handleScans } from './scan';
 import { ScanWay } from '../engine/scanway';
+import { lanAddress } from '../engine/phone';
 import { peekAt } from './peek';
 import { handleExamples } from './examples';
 import type { MadeWith, Agent, Agents, Begin, Card, CardList, Changes, Drawing, Nearby, NewCard, Opened, Place, PlanNote, Promised, QuickVersion, Start, SessionInfo, SessionState, Story, TryRun, TryTest } from '../shared/types';
@@ -1690,8 +1692,9 @@ handleApk(handle, apk, {
   node: async () => demo || fetchNeeded(missing().find((n) => n.program === 'node')!),
 });
 /** Tried out with a phone in practice: its address on this computer's network. A live copy never opens a port. */
-const tryAt = demo && !door ? process.env.CAIRVIO_PHONE_ADDRESS : undefined;
+const tryAt = demo && !door ? (process.env.CAIRVIO_PHONE_ADDRESS === 'own' ? lanAddress() ?? undefined : process.env.CAIRVIO_PHONE_ADDRESS) : undefined;
 const scanWay = new ScanWay((shut) => win?.webContents.send('scan', shut ? 'shut' : null), tryAt ? () => tryAt : undefined);
+const phoneTalk = handlePhoneTalk(handle, { win: () => win, hearing: ears.phone, folder: app.getPath('userData'), ...(tryAt ? { address: () => tryAt } : {}), may: !door });
 const scans = handleScans(handle, {
   folder: join(app.getPath('userData'), 'scans'), forWindow: (p) => forWindow(p)!, tell: () => win?.webContents.send('scan', null), 
   left: () => void scanWay.leave(),
@@ -1699,7 +1702,7 @@ const scans = handleScans(handle, {
   session: (id) => sessionOf(id).info.title, project: (path) => store.projects.find((p) => p.path === known(path))!.name,
 });
 
-const opensAgain = handleOpened(handle, { left: () => { const was = shownNow; shownNow = null; return was; }, damaged: () => store.damaged, version: () => { try { return readFileSync(join(dirname(dirname(program)), 'VERSION'), 'utf8').trim(); } catch { return app.getVersion(); } }, lets: () => { void closeApp(); void scanWay.close(); } });
+const opensAgain = handleOpened(handle, { left: () => { const was = shownNow; shownNow = null; return was; }, damaged: () => store.damaged, version: () => { try { return readFileSync(join(dirname(dirname(program)), 'VERSION'), 'utf8').trim(); } catch { return app.getVersion(); } }, lets: () => { void closeApp(); void scanWay.close(); void phoneTalk.close(); } });
 function createWindow() {
   win = new BrowserWindow({
     width: 1360, height: 880, minWidth: 820, minHeight: 560, backgroundColor: '#0e0e10', title: 'Cairvio', show: false,

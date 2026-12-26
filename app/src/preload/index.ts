@@ -458,6 +458,7 @@ const api: Api = {
     ...calls<Omit<Api['hear'], 'state' | 'onState' | 'onWords' | 'onSentence' | 'onShut'>>('hear', ['fetch', 'begin', 'more', 'end', 'open', 'names', 'close', 'draw']),
     state: () => ipcRenderer.invoke('hear'), onState: on('hearing'), onWords: on('heard'), onSentence: on('sentence'), onShut: on('hearing-shut'),
   },
+  phoneTalk: { ...calls<Omit<Api['phoneTalk'], 'onTalk'>>('phone-talk', ['open', 'leave', 'stop', 'names', 'show']), onTalk: on('phone-talk') },
   game: {
     is: (session) => ipcRenderer.invoke('game-is', session),
     hold: (whose) => ipcRenderer.invoke('game-hold', whose),

@@ -78,7 +78,7 @@ export async function runBlenderUnwrap(
 ): Promise<void> {
   if (!existsSync(script)) throw Error('The UV layout helper script is missing.');
   try {
-    await run(blender, ['-b', '--factory-startup', '--python', script, '--', inputGlb, outputGlb], 120_000);
+    await run(blender, ['-b', '--factory-startup', '--python-exit-code', '1', '--python', script, '--', inputGlb, outputGlb], 120_000);
   } catch (e) {
     throw Error(`Blender couldn’t make a UV layout for this model. ${e instanceof Error ? e.message : ''}`.trim());
   }

@@ -188,8 +188,13 @@ function main() {
       const py = join(stage, 'inspect.py');
       writeFileSync(py, BLENDER_PY);
       try {
-        const out = execFileSync(blender, ['-b', '--factory-startup', '--python', py, '--', glb], { encoding: 'utf8', windowsHide: true, timeout: 120_000, maxBuffer: 16 << 20, stdio: ['ignore', 'pipe', 'pipe'] });
-        for (const line of out.split(/\r?\n/)) if (/^(Material:|  [A-Z]|BLENDER_ERROR:)/.test(line)) console.log(line);
+        const out = execFileSync(blender, ['-b', '--factory-startup', '--python-exit-code', '1', '--python', py, '--', glb], { encoding: 'utf8', windowsHide: true, timeout: 120_000, maxBuffer: 16 << 20, stdio: ['ignore', 'pipe', 'pipe'] });
+        const lines = out.split(/\r?\n/).filter((line) => /^(Material:|  [A-Z]|BLENDER_ERROR:)/.test(line));
+        for (const line of lines) console.log(line);
+        if (!lines.some((line) => line.startsWith('Material:'))) {
+          console.error('Blender check failed: no materials were inspected.');
+          failed = true;
+        }
       } catch (e) {
         const out = String(e.stdout ?? '');
         for (const line of out.split(/\r?\n/)) if (/^(Material:|  [A-Z]|BLENDER_ERROR:)/.test(line)) console.log(line);
@@ -218,7 +223,12 @@ function main() {
       }
       try {
         const out = execFileSync(godot, ['--headless', '--path', proj, '--script', 'res://check.gd'], { encoding: 'utf8', env: godotEnv, windowsHide: true, timeout: 120_000, maxBuffer: 16 << 20, stdio: ['ignore', 'pipe', 'pipe'] });
-        for (const line of out.split(/\r?\n/)) if (/^(Material:|  [A-Z]|GODOT_ERROR:)/.test(line)) console.log(line);
+        const lines = out.split(/\r?\n/).filter((line) => /^(Material:|  [A-Z]|GODOT_ERROR:)/.test(line));
+        for (const line of lines) console.log(line);
+        if (!lines.some((line) => line.startsWith('Material:'))) {
+          console.error('Godot check failed: no materials were inspected.');
+          failed = true;
+        }
       } catch (e) {
         const out = `${String(e.stdout ?? '')}\n${String(e.stderr ?? '')}`;
         for (const line of out.split(/\r?\n/)) if (/^(Material:|  [A-Z]|GODOT_ERROR:)/.test(line)) console.log(line);

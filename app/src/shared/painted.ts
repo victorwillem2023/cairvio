@@ -15,7 +15,7 @@ export interface UvTri { ax: number; ay: number; bx: number; by: number; cx: num
 /** A model's path inside a project, with forward slashes and no way out of the project. */
 export function modelPathOf(v: unknown): string {
   const m = typeof v === 'string' ? v.replace(/\\/g, '/') : '';
-  if (!m || m.length > 300 || m.startsWith('/') || /(?:^|\/)\.\.(?:\/|$)|:/.test(m) || !/\.glb$/i.test(m)) {
+  if (!m || m.length > 300 || m.startsWith('/') || /(?:^|\/)\.{1,2}(?:\/|$)|\/\/|:/.test(m) || !/\.glb$/i.test(m)) {
     throw Error('That model isn’t in this project.');
   }
   return m;
@@ -139,7 +139,7 @@ export function dilateRgba(pixels: Uint8Array, mask: Uint8Array, size: number, r
   }
 }
 
-/** Orthonormal glTF 2.0 tangent `(tx, ty, tz, w)` for a triangle: `T` along `+dU`, `cross(N, T) * w` along `+dV`. */
+/** Orthonormal glTF 2.0 / OpenGL tangent `(tx, ty, tz, w)` for a triangle: `T` along `+dU`, `cross(N, T) * w` along `-dV` (OpenGL `+Y` up). */
 export function tangentOf(
   p0: readonly [number, number, number], p1: readonly [number, number, number], p2: readonly [number, number, number],
   uv0: readonly [number, number], uv1: readonly [number, number], uv2: readonly [number, number],
@@ -157,9 +157,38 @@ export function tangentOf(
   const ox = tx - n[0] * dot, oy = ty - n[1] * dot, oz = tz - n[2] * dot;
   const len = Math.hypot(ox, oy, oz);
   if (len < 1e-8) return fallbackTangent(n);
-  const cx = n[1] * tz - n[2] * ty, cy = n[2] * tx - n[0] * tz, cz = n[0] * ty - n[1] * tx;
-  const w = cx * bx + cy * by + cz * bz < 0 ? -1 : 1;
+  const cx = n[1] * oz - n[2] * oy, cy = n[2] * ox - n[0] * oz, cz = n[0] * oy - n[1] * ox;
+  // In glTF UV space (v=0 top, v=1 bottom), OpenGL +Y points along -dV, so cross(N, T) * w aligns with -B.
+  const w = cx * bx + cy * by + cz * bz < 0 ? 1 : -1;
   return [ox / len, oy / len, oz / len, w];
+}
+
+/** Axis-aligned bounding box of a mesh's UVs. */
+export interface UvRect { minU: number; maxU: number; minV: number; maxV: number }
+
+/** Computes the UV bounding box of a UV array. */
+export function uvRectOf(uv: ArrayLike<number>): UvRect {
+  let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+  for (let i = 0; i + 1 < uv.length; i += 2) {
+    const u = uv[i]!, v = uv[i + 1]!;
+    if (u < minU) minU = u; if (u > maxU) maxU = u;
+    if (v < minV) minV = v; if (v > maxV) maxV = v;
+  }
+  return Number.isFinite(minU) ? { minU, maxU, minV, maxV } : { minU: 0, maxU: 0, minV: 0, maxV: 0 };
+}
+
+/** True when two UV bounding boxes strictly overlap (meaning baking them into one shared texture would overwrite pixels). */
+export const uvRectsOverlap = (a: UvRect, b: UvRect) => a.minU < b.maxU - 1e-4 && a.maxU > b.minU + 1e-4 && a.minV < b.maxV - 1e-4 && a.maxV > b.minV + 1e-4;
+
+/** Splits meshes sharing one material into non-overlapping UV bake groups so separate meshes never overwrite each other's baked textures. */
+export function packBakeGroups<T>(items: readonly { rect: UvRect; item: T }[]): T[][] {
+  const groups: { rects: UvRect[]; items: T[] }[] = [];
+  for (const entry of items) {
+    const fit = groups.find((g) => g.rects.every((r) => !uvRectsOverlap(r, entry.rect)));
+    if (fit) { fit.rects.push(entry.rect); fit.items.push(entry.item); }
+    else groups.push({ rects: [entry.rect], items: [entry.item] });
+  }
+  return groups.map((g) => g.items);
 }
 
 function fallbackTangent(n: readonly [number, number, number]): [number, number, number, number] {

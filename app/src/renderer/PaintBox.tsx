@@ -32,11 +32,13 @@ function PaintOutBanner({ hasUv, hasBlender, busy, savedNote, onUnwrap, onUndo }
 }
 
 /** A model with a brush: stroke over it and a material appears there. Every stroke is kept, so it can be left out, taken back or done again. */
-export function PaintBox({ project, model, onModel }: { project: string; model: string; onModel?: (pick?: string) => void }) {
+export function PaintBox({ project, model, savedNote, onSavedNote, onModel }: {
+  project: string; model: string; savedNote?: SavedNote | null; onSavedNote?: (n: SavedNote | null) => void; onModel?: (pick?: string) => void;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null), stage = useRef<PaintStage | null>(null), now = useRef<Painted>(NO_PAINT);
   const [painted, setPainted] = useState<Painted>(NO_PAINT), [gone, setGone] = useState<Stroke[]>([]), [ready, setReady] = useState(false), [why, setWhy] = useState(''), [speed, setSpeed] = useState(0);
   const [hasUv, setHasUv] = useState(true), [hasBlender, setHasBlender] = useState(false), [material, setMaterial] = useState(PAINTS[0]?.name ?? ''), [size, setSize] = useState(.028);
-  const out = usePaintOut(project, model, stage, setWhy, onModel);
+  const out = usePaintOut(project, model, stage, setWhy, { savedNote, onSavedNote, onModel });
   /** What it is now, on the stage and kept. `again`: the strokes changed, so they are all done again. */
   const put = (p: Painted, again: boolean) => { now.current = p; setPainted(p); if (again) stage.current?.show(p); else stage.current?.amounts(p); void cairvio.paint.keep(project, model, p).catch((e: unknown) => setWhy(said(e))); };
   const tried = (what: () => void) => { try { setWhy(''); what(); } catch (e) { setWhy(said(e)); stage.current?.show(now.current); } };
@@ -57,11 +59,13 @@ export function PaintBox({ project, model, onModel }: { project: string; model: 
   return (
     <div className="paintstage">
       <canvas ref={canvas} aria-label={`${model}, to paint on`} />
-      <p className="paintnote"><b>Example. Not in your game yet.</b><span>Drag over the model to paint. Drag beside it, or with the right button, to turn it.</span></p>
-      {ready && <PaintOutBanner hasUv={hasUv} hasBlender={hasBlender} busy={out.busy} savedNote={out.savedNote} onUnwrap={out.unwrap} onUndo={out.undoSave} />}
+      <div className="paintstack">
+        <p className="paintnote"><b>Example. Not in your game yet.</b><span>Drag over the model to paint. Drag beside it, or with the right button, to turn it.</span></p>
+        {ready && <PaintOutBanner hasUv={hasUv} hasBlender={hasBlender} busy={out.busy} savedNote={out.savedNote} onUnwrap={out.unwrap} onUndo={out.undoSave} />}
+        {!ready && !why && <p className="thinking soft"><span className="spin" />Opening the model</p>}
+        {why && <p className="notice" role="alert">{why}</p>}
+      </div>
       {ready && speed > 0 && <span className="paintspeed">{speed} pictures a second</span>}
-      {!ready && !why && <p className="thinking soft"><span className="spin" />Opening the model</p>}
-      {why && <p className="notice" role="alert">{why}</p>}
       {ready && <div className="paintstrokes" role="group" aria-label="Strokes">{painted.strokes.map((s, i) => <button key={s.id} className="button small" aria-pressed={!s.hidden} title={s.hidden ? 'Show this stroke' : 'Leave this stroke out'} onClick={() => put(shown(painted, s.id, Boolean(s.hidden)), true)}>{names[i]}</button>)}</div>}
       {ready && <div className="paintbar" role="toolbar" aria-label="Brush">
         {PAINTS.map((m) => <button key={m.name} className="button" aria-pressed={m.name === material} title={m.description} onClick={() => setMaterial(m.name)}>{m.name}</button>)}

@@ -4,7 +4,7 @@ import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { findBlender, onCleanPath, runBlenderUnwrap } from '../src/engine/blender';
 import { handlePaintOut, type PaintOutNeeds } from '../src/main/paint-out';
-import { barycentric, checkUvArrays, dilateRgba, modelPathOf, NO_UV, paintedName, rasterizeUvTriangles, tangentOf, unwrappedName, uvBounds, uvTriangles, type PaintSaved } from '../src/shared/painted';
+import { barycentric, checkUvArrays, dilateRgba, modelPathOf, NO_UV, packBakeGroups, paintedName, rasterizeUvTriangles, tangentOf, unwrappedName, uvBounds, uvRectOf, uvRectsOverlap, uvTriangles, type PaintSaved } from '../src/shared/painted';
 
 /** Minimal valid glTF 2.0 binary `.glb` carrying JSON metadata (for testing headers, textures and file safety). */
 function makeGlb(json: Record<string, unknown>, bin = Buffer.alloc(0)): Uint8Array {
@@ -64,8 +64,8 @@ describe('naming painted and unwrapped models', () => {
     expect(unwrappedName('models/car.glb', new Set(['models/car uv.glb']))).toBe('models/car uv 2.glb');
   });
 
-  it('refuses paths outside the project or non-glb names', () => {
-    for (const bad of ['../car.glb', '/etc/car.glb', 'C:/car.glb', 'models/car.obj', '']) {
+  it('refuses paths outside the project, dot segments, double slashes, or non-glb names', () => {
+    for (const bad of ['../car.glb', './car.glb', 'models/./car.glb', 'models//car.glb', '/etc/car.glb', 'C:/car.glb', 'models/car.obj', '']) {
       expect(() => modelPathOf(bad)).toThrow(/isn’t in this project/);
     }
   });
@@ -109,11 +109,27 @@ describe('UV layout inspection and UV-space rasterization', () => {
     expect([pixels[center * 4], pixels[center * 4 + 1], pixels[center * 4 + 2]]).toEqual([200, 100, 50]);
   });
 
-  it('computes an orthonormal glTF tangent frame', () => {
-    const t = tangentOf([0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0], [1, 0], [0, 1], [0, 0, 1]);
-    expect(Math.hypot(t[0], t[1], t[2])).toBeCloseTo(1, 5);
-    expect(t[2]).toBeCloseTo(0, 5); // orthogonal to +Z normal
-    expect(Math.abs(t[3])).toBe(1);
+  it('computes an orthonormal glTF 2.0 / OpenGL tangent frame (+Y up = -dV)', () => {
+    // glTF UV quad facing +Z: (0,0) top-left -> (0,1,0), (1,0) top-right -> (1,1,0), (0,1) bottom-left -> (0,0,0)
+    const t = tangentOf([0, 1, 0], [1, 1, 0], [0, 0, 0], [0, 0], [1, 0], [0, 1], [0, 0, 1]);
+    expect(t[0]).toBeCloseTo(1, 5);
+    expect(t[1]).toBeCloseTo(0, 5);
+    expect(t[2]).toBeCloseTo(0, 5);
+    expect(t[3]).toBe(1);
+    // Mirrored UV flips handedness to -1
+    const mirrored = tangentOf([0, 1, 0], [1, 1, 0], [0, 0, 0], [1, 0], [0, 0], [1, 1], [0, 0, 1]);
+    expect(mirrored[0]).toBeCloseTo(-1, 5);
+    expect(mirrored[3]).toBe(-1);
+  });
+
+  it('splits overlapping multi-mesh UVs into separate bake groups while keeping disjoint atlases together', () => {
+    const left = uvRectOf(new Float32Array([0, 0, .45, 0, .45, 1, 0, 1]));
+    const right = uvRectOf(new Float32Array([.55, 0, 1, 0, 1, 1, .55, 1]));
+    const full = uvRectOf(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]));
+    expect(uvRectsOverlap(left, right)).toBe(false);
+    expect(uvRectsOverlap(left, full)).toBe(true);
+    expect(packBakeGroups([{ rect: left, item: 'A' }, { rect: right, item: 'B' }])).toEqual([['A', 'B']]);
+    expect(packBakeGroups([{ rect: full, item: 'A' }, { rect: full, item: 'B' }])).toEqual([['A'], ['B']]);
   });
 });
 
@@ -147,7 +163,7 @@ describe('finding Blender cleanly', () => {
       writeFileSync(dst, makeGlb({ asset: { version: '2.0' } }));
       return { out: '', err: '' };
     });
-    expect(seenArgs).toEqual(['-b', '--factory-startup', '--python', script, '--', src, dst]);
+    expect(seenArgs).toEqual(['-b', '--factory-startup', '--python-exit-code', '1', '--python', script, '--', src, dst]);
     await expect(runBlenderUnwrap('/fake/blender', join(kept, 'nope.py'), src, dst)).rejects.toThrow(/helper script is missing/);
     await expect(runBlenderUnwrap('/fake/blender', script, src, join(dir, 'bad.glb'), async () => ({ out: '', err: '' }))).rejects.toThrow(/no unwrapped model/);
   });
@@ -243,5 +259,24 @@ describe('saving baked GLB and unwrapping beside the model', () => {
     call('ununwrap', dir, 'car uv 2.glb');
     expect(existsSync(join(dir, 'car uv 2.glb'))).toBe(false);
     expect(existsSync(join(dir, 'car uv.glb'))).toBe(true);
+  });
+
+  it('never overwrites a user file via ./ prefix and re-checks mayChange after Blender finishes', async () => {
+    writeFileSync(join(dir, 'car.glb'), srcBytes());
+    writeFileSync(join(dir, 'car painted.glb'), 'user painted');
+    const { call } = open();
+    expect(() => call('save', dir, './car.glb', bakedWithTextures('bad'))).toThrow(/isn’t in this project/);
+    expect(readFileSync(join(dir, 'car painted.glb'), 'utf8')).toBe('user painted');
+
+    let allowed = true;
+    const guarded = open({
+      mayChange: (p) => { if (!allowed) throw Error('Project became read-only.'); return p; },
+      unwrap: async (_b, _s, _in, out) => {
+        writeFileSync(out, makeGlb({ asset: { version: '2.0' } }));
+        allowed = false;
+      },
+    });
+    await expect(guarded.call<Promise<PaintSaved>>('unwrap', dir, 'car.glb')).rejects.toThrow(/read-only/);
+    expect(existsSync(join(dir, 'car uv.glb'))).toBe(false);
   });
 });

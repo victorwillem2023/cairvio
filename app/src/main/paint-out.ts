@@ -65,6 +65,7 @@ async function runUnwrap(
   abs: string,
   blender: string,
   script: string,
+  mayChange: (project: string) => string,
   unwrap: NonNullable<PaintOutNeeds['unwrap']>,
 ): Promise<{ target: string; wrote: Wrote }> {
   const stage = mkdtempSync(join(tmpdir(), 'cairvio-uv-'));
@@ -73,7 +74,7 @@ async function runUnwrap(
     await unwrap(blender, script, abs, tmpOut);
     const buf = readFileSync(tmpOut);
     if (!isGlb(buf)) throw Error('Blender finished, but the unwrapped file isn’t a valid .glb.');
-    const target = unwrappedName(rel, takenBeside(project, rel)), dst = join(project, target);
+    const p = mayChange(project), target = unwrappedName(rel, takenBeside(p, rel)), dst = join(p, target);
     if (existsSync(dst)) throw Error('Another file appeared there while Blender ran. Try again.');
     saveFile(dst, buf);
     return { target, wrote: { file: dst, was: null, is: buf } };
@@ -106,8 +107,10 @@ export function handlePaintOut(handle: Handle, { file, mayChange, script, find =
     const p = mayChange(project), { rel } = sourceOf(p, model), buf = Buffer.from(glb);
     if (!isGlb(buf)) throw Error('The painted model couldn’t be packed as a .glb file.');
     const prev = store.of(p)[rel], had = prev && prev.file.toLowerCase() !== rel.toLowerCase() ? bytes(join(p, prev.file)) : null;
-    const target = prev && had && sumOf(had) === prev.sum ? prev.file : paintedName(rel, takenBeside(p, rel));
+    const ours = Boolean(prev && had && sumOf(had) === prev.sum);
+    const target = ours ? prev!.file : paintedName(rel, takenBeside(p, rel));
     const abs = join(p, target), was = bytes(abs);
+    if (!ours && existsSync(abs)) throw Error('Another file already stands there, so nothing was overwritten.');
     saveFile(abs, buf);
     saved.set(keyOf(p, rel), { wrote: { file: abs, was, is: buf }, before: prev });
     store.keep(p, rel, { file: target, sum: sumOf(buf) });
@@ -124,7 +127,7 @@ export function handlePaintOut(handle: Handle, { file, mayChange, script, find =
   handle('paint-unwrap', async (project: string, model: string): Promise<PaintSaved> => {
     const p = mayChange(project), { rel, abs } = sourceOf(p, model), blender = find();
     if (!blender) throw Error('Blender isn’t on this computer yet. Install Blender to make a UV layout.');
-    const { target, wrote } = await runUnwrap(p, rel, abs, blender, script, unwrap);
+    const { target, wrote } = await runUnwrap(project, rel, abs, blender, script, mayChange, unwrap);
     unwrapped.set(keyOf(p, target), wrote);
     return { file: target };
   });

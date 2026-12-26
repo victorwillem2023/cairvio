@@ -1,4 +1,4 @@
-import { useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { Done } from './hands';
 import { said } from './Notes';
 import type { PaintStage } from './paintstage';
@@ -19,30 +19,44 @@ export async function unwrapModel(project: string, model: string): Promise<Done 
   return { file, say: `Made a copy with a UV layout: ${file}`, made: file, undo: () => cairvio.paint.ununwrap(project, file) };
 }
 
+interface OutOptions {
+  savedNote?: SavedNote | null;
+  onSavedNote?: (note: SavedNote | null) => void;
+  onModel?: (pick?: string) => void;
+}
+
 /** Holds the save / Blender-unwrap actions and their undo for one open model on the Paint stage. */
-export function usePaintOut(project: string, model: string, stage: RefObject<PaintStage | null>, setWhy: (s: string) => void, onModel?: (pick?: string) => void) {
-  const [busy, setBusy] = useState(''), [savedNote, setSavedNote] = useState<SavedNote | null>(null);
+export function usePaintOut(project: string, model: string, stage: RefObject<PaintStage | null>, setWhy: (s: string) => void, opts: OutOptions = {}) {
+  const [busy, setBusy] = useState(''), [localNote, setLocalNote] = useState<SavedNote | null>(null);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const savedNote = opts.onSavedNote ? (opts.savedNote ?? null) : localNote;
+  const setNote = opts.onSavedNote ?? setLocalNote;
+
   const run = async (label: string, work: () => Promise<void>) => {
     if (busy) return;
     setWhy(''); setBusy(label);
-    try { await work(); } catch (e) { setWhy(said(e)); } finally { setBusy(''); }
+    try { await work(); } catch (e) { if (alive.current) setWhy(said(e)); } finally { if (alive.current) setBusy(''); }
   };
   const save = () => void run('Baking textures…', async () => {
     if (!stage.current) return;
     const done = await savePainted(project, model, () => stage.current!.bake());
-    setSavedNote({ text: done.say, undo: done.undo! });
-    onModel?.();
+    if (!alive.current) return;
+    setNote({ text: done.say, undo: done.undo! });
+    opts.onModel?.();
   });
   const unwrap = () => void run('Making UV layout…', async () => {
     const done = await unwrapModel(project, model);
-    setSavedNote({ text: done.say, undo: done.undo! });
-    onModel?.(done.file);
+    if (!alive.current) return;
+    setNote({ text: done.say, undo: done.undo! });
+    opts.onModel?.(done.file);
   });
   const undoSave = () => void run('Taking it back…', async () => {
     if (!savedNote) return;
     await savedNote.undo();
-    setSavedNote(null);
-    onModel?.();
+    if (!alive.current) return;
+    setNote(null);
+    opts.onModel?.();
   });
   return { busy, savedNote, save, unwrap, undoSave };
 }

@@ -2,7 +2,7 @@ import { BufferAttribute, CanvasTexture, Color, DataTexture, DoubleSide, Mesh, M
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import type { PaintMaterial } from '../shared/paint';
 import { PLACES, RUN } from '../shared/paint-mask';
-import { BAKE_SIZE, checkUvArrays, dilateRgba, NO_UV, tangentOf, type UvCheck } from '../shared/painted';
+import { BAKE_SIZE, checkUvArrays, dilateRgba, NO_UV, packBakeGroups, tangentOf, uvRectOf, type UvCheck } from '../shared/painted';
 import { paintLayers, type PaintUniforms } from './paint-shader';
 
 // Bakes painted materials into UV-space PBR textures (base colour, roughness, metallic, normal) with the exact same GLSL `lay`
@@ -78,9 +78,6 @@ uniform int uPass;
 uniform vec3 uColor; uniform float uRough, uMetal, uCoat, uEps;
 uniform sampler2D uMap, uRoughMap, uMetalMap, uNormalMap;
 uniform float uHasMap, uHasRough, uHasMetal, uHasNorm;
-uniform float uMapFlip, uRoughFlip, uMetalFlip, uNormFlip;
-vec2 uvOf(float flip) { return flip > .5 ? vec2(vUv.x, 1.0 - vUv.y) : vUv; }
-vec3 s2l(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
 vec3 l2s(vec3 c) { c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
 void main() {
   vec3 oN = normalize(vON), pO = vO * uGrain;
@@ -88,15 +85,16 @@ void main() {
   Mk[0]=vPaintA.x;Mk[1]=vPaintA.y;Mk[2]=vPaintA.z;Mk[3]=vPaintA.w;
   Mk[4]=vPaintB.x;Mk[5]=vPaintB.y;Mk[6]=vPaintB.z;Mk[7]=vPaintB.w;
   gRun = Mk[${RUN}];
-  vec3 col = uColor * (uHasMap > .5 ? s2l(texture2D(uMap, uvOf(uMapFlip)).rgb) : vec3(1.0));
-  float rough = uRough * (uHasRough > .5 ? texture2D(uRoughMap, uvOf(uRoughFlip)).g : 1.0);
-  float metal = uMetal * (uHasMetal > .5 ? texture2D(uMetalMap, uvOf(uMetalFlip)).b : 1.0);
+  // WebGL2 decodes SRGBColorSpace textures in hardware, so texture2D(uMap, vUv) is already linear RGB.
+  vec3 col = uColor * (uHasMap > .5 ? texture2D(uMap, vUv).rgb : vec3(1.0));
+  float rough = uRough * (uHasRough > .5 ? texture2D(uRoughMap, vUv).g : 1.0);
+  float metal = uMetal * (uHasMetal > .5 ? texture2D(uMetalMap, vUv).b : 1.0);
   Surf S = surf(pO, oN, Mk, col, rough, metal, uCoat);
   if (uPass == 0) { gl_FragColor = vec4(l2s(S.col), 1.0); return; }
   if (uPass == 1) { gl_FragColor = vec4(1.0, clamp(S.rough, 0.015, 1.0), clamp(S.metal, 0.0, 1.0), 1.0); return; }
   vec3 T = normalize(vT - oN * dot(oN, vT));
   vec3 B = cross(oN, T) * (vTW < 0.0 ? -1.0 : 1.0);
-  vec3 bn = uHasNorm > .5 ? texture2D(uNormalMap, uvOf(uNormFlip)).xyz * 2.0 - 1.0 : vec3(0.0, 0.0, 1.0);
+  vec3 bn = uHasNorm > .5 ? texture2D(uNormalMap, vUv).xyz * 2.0 - 1.0 : vec3(0.0, 0.0, 1.0);
   float anyP = Mk[0]+Mk[1]+Mk[2]+Mk[3]+Mk[4]+Mk[5]+Mk[6]+Mk[7];
   float dhT = 0.0, dhB = 0.0;
   if (anyP > .002) {
@@ -120,10 +118,10 @@ function makeBakeMaterial(base: MeshStandardMaterial, paints: PaintMaterial[], u
       uAmount: uni.uAmount, uAge: uni.uAge, uGrain: uni.uGrain, uPass: { value: 0 }, uEps: { value: eps },
       uColor: { value: base.color ? base.color.clone() : new Color(1, 1, 1) },
       uRough: { value: base.roughness ?? 1 }, uMetal: { value: base.metalness ?? 0 }, uCoat: { value: typeof phys.clearcoat === 'number' ? phys.clearcoat : 0 },
-      uMap: { value: tex(base.map, WHITE_TEX) }, uHasMap: { value: base.map ? 1 : 0 }, uMapFlip: { value: base.map?.flipY ? 1 : 0 },
-      uRoughMap: { value: tex(base.roughnessMap, WHITE_TEX) }, uHasRough: { value: base.roughnessMap ? 1 : 0 }, uRoughFlip: { value: base.roughnessMap?.flipY ? 1 : 0 },
-      uMetalMap: { value: tex(base.metalnessMap, WHITE_TEX) }, uHasMetal: { value: base.metalnessMap ? 1 : 0 }, uMetalFlip: { value: base.metalnessMap?.flipY ? 1 : 0 },
-      uNormalMap: { value: tex(base.normalMap, FLAT_NORM) }, uHasNorm: { value: base.normalMap ? 1 : 0 }, uNormFlip: { value: base.normalMap?.flipY ? 1 : 0 },
+      uMap: { value: tex(base.map, WHITE_TEX) }, uHasMap: { value: base.map ? 1 : 0 },
+      uRoughMap: { value: tex(base.roughnessMap, WHITE_TEX) }, uHasRough: { value: base.roughnessMap ? 1 : 0 },
+      uMetalMap: { value: tex(base.metalnessMap, WHITE_TEX) }, uHasMetal: { value: base.metalnessMap ? 1 : 0 },
+      uNormalMap: { value: tex(base.normalMap, FLAT_NORM) }, uHasNorm: { value: base.normalMap ? 1 : 0 },
     },
   });
 }
@@ -159,6 +157,7 @@ function bakeGroup(
   renderer: WebGLRenderer,
   meshes: Mesh[],
   base: MeshStandardMaterial,
+  name: string,
   paints: PaintMaterial[],
   uni: PaintUniforms,
   size: number,
@@ -167,26 +166,29 @@ function bakeGroup(
 ): MeshStandardMaterial {
   const rt = new WebGLRenderTarget(size, size, { depthBuffer: false, stencilBuffer: false });
   const bakeMat = makeBakeMaterial(base, paints, uni, eps);
-  const cam = new OrthographicCamera(-1, 1, 1, -1, -1, 1), scene = new Scene();
-  for (const m of meshes) {
-    ensureTangents(m.geometry);
-    const proxy = new Mesh(m.geometry, bakeMat);
-    proxy.matrixAutoUpdate = false; proxy.matrixWorld.copy(m.matrixWorld); proxy.matrix.copy(m.matrixWorld);
-    proxy.frustumCulled = false;
-    scene.add(proxy);
+  try {
+    const cam = new OrthographicCamera(-1, 1, 1, -1, -1, 1), scene = new Scene();
+    for (const m of meshes) {
+      ensureTangents(m.geometry);
+      const proxy = new Mesh(m.geometry, bakeMat);
+      proxy.matrixAutoUpdate = false; proxy.matrixWorld.copy(m.matrixWorld); proxy.matrix.copy(m.matrixWorld);
+      proxy.frustumCulled = false;
+      scene.add(proxy);
+    }
+    const colTex = pixelsToTexture(renderPass(renderer, scene, cam, rt, bakeMat, 0, size), size, true, [0, 0, 0]);
+    const mrTex = pixelsToTexture(renderPass(renderer, scene, cam, rt, bakeMat, 1, size), size, false, [255, 255, 0]);
+    const normTex = pixelsToTexture(renderPass(renderer, scene, cam, rt, bakeMat, 2, size), size, false, [128, 128, 255]);
+    const out = new MeshStandardMaterial({
+      name, color: 0xffffff, roughness: 1, metalness: 1,
+      map: colTex, roughnessMap: mrTex, metalnessMap: mrTex, normalMap: normTex,
+      emissive: base.emissive?.clone(), emissiveMap: base.emissiveMap, emissiveIntensity: base.emissiveIntensity,
+      transparent: base.transparent, opacity: base.opacity, side: base.side,
+    });
+    disposeList.push(colTex, mrTex, normTex, out);
+    return out;
+  } finally {
+    rt.dispose(); bakeMat.dispose();
   }
-  const colTex = pixelsToTexture(renderPass(renderer, scene, cam, rt, bakeMat, 0, size), size, true, [0, 0, 0]);
-  const mrTex = pixelsToTexture(renderPass(renderer, scene, cam, rt, bakeMat, 1, size), size, false, [255, 255, 0]);
-  const normTex = pixelsToTexture(renderPass(renderer, scene, cam, rt, bakeMat, 2, size), size, false, [128, 128, 255]);
-  rt.dispose(); bakeMat.dispose();
-  const out = new MeshStandardMaterial({
-    name: base.name || 'Painted', color: 0xffffff, roughness: 1, metalness: 1,
-    map: colTex, roughnessMap: mrTex, metalnessMap: mrTex, normalMap: normTex,
-    emissive: base.emissive?.clone(), emissiveMap: base.emissiveMap, emissiveIntensity: base.emissiveIntensity,
-    transparent: base.transparent, opacity: base.opacity, side: base.side,
-  });
-  disposeList.push(colTex, mrTex, normTex, out);
-  return out;
 }
 
 /** Bakes a painted model's materials to UV textures (base colour, roughness, metallic, normal) and packs a binary `.glb`. */
@@ -200,20 +202,26 @@ export async function bakePaintedGlb(
   size = BAKE_SIZE,
 ): Promise<Uint8Array> {
   if (!checkModelUvs(root).hasUv) throw Error(NO_UV);
-  const groups = new Map<MeshStandardMaterial, Mesh[]>(), meshToBase = new Map<Mesh, MeshStandardMaterial>();
+  const byMat = new Map<MeshStandardMaterial, Mesh[]>();
   root.updateMatrixWorld(true);
   root.traverse((o) => {
     const m = o as Mesh & { isSkinnedMesh?: boolean };
     if (!m.isMesh || m.isSkinnedMesh) return;
     const base = originals.get(m) ?? new MeshStandardMaterial();
-    meshToBase.set(m, base);
-    const list = groups.get(base) ?? [];
-    list.push(m); groups.set(base, list);
+    const list = byMat.get(base) ?? [];
+    list.push(m); byMat.set(base, list);
   });
-  const disposeList: { dispose(): void }[] = [], bakedByBase = new Map<MeshStandardMaterial, MeshStandardMaterial>();
+  const disposeList: { dispose(): void }[] = [], bakedByMesh = new Map<Mesh, MeshStandardMaterial>();
   const eps = Math.max(1e-4, modelSize / size);
   try {
-    for (const [base, meshes] of groups) bakedByBase.set(base, bakeGroup(renderer, meshes, base, paints, uni, size, eps, disposeList));
+    for (const [base, meshes] of byMat) {
+      const split = packBakeGroups(meshes.map((m) => ({ rect: uvRectOf(m.geometry.attributes.uv!.array), item: m })));
+      split.forEach((group, idx) => {
+        const label = `${base.name || 'Painted'}${split.length > 1 ? ` ${idx + 1}` : ''}`;
+        const baked = bakeGroup(renderer, group, base, label, paints, uni, size, eps, disposeList);
+        for (const m of group) bakedByMesh.set(m, baked);
+      });
+    }
     const exportRoot = root.clone(true), srcMeshes: Mesh[] = [], dstMeshes: Mesh[] = [];
     root.traverse((o) => { if ((o as Mesh).isMesh && !(o as Mesh & { isSkinnedMesh?: boolean }).isSkinnedMesh) srcMeshes.push(o as Mesh); });
     exportRoot.traverse((o) => { if ((o as Mesh).isMesh && !(o as Mesh & { isSkinnedMesh?: boolean }).isSkinnedMesh) dstMeshes.push(o as Mesh); });
@@ -224,7 +232,7 @@ export async function bakePaintedGlb(
       ensureTangents(geo);
       disposeList.push(geo);
       dst.geometry = geo;
-      dst.material = bakedByBase.get(meshToBase.get(srcMeshes[i]!)!)!;
+      dst.material = bakedByMesh.get(srcMeshes[i]!)!;
     });
     const out = await new GLTFExporter().parseAsync(exportRoot, { binary: true });
     return new Uint8Array(out as ArrayBuffer);

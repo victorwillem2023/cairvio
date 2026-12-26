@@ -18,6 +18,7 @@ import { Icon } from './Icon';
 import { Panes } from './Panes';
 import { ideasOf, MapOffer, PartIdeas } from './PartIdeas';
 import { PartMap, type Lies } from './PartMap';
+import { JourneyView } from './PartJourney';
 import { NextView } from './PartNext';
 import { PartPage } from './PartPage';
 import { TeamView } from './TeamView';
@@ -153,7 +154,7 @@ export function ProjectPage(props: Props) {
           : look === 'map' ? <PartMap first={at.mark} onFirst={() => go({ mark: '' })} map={map} name={project.name} sessions={sessions} looks={looks} lies={lies} onLies={go} onOpen={openPart} onSession={onOpen} find={find} whole={at.whole} onWhole={(all) => go({ whole: all })}><PartIdeas map={map} ideas={ideas} busy={now.busy} /></PartMap>
           : look === 'team' ? <TeamView map={map} sessions={sessions} onSession={onOpen} onMark={(mark, part) => go({ look: 'map', layer: part ? map.looked.up(part).at(-1) ?? '' : '', on: '', mark })} />
           : look === 'systems' ? <Suspense fallback={null}><GameMap map={map} onStarted={onOpen} /></Suspense>
-          : look === 'next' ? <NextView map={map} find={find} onOpen={openPart} /> : look === 'pairs' ? <TogetherView map={map} find={find} sessions={sessions} looks={looks} onOpen={openPart} onStarted={onOpen} /> : look === 'stages' ? <ByStage map={map} find={find} onOpen={openPart} /> : look === 'days' ? <AllDays map={map} find={find} onOpen={openPart} />
+          : look === 'next' ? <NextView map={map} find={find} onOpen={openPart} /> : look === 'pairs' ? <TogetherView map={map} find={find} sessions={sessions} looks={looks} onOpen={openPart} onStarted={onOpen} /> : look === 'journey' ? <JourneyView key={home} map={map} find={find} sessions={sessions} looks={looks} onOpen={openPart} /> : look === 'stages' ? <ByStage map={map} find={find} onOpen={openPart} /> : look === 'days' ? <AllDays map={map} find={find} onOpen={openPart} />
           : <About {...props} onOpen={onOpen} now={now} news={news} can={can} sent={sent} lines={lines} first={!any && map.now ? <><MapOffer map={map} onTurn={() => turn('systems', true)} /><div className="firstpart"><NewPart map={map} within="" first onMade={() => go({ ...START })} /><Thoughts map={map} onKept={() => go({ ...START })} /></div></> : null} />}
         {any && look === 'map' && !open && <Thoughts only map={map} onKept={() => undefined} />}
         {sheet === 'new' && <div className="pm-sheet"><NewPart map={map} within={look === 'map' ? lies.layer : ''} onClose={() => setSheet('')} onMade={(key) => { setSheet(''); go({ look: 'map', on: key }); }} /></div>}

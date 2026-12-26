@@ -72,6 +72,7 @@ const api: Api = {
   },
   codeMap: { get: (project) => ipcRenderer.invoke('code-map', project), file: (project, folder, path) => ipcRenderer.invoke('code-map-file', project, folder, path) },
   map: {
+    journey: (project) => ipcRenderer.invoke('map-journey', project), plan: (project, to, was) => ipcRenderer.invoke('map-plan', project, to, was), when: (project, to, was) => ipcRenderer.invoke('map-when', project, to, was),
     content: (project, mark) => ipcRenderer.invoke('map-content', project, mark),
     ground: (project, file, part) => ipcRenderer.invoke('map-ground', project, file, part),
     pictures: (project, files) => ipcRenderer.invoke('map-pictures', project, files),

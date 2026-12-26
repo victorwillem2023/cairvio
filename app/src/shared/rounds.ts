@@ -10,6 +10,9 @@ export type How = (typeof HOWS)[number] | 'said';
 /** The answer for one other part. */
 export interface Meet { with: string; how: How; says: string; at: string; /** What the code of the part with the answer held then, and that of the other one. */ prints?: [string, string] }
 
+/** When it comes in the journey through the whole, from 1: the first and the last minute, day or chapter. */
+export type When = [from: number, to: number];
+
 /** The steps that Cairvio can weigh. A part may skip any of them, go back, or stand on a step the person made up, such as "waiting for music". */
 export const PART_STEPS = ['dream', 'try', 'shape', 'test', 'good'] as const;
 export type PartStep = (typeof PART_STEPS)[number] | (string & {});
@@ -31,6 +34,8 @@ export interface Piece {
   real?: PartCode;
   /** What happens when it meets another part. The answer stands on the page of one of the two. */
   meets?: Meet[];
+  /** When somebody gets to it. It is a plan. */
+  when?: When;
   /** Fields on top of the page that are the person's or a tool's own. */
   own: Record<string, string>;
   /** When somebody last tried it. */

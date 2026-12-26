@@ -30,6 +30,7 @@ import './worth.css';
 import './parts.css';
 import './partmap.css';
 import './mapink.css';
+import './journey.css';
 import './landing.css';
 import './turns.css';
 import './toolask.css';

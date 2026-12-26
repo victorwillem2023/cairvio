@@ -4,11 +4,12 @@ import { list, NOTHING, type Content } from './content';
 import { grownOf, sizeOf } from './gamemap';
 import type { Ground } from './world';
 import type { PartCode } from './partcode';
-import { changedBelow, codeMoved, inside, isBack, names, stageOf, usedBy, usesOf, type How, type NextVersion, type Piece, type PieceMore, type Pieces, type PartStep } from './rounds';
+import { changedBelow, codeMoved, inside, isBack, names, stageOf, usedBy, usesOf, type How, type NextVersion, type Piece, type PieceMore, type Pieces, type PartStep, type When } from './rounds';
+import type { JourneyNow, Plan } from './journey';
 import { worthAsking } from './together';
 
 /** Views beside the map, which is always there. Only what is really built stands here. */
-export const VIEWS = ['next', 'pairs', 'systems', 'stages', 'days'] as const;
+export const VIEWS = ['next', 'pairs', 'systems', 'journey', 'stages', 'days'] as const;
 export type ViewKey = (typeof VIEWS)[number];
 /** What can stand on the page of a part. Any other name is a heading of the person's own. */
 export const BLOCKS = ['is', 'inside', 'asks', 'needs', 'tests', 'days', 'near', 'meets', 'versions', 'code'] as const;
@@ -68,6 +69,11 @@ export interface MapApi {
   ground(project: string, file: string, part?: string): Promise<Ground | null>;
   /** Pictures of the game, by their file. */
   pictures(project: string, files: string[]): Promise<Record<string, string>>;
+  /** What belongs to the whole journey, and what players really did. */
+  journey(project: string): Promise<JourneyNow>;
+  plan(project: string, to: Plan, was: Plan | null): Promise<Plan>;
+  /** When parts come; null takes them off the line. `was`: how the person saw each of them. */
+  when(project: string, to: Record<string, When | null>, was: Record<string, When | null>): Promise<void>;
   /** `was`: how the person saw it. */
   next(project: string, to: NextVersion, was: NextVersion | null): Promise<NextVersion | null>;
   /** The version went to somebody: its name and its parts stay on the page, and the next one can be chosen. */
@@ -110,7 +116,7 @@ export function lookIn(pieces: readonly Piece[]) {
 export type Looked = ReturnType<typeof lookIn>;
 
 // the numbers at which something is worth an offer are guesses, so they stand together
-const LIMITS = { stages: 8, steps: 3, days: 3, more: 7, made: 3, all: 12 };
+const LIMITS = { stages: 8, steps: 3, days: 3, places: 3, more: 7, made: 3, all: 12 };
 /** So many suggestions at once: one as long as there is little, so the first day isn't a list. */
 export const mostIdeas = (parts: number) => (parts > LIMITS.more ? 3 : 1);
 /** Search and "Show all" come when there is something to search in. */
@@ -122,6 +128,7 @@ export const VIEW_SAYS: Record<ViewKey, { name: string; says: string }> = {
   next: { name: 'Next version', says: 'The few parts that have to be ready together, and what can wait.' },
   pairs: { name: 'Together', says: 'Which parts meet, where, and what happens then.' },
   systems: { name: 'Game map', says: 'Your places, enemies, items and shops in the shape of your game. It grows along with it.' },
+  journey: { name: 'Journey', says: 'When somebody gets where, what they learn on the way, and what comes too early.' },
   stages: { name: 'By stage', says: 'All parts in a row, from dream to good for now.' },
   days: { name: 'What happened', says: 'When a part moved, and why it was opened again.' },
 };
@@ -136,6 +143,8 @@ export function offerOf(pieces: readonly Piece[], kept: MapKept, next: NextVersi
   if (ask) return { view: 'pairs', title: 'See how your parts work together', why: `“${ask.a.name}” and “${ask.b.name}” meet in ${names(ask.via)}. Nobody said yet what happens then.` };
   const no = kept.later[offerName('systems')], grown = !kept.on.includes('systems') && (no === undefined || sizeOf(content) >= Number(no) * 2) ? grownOf(content) : null;
   if (grown) return { view: 'systems', title: 'Your game is big enough for a map', why: grown };
+  const places = pieces.filter((p) => p.kind === 'place').length;
+  if (free('journey') && places >= LIMITS.places) return { view: 'journey', title: 'See the journey through your game', why: `You have ${places} places. Put them in the order in which somebody gets there, and see what comes too early.` };
   if (free('stages') && pieces.length >= LIMITS.stages && steps >= LIMITS.steps) return { view: 'stages', title: `See your ${pieces.length} parts by stage`, why: `They are on ${steps} different stages by now. In a row you see which ones are still a dream.` };
   if (free('days') && again >= LIMITS.days) return { view: 'days', title: 'Keep the reasons together', why: `${again} parts were opened again. This shows when, and why.` };
   return null;

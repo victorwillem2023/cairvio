@@ -1,12 +1,13 @@
 import { existsSync, readdirSync } from 'node:fs';
+import { LONGEST } from '../shared/journey';
 import { MAKER } from '../shared/mapink';
-import { type How, type Meet, type NextVersion, type Piece, type PieceMore, type PartStep, type Pieces, type Round, type Tick } from '../shared/rounds';
+import { type How, type Meet, type NextVersion, type Piece, type PieceMore, type PartStep, type Pieces, type Round, type Tick, type When } from '../shared/rounds';
 import { at, calm, lf, loud, pageOf, part, partsOf, put, read, write } from './pages';
 
 // Each part of a project is one page, so agents that work beside each other don't write in the same file. A character has a page already.
 
 const WORLD = 'world', PEOPLE = 'characters', KEY = /^[a-z][a-z0-9_]{0,59}$/, FENCE = /^```ya?ml[ \t]*\n([\s\S]*?)^```[ \t]*$/m;
-const OWN = ['kind', 'step', 'in', 'uses', 'code', 'tested', 'seen'] as const, HEADS = ['Rounds', 'What it is', 'Must not become', 'Open questions', 'Made of', 'Versions', 'Needs', 'Tests', 'Together'];
+const OWN = ['kind', 'step', 'in', 'uses', 'journey', 'code', 'tested', 'seen'] as const, HEADS = ['Rounds', 'What it is', 'Must not become', 'Open questions', 'Made of', 'Versions', 'Needs', 'Tests', 'Together'];
 const MEET = /^([a-z][a-z0-9_]{0,59}):\s*(good|bad|none|said),\s*(\d{4}-\d\d-\d\d(?: \d\d:\d\d)?):\s*(.*?)(?:\s*<!--\s*(\S+)\s+(\S+)\s*-->)?$/;
 /** What the page says about meeting other parts. The last line about the same one counts. */
 function meetsIn(body: string): Meet[] {
@@ -28,6 +29,12 @@ const pathsIn = (project: string) => [WORLD, PEOPLE].flatMap((folder) => {
   try { files = readdirSync(at(project, folder)); } catch { /* not there, or a link that leads out of the project */ }
   return files.filter((f) => f.endsWith('.md') && KEY.test(f.slice(0, -3))).sort().map((f) => `${folder}/${f}`);
 });
+/** "3" or "3-5". Null: it is something else, and stays as it is. */
+export function whenIn(v: string): When | null {
+  const [, a, b] = /^(\d{1,3})(?:\s*(?:-|–|to)\s*(\d{1,3}))?$/.exec(v) ?? [], from = Number(a), to = Number(b ?? a);
+  return from >= 1 && to >= from && to <= LONGEST ? [from, to] : null;
+}
+const sayWhen = (w: When) => (w[0] === w[1] ? `${w[0]}` : w.join('-'));
 const keyOf = (path: string) => path.slice(path.lastIndexOf('/') + 1, -3);
 const valueOf = (yaml: string, key: string) => (new RegExp(`^${key}[ \\t]*:[ \\t]*(.*)$`, 'm').exec(yaml)?.[1] ?? '').replace(/\s+#.*$/, '').trim().replace(/^(["'])(.*)\1$/, '$2');
 
@@ -35,10 +42,11 @@ function pieceOf(path: string, page: string): Piece {
   const parts = partsOf(page), top = parts[0]!.body, yaml = FENCE.exec(top)?.[1] ?? '', step = valueOf(yaml, 'step'), tested = valueOf(yaml, 'tested'), within = valueOf(yaml, 'in'), code = valueOf(yaml, 'code').replace(/^\[|\]$/g, ''), seen = valueOf(yaml, 'seen');
   const own = Object.fromEntries([...yaml.matchAll(/^([A-Za-z_][\w-]*)[ \t]*:/gm)].map((m) => m[1]!).filter((k) => !(OWN as readonly string[]).includes(k)).map((k) => [k, valueOf(yaml, k)]));
   const rounds = part(parts, 'Rounds').split('\n').flatMap((l): Round[] => { const [, when, to, why] = ROUND.exec(l) ?? []; return when && isStep(to!) ? [{ at: when, step: to, why: why!.trim() }] : []; });
+  const when = whenIn(valueOf(yaml, 'journey'));
   const meets = meetsIn(part(parts, 'Together'));
   return {
     key: keyOf(path), name: /^#\s+(.+?)\s*$/m.exec(top)?.[1] ?? keyOf(path), kind: valueOf(yaml, 'kind') || (path.startsWith(PEOPLE) ? 'character' : 'other'),
-    ...(isStep(step) ? { step } : {}), uses: valueOf(yaml, 'uses').replace(/^\[|\]$/g, '').split(',').map((u) => u.trim()).filter(Boolean), ...(KEY.test(within) ? { within } : {}), ...(code ? { code } : {}), ...(seen ? { seen } : {}), own, ...(tested ? { tested } : {}), ...(meets.length ? { meets } : {}), rounds,
+    ...(isStep(step) ? { step } : {}), uses: valueOf(yaml, 'uses').replace(/^\[|\]$/g, '').split(',').map((u) => u.trim()).filter(Boolean), ...(KEY.test(within) ? { within } : {}), ...(code ? { code } : {}), ...(seen ? { seen } : {}), own, ...(tested ? { tested } : {}), ...(meets.length ? { meets } : {}), ...(when ? { when } : {}), rounds,
   };
 }
 
@@ -57,8 +65,8 @@ export function readPieces(project: string): Pieces {
 /** The page with other fields on top. Every other line stays, also a field that Cairvio doesn't know. */
 export function pageWith(page: string, p: Piece): string {
   const parts = partsOf(page), top = parts[0]!, found = FENCE.exec(top.body);
-  const now = { kind: p.kind, step: p.step ?? '', in: p.within ?? '', uses: p.uses.join(', '), code: p.code ?? '', tested: p.tested ?? '', seen: p.seen ?? '' };
-  const out = (found?.[1] ?? '').split('\n').filter((l) => l.trim()).flatMap((l) => { const key = OWN.find((k) => new RegExp(`^${k}[ \\t]*:`).test(l)); return !key ? [l] : now[key] ? [`${key}: ${now[key]}`] : []; });
+  const now = { kind: p.kind, step: p.step ?? '', in: p.within ?? '', journey: p.when ? sayWhen(p.when) : '', uses: p.uses.join(', '), code: p.code ?? '', tested: p.tested ?? '', seen: p.seen ?? '' };
+  const out = (found?.[1] ?? '').split('\n').filter((l) => l.trim()).flatMap((l) => { const key = OWN.find((k) => new RegExp(`^${k}[ \\t]*:`).test(l)); return !key || (key === 'journey' && !p.when && l.replace(/^[^:]*:\s*/, '') && !whenIn(valueOf(l, key))) ? [l] : now[key] ? [`${key}: ${now[key]}`] : []; });
   for (const k of OWN) if (now[k] && !out.some((l) => l.startsWith(`${k}:`))) out.push(`${k}: ${now[k]}`);
   const yaml = `\`\`\`yaml\n${out.join('\n')}\n\`\`\``;
   if (found) top.body = top.body.replace(FENCE, () => yaml);

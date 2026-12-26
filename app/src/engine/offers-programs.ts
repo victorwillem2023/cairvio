@@ -16,7 +16,7 @@ export interface Link { tools: Tool[]; call: (name: string, fields: Record<strin
 
 /** A program that is started gets only what a program needs to start, and what its plugin asks for: not the keys that Cairvio itself was started with. */
 export function transportOf(s: Server): Transport {
-  if (s.type === 'stdio') return new StdioClientTransport({ command: s.command, args: s.args, env: { ...getDefaultEnvironment(), ...s.env }, stderr: 'ignore' });
+  if (s.type === 'stdio') return new StdioClientTransport({ command: s.command, args: s.args, env: { ...getDefaultEnvironment(), ...s.env, ...(process.env.CAIRVIO_HOME ? { CAIRVIO_HOME: process.env.CAIRVIO_HOME } : {}) }, stderr: 'ignore' });
   const more = { requestInit: { headers: s.headers ?? {} } };
   return s.type === 'sse' ? new SSEClientTransport(new URL(s.url), more) : new StreamableHTTPClientTransport(new URL(s.url), more);
 }

@@ -7,13 +7,13 @@ const READS = {
   size: (c) => c.size?.include?.length,
   functions: (c) => c.functions?.include?.length,
   nesting: (c) => c.functions?.include?.length,
-  width: (c) => c.width?.include?.length,
+  width: (c) => (c.width?.include ?? c.size?.include)?.length,
   naming: (c) => c.naming?.files?.length || c.naming?.exports?.length,
   untested: (c) => c.untested?.include?.length,
   modules: () => false,
   circles: () => false,
   reuse: () => false,
-  copies: (c) => (c.copies?.include ?? c.functions?.include)?.length,
+  copies: (c) => (c.copies?.include ?? c.functions?.include ?? c.size?.include)?.length,
 };
 
 /** Why a passed check says nothing about this game, or null when it does. `engine`: its name, none for a project without one. */

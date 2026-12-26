@@ -76,6 +76,7 @@ test("a Godot game's scripts are read, and what others made is not", t => {
   const fine = gate();
   assert.equal(fine.status, 0, fine.out);
   for (const name of ['size', 'functions', 'nesting', 'naming', 'copies']) assert.match(fine.out, new RegExp(`^ok   ${name} `, 'm'));
+  assert.match(fine.out, /^ok   width /m);
   for (const name of ['layers', 'circles', 'reuse']) assert.match(fine.out, new RegExp(`^off  ${name} \\(not checked\\)`, 'm'));
   put({ 'player/jump.gd': `extends Node\n\n${body('jump')}` });
   assert.match(gate().out, /FAIL functions[^]*player\/jump\.gd:jump is 71 lines/);

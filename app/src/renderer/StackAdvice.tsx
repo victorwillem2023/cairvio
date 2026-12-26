@@ -4,7 +4,6 @@ import type { MadeHow, StackPick, Start, StartTool } from '../shared/types';
 import { Icon } from './Icon';
 import { MayStart } from './StartsIn';
 import { Stack } from './Told';
-import './stack-advice.css';
 
 const { cairvio } = window;
 

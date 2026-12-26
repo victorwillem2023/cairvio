@@ -9,6 +9,7 @@ import './decisions.css';
 import './storm.css';
 import './pencil.css';
 import './ways.css';
+import './stack-advice.css';
 import './becomes.css';
 import './letin.css';
 import './again.css';

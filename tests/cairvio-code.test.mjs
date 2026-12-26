@@ -102,6 +102,17 @@ test('a project on GitLab works through merge requests too, also on a studio\'s 
   assert.equal(on.status, 0, on.stderr);
   assert.equal(p.cli('code', '--to', 'https://gitlab.com/games/hopper', '--commit').status, 0);
   assert.deepEqual(doc().session, { flow: 'pr' }, 'another GitLab keeps the way of working');
+  for (const url of ['https://my-gitlab.studio.be/team/hopper.git', 'https://code.gitlab.studio.be/team/hopper.git', 'ssh://git@altssh.gitlab.com:443/team/hopper.git']) {
+    assert.equal(p.cli('code', '--to', url).status, 0, url);
+    assert.equal(p.now().code.value, 'gitlab', url);
+    assert.deepEqual(doc().session, { flow: 'pr' }, url);
+  }
+  p.git('config', 'cairvio.gitlab', 'code.studio.be');
+  assert.equal(p.cli('code', '--to', 'https://code.studio.be/team/hopper.git').status, 0);
+  assert.equal(p.now().code.value, 'gitlab');
+  assert.deepEqual(doc().session, { flow: 'pr' }, 'studio GitLab in cairvio.gitlab keeps flow=pr');
+  assert.equal(p.cli('code', '--work', 'main').status, 0);
+  assert.equal(p.cli('code', '--work', 'pull-request').status, 0);
   assert.equal(p.cli('code', '--to', 'https://bitbucket.org/games/hopper', '--commit').status, 0);
   assert.equal(doc().session, undefined);
 });

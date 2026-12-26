@@ -30,10 +30,13 @@ const hasFiles = dir => { try { return readdirSync(dir).length > 0; } catch { re
  * `suggested` is what to go on with when the person says nothing. Only choices that work are given.
  */
 export function findUses(root, { env = process.env } = {}) {
-  let url = null;
-  if (root) try { url = execFileSync('git', ['remote', 'get-url', 'origin'], { cwd: root, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* no remote */ }
+  let url = null, ownGitlab = '';
+  if (root) {
+    try { url = execFileSync('git', ['remote', 'get-url', 'origin'], { cwd: root, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* no remote */ }
+    try { ownGitlab = execFileSync('git', ['config', '--get', 'cairvio.gitlab'], { cwd: root, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* none */ }
+  }
   const at = readRemote(url);
-  const id = at && serviceAt(at.host);
+  const id = at && serviceAt(at.host, ownGitlab);
   const service = id ? SERVICES.get(id) : null;
   const code = !url ? { value: 'here', name: 'this computer' } : { value: id ?? 'other', name: service?.name ?? at?.host ?? 'another folder', ...(at ? { repo: at.repo } : {}) };
 

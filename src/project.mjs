@@ -7,6 +7,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { readLevels } from '../payload/workflow/tools/lib/levels.mjs';
 import { DEFAULTS } from '../payload/workflow/tools/lib/config.mjs';
 export * as js from '../payload/workflow/tools/lib/jsproject.mjs';
+export { hookGuardsBranch, hookText, isCairvioHook, isSafeBranchName } from '../payload/workflow/tools/lib/protect.mjs';
 export const defaultRoots = DEFAULTS.roots;
 import { ENGINE_NAMES } from './engines.mjs';
 import { wrongMadeWith } from './other.mjs';

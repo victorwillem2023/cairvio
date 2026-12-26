@@ -1,10 +1,10 @@
 // Local branch protection installed automatically by `cairvio new`, `cairvio init`, and `cairvio sync`.
 // Never overwrites a custom pre-push hook written by someone else, respects `session.protect: false`,
-// and intentionally avoids importing payload/workflow/tools/lib/branch.mjs so module-level `MAIN` is never evaluated early.
+// and detects the repo default branch directly so module-level `MAIN` is never evaluated early.
 import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { hookGuardsBranch, hookText, isCairvioHook, isSafeBranchName } from '../payload/workflow/tools/lib/protect.mjs';
+import { hookGuardsBranch, hookText, isCairvioHook, isSafeBranchName } from './project.mjs';
 
 function gitOut(cwd, ...args) {
   try { return execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); }

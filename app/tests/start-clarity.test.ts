@@ -40,15 +40,15 @@ const renderSummary = (s: Start, extra?: Parameters<typeof StartSummary>[0]['ext
   ...(extra ? { extra } : {}),
 }));
 
-test('question 4 uses plain-English smallest first version wording', () => {
+test('question 4 uses plain-English first version wording', () => {
   const first = QUESTIONS.find((q) => q.id === 'first');
   expect(first).toEqual({
     id: 'first',
-    ask: 'What’s the smallest first version you want to build?',
+    ask: 'What’s the first version you want to build?',
     why: 'Pick what belongs in version 1. Everything else stays as ideas for later.',
     choices: [],
   });
-  expect(productPage(base({ answers: ALL }))).toContain('**What’s the smallest first version you want to build?** Pick meals');
+  expect(productPage(base({ answers: ALL }))).toContain('**What’s the first version you want to build?** Pick meals');
 });
 
 test('summaryItems omits unanswered sections and returns no empty rows', () => {

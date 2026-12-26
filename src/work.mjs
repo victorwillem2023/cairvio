@@ -2,8 +2,8 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { isCairvioHook } from './project.mjs';
 import { needsApproval } from './runtime.mjs';
-import { isCairvioHook } from '../payload/workflow/tools/lib/protect.mjs';
 
 /** What it is now. A project that said it is for a team has someone else approve it. */
 export const workOf = doc => ({ by: doc.session?.flow === 'pr' ? 'pr' : 'main', approval: doc.session?.flow === 'pr' && needsApproval(doc) });

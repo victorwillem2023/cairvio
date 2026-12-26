@@ -89,6 +89,12 @@ export class Work {
 
   /** The plan the person said yes to, or the one that waits for it. */
   get plan(): string { const p = this.t.items.findLast((it) => it.kind === 'plan' && it.state !== 'older'); return p?.kind === 'plan' ? p.text : ''; }
+  /** What the person said yes to since the last commit, with what they changed in it later. Empty without a plan. */
+  get agreed(): string {
+    const { items } = this.t, plans = items.slice(items.findLastIndex((it) => it.kind === 'stage' && it.stage === 'commit') + 1).flatMap((it) => (it.kind === 'plan' && it.state === 'approved' ? [it.text] : []));
+    const later = (this.info.swaps ?? []).map((s) => `- Instead of "${s.point}": ${s.to}`);
+    return plans.length ? [...plans, ...(later.length ? [`Changed later by the person:\n${later.join('\n')}`] : [])].join('\n\n') : '';
+  }
   /** All that was agreed for this work: a plan made halfway comes on top of the one before it. */
   get plans(): string { return this.t.items.flatMap((it) => (it.kind === 'plan' && it.state !== 'older' ? [it.text] : [])).join('\n\n'); }
 }

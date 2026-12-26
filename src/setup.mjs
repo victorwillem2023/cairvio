@@ -38,7 +38,7 @@ function acquireLock(lockPath, timeoutMs = 30000) {
 
 function locateTarball(from, ver) {
   const source = from ?? process.env.CAIRVIO_DIST;
-  if (!source) throw Error(`No distribution source configured for Cairvio ${ver}. Pass --from <tarball-or-dir> or set CAIRVIO_DIST.`);
+  if (!source) throw Error(`Cairvio ${ver} has to come from a file, and none was named. In a copy of the Cairvio repository at that version, npm run pack:cairvio makes dist-cairvio/cairvio-${ver}.tgz. Then: cairvio setup --version ${ver} --from <that file>.`);
   const resolved = resolve(source);
   if (!existsSync(resolved)) throw Error('Distribution source not found: ' + resolved);
   if (statSync(resolved).isDirectory()) {

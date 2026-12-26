@@ -8,6 +8,7 @@ import { changeBase } from './branch.mjs';
 import { readLevels, needs, FILE } from './levels.mjs';
 import { standalone } from './standalone.mjs';
 import { mainOf, specOf } from './sessionclaims.mjs';
+import { agreedPlan } from './agreedplan.mjs';
 import { ownMap, treeOf, writtenPages } from './shippass.mjs';
 import { stands } from './reviewstands.mjs';
 import { sensitiveFiles } from './signoff.mjs';
@@ -297,7 +298,8 @@ export function reviewContext(dir, { tree = treeOf(dir), base, home } = {}) {
   const cards = (setting('card') ?? '').split(',').map(Number).filter(n => Number.isSafeInteger(n) && n > 0);
   const legacy = specOf(mainOf(dir), topic, dir);
   const { plans, cardPlans, effort } = requirements(config.board, cards, legacy);
-  if (legacy) plans.push(legacy);
+  const agreed = legacy || (cards.length ? '' : agreedPlan(dir, topic));
+  if (agreed) plans.push(agreed);
   const sensitive = sensitiveFiles(names, config.sensitive?.paths ?? [], matchesAny);
   const security = !!setting('kitSecurity') || plans.some(securityYes);
   const hot = new Set(comingBack(shippedRecords(dir)).files.map(f => f.file));

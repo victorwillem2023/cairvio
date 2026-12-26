@@ -35,6 +35,8 @@ function triedIn(input: Input): string {
   return all.length ? short(`In a copy of your app: ${all.map((s, i) => { const t = useSays(s) ?? 'did something'; return i ? t[0]!.toLowerCase() + t.slice(1) : t; }).join(', ')}`) : 'Opened a copy of your app';
 }
 
+/** Claude Code keeps a picture that a tool gave in a file with a name for itself, like mcp-cairvio-blob-1798274558074-hkv9fb.png. */
+const GIVEN = /[\\/]mcp-[^\\/]*-blob-\d+-\w+(?:\.\w+)?$/;
 /** One tool call in plain words. */
 export function stepFor(id: string, tool: string, input: Input): Step {
   const step = (kind: StepKind, label: string, detail?: string): Step => ({
@@ -43,7 +45,7 @@ export function stepFor(id: string, tool: string, input: Input): Step {
   const app = appTool(tool);
   if (app) return step('app', app === 'look' ? LOOKED : triedIn(input));
   switch (tool) {
-    case 'Read': return step('read', isPointed(str(input.file_path)) ? ownFile(str(input.file_path)) : tail(str(input.file_path)));
+    case 'Read': return step('read', isPointed(str(input.file_path)) ? ownFile(str(input.file_path)) : GIVEN.test(str(input.file_path)) ? 'What a tool gave it' : tail(str(input.file_path)));
     case 'Glob':
     case 'Grep': return step('search', short(str(input.pattern)));
     case 'Edit':

@@ -1899,7 +1899,7 @@ export class Session {
     if (this.t.stages.length || this.t.items.some((it) => it.kind === 'checks')) this.info.stages = this.t.stages;
     if (this.trouble) { this.info.broken = true; this.info.halfway = true; } else delete this.info.broken;
     if (this.t.landed) this.info.landed = this.t.landed;
-    this.pulls.opened();
+    this.pulls.opened(); this.vows.leavePlan();
     this.keepLoose();
     if (this.kept !== this.t.items) { this.kept = this.t.items; this.collect(); }
     this.info.updated = this.now();

@@ -50,7 +50,7 @@ export function resolveRuntime({ pinnedVersion, bundledVersion, bundledRoot, hom
     return { source: 'cached', version: pinnedVersion, root, bin: join(root, 'bin/cairvio.mjs') };
   }
   const old = isExactVersion(bundledVersion) && compareVersions(pinnedVersion, bundledVersion) > 0 ? `. This computer has ${bundledVersion}: update Cairvio here, or run` : '. Run';
-  throw Error(`Project requires Cairvio ${pinnedVersion}, which is not installed locally${old}: cairvio setup --version ${pinnedVersion}`);
+  throw Error(`Project requires Cairvio ${pinnedVersion}, which is not installed locally${old}: cairvio setup --version ${pinnedVersion} --from <the file cairvio-${pinnedVersion}.tgz>. In a copy of the Cairvio repository at that version, npm run pack:cairvio makes that file in dist-cairvio`);
 }
 
 /** The version a project asks for when that is newer than `ver`, read without judging the rest of its settings; else null. */

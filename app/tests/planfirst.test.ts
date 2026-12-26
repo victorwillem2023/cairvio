@@ -1,6 +1,6 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { saidInPrompt } from '../../payload/workflow/scripts/owner-words.mjs';
@@ -10,7 +10,10 @@ import { withNoted, withoutPointed, withPlanFirst } from '../src/engine/pointed'
 import { practice, practiceProject, practiceSignIn } from '../src/engine/practice';
 import { applyLine, empty, type Line, type Running, type Timeline } from '../src/engine/timeline';
 import type { Stage } from '../src/shared/types';
+import type { Desk } from '../src/engine/desk';
 import { Session } from '../src/engine/session';
+import { stepFor } from '../src/engine/steps';
+import { Work } from '../src/engine/work';
 import { pointsOf } from '../src/shared/planpoints';
 
 const made: string[] = [];
@@ -50,14 +53,31 @@ describe('seeing the plan first', () => {
     s.reviewed(plan, [{ point, want: 'Yes, and push it: all five at once' }, { point: 'It was here before', want: 'keep it' }], 'Show the distance too');
     await waits(2);
     expect(withoutPointed(text(1))).toBe(REVIEWED);
+    // the talk shows the person's own words, also when it is read back later
+    const mine = `I went through the plan, and want this differently:\n“${point}”: Yes, and push it: all five at once\n“It was here before”: keep it\nShow the distance too`;
+    expect(s.view().items.findLast((it) => it.kind === 'you')).toMatchObject({ text: REVIEWED, shown: mine });
+    const back = applyLine(empty(), { type: 'user', message: { content: text(1) } } as Line, new Map());
+    expect(back.items[0]).toMatchObject({ text: REVIEWED, shown: mine });
+    const left = join(dirname(/^- (.+)$/m.exec(text(1))![1]!), 'agreed-plan.md');
+    expect(existsSync(left)).toBe(false);
     expect(text(1)).not.toContain('all five at once');
     expect(JSON.parse(readFileSync(/^- (.+)$/m.exec(text(1))![1]!, 'utf8'))).toEqual({ points: [{ inThePlan: point, iWant: 'Yes, and push it: all five at once' }, { inAnEarlierPlan: 'It was here before', iWant: 'keep it' }], also: 'Show the distance too' });
     expect(plans().map((p) => p.state)).toEqual(['older', 'open']);
     expect(plans()[1]!.text).toContain('Show the distance too');
     await s.answer(s.view().question!.id, ['yes']);
     expect(plans().at(-1)!.state).toBe('approved');
+    // the reviewer finds the plan that got the yes, and not the one before it
+    await vi.waitFor(() => { expect(readFileSync(left, 'utf8')).toBe(plans().at(-1)!.text); });
     expect(() => s.reviewed(plans()[1]!.text, [], 'x')).toThrow(/doesn’t wait/);
     s.close();
+  });
+
+  it('gives the reviewer only what was agreed since the last commit', () => {
+    const plan = (text: string, state: 'approved' | 'open' | 'older') => ({ id: text, kind: 'plan' as const, text, state }), saved = { id: 'c', kind: 'stage' as const, stage: 'commit' as const };
+    const agreed = (items: Timeline['items'], swaps?: { point: string; to: string; at: number }[]) => new Work({ info: { ...(swaps ? { swaps } : {}) }, t: { ...empty(), items } } as unknown as Desk).agreed;
+    expect(agreed([plan('a', 'approved'), saved])).toBe('');
+    expect(agreed([plan('a', 'approved'), saved, plan('b', 'older'), plan('c', 'approved'), plan('d', 'open')])).toBe('c');
+    expect(agreed([plan('a', 'approved')], [{ point: 'blue', to: 'green', at: 1 }])).toBe('a\n\nChanged later by the person:\n- Instead of "blue": green');
   });
 
   it('adds nothing to a command or a yes', async () => {
@@ -121,4 +141,9 @@ describe('seeing the plan first', () => {
   it('holds no yes to a commit or a push', () => {
     for (const t of [withPlanFirst('Show five routes'), withNoted(REVIEWED, '/x/noted-1.json')]) expect(saidInPrompt(t)).toMatchObject({ commit: false, push: false });
   });
+});
+
+it('names a picture that a tool gave, and not the file Claude Code keeps it in', () => {
+  expect(stepFor('', 'Read', { file_path: 'C:\\x\\tool-results\\mcp-cairvio-blob-1798274558074-hkv9fb.png' }).label).toBe('What a tool gave it');
+  expect(stepFor('', 'Read', { file_path: '/x/mcp-server.ts' }).label).toContain('mcp-server');
 });

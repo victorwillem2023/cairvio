@@ -71,7 +71,8 @@ import { practiceMaker, practiceThinker } from '../engine/practice-start';
 import { PRACTICE_NAME, practiceVersion } from '../engine/practice-first';
 import { judgeVersion } from '../engine/quick';
 import { qrOf } from '../engine/qr';
-import { reader, type ReadWork } from '../engine/reader';
+import type { ReadWork } from '../engine/reader';
+import { sureReader } from '../engine/testlook';
 import { Reviewers } from '../engine/reviewer';
 import { toRest, Unwatched } from '../engine/rest';
 import { handleTurns } from './turns';
@@ -329,7 +330,7 @@ function cleanEnv() {
 /** The reader is started from the same program, but shares nothing with the session it checks. */
 const testsFor = demo ? practiceTester() : tester(query, cleanEnv());
 const examplesFor = demo ? practiceCaser() : caser(query, cleanEnv());
-const eyes = demo ? practiceReader() : reader(query, cleanEnv());
+const eyes = demo ? practiceReader() : sureReader(query, cleanEnv());
 async function workOf(project: string, c: Changes, asked: string, promises: Promised[] = []): Promise<ReadWork> {
   const [folder, patch] = await Promise.all([folderOf(project, c.topic), readWhole(project, c)]);
   if (!folder) throw Error('The session has no folder anymore.');

@@ -10,6 +10,7 @@ import { stripActions } from './actions';
 import { readDrift, readHeed } from './health';
 import { checksOf, showsPart, gatePassed, isRemembered, readReview, UNFINISHED } from './report';
 import { openLine, servedAt } from './live';
+import { notesIn, withNotes } from './noted';
 import { isAtBar, isPlanFirst, isPointed, withoutPointed } from './pointed';
 import { notSignedIn } from './signed-out';
 import { isLook, judgedIt, lookedIn } from './seen';
@@ -424,7 +425,7 @@ export function applyLine(t: Timeline, m: Line, running: Running): Timeline {
       if (look) t = withSeen(t, { id: look, at: 0, page: '', frames: 1, state: 'looking' });
       else if (back) t = sentBack(t, back);
       else if (wrong) t = sentBack(t, wrong, true);
-      else if (text) t = { ...youSaid(t, text), ...(isPlanFirst(String(b.text)) ? { wantsPlan: true } : {}) };
+      else if (text) { const next = youSaid(t, text); t = { ...next, items: withNotes(next.items, notesIn(String(b.text))), ...(isPlanFirst(String(b.text)) ? { wantsPlan: true } : {}) }; }
     }
   }
   return t;

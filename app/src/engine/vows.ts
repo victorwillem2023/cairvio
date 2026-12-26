@@ -1,7 +1,10 @@
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { PlanNote, Point, Promised, PromiseView, SessionInfo } from '../shared/types';
 import { isPromise } from '../shared/flow';
 import { MISSED, REVIEWED } from './intent';
 import { withMissed, withNoted, withSwap } from './pointed';
+import { withNotes, type Noted } from './noted';
 import { asWritten, withAlso, inForce, inSpec, promised, sourceOf, whenSaved } from './promises';
 import { pointsOf } from '../shared/planpoints';
 import { CHANGED } from './ways';
@@ -103,7 +106,10 @@ export class Vows extends Part {
     const points = pointsOf(plan), given = notes.flatMap((n) => (n.want.trim() ? [{ [points.includes(n.point) ? 'inThePlan' : 'inAnEarlierPlan']: n.point, iWant: n.want.trim() }] : [])), also = more.trim();
     if (!given.length && !also) return;
     this.info.said = '';
-    this.tell(REVIEWED, `noted-${this.now()}.json`, { ...(given.length ? { points: given } : {}), ...(also ? { also } : {}) }, withNoted);
+    const noted = { ...(given.length ? { points: given } : {}), ...(also ? { also } : {}) } as Noted;
+    this.tell(REVIEWED, `noted-${this.now()}.json`, noted, withNoted);
+    this.t = { ...this.t, items: withNotes(this.t.items, noted) };
+    this.touch();
   }
 
   /** The person looked at it in the app. It counts for this code only, and pressing again takes it back. */
@@ -122,6 +128,18 @@ export class Vows extends Part {
     this.info.swaps = [...(this.info.swaps ?? []).filter((s) => s.point !== was), { point: was, to: now, at: this.now() }];
     this.info.said = '';
     this.tell(CHANGED, `instead-${this.now()}.json`, { inThePlan: was, instead: now }, withSwap);
+  }
+
+  private leftPlan: string | undefined;
+  /** The plan the person said yes to, where `cairvio review` finds it (payload/workflow/tools/lib/agreedplan.mjs). Without a card nothing else tells the reviewer what was agreed. */
+  leavePlan() {
+    const { notes } = this.tools, { agreed } = this.work;
+    if (!notes || agreed === this.leftPlan) return;
+    const folder = join(notes, this.info.id), file = join(folder, 'agreed-plan.md');
+    try {
+      if (agreed) { mkdirSync(folder, { recursive: true }); writeFileSync(file, agreed); } else rmSync(file, { force: true });
+      this.leftPlan = agreed;
+    } catch (e) { console.error('Cairvio could not leave the plan for the reviewer:', e instanceof Error ? e.message : e); }
   }
 
   /** The promises with what must still work, for the agent that is going to build them. Null when nothing stands under them. */

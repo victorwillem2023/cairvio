@@ -158,6 +158,9 @@ describe('a commit that was stopped', () => {
   it('is one when it says so, or ended well by itself', () => {
     expect(after(`${FINISH} 2>&1 | tail -3`, 'On local main, not pushed (1 feature waiting).').t).toMatchObject({ stages: ['plan', 'build', 'commit'], landed: 'main' });
     expect(after(`${FINISH} | tail -9`, 'Pull request: https://github.com/a/b/pull/1').t.stages).toContain('commit');
+    expect(after(`${FINISH} | tail -9`, 'Pull request: http://git.local/a/b/pull/1').t.stages).toContain('commit');
+    expect(after(`${FINISH} | tail -9`, 'Merge request: http://gitlab.local/a/b/-/merge_requests/1').t.stages).toContain('commit');
+    expect(after(`${FINISH} | tail -1`, 'GitLab runs the checks on it; the session folder stays for fixes (finish again to update it).').t.stages.at(-1)).toBe('commit');
     // the last lines of a pull request, with its address cut off
     for (const end of ['GitHub runs the checks on it; the session folder stays for fixes (finish again to update it).', 'After checks and required reviews pass, on the owner’s word: cairvio session --merge x', 'Proof page: on the pull request, under Artifacts (x).', 'The proof page stays on this computer: only github.com can show it on a pull request.', 'No proof page for this change: the Cairvio window makes one.']) expect([end, after(`${FINISH} | tail -1`, end).t.stages.at(-1)]).toEqual([end, 'commit']);
     expect(after(`cd x && ${FINISH} 2>&1`, 'ok').t.stages).toContain('commit');

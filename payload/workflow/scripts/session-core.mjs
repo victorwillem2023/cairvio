@@ -10,8 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { checkPackages, checkShortcuts, describeMissing } from './packages.mjs';
 import { apartFileOf, dataCopyOf, restSessionServer, stopMessage, stopSessionServer } from './session-stop.mjs'; import { SIGNOFFS } from '../tools/lib/signoff.mjs'; import { folderEnv } from '../tools/lib/folderenv.mjs'; import { MAIN, ORIGIN_MAIN } from '../tools/lib/branch.mjs';
 import { replayOwn } from './session-replay.mjs'; import { ghRun } from '../tools/lib/gh.mjs'; import { changedSince, gatePassed, mapScript, shipPassOf, treeOf, writtenPages } from '../tools/lib/shippass.mjs'; export { mapScript };
-import { readConfig } from '../tools/lib/config.mjs'; import { standalone, inMode } from '../tools/lib/standalone.mjs';
-import { unbornMainMessage } from './first-save.mjs';
+import { readConfig } from '../tools/lib/config.mjs'; import { standalone, inMode } from '../tools/lib/standalone.mjs'; import { unbornMainMessage } from './first-save.mjs';
 
 export const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
@@ -299,14 +298,8 @@ export function rebaseOn(dir, upstream, what, { mapConflicts, from, hint }) {
 }
 
 /**
- * Writes the map and stages whatever it changed: the file map, and also the docs index, the infra map and the generated blocks
- * in the docs. Only run where everything else is committed or staged (finish refuses loose work), so every change is the map's;
- * one left out would stop a rebase from going on, or the folder from being removed. Returns how many files it staged.
- */
-/**
- * Writes the pages a script writes again: `npm run map`, and the request rows from their pages when they are among `clashed`
- * (only then: otherwise the gate's own check keeps them up to date). False when the request rows could not be written (a
- * request page that does not read): their clash is then not settled, never committed.
+ * Writes the pages a script writes again (`npm run map`, and the request rows from their pages when they are among `clashed`).
+ * Returns false when the request rows could not be written, so their clash is not settled or committed.
  */
 export function writePages(dir, clashed = []) {
   npmRun(dir, 'map', true);

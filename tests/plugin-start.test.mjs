@@ -14,11 +14,13 @@ const plugin = (start, files = { 'main.wren': 'System.print("{{name}}")\n' }) =>
   ...Object.fromEntries(Object.entries(files).map(([f, text]) => [`com.cairvio/start/files/${f}`, text])),
 });
 
+const AGENT = ['NODE_TEST_CONTEXT', 'CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'AI_AGENT', 'CODEX_SANDBOX', 'CODEX_THREAD_ID', 'CODEX_CI', 'OPENCODE', 'ANTIGRAVITY_AGENT', 'PI_SESSION_ID', 'CAIRVIO_AGENT'];
+
 function place(t) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'cairvio-start-')));
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   const put = (under, all) => { for (const [f, text] of Object.entries(all)) { const at = join(dir, under, f); mkdirSync(dirname(at), { recursive: true }); writeFileSync(at, text); } return join(dir, under); };
-  const { NODE_TEST_CONTEXT: _, CLAUDECODE: _a, CLAUDE_CODE_ENTRYPOINT: _b, AI_AGENT: _c, ...own } = process.env, env = { ...own, CAIRVIO_HOME: join(dir, 'home'), LOCALAPPDATA: join(dir, 'local') };
+  const own = Object.fromEntries(Object.entries(process.env).filter(([k]) => !AGENT.includes(k))), env = { ...own, CAIRVIO_HOME: join(dir, 'home'), LOCALAPPDATA: join(dir, 'local') };
   const run = (cwd, args, more = {}) => spawnSync(process.execPath, [bin, ...args], { cwd: join(dir, cwd), env: { ...env, ...more }, encoding: 'utf8', windowsHide: true });
   return { dir, put, run, settings: at => JSON.parse(readFileSync(join(dir, at, 'cairvio.json'), 'utf8')) };
 }

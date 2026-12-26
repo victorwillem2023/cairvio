@@ -238,7 +238,7 @@ export async function runNewCli(args, context) {
       erasableSyntaxOnly: true,
     },
     include: ['src', 'tests'],
-  }, null, 2) + '\n';
+  }, null, 2).replace(/\[\s+([^\]]*?)\s+\]/g, (_, all) => `[${all.replace(/\s+/g, ' ')}]`) + '\n'; // short lists on one line, as Biome writes them
   const starterOps = godot ? godotStarter(name, context.runtimeRoot, blockNet) : language === 'typescript' ? [
     {
       kind: 'write', path: 'package.json', owner: 'project',

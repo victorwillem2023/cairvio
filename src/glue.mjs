@@ -1,5 +1,6 @@
 // Deterministic integration manifest (.cairvio/glue.json) and `cairvio sync [--check]`.
 // Stores no timestamps or runtime versions in unchanged generated files so repeated sync is byte-identical.
+import { CODE_RULE } from './code-rule.mjs';
 import { OWNERS_RULES } from './owners.mjs';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -67,10 +68,9 @@ export const CAIRVIO_RULES_BODY = [
   '- **Checks & gate**: run `cairvio gate --list` to preview affected tests and `cairvio gate --all` once at the end; run affected tests once per edit and skip redundant re-runs or benchmarks unless asked (check deeper only for hard-to-reproduce bugs or risky changes).',
   '- **Independent verification**: verify other agents\' claims against code and tests before acting; approved plans, stop points, and evidenced review blockers remain binding.',
   '- **Big choices**: `cairvio arch --choices` prints what the owner chose because it is hard to undo. Read it before you plan. When the work goes against one, its "Look again when" has come true, or the plan needs a new choice like that (where data lives, a service the app leans on, what has to stay apart), say so before building: two or three options in everyday words, your advice first, and the owner picks. Write the answer down there. Decide small choices yourself, and every technical setting too: keep to what another chat already did with it, name it in one line, and never end with a question about it.',
-  '- **The shape of the code**: one job per file, and the file is called after that job. A function is a verb, a type or class a noun, in the style the language and the files beside it use. Group by what the thing does for the person (`orders`, `jump`), never by kind (`utils`, `helpers`). Rules and sums stay apart from screens, storage and network, so a test can run them alone. One job has one home: look for it before you write it. Split a file or function before it gets long: `cairvio gate` stops new code that breaks these.',
   '- **Config & modules**: inspect with `cairvio config show`, `cairvio module list`, and `cairvio doctor`.',
   '- **Owner replies**: match `cairvio levels --replies` (`plain` default, `technical`, or `detailed`; `cairvio skill guide WORDS`). In `plain` mode, write everyday product English only — never put file paths, code/symbol/flag names, CLI/test commands, or `Files that change`/`Checks` lists in chat (keep those in the saved GitHub plan; show only on `"details"`). Say "save" for a commit: "Shall I save it?", and "save it" is the word you ask for.',
-  ...OWNERS_RULES,
+  ...OWNERS_RULES, CODE_RULE,
   '- **Owner controls (stop points)**: never commit, push, merge, or edit `.cairvio/levels.json` without explicit owner approval.',
 ].join('\n');
 

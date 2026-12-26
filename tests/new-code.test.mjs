@@ -27,7 +27,7 @@ function project(t, lang, files) {
   assert.equal(init.status, 0, init.stdout + init.stderr);
   if (lang === 'typescript') run('config', 'set', 'project.commands.typecheck', 'node --version');
   put(LEVELS); git('add', '-A'); git('commit', '-qm', 'start'); git('checkout', '-qb', 'work');
-  return { root, put, git, gate: () => { const r = run('gate'); return { status: r.status, out: r.stdout + r.stderr }; } };
+  return { root, put, git, run, gate: () => { const r = run('gate'); return { status: r.status, out: r.stdout + r.stderr }; } };
 }
 const few = (n, more = {}) => ({ 'package.json': '{ "name": "p", "type": "module", "scripts": { "test": "node --test", "typecheck": "node --version" } }\n', ...Object.fromEntries(Array.from({ length: n }, (_, i) => [`src/part-${i}.ts`, `export const part${i} = ${i};\n`])), ...more });
 
@@ -87,4 +87,29 @@ test('functions and names in a Godot script', () => {
   const text = 'class_name big_player\nsignal hit\nsignal WasHit\n\n@rpc("any_peer") func _on_hit(a: int) -> void:\n\tif a:\n\t\tpass\n# a note at the edge\n\tprint(a)\n\nstatic func make() -> Node:\n\treturn null\n\nvar later = func(): pass\n';
   assert.deepEqual(functionsIn('a.gd', text).map((f) => [f.name, f.to - f.from + 1]), [['_on_hit', 5], ['make', 2]]);
   assert.deepEqual(badGodotNames('a.gd', text).map((n) => n.key), ['export|a.gd|WasHit', 'export|a.gd|big_player']);
+});
+
+test('a game that comes in with old code is not stopped by it, and new code is', t => {
+  const old = `extends Node\n\n\nfunc old() -> void:\n${Array.from({ length: 600 }, (_, i) => `\tprint(${i})`).join('\n')}\n`;
+  const { put, git, gate, run } = project(t, 'godot', { 'project.godot': '[application]\nrun/main_scene="res://main.tscn"\n', 'main.tscn': '[gd_scene]\n', 'player/BigOld.gd': old });
+  put({ '.cairvio/levels.json': '{ "phase": "production" }\n' }); git('commit', '-qam', 'level');
+  git('checkout', '-q', 'main'); git('merge', '-q', 'work'); git('checkout', '-qb', 'next');
+  put({ 'player/small.gd': 'extends Node\n' });
+  const first = gate();
+  assert.match(first.out, /^ok   size .*only code from before this change breaks it, not recorded yet: cairvio gate --update-baseline/m);
+  assert.match(first.out, /^ok   naming .*only code from before/m);
+  assert.equal(first.status, 0, first.out);
+  put({ 'player/small.gd': old });
+  assert.match(gate().out, /^FAIL size[^]*player\/small\.gd is/m);
+  put({ 'player/small.gd': 'extends Node\n', 'player/BigOld.gd': `${old}${Array.from({ length: 40 }, (_, i) => `\tprint(${i})`).join('\n')}\n` });
+  assert.match(gate().out, /^FAIL size[^]*player\/BigOld\.gd/m, 'the old one may not grow');
+  put({ 'player/BigOld.gd': old });
+  // the owner records it once on main, and from then on it is held like everything else
+  git('checkout', '-q', 'main');
+  assert.equal(run('gate', '--update-baseline').status, 0);
+  git('add', '-A'); git('commit', '-qm', 'recorded'); git('checkout', '-qB', 'next');
+  put({ 'player/other.gd': 'extends Node\n' });
+  const recorded = gate();
+  assert.equal(recorded.status, 0, recorded.out);
+  assert.doesNotMatch(recorded.out, /not recorded yet/);
 });

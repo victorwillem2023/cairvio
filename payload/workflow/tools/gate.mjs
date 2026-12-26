@@ -36,7 +36,7 @@ import { buildGraphFromCache, cleanBlobShas, copiedFunctionsFromCache, deepFunct
 import { bare } from './lib/docblocks.mjs'; import { flakyNow, recordPaths, runTests, testTimeLines } from './lib/testrun.mjs'; import { inTurn } from './lib/turns.mjs'; import { addedLineNumbers, fixedWaits } from './lib/waits.mjs';
 import { findViolations, newViolations, violationLine } from './lib/boundaries.mjs';
 import { mapProblems, moduleLine, moduleViolations, ownsRatchets, shapeLine, shapeProblems, staleNotes } from './lib/modules.mjs';
-import { byKind, isPlumbing, plumbingIn, limitOf, namedTextFiles, lineCount, measureOf, oversize, sizeSetup, switchToWork, sizeVerdict, takeAllowance, updateSizes, sizeNote, workLineCount } from './lib/size.mjs';
+import { byKind, isPlumbing, plumbingIn, limitOf, namedTextFiles, lineCount, oversize, sizeSetup, switchToWork, sizeVerdict, takeAllowance, updateSizes, sizeNote, workLineCount } from './lib/size.mjs';
 import { globToRegExp, matchesAny } from './lib/glob.mjs';
 import { securityAdvice, addedLines } from './lib/securityscan.mjs';
 import { hostileAdvice } from './lib/hostilecheck.mjs';
@@ -48,7 +48,7 @@ import { codeTest } from './lib/lang.mjs';
 import { copiedTests } from './lib/funclen.mjs';
 import { folderCycles, groupKey, importCycles, untestedDiagnostic, untestedFiles } from './lib/structure.mjs'; import { appSteps } from './lib/apps.mjs';
 import { clashAdvice, clashes, claimOf, stackOf } from './lib/claims.mjs'; import { changedIn, mainOf, neverIn, sessionClaims, specOf } from './lib/sessionclaims.mjs'; import { settleAhead } from './lib/ahead.mjs'; import { gatePassAdvice, gatePassOf, isTreeish, recordGatePass, recordShipPass, recordShipTime, shipPassAdvice, shipPassOf, takePasses, treeOf, unchanged, untrackedInputs } from './lib/shippass.mjs'; import { onlyCheck, onlyFiles } from './lib/only.mjs'; import { longRowLine, longRuleRows, newLongRuleRows, ruleTestProblems } from './lib/rulerows.mjs';
-import { parseScore, qualityVerdict } from './lib/quality.mjs'; import { unreadIn } from './lib/unread.mjs'; import { codeBefore, HELD, heldBaseline } from './lib/newcode.mjs'; import { onlyFailed } from './lib/onlyfailed.mjs'; import { allSaid, sayFailed } from './lib/said.mjs';
+import { parseScore, qualityVerdict } from './lib/quality.mjs'; import { unreadIn } from './lib/unread.mjs'; import { holder } from './lib/newcode.mjs'; import { onlyFailed } from './lib/onlyfailed.mjs'; import { allSaid, sayFailed } from './lib/said.mjs';
 import { countPatterns, risen } from './lib/ratchet.mjs';
 import { doorRules, seamRatchets, sharedNames } from './lib/seams.mjs';
 import { contractProblems, contractsOf } from './lib/contracts.mjs';
@@ -313,7 +313,7 @@ if (flag('--update-baseline') || listing) {
     for (const r of newRuleRows) console.log(`  ${longRowLine('docs/ARCHITECTURE.md', r, ruleMax)}`);
     process.exit(1);
   }
-  const next = { boundaries: violations.map((v) => v.key).sort(), sizeMeasure: 'work', sizes: upd.next, ...(baseline.allowed ? { allowed: Object.fromEntries(Object.entries(baseline.allowed).filter(([f]) => f in upd.next)) } : {}), docs: [...new Set([...staleRefs, ...staleComments].map(staleKey))].sort() };
+  const next = { ...(standalone?.engine ? { reads: config.code } : {}), boundaries: violations.map((v) => v.key).sort(), sizeMeasure: 'work', sizes: upd.next, ...(baseline.allowed ? { allowed: Object.fromEntries(Object.entries(baseline.allowed).filter(([f]) => f in upd.next)) } : {}), docs: [...new Set([...staleRefs, ...staleComments].map(staleKey))].sort() };
   if (naming) next.naming = naming.map((n) => n.key).sort();
   if (moduleMap) {
     // the first count after a map is approved takes the code's departures once, and only with a reason (`--allow-growth "proposal <n>"`)
@@ -813,22 +813,9 @@ const slowLines = () => testTimeLines(suiteSeconds, config.testSeconds, suiteCro
  * it found and goes on, `fail` stops the gate. A levels file with a problem fails before anything runs. Ends with what is loosened.
  */
 // what this change itself adds stops where the phase only advises, once the project is built on (lib/newcode.mjs)
-const holds = (name) => HELD.includes(name) && !levels.own.includes(name);
-let beforeThis; // read once, and only when one of those checks has something to say
-/** The same check with everything from before this change let through: its failure when something new breaks it, else null. */
-function newlyBroken(name, fn) {
-  if (!holds(name) || levelOf(levels, name) !== 'advise') return null;
-  const inside = (f) => config.roots.some((r) => f.startsWith(`${r}/`)) && !matchesAny(f, config.skipFiles);
-  beforeThis ??= codeBefore({ base, tree: gateStartTree ?? treeOf('.'), keep: (f) => inside(f) && (isCode(f) || textFiles.has(f)), counts: (f) => isCode(f) && !isTest(f) }) ?? 'first version';
-  if (beforeThis === 'first version') return null;
-  const recordedNow = baseline;
-  const found = { size: sizes, functions: funcs, nesting: depths, naming, copies, circles: { files: cycles, folders: folderLoops.map((l) => l.folders.join(' <-> ')) } }[name];
-  baseline = heldBaseline(name, { baseline, before: beforeThis, found, config, matches: matchesAny, count: byKind(measureOf(recordedNow), isCode), limit: SIZE_LIMIT, aliases: projectAliases(config.apps, readIf), isCode });
-  try {
-    const again = fn();
-    return again.ok ? null : { ...again, out: `${again.out}\nThis change adds it. What was there before may stay, new code keeps the rules.` };
-  } finally { baseline = recordedNow; }
-}
+const found = { size: sizes, functions: funcs, nesting: depths, naming, copies, circles: { files: cycles, folders: folderLoops.map((l) => l.folders.join(' <-> ')) } };
+const notHeld = standalone && (!existsSync(baselineFile) || (standalone.engine && !recorded.reads)) && `not recorded yet: ${cmd('gate --update-baseline')}`; // code from before Cairvio, or from before it could read a game
+const newlyBroken = holder({ found, unrecorded: notHeld, level: (name) => levelOf(levels, name), config, base, tree: () => gateStartTree ?? treeOf('.'), advised: (name) => !levels.own.includes(name) && levelOf(levels, name) === 'advise', matches: matchesAny, isCode, isTest, texts: textFiles, limit: SIZE_LIMIT, aliases: projectAliases(config.apps, readIf) });
 function runSteps(steps) {
   if (levels.problems.length) { console.log(`FAIL levels\n${levels.problems.join('\n')}`); process.exit(1); }
   const advised = [], adviseOf = [], ran = {};
@@ -837,9 +824,7 @@ function runSteps(steps) {
     const level = levelOf(levels, name);
     if (level === 'off') { console.log(`off  ${name} (${LEVELS_FILE})`); continue; }
     const t = Date.now();
-    let r = fn();
-    const added = r.ok ? null : newlyBroken(name, fn);
-    if (added) r = added;
+    const first = fn(), added = first.ok ? null : newlyBroken(name, fn, baseline, (b) => { baseline = b; }), r = added ?? first;
     const secs = ((Date.now() - t) / 1000).toFixed(1);
     stepSeconds[name] = Number(secs);
     if (!r.skipped && !r.off) ran[name] = Number(secs);

@@ -6,12 +6,11 @@ import { execFileSync } from 'node:child_process';
 import { deepFunctions, copiedFunctions, longFunctions } from './funclen.mjs';
 import { buildGraph } from './graph.mjs';
 import { namingProblems } from './naming.mjs';
+import { byKind, measureOf } from './size.mjs';
 import { importCycles } from './structure.mjs';
 
 /** A first version of fewer code files than this (tests left out) is free to be rough. */
 export const HELD_FROM = 10;
-/** The checks this holds for: each can say which part of the code it means. */
-export const HELD = ['size', 'functions', 'nesting', 'circles', 'naming', 'copies'];
 
 const git = (args, input) => execFileSync('git', args, { encoding: 'buffer', maxBuffer: 256 << 20, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], ...(input ? { input: Buffer.from(input) } : {}) });
 
@@ -49,12 +48,12 @@ function movedFrom(base, tree) {
 
 /**
  * The code before this change: `files` under the names they have now, `renamed` the ones that got another name (a move to another
- * folder is none). Null while the project is still in its first version. `keep`: whether the checks read a path, `counts`:
- * whether it is code of the project itself.
+ * folder is none). No `files` while the project is still in its first version. `texts`: the
+ * stylesheets and pages the size check reads beside the code.
  */
-export function codeBefore({ base, tree, keep, counts }) {
-  const blobs = blobsAt(base, keep);
-  if ([...blobs.keys()].filter(counts).length < HELD_FROM) return null;
+export function codeBefore({ base, tree, roots, skip, isCode, isTest, texts: read, from = HELD_FROM }) {
+  const blobs = blobsAt(base, (f) => roots.some((r) => f.startsWith(`${r}/`)) && !skip(f) && (isCode(f) || read.has(f)));
+  if ([...blobs.keys()].filter((f) => isCode(f) && !isTest(f)).length < from) return {};
   const now = new Map([...movedFrom(base, tree)].map(([to, from]) => [from, to]));
   const texts = textsOf(blobs.values());
   const last = (f) => f.split('/').pop();
@@ -63,26 +62,26 @@ export function codeBefore({ base, tree, keep, counts }) {
 
 const nameOf = (key) => key.slice(key.lastIndexOf(':') + 1).replace(/#\d+$/, '');
 /** The numbers a function may have: what it had, and for one moved to another file what the one of its name had. */
-function allowedFor(now, before) {
+function allowedFor(now, before, grow) {
   const byName = new Map();
   for (const [key, n] of Object.entries(before)) byName.set(nameOf(key), Math.max(byName.get(nameOf(key)) ?? 0, n));
-  return Object.fromEntries(Object.entries(now).flatMap(([key, n]) => (key in before ? [[key, Math.max(n, before[key])]] : (byName.get(nameOf(key)) ?? 0) >= n ? [[key, n]] : [])));
+  return Object.fromEntries(Object.entries(now).flatMap(([key, n]) => (key in before ? [[key, grow ? Math.max(n, before[key]) : before[key]]] : (byName.get(nameOf(key)) ?? 0) >= n ? [[key, n]] : [])));
 }
 /** The groups (circles, copies) that are, or are part of, one from before. */
 const partOf = (now, before, split) => now.filter((line) => before.some((group) => split(line).every((x) => group.includes(x))));
 
 /**
  * The baseline in which everything from before this change may stay, for one check: what then still fails is this change's own.
- * A big thing from before that grows stays advice too. `found`: what the check finds now; `before`: codeBefore's answer.
+ * `grow`: a big thing from before may grow too, where the check only advises. `found`: what the check finds now; `before`: codeBefore's answer.
  */
-export function heldBaseline(name, { baseline, before: { files, renamed }, found, config, matches, count, limit, aliases, isCode }) {
+export function heldBaseline(name, { baseline, before: { files, renamed }, found, config, matches, count, limit, aliases, isCode, grow }) {
   const only = (globs) => new Map([...files].filter(([f]) => matches(f, globs ?? [])));
   const more = (key, extra) => ({ ...baseline, [key]: Array.isArray(extra) ? [...(baseline[key] ?? []), ...extra] : { ...baseline[key], ...extra } });
   const { include, maxLines, maxDepth } = config.functions ?? {};
   switch (name) {
-    case 'size': return more('sizes', Object.fromEntries(Object.entries(found).filter(([f]) => files.has(f) && count(files.get(f), f) > limit)));
-    case 'functions': return more('functions', allowedFor(found, longFunctions(only(include), maxLines)));
-    case 'nesting': return more('depths', allowedFor(found, deepFunctions(only(include), maxDepth)));
+    case 'size': return more('sizes', Object.fromEntries(Object.entries(found).flatMap(([f, n]) => { const was = files.has(f) ? count(files.get(f), f) : 0; return was > limit ? [[f, grow ? n : was]] : []; })));
+    case 'functions': return more('functions', allowedFor(found, longFunctions(only(include), maxLines), grow));
+    case 'nesting': return more('depths', allowedFor(found, deepFunctions(only(include), maxDepth), grow));
     case 'naming': {
       const was = new Set(namingProblems(config.naming, [...files.keys()], files, matches).map((n) => n.key));
       const placed = (key) => /^(?:file|export)\|/.test(key);
@@ -97,4 +96,26 @@ export function heldBaseline(name, { baseline, before: { files, renamed }, found
       return { ...more('cycles', partOf(found.files, was, (l) => l.split(' <-> '))), ...(baseline.folderCycles ? { folderCycles: [...baseline.folderCycles, ...found.folders] } : {}) };
     }
   }
+}
+
+/**
+ * Runs a check that failed once more with everything from before this change let through. Null: the first answer stands, because the
+ * check advises and nothing new breaks it, or the project is still in its first version. `put` sets the gate's baseline.
+ * `unrecorded`: what to say when no baseline holds the code from before yet. Then a check that stops lets that code be as well,
+ * so a project that comes in with years of code is not stopped by it at its first check.
+ */
+export function holder({ found, unrecorded, config, base, tree, advised, level, matches, isCode, isTest, texts, limit, aliases }) {
+  const before = {}; // read once each, and only when one of these checks has something to say
+  return (name, check, baseline, put) => {
+    const old = unrecorded && level(name) === 'fail';
+    if (!found[name] || !(old || advised(name))) return null;
+    const was = before[old] ??= codeBefore({ base, tree: tree(), roots: config.roots, skip: (f) => matches(f, config.skipFiles), isCode, isTest, texts, ...(old ? { from: 1 } : {}) });
+    if (!was.files) return null;
+    put(heldBaseline(name, { baseline, before: was, found: found[name], config, matches, count: byKind(measureOf(baseline), isCode), limit, aliases, isCode, grow: !old }));
+    try {
+      const r = check();
+      if (r.ok) return old ? { ok: true, note: `only code from before this change breaks it, ${unrecorded}` } : null;
+      return { ...r, out: `${r.out}\nThis change adds it. What was there before may stay, new code keeps the rules.` };
+    } finally { put(baseline); }
+  };
 }

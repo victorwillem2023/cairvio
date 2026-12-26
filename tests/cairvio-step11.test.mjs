@@ -28,6 +28,14 @@ function runBin(binPath, args, { cwd, env }) {
   });
 }
 
+/** The checks that need packages from npm have nothing to run here, where nothing is installed. */
+function withoutPackages(app) {
+  const file = join(app, 'package.json'), pkg = JSON.parse(readFileSync(file, 'utf8'));
+  delete pkg.devDependencies;
+  writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
+  for (const f of ['biome.json', 'knip.json']) rmSync(join(app, f));
+}
+
 test('step 11: packed tarball installs offline into a clean home and runs full standalone lifecycle', t => {
   const { temp, home, env } = makeScratch(t);
   const outDir = join(temp, 'dist');
@@ -64,6 +72,7 @@ test('step 11: packed tarball installs offline into a clean home and runs full s
   const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
   cfg.commands = { test: 'node -e "process.exit(0)"', typecheck: 'node -e "process.exit(0)"' };
   writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + '\n');
+  withoutPackages(app);
 
   assert.equal(runBin(installedBin, ['doctor'], { cwd: app, env }).status, 0);
   assert.equal(runBin(installedBin, ['sync', '--check'], { cwd: app, env }).status, 0);

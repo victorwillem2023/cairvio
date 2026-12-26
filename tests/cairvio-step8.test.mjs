@@ -22,6 +22,14 @@ function cleanEnv(home, gitCfg) {
   return env;
 }
 
+/** The checks that need packages from npm have nothing to run here, where nothing is installed. */
+function withoutPackages(app) {
+  const file = join(app, 'package.json'), pkg = JSON.parse(readFileSync(file, 'utf8'));
+  delete pkg.devDependencies;
+  writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
+  for (const f of ['biome.json', 'knip.json']) rmSync(join(app, f));
+}
+
 test('cairvio init meets the 10-path footprint budget, preserves existing scripts, detects 5.x, and repeated sync is byte-identical', t => {
   const tmp = makeTemp(t);
   const home = join(tmp, 'home');
@@ -95,6 +103,7 @@ test('cairvio new scaffolds TS and Python projects; fresh clone without machine 
   });
   assert.equal(appTest.status, 0, appTest.stderr + appTest.stdout);
 
+  withoutPackages(app);
   // Commit and clone into a fresh checkout with empty CAIRVIO_HOME (no machine settings)
   const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, windowsHide: true, encoding: 'utf8' }).trim();
   git(app, 'add', '-A');

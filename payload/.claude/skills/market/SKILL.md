@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # /market [positioning | pricing | page | convert | ads | launch | review]
 
-The kit's guide is `docs/market/GROWTH.md`, read by the section; the project's answers live in `docs/market/MARKET.md`.
+Cairvio's guide is `docs/market/GROWTH.md`, read by the section; the project's answers live in `docs/market/MARKET.md`.
 - With no part named, start where `docs/market/MARKET.md` is still empty, in `docs/market/GROWTH.md`'s order.
 - One part per message; stop for the owner after each.
 
@@ -60,7 +60,7 @@ patterns, ever.
 Only once the page converts at a known rate.
 - The channel that fits the users.
 - For Google Ads Search: the keyword groups, the negatives, two ads per group, the daily budget, the stop rule, and conversion
-  tracking with Consent Mode (`docs/market/ADS.md`, *Google Ads*: from the kit's library, `npm run library -- --show ads` to read
+  tracking with Consent Mode (`docs/market/ADS.md`, *Google Ads*: from Cairvio's library, `npm run library -- --show ads` to read
   it, `--add ads` on the owner's yes).
 - AdSense only for a content site with free traffic, never on the app or on sensitive pages.
 - Check the platform's policy for the product's category (health has its own), and say what it forbids.

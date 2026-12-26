@@ -1,7 +1,7 @@
 # Tool radar: what is in use now, and what it replaced
 
 Tools move: Python went from pyenv, pip and virtualenv to uv in a few years, and a project started from old habits pays for it
-later. This page is the kit's list of open-source tools that are the current choice, with what each replaces, so `/setup`,
+later. This page is Cairvio's list of open-source tools that are the current choice, with what each replaces, so `/setup`,
 `/spec` and `/launch` propose them and the owner hears of them. A tool here is a suggestion; the project's choice, with why,
 goes in `docs/STACK.md`. Reviewed: 2026-11. Updated with each kit release; read by the section.
 
@@ -91,23 +91,23 @@ keeps it current. One line in `docs/STACK.md` with the reason, in the same commi
 | Area | Use | Try | Leaving |
 |---|---|---|---|
 | Commits and releases | squash per feature, release-please or Changesets for versions and changelogs | | hand-written changelogs |
-| Commit hooks | the kit's push guard; lefthook | | husky with long chains |
+| Commit hooks | Cairvio's push guard; lefthook | | husky with long chains |
 | Docs sites | the repository's Markdown; Starlight or MkDocs Material when public | | |
 | Diagrams | Mermaid in Markdown, D2 | | pictures that cannot be diffed |
 
 ## AI tools: where they help, and what they cost
-Tools that use a language model to find or fix security problems, or to run deploys. The kit's base stays the free,
+Tools that use a language model to find or fix security problems, or to run deploys. Cairvio's base stays the free,
 repeatable scanners and scripts (a model can be wrong in a new way each run; a scanner is wrong the same way and is fixed
 once). An AI tool is worth it on top when it saves the owner's time on judgement: telling a real finding from noise, explaining
 it, or writing the first fix. Prices change: look them up the day you decide, and write the choice in `docs/STACK.md`.
 
 | Tool | What it does | Cost (late 2026, roughly) | What it sees and needs |
 |---|---|---|---|
-| **Claude Code security review** (`/security-review`, and Anthropic's `claude-code-security-review` GitHub Action) | reads a change and reports likely vulnerabilities in plain words; the kit's `/ship` already runs it for flagged changes | API tokens per review: cents to a few dollars a change | the diff goes to Anthropic; an API key as an Actions secret |
+| **Claude Code security review** (`/security-review`, and Anthropic's `claude-code-security-review` GitHub Action) | reads a change and reports likely vulnerabilities in plain words; Cairvio's `/ship` already runs it for flagged changes | API tokens per review: cents to a few dollars a change | the diff goes to Anthropic; an API key as an Actions secret |
 | **GitHub Copilot Autofix** (with CodeQL) | proposes a fix for each code-scanning alert, in the pull request | free on public repositories; on private ones with GitHub Code Security, per active committer per month | stays in GitHub; a paid plan for private code |
 | **Aikido Security** | one tool for libraries, code, containers, secrets, cloud setup and the domain, with AI triage that hides findings that cannot be reached, and AI fixes as pull requests; a Belgian company, EU hosting | a free tier for a small team; paid per seat beyond it | read access to the repository and, for cloud checks, the cloud account |
 | **Snyk** (DeepCode AI) | libraries, code, containers and infrastructure files, with AI fixes in the editor and pull requests | a free tier with a monthly test limit; paid per developer | the code and lock files; an account and a token |
-| **Semgrep Assistant** | AI triage and fix suggestions on top of the Semgrep rules the kit already runs | free for small teams on Semgrep's platform, paid beyond | the findings and the code around them go to Semgrep |
+| **Semgrep Assistant** | AI triage and fix suggestions on top of the Semgrep rules Cairvio already runs | free for small teams on Semgrep's platform, paid beyond | the findings and the code around them go to Semgrep |
 | **Socket** | catches malicious or hijacked packages before install (install scripts, network calls, obfuscation), partly by AI | free for open source and small teams | the dependency list; a GitHub app |
 | **GitHub Copilot coding agent**, **Claude Code in GitHub Actions** | takes an issue (a security report row, a card) and opens a pull request with the fix | the plan's seats, or API tokens per run | write access to a branch; every pull request still goes through the gate and the owner |
 | **k8sgpt** (open source, CNCF) | explains why a cluster is unhealthy in plain words | free, plus the model it calls (can be a local one) | read access to the cluster |
@@ -117,13 +117,13 @@ What any of them adds to manage:
 - **Data**: the code (and sometimes logs or the cloud setup) goes to the vendor. Check where it is hosted and whether it trains on
   it; for an app with health or other sensitive data, the code may go, the data never (`harness.private` folders stay out).
 - **Access**: a GitHub app or a token is one more row in `docs/company/ACCESS.md`, with the least rights and a review every 90 days.
-- **Noise and trust**: an AI finding or fix is a suggestion; it goes through the same gate, `/review` and the owner's yes (the
-  kit's SecOps choice: reports and cards, no AI pull requests merged by themselves).
+- **Noise and trust**: an AI finding or fix is a suggestion; it goes through the same gate, `/review` and the owner's yes (
+  Cairvio's SecOps choice: reports and cards, no AI pull requests merged by themselves).
 - **Deploys stay deterministic**: the pipeline deploys the image the gate passed, health-gated, rolled back by a script. A model
   may explain a failed deploy or propose a fix; it does not decide to deploy. That keeps a bad guess from reaching users.
 - **Lock-in and cost growth**: per-seat prices grow with the team; keep the free scanners as the base, so dropping a paid tool
   loses convenience, not safety.
 
-For this kit's projects: the base as it is (OSV-Scanner, Trivy, Semgrep, gitleaks, Renovate, the weekly report), `/security-review`
+For Cairvio's projects: the base as it is (OSV-Scanner, Trivy, Semgrep, gitleaks, Renovate, the weekly report), `/security-review`
 on flagged changes, and, when the team or the stakes grow, one all-in-one tool with AI triage (Aikido for an EU company, Snyk
 otherwise) plus Socket against malicious packages. Not more than one all-in-one tool: they overlap.

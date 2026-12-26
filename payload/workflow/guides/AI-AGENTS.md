@@ -61,14 +61,14 @@ tools and data from a server through one kind of connection: local over stdio, r
 - Its docs sit with the API docs, for the people who may use it.
 
 ## Agent to agent (A2A)
-Handing work to agents of other makers is in the kit's library: when the app needs it, `npm run library -- --show a2a` reads the
+Handing work to agents of other makers is in Cairvio's library: when the app needs it, `npm run library -- --show a2a` reads the
 guide, and `--add a2a` brings it into the project (`workflow/guides/A2A.md`).
 
 ## Tools for the coding agent itself
 MCP servers also help the agent that builds the app (Claude Code, OpenCode). Useful ones, read-only by default:
 | Server | Gives the agent | Mind |
 |---|---|---|
-| GitHub | issues, pull requests, checks, beyond what `gh` and the board script already do | a token with the least scopes; the kit's scripts stay the way to change the board |
+| GitHub | issues, pull requests, checks, beyond what `gh` and the board script already do | a token with the least scopes; Cairvio's scripts stay the way to change the board |
 | Playwright | a real browser to look at the running app | the dev server only, never production with real accounts |
 | Documentation (Context7, the vendor's own docs servers) | current library docs instead of what the model remembers | fewer wrong guesses about an API that changed |
 | Error tracker (Sentry and others) | the real error and its stack for a bug card | errors may hold personal data: read only what the card needs |

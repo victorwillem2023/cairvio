@@ -14,14 +14,16 @@ The first start takes a few minutes. Cairvio uses the sign-in that Claude Code o
 
 ### Install it on Windows
 
-1. Run `npm install` and `npm run exe` in the `app` folder.
-2. Double-click `dist/Cairvio-Setup.exe`. Windows may warn you, because the file has no paid signature.
+1. Download `Cairvio-Setup-6.11.0.exe` from [GitHub Releases](https://github.com/victorwillem2023/cairvio/releases).
+2. Double-click it. Windows may warn you, because the file has no paid signature.
+
+To build the installer from source instead, run `npm install` and `npm run exe` in the `app` folder, then double-click `dist/Cairvio-Setup.exe`.
 
 This also installs the `cairvio` command. It asks before it fetches Git or Node.js.
 
 ### Install it on a Mac
 
-You need macOS 13.5 or newer. There is one file for a Mac with an Apple chip (`Cairvio-mac-arm64.dmg`) and one for Intel (`Cairvio-mac-x64.dmg`). Make yours with `npm install` and `npm run dmg` in the `app` folder, on a Mac.
+You need macOS 13.5 or newer. Download `Cairvio-mac-arm64.dmg` (Apple chip) or `Cairvio-mac-x64.dmg` (Intel) from [GitHub Releases](https://github.com/victorwillem2023/cairvio/releases). To build it yourself on a Mac instead, run `npm install` and `npm run dmg` in the `app` folder.
 
 1. Open the file and drag Cairvio to Applications.
 2. Open Cairvio. The Mac stops it, because the file has no paid signature. Close that message.

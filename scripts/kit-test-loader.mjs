@@ -1,4 +1,4 @@
-// Node 26 test-runner hook for running tests/kit/ and tests/modules/ directly in the kit repository:
+// Node 26 test-runner hook for running tests/kit/ and tests/modules/ directly in Cairvio repository:
 // 1) Falls back from modules/<name>/payload/workflow/... to payload/workflow/... for shared core libs (until step 9).
 // 2) Resolves extensionless relative .ts helper imports (like ./session-repo) under tests/ without tsx.
 import { existsSync } from 'node:fs';

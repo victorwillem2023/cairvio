@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A second pair of eyes on a change to the kit, before it is committed: a fresh agent that had no part in the change reads the
+// A second pair of eyes on a change to Cairvio, before it is committed: a fresh agent that had no part in the change reads the
 // diff and the code around it, looking for bugs only (a case that breaks, a test that would not catch its mistake, a doc that
 // says what the code does not do, an update that breaks an existing project). It can read the repository but not change it.
 // The author fixes each finding or tells the owner why not (CLAUDE.md at the root). Costs a review's tokens: by hand, before a commit.

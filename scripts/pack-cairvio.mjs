@@ -8,6 +8,7 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { extractReleaseNotes } from './release-notes.mjs';
 
 const kitRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const win = process.platform === 'win32';
@@ -35,10 +36,10 @@ export const RELEASE_ALLOWLIST = [
   'payload/workflow/scripts',
 ];
 
-/** Fails if README.md or docs/CAIRVIO-GUIDE.md references a Cairvio 6.x version other than `ver`. */
+/** Fails if release docs, app/package.json, or CHANGELOG.md disagree with `ver`. */
 export function checkReleaseDocVersions(root, ver) {
   const mismatches = [];
-  for (const rel of ['README.md', 'docs/CAIRVIO-GUIDE.md']) {
+  for (const rel of ['README.md', 'docs/CAIRVIO-GUIDE.md', 'docs/WINDOW.md']) {
     const abs = join(root, rel);
     if (!existsSync(abs)) continue;
     const text = readFileSync(abs, 'utf8');
@@ -47,6 +48,19 @@ export function checkReleaseDocVersions(root, ver) {
       for (const m of lines[i].matchAll(/\b(6\.\d+\.\d+)\b/g)) {
         if (m[1] !== ver) mismatches.push(`${rel}:${i + 1} names ${m[1]} (expected ${ver})`);
       }
+    }
+  }
+  const appPkg = join(root, 'app/package.json');
+  if (existsSync(appPkg)) {
+    const appVer = JSON.parse(readFileSync(appPkg, 'utf8')).version;
+    if (appVer !== ver) mismatches.push(`app/package.json has version ${appVer} (expected ${ver})`);
+  }
+  const changelog = join(root, 'CHANGELOG.md');
+  if (existsSync(changelog)) {
+    try {
+      extractReleaseNotes(readFileSync(changelog, 'utf8'), ver);
+    } catch (err) {
+      mismatches.push(err.message);
     }
   }
   if (mismatches.length) {

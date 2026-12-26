@@ -33,7 +33,7 @@ if (prsRes.error || prsRes.status !== 0) {
 const renovateRes = list('app/renovate');
 let pkg;
 try { pkg = JSON.parse(read('package.json') ?? 'null'); } catch { pkg = null; }
-// the tool images the kit runs with Docker: green checks do not prove an update of one (the gate never runs them)
+// the tool images Cairvio runs with Docker: green checks do not prove an update of one (the gate never runs them)
 const images = toolImages(['infracheck', 'infraplan', 'load', 'secops'].map((t) => read(standalone ? join(standalone.runtimeRoot, 'payload/workflow/tools', `${t}.mjs`) : `workflow/tools/${t}.mjs`)));
 const selfMerging = autoMerges(read('renovate.json'));
 const node = runtimeNode({ pkg, toolVersions: read('.tool-versions'), dockerfile: read('Dockerfile'), nvmrc: read('.nvmrc') });

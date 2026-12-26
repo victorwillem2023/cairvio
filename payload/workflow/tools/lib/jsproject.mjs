@@ -193,7 +193,7 @@ export function testsGlob({ files, typed }) {
 }
 
 /**
- * `defaultRoots`: given, because the app reads this file too and the kit's settings are not beside it there.
+ * `defaultRoots`: given, because the app reads this file too and Cairvio's settings are not beside it there.
  * What the settings say about the tests of this project, only where the defaults would miss them: `tests`, and `roots` when they
  * stand in a folder of their own that the gate does not read. `run` (nodeRun): node's own runner takes the tests file by file.
  * `all`: it takes one the gate can't pick, by its name or by where it stands, so the whole suite has to run.

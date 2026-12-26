@@ -1,51 +1,49 @@
 #!/usr/bin/env node
-// The kit's library (lib/library.mjs): guides a project does not get from the start, for the moment its app could use one.
-//   npm run library -- --list          each guide: what it is, the sign that it may help, and whether this project has it
-//   npm run library -- --show <name>   the guide's text, from the kit on this computer: read it to find the right answer
-//                                      for this app, before anything is added
-//   npm run library -- --add <name>    bring it into the project (the kit's update adds it as a part and keeps it current);
-//                                      only on the owner's yes, and committed with the change that needed it
+// Cairvio's library (lib/library.mjs): guides a project does not get from the start, for the moment its app could use one.
+//   cairvio library --list          each guide: what it is, the sign that it may help, and whether this project has it
+//   cairvio library --show <name>   the guide's text, from the pinned Cairvio runtime: read it to find the right answer
+//                                   for this app, before anything is added
+//   cairvio library --add <name>    how to use it in Cairvio (served directly via `cairvio skill guide`)
 // The skills that plan big parts (/advise, /arch, /launch, /market) look here before proposing one.
 import './lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
-import { cmd } from './lib/standalone.mjs';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { cmd, standalone } from './lib/standalone.mjs';
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { LIBRARY, libraryLines, libraryTaken } from './lib/library.mjs';
-import { readConfig } from './lib/config.mjs';
 
 const git = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };
-process.chdir(git('rev-parse', '--show-toplevel') ?? '.');
-const config = readConfig();
+process.chdir(standalone?.projectRoot ?? (git('rev-parse', '--show-toplevel') ?? '.'));
 const mark = existsSync('workflow/record') ? readFileSync('workflow/record', 'utf8') : '';
 const taken = libraryTaken(/^library=(.*)$/m.exec(mark)?.[1], (f) => existsSync(f));
 const args = process.argv.slice(2);
 const named = (flag) => { const n = args[args.indexOf(flag) + 1]; return n && n in LIBRARY ? n : null; };
 const unknown = (flag) => { console.error(`library: say which guide: ${flag} <${Object.keys(LIBRARY).join('|')}> (${cmd('library --list')})`); process.exit(1); };
-// where the kit is on this computer (the installer sets workflow.kit), and how to get it when it is not there
-const kit = git('config', 'workflow.kit');
-const kitHere = kit && existsSync(join(kit, 'install.mjs'));
-const getKit = () => {
-  const ref = /^ref=(.+)$/m.exec(mark)?.[1]?.trim(), repo = /^kitRepo=(.+)$/m.exec(mark)?.[1]?.trim();
-  return `the kit is not on this computer${kit ? ` (${kit})` : ''}${ref && repo ? `: git clone --branch ${ref} ${repo} <folder>, then git config workflow.kit <folder>` : ''}`;
-};
+const payloadRoot = standalone?.runtimeRoot
+  ? join(standalone.runtimeRoot, 'payload')
+  : resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const guideNameOf = (name) => basename(LIBRARY[name].files[0], '.md');
 
 if (args.includes('--show')) {
   const name = named('--show') ?? unknown('--show');
   const [file] = LIBRARY[name].files;
-  const from = existsSync(file) ? file : kitHere ? join(kit, 'payload', file) : null;
-  if (!from || !existsSync(from)) { console.error(`library: ${getKit()}`); process.exit(1); }
+  const from = existsSync(file) ? file : join(payloadRoot, file);
+  if (!existsSync(from)) {
+    console.error(`library: guide "${name}" not found in Cairvio runtime (try cairvio skill guide ${guideNameOf(name)}).`);
+    process.exit(1);
+  }
   console.log(readFileSync(from, 'utf8'));
-  if (!existsSync(file)) console.log(`\n(from the kit's library; ${cmd(`library --add ${name}`)} brings it into the project as ${file}, on the owner's yes)`);
+  if (!existsSync(file)) {
+    console.log(`\n(from Cairvio's library; read it anytime with cairvio skill guide ${guideNameOf(name)})`);
+  }
 } else if (args.includes('--add')) {
   const name = named('--add') ?? unknown('--add');
-  if (taken.includes(name)) { console.log(`library: ${name} is in this project already (${LIBRARY[name].files.join(', ')})`); process.exit(0); }
-  if (!kitHere) { console.error(`library: ${getKit()}`); process.exit(1); }
-  const own = ['--project', config.name, '--repo', config.board?.repo, '--prefix', config.session?.prefix].flatMap((a, i, all) => (i % 2 === 0 && all[i + 1] ? [a, all[i + 1]] : []));
-  const r = spawnSync(process.execPath, [join(kit, 'install.mjs'), '.', ...own, '--update', '--with', name], { stdio: 'inherit' });
-  if (r.status !== 0) process.exit(r.status ?? 1);
-  spawnSync(process.execPath, ['workflow/tools/map.mjs'], { stdio: 'inherit' });
-  console.log(`library: ${name} is in the project: ${LIBRARY[name].files.join(', ')} (read by ${LIBRARY[name].read}). Commit it with the change that needed it.`);
+  if (taken.includes(name)) {
+    console.log(`library: ${name} is in this project already (${LIBRARY[name].files.join(', ')})`);
+    process.exit(0);
+  }
+  console.log(`library: ${name} is available directly in Cairvio via \`cairvio skill guide ${guideNameOf(name)}\` (read by ${LIBRARY[name].read}; no copy into the project is needed).`);
 } else {
-  console.log(['The kit\'s library: guides a project takes when its app could use one (--show <name> reads one, --add <name> brings it in).', ...libraryLines(taken).map((l) => `  ${l}`)].join('\n'));
+  console.log(["Cairvio's library: guides a project reads when its app could use one (--show <name> or `cairvio skill guide <NAME>`).", ...libraryLines(taken).map((l) => `  ${l}`)].join('\n'));
 }

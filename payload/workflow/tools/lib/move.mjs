@@ -1,5 +1,5 @@
-// Moving files without breaking their imports (npm run move): the import lines to rewrite when files move, the paths in the
-// kit's JSON files to rename, and a folder's front door (its index file re-exporting what outside code uses) with the outside
+// Moving files without breaking their imports (npm run move): the import lines to rewrite when files move, the paths in
+// Cairvio's JSON files to rename, and a folder's front door (its index file re-exporting what outside code uses) with the outside
 // imports pointed at it. Pure: files come in as a Map of path -> text. TypeScript and JavaScript only: a move of a file in another
 // language is refused by the tool ("not yet"), never guessed.
 import { posix } from 'node:path';

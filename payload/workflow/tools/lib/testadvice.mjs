@@ -102,7 +102,7 @@ export function testAdvice({ tests, added, fresh, imports, isSource, roots, prot
   return out;
 }
 
-/** The project's own test files (not the kit's, workflow/tests/) and its source files, as `npm run health` counts them. */
+/** The project's own test files (not Cairvio's, workflow/tests/) and its source files, as `npm run health` counts them. */
 export function testAndSource(config) {
   const isCode = codeTest(config);
   const isTest = (f) => matchesAny(f, [config.tests]) && !f.startsWith('workflow/tests/');

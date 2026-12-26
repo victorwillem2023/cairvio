@@ -10,7 +10,7 @@
  */
 export function stageNudges(f) {
   const out = [];
-  const add = (part) => (f.installed[part] === false ? ` (/${part} is not installed: node <kit>/install.mjs . --update --with ${part} adds it)` : '');
+  const add = (part) => (f.installed[part] === false ? ` (/${part} is not installed: cairvio skill install --user adds it, or run cairvio skill show ${part})` : '');
   const built = f.firstVersion && f.firstVersion.total > 0 && f.firstVersion.open === 0;
   if (built && !f.launched) {
     const first = f.beforeDeploy.map((c) => `#${c.number} ${c.title}`).join('; ');

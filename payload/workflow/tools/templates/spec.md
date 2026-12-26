@@ -33,7 +33,7 @@ Map ends it moves (with the app map): <the ends by their words, and how each mov
 or "none">
 
 ## Files that change
-One line per file: what changes in it. Look in `docs/MAP.md` first. (An update of the kit itself: write "the kit's files" once,
+One line per file: what changes in it. Look in `docs/MAP.md` first. (An update of Cairvio itself: write "the kit's files" once,
 and the files it wrote count as named.)
 
 ## Work packages (optional)

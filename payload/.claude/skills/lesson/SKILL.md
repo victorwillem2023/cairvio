@@ -14,7 +14,7 @@ A correction that is only said once is made again next week. Pick the first of t
 2. **It is about one folder**: one line in that folder's `CLAUDE.md`, under *Rules here*.
 3. **It is about how we work**: one line in the root `CLAUDE.md`, under *This project's own rules*.
    - A project from before that section has none: add `## This project's own rules` at the end.
-   - Never write between the kit's `<!-- kit:... -->` markers: an update replaces those.
+   - Never write between Cairvio's `<!-- kit:... -->` markers: an update replaces those.
 
    **It is about one command** ("/spec must also ..."): one line in `.claude/project/<command>.md`, saying where it goes
    ("after step 3"; `.claude/project/README.md`).

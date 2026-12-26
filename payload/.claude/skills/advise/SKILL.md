@@ -25,9 +25,9 @@ Once, short, with file paths:
 
 Never secrets, `.env`, or personal or health data in the brief.
 
-**The kit's library**: `npm run library -- --list` says which guides a project takes only when it needs them, and when each
+**Cairvio's library**: `npm run library -- --list` says which guides a project takes only when it needs them, and when each
 helps. A question that touches one (a service mesh, ads, agents of other makers) brings its guide into the brief:
-`--show <name>` reads it from the kit to weigh it here; `--add <name>` brings it into the project, only on the owner's yes.
+`--show <name>` reads it from Cairvio to weigh it here; `--add <name>` brings it into the project, only on the owner's yes.
 
 **For the `ai` panel**, also `workflow/guides/AI-AGENTS.md` (*Where AI could make the app better*), `security.egress`,
 `sensitive.paths`, and every line in `CLAUDE.md`, the folder notes and `docs/PRODUCT.md` about data that never goes to a model

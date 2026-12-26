@@ -72,7 +72,7 @@ const { names: ownNames, problems: nameProblems } = readNames(read(NAMES_FILE));
 // a part with no name of its own or plain one: what its folder's CLAUDE.md says it is ("# src/router: our own router, in Rust")
 const titled = (part) => { const t = /^#\s+[^:\n]+:\s+([^\n]+)/.exec(read(join(part, 'CLAUDE.md')) ?? '')?.[1]?.split(/[,;(—]/)[0].trim(); return t && !/notes|where things are|^rules/i.test(t) && t.length < 40 ? t[0].toUpperCase() + t.slice(1) : null; };
 
-// the app's code: what the gate reads, less the kit's own machinery and the tests
+// the app's code: what the gate reads, less Cairvio's own machinery and the tests
 const isTest = config.tests ? (f) => globToRegExp(config.tests).test(f) : () => false;
 const isCode = codeTest(config);
 const app = (f) => isCode(f) && !isTest(f) && !f.startsWith('workflow/') && !/(^|\/)tests?\//.test(f);

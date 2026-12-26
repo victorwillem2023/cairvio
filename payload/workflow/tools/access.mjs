@@ -21,7 +21,7 @@ const today = new Date().toISOString().slice(0, 10);
 const gh = (a, input) => ghRun(a, input, { timeout: 60_000 }); // lib/gh.mjs
 const list = (path, pick) => { const r = gh(['api', '--paginate', path]); if (r.status !== 0) return null; try { return pick(JSON.parse(r.stdout)); } catch { return null; } };
 
-if (!existsSync(FILE)) { console.log(`access: ${FILE} is missing (install.mjs --update writes it): list who should have access there first`); process.exit(1); }
+if (!existsSync(FILE)) { console.log(`access: ${FILE} is missing (cairvio skill guide ACCESS shows the template, or run cairvio sync): list who should have access there first`); process.exit(1); }
 const text = readFileSync(FILE, 'utf8');
 
 if (args.includes('--done')) {

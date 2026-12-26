@@ -80,9 +80,9 @@ const { facts: trueFacts, fit } = fitPhase(facts);
 const up = PHASES[Math.min(PHASES.indexOf(phase) + 1, PHASES.length - 1)];
 const list = (target) => missingFor(target, has).map((m) => `  - ${m.what}`).join('\n');
 
-// a skill that waited for this phase: the kit's update brings it into every chat (lib/laterskills.mjs); said here, not by --next
+// a skill that waited for this phase: cairvio sync brings it into every chat (lib/laterskills.mjs); said here, not by --next
 const due = args.includes('--next') ? [] : dueIn('.', phase);
-if (due.length) console.log(`In the ${phase} phase ${due.map((s) => `/${s}`).join(', ')} can offer itself in every chat: the kit's update (install.mjs --update) brings it in.`);
+if (due.length) console.log(`In the ${phase} phase ${due.map((s) => `/${s}`).join(', ')} can offer itself in every chat: run cairvio sync (or cairvio update) to bring it in.`);
 
 if (args.includes('--next')) {
   // remembered per computer in git's own folder, shared by the session folders; never committed

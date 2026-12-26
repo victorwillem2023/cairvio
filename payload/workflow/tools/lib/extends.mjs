@@ -2,7 +2,7 @@
 // it adds a kind to or changes, "a new seam: <name>" (made first), or "none: <why>". A spec that adds a seam's second kind is
 // where a wrong interface is still cheap to change: its "Interface:" line says whether the interface keeps or changes. Every
 // approved spec is read (specs are local and `--finish` deletes one once it ships, so each is work still to come); one waiting
-// from before the kit asked for the line gets it added once. Pure: the specs and seams come in.
+// from before Cairvio asked for the line gets it added once. Pure: the specs and seams come in.
 import { isApproved } from './endstate.mjs';
 import { slug } from './anatomy.mjs';
 import { inMode } from './standalone.mjs';

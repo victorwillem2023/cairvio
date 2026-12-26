@@ -62,5 +62,5 @@ commit(session, 'Include the threshold and test both sides');
 console.log('\n3. The corrected session passes the shipping checks.');
 console.log(cli(session, 'ship', '--check').split('\n').slice(-2).join('\n'));
 console.log('\n' + cli(session, 'session', '--list'));
-console.log('Run from the kit checkout with Node 26 and tsc on PATH:');
+console.log('Run from Cairvio checkout with Node 26 and tsc on PATH:');
 console.log('node bin/cairvio.mjs --project "' + session + '" gate');

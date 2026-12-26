@@ -24,7 +24,7 @@ const args = process.argv.slice(2);
 const config = readConfig();
 const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : null);
 
-// the app's code as the change's figure counts it (picture.mjs): the roots the gate reads, less the tests and the kit's own files
+// the app's code as the change's figure counts it (picture.mjs): the roots the gate reads, less the tests and Cairvio's own files
 const isTest = config.tests ? (f) => globToRegExp(config.tests).test(f) : () => false;
 const isCode = codeTest(config);
 const tracked = git('ls-files', '--cached', '--others', '--exclude-standard').split('\n').filter((f) => f && existsSync(f));

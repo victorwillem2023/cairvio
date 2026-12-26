@@ -1,6 +1,6 @@
 # APIs: how they are built, documented and shared
 
-The kit's rules for an API the app offers, to its own screens first and to customers later. The kit ships **no API check of its
+Cairvio's rules for an API the app offers, to its own screens first and to customers later. Cairvio ships **no API check of its
 own**: the description and breaking-change checks below are `checks` entries the project adds with its first public route (two
 lines of config, shown in each rule); until then these rules are held by `/spec` and `/review`. Read by the section.
 
@@ -56,7 +56,7 @@ The tools that turn `openapi.json` into a docs page (all read the same file, so 
 | **Stoplight Elements** | open source | a reference with a try-it panel as a web component |
 | **Mintlify**, **ReadMe** | hosted, paid | a full developer portal: guides beside the reference, search, keys per reader, changelogs, analytics |
 | **Docusaurus** or **Starlight** with an OpenAPI plugin | open source sites | guides and reference in one site you host |
-The kit's default: **Scalar served by the app at `/docs/api`**, behind sign-in while the API is private, and the same page made
+Cairvio's default: **Scalar served by the app at `/docs/api`**, behind sign-in while the API is private, and the same page made
 public (internal routes left out) when the API becomes a product. A hosted portal like Mintlify or ReadMe when guides,
 onboarding and analytics matter more than the cost.
 Examples in the docs are made-up data, never a real customer's.

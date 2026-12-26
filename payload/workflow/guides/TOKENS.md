@@ -54,10 +54,10 @@ Each skill's front matter carries its `tier:` line (`plan`/`build`/`fast`); `npm
 `npm run cost` adds up what Claude Code recorded for this project and its session folders: tokens by model, by command (the
 skill that answered) and by day, for the last 7 days (`-- --days 30` for longer). Money appears once `session.prices` in
 `workflow/config/` has each model's prices per million tokens from the provider's price page, with `pricesChecked`
-(`"2026-11"`): the kit holds no prices, they change. `/retro` shows the week's line. A command that keeps topping the list, or
+(`"2026-11"`): Cairvio holds no prices, they change. `/retro` shows the week's line. A command that keeps topping the list, or
 an answer count far above the card's size, is where the next rule here comes from; for one chat, the agent's own cost view
 (`/explain-usage` where it has one) says which reads dominated. OpenCode's sessions are not in these records.
 
-**Did a kit update make things cost more?** `npm run cost -- --by-kit` compares one use of each command across the kit
+**Did a kit update make things cost more?** `npm run cost -- --by-kit` compares one use of each command across Cairvio
 versions the project has had, and `npm run shipped` does it per card; both need three uses under each of two versions.
 `npm run cost -- --unused` names the skills and npm scripts nothing used in two weeks: text carried for nothing.

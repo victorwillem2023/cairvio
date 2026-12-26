@@ -1,6 +1,6 @@
 {
   "name": "cairvio-app",
-  "version": "0.1.0",
+  "version": "6.11.0",
   "private": true,
   "description": "A window around the coding agents you already use, built for the Cairvio way of working.",
   "type": "module",

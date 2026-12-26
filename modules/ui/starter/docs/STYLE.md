@@ -1,7 +1,7 @@
 # {{PROJECT}} UI style
 
 The binding style guide. Every screen follows it; `/ui` boards are drawn on these tokens. Change this page in the same commit as
-any new token, component or rule. (Skeleton from the workflow kit: fill each section from the first approved Look, board or live draft, keep it short.)
+any new token, component or rule. (Skeleton from Cairvio: fill each section from the first approved Look, board or live draft, keep it short.)
 
 ## Look
 What the screens are like, in sentences the owner agrees with; the values are in the tokens below. Found with the owner

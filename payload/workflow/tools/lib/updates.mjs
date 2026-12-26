@@ -135,7 +135,7 @@ export function autoMerges(renovateJson) {
   try { return (JSON.parse(String(renovateJson ?? '')).packageRules ?? []).some((r) => r.automerge === true); } catch { return false; }
 }
 
-/** The tool images the kit's tools run with Docker, by their `// renovate: docker` mark: updates to these are the owner's to try. */
+/** The tool images Cairvio's tools run with Docker, by their `// renovate: docker` mark: updates to these are the owner's to try. */
 export function toolImages(texts) {
   return new Set(texts.flatMap((t) => [...String(t ?? '').matchAll(/'([a-z0-9][a-z0-9./_-]*):v?[0-9][\w.-]*'[,;]?\s*\/\/ renovate: docker/g)].map((m) => m[1])));
 }

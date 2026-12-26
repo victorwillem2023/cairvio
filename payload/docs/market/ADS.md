@@ -1,10 +1,10 @@
 # Paid ads and AdSense
 
-> **Not yet tried in a real project.** This guide was written before the kit's rule that a part comes from a real project's need
+> **Not yet tried in a real project.** This guide was written before Cairvio's rule that a part comes from a real project's need
 > (README). Read it as a starting point, not as tested advice: check each step against the tool's own docs, and when a project
-> first uses it, the kit's version is reworked from what that project found (or removed).
+> first uses it, Cairvio's version is reworked from what that project found (or removed).
 
-From the kit's library (`npm run library -- --add ads` brought it here): paying to be found (Google Ads) and earning from ads on
+From Cairvio's library (`npm run library -- --add ads` brought it here): paying to be found (Google Ads) and earning from ads on
 your own pages (AdSense). `/market` reads it when the owner asks about ads; the rest of bringing the product to market is in
 `docs/market/GROWTH.md`. Read by the section.
 

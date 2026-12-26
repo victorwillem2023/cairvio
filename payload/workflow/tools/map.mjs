@@ -61,7 +61,7 @@ if (tf.length || k8s.length || existsSync(infraOut)) {
 const infraDir = config.map.infraDir ?? 'infra';
 if (existsSync(infraDir)) pages.push([`${infraDir}/network.json`, networkPolicy(config)]);
 const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : '');
-// the docs index: one page saying where every doc is, grouped (lib/docsindex.mjs); the kit's own guides are the ones workflow/record lists
+// the docs index: one page saying where every doc is, grouped (lib/docsindex.mjs); Cairvio's own guides are the ones workflow/record lists
 // (the pages this same run writes count too, so the first run and the second give the same index)
 const writing = new Map(pages.filter(([f]) => f.startsWith('docs/') && f.endsWith('.md')));
 const docsListed = [...new Set([...listed.filter((f) => f.startsWith('docs/') && f.endsWith('.md')), ...writing.keys()])].filter((f) => f !== 'docs/README.md').sort();

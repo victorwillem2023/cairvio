@@ -7,7 +7,7 @@ that make the rule cheap to follow, and how the advisory board (`/advise`) works
 
 ## Docs servers (MCP) to set up
 An MCP server lets the agent search and read a product's docs directly. Add the ones for the platform and tools the project
-uses to `.mcp.json` (project) or the agent's settings; pin a version where the server is a package (the kit pins everything).
+uses to `.mcp.json` (project) or the agent's settings; pin a version where the server is a package (Cairvio pins everything).
 Check each server's own page for its current install line before adding it.
 
 | For | Server | How it runs | Docs without it |

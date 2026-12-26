@@ -100,7 +100,7 @@ Rules that keep it honest:
   will be measured; `/market convert` proposes them, the owner ranks them with the rest (`npm run board -- --next`).
 
 ## Paid ads and AdSense
-Paying to be found (Google Ads) and earning from ads on your own pages (AdSense) are in the kit's library: when the owner asks
+Paying to be found (Google Ads) and earning from ads on your own pages (AdSense) are in Cairvio's library: when the owner asks
 about ads, `npm run library -- --show ads` reads the guide, and `--add ads` brings it into the project (`docs/market/ADS.md`).
 
 ## Other channels

@@ -231,7 +231,7 @@ function findLoops(waitsFor) {
 export function freshlyUnlocked(cards, { days = 3, now = Date.now(), startable = ['Backlog', 'Ready'], shippedAt = {} } = {}) {
   const byNo = new Map(cards.map((c) => [c.number, c]));
   const resolve = resolvedDeps(cards);
-  // when it was done: closed on GitHub, else shipped (the kit's record: --finish moves a card to Done and nothing closes it);
+  // when it was done: closed on GitHub, else shipped (Cairvio's record: --finish moves a card to Done and nothing closes it);
   // never its last edit, or a comment on a card done weeks ago would unlock its followers again
   const doneAt = (c) => Date.parse(c.closedAt ?? shippedAt[c.number] ?? '') || 0;
   const out = [];

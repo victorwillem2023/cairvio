@@ -52,13 +52,13 @@ export const sameDir = (x, y) => resolve(x).toLowerCase() === resolve(y).toLower
 
 /** The worktrees git lists, the main folder first: { dir, branch } (the porcelain form, one field per line: a path with a space stays whole). */
 export const worktrees = (ctx = getSessionContext()) => git(ctx.main, 'worktree', 'list', '--porcelain').split(/\r?\n\r?\n/).filter((b) => b.trim()).map((block) => ({
-  // (resolve: git prints a path with forward slashes on Windows too; every path the kit says or hands on is the system's own form)
+  // (resolve: git prints a path with forward slashes on Windows too; every path Cairvio says or hands on is the system's own form)
   dir: resolve(/^worktree (.+)$/m.exec(block)?.[1]?.trim() ?? ''), branch: /^branch refs\/heads\/(.+)$/m.exec(block)?.[1]?.trim(),
 }));
 
 /**
  * A session's folder: where git has its branch checked out, wherever that is (an orchestrator keeps its worktrees in a folder of
- * its own), else the place the kit makes one: ../<prefix>-<topic>, next to the main folder.
+ * its own), else the place Cairvio makes one: ../<prefix>-<topic>, next to the main folder.
  */
 export const folderOf = (topic, ctx = getSessionContext()) => worktrees(ctx).find((w) => w.branch === topic && !sameDir(w.dir, ctx.main))?.dir ?? join(dirname(ctx.main), `${ctx.PREFIX}-${topic}`);
 
@@ -128,7 +128,7 @@ export function catchUp(s, ctx = getSessionContext(), taken = null) {
   console.log(`main was ${s.behind} commit${s.behind === 1 ? '' : 's'} behind origin/main and is up to date now.`);
 }
 
-/** gh with an argument list and no shell, for the board library (the kit's one runner: workflow/tools/lib/gh.mjs). */
+/** gh with an argument list and no shell, for the board library (Cairvio's one runner: workflow/tools/lib/gh.mjs). */
 export { ghRun };
 
 /** Runs fn(lib, boardConfig, ghRun); any failure is one warning line, because the board never blocks a start or a finish. */

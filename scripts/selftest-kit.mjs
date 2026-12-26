@@ -1,5 +1,5 @@
-// Checks of the kit's own files that need no installed project (scripts/selftest.mjs runs them first):
-//   longTopLevel   the 60-line rule the kit holds a project's functions to, for the kit's own top-level code too (a script run top
+// Checks of Cairvio's own files that need no installed project (scripts/selftest.mjs runs them first):
+//   longTopLevel   the 60-line rule Cairvio holds a project's functions to, for Cairvio's own top-level code too (a script run top
 //                  to bottom has no function the function check could see): the longest stretch of code outside any function.
 //                  Today's longer ones are named with their size and may shrink, never grow; a table of data at the left edge is not counted.
 //   agedFacts      a guide with prices or free tiers says when they were last checked ("Facts checked: 2026-11" or "Reviewed:
@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 
 const KNOWN = { 'payload/workflow/tools/gate.mjs': 96, 'scripts/selftest.mjs': 71, 'payload/workflow/tools/signoff.mjs': 66, 'payload/workflow/tools/infracheck.mjs': 61 };
 
-/** The kit scripts whose top-level code runs longer than the rule allows: ['<file> <lines> (at most <n>: ...)']. */
+/** Cairvio scripts whose top-level code runs longer than the rule allows: ['<file> <lines> (at most <n>: ...)']. */
 export async function longTopLevel(kit, kitScripts) {
   const { functionsIn } = await import(pathToFileURL(join(kit, 'payload', 'workflow', 'tools', 'lib', 'funclen.mjs')).href);
   const tools = readdirSync(join(kit, 'payload', 'workflow', 'tools')).filter((f) => f.endsWith('.mjs')).map((f) => `payload/workflow/tools/${f}`);

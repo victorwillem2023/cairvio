@@ -1,6 +1,6 @@
 # {{PROJECT}}: bringing it to market
 
-How people find {{PROJECT}}, decide to try it, and pay. `/market` asks the questions and writes the answers here; the kit's
+How people find {{PROJECT}}, decide to try it, and pay. `/market` asks the questions and writes the answers here; Cairvio's
 guide behind each section is `docs/market/GROWTH.md`. Short, in the owner's words, changed when the numbers change it.
 
 ## Positioning

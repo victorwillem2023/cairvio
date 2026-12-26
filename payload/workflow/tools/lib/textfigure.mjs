@@ -1,4 +1,4 @@
-// Figures as text, for the chat: what the kit used to draw on a page, drawn in characters the owner reads where the answer is
+// Figures as text, for the chat: what Cairvio used to draw on a page, drawn in characters the owner reads where the answer is
 // (boxes and arrows, bars, a line, a list by part, a framed lane). Only shapes whose lines cannot cross: a row of boxes, never a
 // web of them, so a figure is always true to its data. At most WIDTH characters wide. Pure: data in, lines out.
 export const WIDTH = 100;

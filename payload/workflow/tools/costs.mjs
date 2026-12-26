@@ -26,7 +26,7 @@ if (args.includes('--compare')) {
   process.exit(0);
 }
 
-if (!md) { console.log('No docs/company/COSTS.md yet: the kit\'s starter has one; /launch or /estimate fills it.'); process.exit(0); }
+if (!md) { console.log('No docs/company/COSTS.md yet: Cairvio\'s starter has one; /launch or /estimate fills it.'); process.exit(0); }
 const r = costReport(costs);
 if (!costs.lines.length) { console.log('docs/company/COSTS.md has no running costs filled in yet.'); process.exit(0); }
 console.log(`costs: ${eur(r.total)} a month (${Object.entries(r.byProvider).map(([p, v]) => `${p} ${eur(v)}`).join(', ')}), ${eur(r.total * 12)} a year`);

@@ -14,9 +14,9 @@ export function loadFlow(root) {
     if (existsSync(file)) vm.runInNewContext(readFileSync(file, 'utf8'), { window }, { filename: f, timeout: 2000 });
   }
   if (!window.FLOW) throw new Error('docs/flow/map.js did not set window.FLOW.');
-  // where the request pages live: `map.requests` in workflow/config/code.json ({ index, folder }), else the kit's own places
+  // where the request pages live: `map.requests` in workflow/config/code.json ({ index, folder }), else Cairvio's own places
   let requests = {};
-  try { requests = readConfig(root).map?.requests ?? {}; } catch { /* no config: the kit's places */ }
+  try { requests = readConfig(root).map?.requests ?? {}; } catch { /* no config: Cairvio's places */ }
   const requestPages = [requests.index ?? 'docs/REQUESTS.md', requests.folder ?? 'docs/requests/'];
   // kinds: which stages each kind of request runs through (lib/goals.mjs measures a kind by its page and by those stages)
   return { groups: [...(window.FLOW_REQUESTS ? [window.FLOW_REQUESTS] : []), ...window.FLOW.groups], requestPages, kinds: window.FLOW.kinds ?? {} };
@@ -75,7 +75,7 @@ const UNDER_WAY = ['Ready', 'In progress', 'Waiting for your check'];
 const OFF_MAP_TYPES = ['workflow'];
 
 const short = (s, n = 70) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
-// an end that comes from a request page is fixed on that page (`map.requests`; the kit's places when a flow has none)
+// an end that comes from a request page is fixed on that page (`map.requests`; Cairvio's places when a flow has none)
 const isRequestPage = (e, pages = ['docs/REQUESTS.md', 'docs/requests/']) => pages.some((p) => e.src.startsWith(p));
 
 /** The hygiene problems, one plain line each, saying where to fix it. */

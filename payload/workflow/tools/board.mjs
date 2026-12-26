@@ -762,7 +762,7 @@ async function main() {
   } else if (argv.includes('--map')) {
     // the worksheet lives with the app map (the map module): without it there is nothing to map the cards to
     const lib = mapLib('worksheet.mjs');
-    if (!lib || !existsSync(lib)) throw new BoardError(inMode`--map needs the app map (the kit's map module: docs/flow and workflow/tools/lib/worksheet.mjs).`);
+    if (!lib || !existsSync(lib)) throw new BoardError(inMode`--map needs the app map (Cairvio's map module: docs/flow and workflow/tools/lib/worksheet.mjs).`);
     const { loadFlow, worksheet } = await import(pathToFileURL(lib).href);
     console.log(worksheet(loadFlow(root), listCards(board, run), board.columns, { all: argv.includes('--all') }).text);
   } else if (argv.includes('--gaps')) {

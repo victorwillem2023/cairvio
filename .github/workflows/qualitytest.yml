@@ -30,7 +30,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: starter/.tool-versions
-      # (not pinned yet: pin the version the scenarios last passed with, as the kit pins its other tools)
+      # (not pinned yet: pin the version the scenarios last passed with, as Cairvio pins its other tools)
       - run: npm install -g @anthropic-ai/claude-code
       - run: git config --global user.name "Quality test" && git config --global user.email quality@example.invalid
       # the names through the environment, never pasted into the command (what is typed into a form is not trusted as shell)

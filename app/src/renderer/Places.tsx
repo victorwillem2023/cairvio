@@ -37,16 +37,18 @@ export function PlacePick({ services, picked, cardsStay, children, onPick }: { s
 
 const fromNow = (now: PlaceNow, services: Service[]): Picked => ({ at: now.code.value === HERE || services.some((s) => s.value === now.code.value) ? now.code.value : 'other', address: now.code.address ?? '', cards: now.cards ?? 'cairvio' });
 
-/** How finished work gets on main, for a project on GitHub. */
-function WorkPick({ work, asks, onPick }: { work: WorkWay; /** GitHub takes nothing on main without one. */ asks: boolean; onPick: (w: WorkWay) => void }) {
-  const pulls = work.by === 'pr';
+/** The places that take work through a pull request. GitLab calls it a merge request. */
+const TAKE_PULLS = ['github', 'gitlab'];
+/** How finished work gets on main, for a project at one of those. */
+function WorkPick({ at, work, asks, onPick }: { at: string; work: WorkWay; /** GitHub takes nothing on main without one. */ asks: boolean; onPick: (w: WorkWay) => void }) {
+  const pulls = work.by === 'pr', here = (text: string) => (at === 'gitlab' ? text.replaceAll('GitHub', 'GitLab').replace('pull request', 'merge request') : text);
   return (
     <>
-      <Line name="How does finished work get on main?" about={pulls ? 'Each piece of work gets its own pull request on GitHub. It goes on main after a second yes from you.' : asks ? 'GitHub takes work on main only through a pull request in this project, so a push would be refused.' : 'After your yes it goes on main, and a push sends it to GitHub.'}>
-        <span className="switch" role="group" aria-label="How does finished work get on main?">{([['main', 'Straight to main'], ['pr', 'Through a pull request']] as const).map(([by, name]) => <button key={by} type="button" aria-pressed={work.by === by} onClick={() => onPick({ by, approval: by === 'pr' && work.approval })}>{name}</button>)}</span>
+      <Line name="How does finished work get on main?" about={here(pulls ? 'Each piece of work gets its own pull request on GitHub. It goes on main after a second yes from you.' : asks ? 'GitHub takes work on main only through a pull request in this project, so a push would be refused.' : 'After your yes it goes on main, and a push sends it to GitHub.')}>
+        <span className="switch" role="group" aria-label="How does finished work get on main?">{([['main', 'Straight to main'], ['pr', 'Through a pull request']] as const).map(([by, name]) => <button key={by} type="button" aria-pressed={work.by === by} onClick={() => onPick({ by, approval: by === 'pr' && work.approval })}>{here(name)}</button>)}</span>
       </Line>
       {pulls && (
-        <Line name="Does someone else look at it first?" about={work.approval ? 'It waits until another person approves it on GitHub, and the checks there pass.' : 'You merge it yourself, once the checks on GitHub pass.'}>
+        <Line name="Does someone else look at it first?" about={here(work.approval ? 'It waits until another person approves it on GitHub, and the checks there pass.' : 'You merge it yourself, once the checks on GitHub pass.')}>
           <span className="switch" role="group" aria-label="Does someone else look at it first?">{([[false, 'No, only me'], [true, 'Yes']] as const).map(([approval, name]) => <button key={name} type="button" aria-pressed={work.approval === approval} onClick={() => onPick({ by: 'pr', approval })}>{name}</button>)}</span>
         </Line>
       )}
@@ -69,7 +71,7 @@ export function Places({ project }: { project: Project }) {
   useEffect(() => { let here = true; setAsks(false); if (online) void cairvio.places.asksForPulls(project.path).then((a) => { if (here) setAsks(a); }, () => undefined); return () => { here = false; }; }, [project.path, online]);
   if (!now || !services.length) return why ? <p className="notice">{why}</p> : null;
   const was = fromNow(now, services), p = picked ?? was;
-  const work: WorkWay = p.at === 'github' ? way ?? now.work : { by: 'main', approval: false };
+  const work: WorkWay = TAKE_PULLS.includes(p.at) ? way ?? now.work : { by: 'main', approval: false };
   const changed = JSON.stringify(placeFrom(p)) !== JSON.stringify(placeFrom(was)) || now.cards === null || JSON.stringify(work) !== JSON.stringify(now.work);
   const save = async () => {
     setBusy(true); setWhy('');
@@ -79,7 +81,7 @@ export function Places({ project }: { project: Project }) {
   return (
     <>
       <PlacePick services={services} picked={p} cardsStay={now.cards === 'github'} onPick={setPicked}>
-        {p.at === 'github' && <WorkPick work={work} asks={asks} onPick={setWay} />}
+        {TAKE_PULLS.includes(p.at) && <WorkPick at={p.at} work={work} asks={asks && p.at === 'github'} onPick={setWay} />}
       </PlacePick>
       {now.cards === null && <p className="soft">Nobody chose a board here yet, so the cards you see come from GitHub.</p>}
       {now.cards === 'cairvio' && p.cards === 'github' && <p className="soft">New cards go to GitHub from then on. The ones you have stay on this computer.</p>}

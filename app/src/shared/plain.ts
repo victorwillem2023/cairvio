@@ -16,7 +16,7 @@ export const COMMAND: Record<string, string> = {
   starts: 'Does the app open?', ahead: 'The final check, while you try it', 'infra-check': 'Are the servers set up safely?', 'infra-plan': 'Change a server, after you read the plan', drill: 'Put a backup back, to prove it works', 'launch-check': 'Is the landing page ready?', costs: 'What it costs to run',
   usage: 'Which parts of Cairvio you use', cost: 'AI use by model and day', shipped: 'What a card really takes', history: 'Plans and decisions you approved', coverage: 'How much the tests cover', library: 'Extra guides you can take in', licences: 'What you may use',
   picture: 'Draw what a change touches', names: 'Plain names for parts of the code', drift: 'Values outside your style', leaks: 'Look for passwords', perfbudget: 'How heavy the pages are', unused: 'Code nothing uses', surfaces: 'Where the app is used', release: 'Make a new version',
-  schedule: 'Jobs that run by themselves', logs: 'What the server said', notes: 'Notes of the sessions', packages: 'Are the packages the same everywhere?', parts: 'Your parts, for every app', turn: 'Whose turn it is on this computer',
+  schedule: 'Jobs that run by themselves', logs: 'What the server said', notes: 'Notes of the sessions', packages: 'Are the packages the same everywhere?', parts: 'Your parts, for every app', turn: 'Whose turn it is on this computer', held: 'Who has which scene or picture', decided: 'What was decided, for the whole team',
 };
 
 const capital = (s: string) => `${s.slice(0, 1).toUpperCase()}${s.slice(1)}`;

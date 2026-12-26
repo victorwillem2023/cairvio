@@ -36,6 +36,8 @@ export function runCodeCli(args, context) {
   const board = boardFor(doc, root);
   const onGithub = url => { const at = readRemote(url); return at && serviceAt(at.host) === 'github' && REPO.test(at.repo) ? at.repo : null; };
 
+  const takesPulls = url => { const at = readRemote(url); return Boolean(onGithub(url) || (at && serviceAt(at.host) === 'gitlab')); };
+
   const what = args.filter(a => a !== '--json');
   if (!what.length) {
     const url = origin(), at = readRemote(url), service = at && serviceAt(at.host);
@@ -49,7 +51,7 @@ export function runCodeCli(args, context) {
   const { mayCommit, commitFile } = settingsCommit(root);
   if (what.includes('--work')) {
     const { commit, ...said } = readWork(what, USAGE);
-    if (said.by === 'pr' && !onGithub(origin())) throw Error('Cairvio can work with pull requests when the code goes to GitHub. Choose that first.');
+    if (said.by === 'pr' && !takesPulls(origin())) throw Error('Cairvio can work with pull requests when the code goes to GitHub or GitLab. Choose that first.');
     if (commit) mayCommit();
     return setWork({ file, text, doc, root, runtimeRoot: context.runtimeRoot, commit: commit && commitFile }, said);
   }
@@ -81,8 +83,8 @@ export function runCodeCli(args, context) {
   // the repo is named when the code is on GitHub, wherever the cards are: releases, updates and access read it
   if (repo) next.repo = repo;
   else if (cards === 'cairvio' && next.repo && next.repo === onGithub(was)) delete next.repo;
-  // pull requests are only there on GitHub
-  if (!repo && next.session?.flow === 'pr') straight(next);
+  // pull requests are only there on GitHub and GitLab
+  if (!takesPulls(to?.url) && next.session?.flow === 'pr') straight(next);
   // cards that are on GitHub stay in the repo they are in, wherever the code goes
   if (stays && board.repo && repo !== board.repo) next.board = { ...next.board, repo: board.repo };
   const put = JSON.stringify(next) === JSON.stringify(doc) ? text : `${JSON.stringify(next, null, 2)}\n`;

@@ -53,10 +53,22 @@ const GIT_TO = `git(?:\\.exe)?["']?(?:\\s+(?:-(?:[Cc]|WorkingDirectory|WindowSty
 // where a command starts: also in a PowerShell block ({git push}), by its full path, and after Start-Process or cmd /c
 const START = `(?:^|[;&|({\\n])\\s*(?:(?:start-process|saps|start)\\s+(?:-FilePath\\s+)?|cmd(?:\\.exe)?\\s+/c\\s+)?(?:"[^"\\n]*[\\\\/]|'[^'\\n]*[\\\\/]|["']|[^\\s"';&|({]*[\\\\/])?`;
 
+/** The same for a merge request through glab, GitLab's command line. */
+function labWord(c) {
+  const glab = (rest) => new RegExp(`(?:\\b|${START})glab(?:\\.exe)?["']?(?:\\s+(?:-R|--repo|--hostname)[\\s=]+\\S+)*\\s+["']?${rest}`, 'i').test(c);
+  const mr = (verbs) => glab(`mr["']?(?:\\s+(?:-R|--repo)[\\s=]+\\S+)*\\s+["']?(?:${verbs})(?![\\w-])`);
+  const api = glab('api\\b'), sends = /\s(?:-f|-F|--field|--raw-field|--input|--form)\b|(?:-X|--method)[\s=]*["']?(?:POST|PUT|DELETE)\b/i.test(c);
+  if (mr('merge|accept') || (api && ((/\bmerge_requests\/[^\s/"']+\/merge(?![\w-])/i.test(c) && sends) || /\bmergeRequestAccept\b/.test(c)))) return 'merge';
+  if (mr('create|new|for|reopen|rebase') || (mr('update') && /\s(?:--ready|-r)\b/.test(c)) || (api && ((/\/(?:merge_requests|repository\/(?:commits|branches|files\/[^\s"']+))["']?(?=\s|$)/i.test(c) && sends) || /\bmergeRequestCreate\b/.test(c)))) return 'push';
+  return null;
+}
+
 /** Opening, readying or landing a pull request through gh, also by its API. The whole line is read: a word too many waits for the owner, one too few doesn't. */
 function pullWord(c) {
   // in capitals only where a command starts, like git: a message may say "GH PR merge"
   const gh = (rest) => { const at = `gh(?:\\.exe)?["']?(?:\\s+(?:-R|--repo|--hostname)[\\s=]+\\S+)*\\s+["']?${rest}`; return new RegExp(`\\b${at}`).test(c) || new RegExp(`${START}${at}`, 'i').test(c); };
+  const lab = labWord(c);
+  if (lab) return lab;
   const pr = (verbs) => gh(`pr["']?(?:\\s+(?:-R|--repo)[\\s=]+\\S+)*\\s+["']?(?:${verbs})(?![\\w-])`);
   const api = gh('api\\b');
   // a list of pull requests is only read; fields or a method make one
@@ -113,6 +125,7 @@ const choosesWay = (own, pulls) => (own.includes('code') && own.some((t) => /^--
 const binRe = (names) => new RegExp(`^(?:"[^"]*(?:${names})(?:\\.(?:exe|cmd))?"|'[^']*(?:${names})(?:\\.(?:exe|cmd))?'|(?:[^\\s]*[/\\\\])?(?:${names})(?:\\.(?:exe|cmd))?)(?=\\s|$)`, 'i');
 const GIT_CMD = binRe('git');
 const GH_CMD = binRe('gh');
+const GLAB_CMD = binRe('glab');
 const NPM_CMD = binRe('npm');
 const NODE_CMD = binRe('node');
 const INFRA_CMD = binRe('tofu|terraform');
@@ -139,7 +152,7 @@ export function deniedShell(command, { standalone = false, pulls = false } = {},
   // read both ways: a backslash at a line end goes on in Bash, and is the end of a folder's name in PowerShell
   const asWritten = withoutHeredocs(command);
   command = joined(asWritten);
-  const inside = insides(command).map((s) => s.trim()).filter((s) => /^\S*(?:cairvio|gh(?:\.exe)?\s)/i.test(s)).map((s) => s.replace(/[)`][\s\S]*$/, ''));
+  const inside = insides(command).map((s) => s.trim()).filter((s) => /^\S*(?:cairvio|(?:gh|glab)(?:\.exe)?\s)/i.test(s)).map((s) => s.replace(/[)`][\s\S]*$/, ''));
   for (const raw of [...new Set([...shellSegments(command), ...shellSegments(asWritten)])].flatMap((s) => [s, ...blocksOf(s)]).concat(inside)) {
     // a command given to another shell as text: bash -c "...", eval "..."
     const words = shellTokens(raw.replace(ENV_PRE, ''));
@@ -161,6 +174,10 @@ export function deniedShell(command, { standalone = false, pulls = false } = {},
         if (sub === 'push' && /\s(?:-[46nquv]*f[46nquv]*|--mirror|["']?\+[^\s"']+["']?)(?=[\s})]|$)/.test(args)) return 'force-pushing (-f, --mirror, or a + before the branch) is refused';
         if (sub === 'push' && (/\s["']?:(?:refs\/heads\/)?(?:main|master)["']?(?=[\s})]|$)/.test(args) || (/\s(?:-d|--delete)\s/.test(args) && /\s["']?(?:refs\/heads\/)?(?:main|master)["']?(?=[\s})]|$)/.test(args)))) return 'taking the main branch away online is refused';
       }
+      continue;
+    }
+    if (GLAB_CMD.test(seg)) {
+      if (/\smr["']?(?:\s+(?:-R|--repo)[\s=]+\S+)*\s+["']?approve["']?(?=\s|$)/i.test(seg) || (/\sapi\b/i.test(seg) && /\/approve["']?(?=\s|$)|\bmergeRequestApprove\b/i.test(seg))) return 'approving a merge request is for a person, never for an agent';
       continue;
     }
     if (GH_CMD.test(seg)) {

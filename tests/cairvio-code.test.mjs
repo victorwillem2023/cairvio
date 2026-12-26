@@ -94,11 +94,23 @@ test('a failed one gives back an unmade choice, and what git fetched', t => {
   assert.equal(p.git('rev-parse', 'origin/main'), p.git('rev-parse', 'main'), 'another way into the same project keeps it too');
 });
 
-test('finished work goes through a pull request when the person says so, and only on GitHub', t => {
+test('a project on GitLab works through merge requests too, also on a studio\'s own', t => {
+  const p = place(t), doc = () => JSON.parse(readFileSync(join(p.dir, 'app/cairvio.json'), 'utf8'));
+  assert.equal(p.cli('code', '--to', 'git@gitlab.studio.be:games/hopper.git', '--cards', 'cairvio', '--commit').status, 0);
+  assert.deepEqual([p.now().code.value, p.now().code.name], ['gitlab', 'GitLab']);
+  const on = p.cli('code', '--work', 'pull-request', '--commit');
+  assert.equal(on.status, 0, on.stderr);
+  assert.equal(p.cli('code', '--to', 'https://gitlab.com/games/hopper', '--commit').status, 0);
+  assert.deepEqual(doc().session, { flow: 'pr' }, 'another GitLab keeps the way of working');
+  assert.equal(p.cli('code', '--to', 'https://bitbucket.org/games/hopper', '--commit').status, 0);
+  assert.equal(doc().session, undefined);
+});
+
+test('finished work goes through a pull request when the person says so, and only on GitHub or GitLab', t => {
   const p = place(t), doc = () => JSON.parse(readFileSync(join(p.dir, 'app/cairvio.json'), 'utf8'));
   const none = p.cli('code', '--work', 'pull-request');
   assert.notEqual(none.status, 0);
-  assert.match(none.stderr, /when the code goes to GitHub/);
+  assert.match(none.stderr, /when the code goes to GitHub or GitLab/);
   assert.equal(p.cli('code', '--to', 'https://github.com/me/a', '--cards', 'cairvio', '--commit').status, 0);
   const on = p.cli('code', '--work', 'pull-request', '--approval', 'yes', '--commit');
   assert.equal(on.status, 0, on.stderr);
@@ -121,7 +133,7 @@ test('finished work goes through a pull request when the person says so, and onl
   p.cli('code', '--work', 'pull-request', '--approval', 'no');
   assert.deepEqual(p.now().work, { by: 'pr', approval: false });
   p.cli('code', '--work', 'pull-request');
-  assert.equal(p.cli('code', '--to', 'https://gitlab.com/me/a').status, 0);
+  assert.equal(p.cli('code', '--to', 'https://bitbucket.org/me/a').status, 0);
   assert.equal(p.now().work.by, 'main', 'elsewhere there is no such thing');
 });
 

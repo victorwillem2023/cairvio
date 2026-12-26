@@ -290,7 +290,7 @@ interface Call { command: Command | null; path: string; ran: string; edits?: boo
 export type Running = Map<string, Call>;
 
 /** Cairvio's own commit first brings main in and runs the checks, and one of those can still stop it. Behind a pipe, or in the background, it ends well all the same, so then its own words decide. */
-const IN = /^(?:On local main\b|Merged "[^"]+" into |"[^"]+" was already on |Pull request: https:|GitHub runs the checks on it; |After checks and required reviews pass, |Proof page: on the pull request|The proof page stays on this computer|No proof page for this change)/m;
+const IN = /^(?:On local main\b|Merged "[^"]+" into |"[^"]+" was already on |(?:Pull|Merge) request: https:|Git(?:Hub|Lab) runs the checks on it; |After checks and required reviews pass, |Proof page: on the pull request|The proof page stays on this computer|No proof page for this change)/m;
 const stopped = (ran: string, output: string) => FINISH.test(ran) && !IN.test(output) && (/[|;&\n]/.test(ran.replace(/"[^"]*"|'[^']*'|\d?>&\d|&&/g, '').trim()) || /\brunning in (?:the )?background\b/i.test(output));
 const FINISH = /\bsession(?:\.mjs)?\b[^&|;]*?\s--finish\b/;
 
@@ -387,7 +387,7 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean, ru
   if (!failed && command.touches) t = { ...t, touches: [...new Set([...t.touches, ...command.touches])] };
   const landed = failed || (command.stage === 'commit' && !stage) ? null : landedAt(command, output);
   if (landed) t = { ...t, landed };
-  const opened = stage !== 'commit' ? undefined : /^Pull request: (https:\/\/\S+)$/m.exec(output)?.[1];
+  const opened = stage !== 'commit' ? undefined : /^(?:Pull|Merge) request: (https:\/\/\S+)$/m.exec(output)?.[1];
   if (opened) t = { ...t, pull: { url: opened, turn: (t.pull?.turn ?? 0) + 1 } };
   if (landed || stage === 'commit') t = { ...t, loose: false, fresh: t.fresh || passed, ran: !onlySaves(call.ran) || [...running.values()].some((c) => c.acts && !onlySaves(c.ran)), ...(isSpike(/^\[([^\s\]]+)/m.exec(output)?.[1]) ? {} : { before: undefined }) };
   return stage ? reach(t, stage) : t;

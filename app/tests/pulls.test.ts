@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { asksForPulls, goesOn, pullFrom, readPull, wayOf, whyLost, type Seen } from '../src/engine/pulls';
+import { asksForPulls, goesOn, pullFrom, readMerge, readPull, wayOf, whyLost, type Seen } from '../src/engine/pulls';
 import { FIX_PULL } from '../src/engine/pulling';
 import { isPointed, POINTED_FOLDER, withoutPointed, withPull } from '../src/engine/pointed';
 import { Session, type Tools } from '../src/engine/session';
@@ -215,4 +215,42 @@ it('reads the way of a project from its settings', () => {
   expect(wayOf(dir)).toEqual({ through: true, approval: true });
   put({ project: { audience: 'team' } });
   expect(wayOf(dir)).toEqual({ through: false, approval: false });
+});
+
+describe('a merge request on GitLab', () => {
+  const at = 'https://gitlab.studio.be/games/deep/hopper/-/merge_requests/7', NEW = '2026-12-24T09:00:00Z';
+  const lab = (mr: object = {}, approved: { user: { username: string }; approved_at: string }[] = []) => async (_: string, args: string[]) => {
+    const path = args.at(-1)!;
+    expect(args.slice(0, 3)).toEqual(['api', '--hostname', 'gitlab.studio.be']);
+    expect(path).toMatch(/^projects\/games%2Fdeep%2Fhopper\/merge_requests\/7/);
+    return JSON.stringify(path.endsWith('/approvals') ? { approved_by: approved } : path.endsWith('/versions') ? [{ head_commit_sha: 'h1', created_at: NEW }] : {
+      iid: 7, web_url: at, title: 'Night', state: 'opened', draft: false, sha: 'h1', updated_at: NEW, detailed_merge_status: 'mergeable', author: { username: 'maker' }, head_pipeline: { sha: 'h1', ref: 'night', status: 'success' }, ...mr });
+  };
+  const state = async (mr?: object, approval = false, approved?: Parameters<typeof lab>[1]) => (await readMerge(lab(mr, approved), folder(), at, approval)).state;
+  it('stands where GitLab says it stands', async () => {
+    expect(await state()).toBe('ready');
+    expect(await state({ head_pipeline: { sha: 'h1', ref: 'night', status: 'running' }, detailed_merge_status: 'ci_still_running' })).toBe('busy');
+    expect(await state({ head_pipeline: { sha: 'h1', ref: 'night', status: 'failed' }, detailed_merge_status: 'ci_must_pass' })).toBe('failed');
+    expect(await state({ detailed_merge_status: 'conflict' })).toBe('behind');
+    expect(await state({ detailed_merge_status: 'need_rebase' })).toBe('behind');
+    expect(await state({ detailed_merge_status: 'requested_changes' })).toBe('asks');
+    expect(await state({ detailed_merge_status: 'discussions_not_resolved' })).toBe('held');
+    expect(await state({ detailed_merge_status: 'checking' })).toBe('busy');
+    expect(await state({ draft: true, detailed_merge_status: 'draft_status' })).toBe('draft');
+    expect(await state({ state: 'merged' })).toBe('merged');
+    expect(await state({ state: 'closed' })).toBe('closed');
+  });
+  it('counts somebody else who saw the newest version', async () => {
+    const by = (username: string, approved_at: string) => [{ user: { username }, approved_at }];
+    expect(await state({}, true)).toBe('waits');
+    expect(await state({}, true, by('maker', '2026-12-24T10:00:00Z'))).toBe('waits');
+    expect(await state({}, true, by('anna', '2026-12-24T08:00:00Z'))).toBe('waits');
+    expect(await state({}, true, by('anna', '2026-12-24T10:00:00Z'))).toBe('ready');
+  });
+  it('is called by its own name', () => {
+    const p: Pull = { url: at, number: 7, state: 'failed', checks: { of: 1, done: 1, failed: ['the pipeline'] } };
+    expect(pullLines(p)[0]!.say).toBe('A check failed on GitLab: the pipeline');
+    expect(whyLost('spawn glab ENOENT', at)).toContain('glab');
+    expect(whyLost('connect ETIMEDOUT', at)).toBe('GitLab can’t be reached right now.');
+  });
 });

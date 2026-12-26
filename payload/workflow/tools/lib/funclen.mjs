@@ -59,11 +59,11 @@ export function functionsIn(file, text) {
     }
     return out;
   }
-  const starts = startsIn(file), clean = noBlockComments(text).split('\n');
+  const cs = file.endsWith('.cs'), starts = startsIn(file), clean = cs ? noBlockComments(text).split('\n') : lines;
   for (let i = 0; i < clean.length; i++) {
     const name = starts.map((re) => re.exec(clean[i])?.[1]).find(Boolean);
     if (!name || NOT.has(name)) continue;
-    const end = endOf(clean, i);
+    const end = endOf(clean, i, !cs);
     if (end >= 0) out.push({ name, from: i, to: end });
   }
   return out;

@@ -92,4 +92,27 @@ ${Array.from({ length: 65 }, (_, i) => `        x += ${i};`).join('\n')}
     assert.ok('Assets/Pool.cs:badName' in longFunctions(files({ 'Assets/Pool.cs': cs }), 60));
     assert.equal(badCsharpNames('Assets/Pool.cs', cs).length, 1);
   });
+  it('JS/TS multi-line destructured params, parenthesized arrow objects, and regexes with /* are still tracked', () => {
+    const js = `export function one(t) { return t.replace(/[/*]/g, ''); }
+export function multiParam({
+  a,
+  b,
+  c,
+  d,
+  e,
+  f,
+  g,
+  h,
+  i,
+}) {
+  return a + b;
+}
+/** doc */
+export const makeObj = (x) => ({
+  a: x,
+  b: 2,
+});
+`;
+    assert.deepEqual(functionsIn('src/app.ts', js).map((f) => f.name), ['one', 'multiParam', 'makeObj']);
+  });
 });

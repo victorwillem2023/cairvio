@@ -228,6 +228,7 @@ import { handleUsing } from './using';
 import { Door } from './door';
 import { LiveApp, type PointedAt } from './live';
 import { handlePhoneTalk } from './phone-talk';
+import { handleOffers } from './offers';
 import { handleScans } from './scan';
 import { ScanWay } from '../engine/scanway';
 import { lanAddress } from '../engine/phone';
@@ -1121,6 +1122,7 @@ const askPlugin = askPlugins(program);
 // a session never waits long for them
 tools.plugins = codexTools.plugins = async (folder) => { await rules.follow(); return pluginsFor(askPlugins(program, 8000), folder); };
 const askQuick = askPlugins(program, 8000);
+const offered = handleOffers(handle, { ask: askQuick, known: (project) => store.projects.some((p) => p.path === project), practice: demo });
 tools.toolbox = {
   ready: async (project) => { const [plugins, free] = await Promise.all([listPlugins(askQuick, project), listFree(askQuick, project)]); return { plugins, free, have: demo ? practiceHave.list : worth!.have(project) }; },
   terms: async (id, project) => {
@@ -1785,7 +1787,7 @@ else void (demo ? Promise.resolve(true) : mac ? inItsPlace().then((stays) => sta
 function run(): Promise<void> {
   app.on('second-instance', () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); });
   // what runs for this window ends with it, whichever way the program closes
-  app.on('will-quit', () => { ears.stop(); store?.saveNow(); gate?.shut(); stopScripts(); endApps(); stopRounds(); shots.stop(); stopGuards(); apk.stopNow(); account.close(); });
+  app.on('will-quit', () => { ears.stop(); offered.stop(); store?.saveNow(); gate?.shut(); stopScripts(); endApps(); stopRounds(); shots.stop(); stopGuards(); apk.stopNow(); account.close(); });
   app.on('window-all-closed', () => { stopScripts(); endApps(); if (sendSoon) { clearTimeout(sendSoon); sendNews(); } store?.saveNow(); app.quit(); });
   void leftover.clear();
   return app.whenReady().then(() => {

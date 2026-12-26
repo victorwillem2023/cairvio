@@ -476,6 +476,7 @@ const api: Api = {
     state: () => ipcRenderer.invoke('hear'), onState: on('hearing'), onWords: on('heard'), onSentence: on('sentence'), onShut: on('hearing-shut'), onEarly: on('heard-early'), onDrawn: on('drawn'),
   },
   phoneTalk: { ...calls<Omit<Api['phoneTalk'], 'onTalk'>>('phone-talk', ['open', 'leave', 'stop', 'names', 'show', 'listen', 'to']), onTalk: on('phone-talk') },
+  offers: calls<Api['offers']>('offers', ['list', 'run', 'close']),
   game: { ...calls<Omit<Api['game'], 'onNow'>>('game', ['is', 'hold', 'frame', 'on', 'moment', 'feel', 'turn', 'keep', 'play', 'stop', 'picked']), onNow: on('game') },
   players: calls('players', ['list', 'start', 'hold', 'note', 'stop', 'give', 'picture', 'rename', 'remove', 'take', 'send', 'picked']),
   program: { now: (session) => ipcRenderer.invoke('program-now', session), open: (session) => ipcRenderer.invoke('program-open', session), onNow: on('program') },

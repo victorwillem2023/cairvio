@@ -1,3 +1,4 @@
+import type { Listed } from '../shared/offers';
 import type { Setting } from '../shared/spoken-set';
 import { plainWords } from '../shared/sounds-like';
 import type { Do, Scene } from '../shared/spoken';
@@ -5,6 +6,7 @@ import { bareStep } from '../shared/spoken-steps';
 import { next, pick, type Asks, type Next } from '../shared/talking';
 import { theBox } from './callin';
 import { handsNow } from './hands';
+import { offers } from './offers';
 
 // What Cairvio says back: the question that is open, and what can be pressed under it.
 
@@ -17,8 +19,11 @@ function dropSure(ids: string[], name: (id: string) => string, kind: (id: string
   const kinds = new Set(ids.map(kind)), all = ids.map(name);
   return kinds.size === 1 ? `Remove these ${ids.length} ${[...kinds][0]!}s?` : `Remove these ${ids.length}: ${all.slice(0, -1).join(', ')} and ${all.at(-1)!}?`;
 }
+const useSure = (d: Extract<Do, { do: 'use' }>, offered: Listed[]) => { const o = offered.find((x) => x.full === d.name) ?? offers.all().find((x) => x.full === d.name); return !o ? `Do “${d.name}”?` : o.from === 'program' ? `Let ${o.owner} do “${o.name.replace(/[_-]+/g, ' ')}”?${o.cost ? ` (${o.cost})` : ''}` : `${o.description.replace(/[.?!]+$/, '')}?`; };
+/** The explicit spoken confirmation shown under a hard ask. */
+export const hardHint = (all: Do[]) => `Yes, ${all.some((d) => d.do === 'drop') ? 'remove' : all.some((d) => d.do === 'send') ? 'send' : all.some((d) => d.do === 'press') ? 'press' : 'run'} it`;
 /** What Cairvio asks before it does this. */
-export const asksSure = (all: Do[], name: (id: string) => string, sets: Setting[] = [], kind: (id: string) => string = () => 'thing') => [dropSure(all.flatMap((d) => (d.do === 'drop' ? [d.on] : [])), name, kind), ...all.map((d) => (d.do === 'set' ? setSure(d, sets) : d.do === 'press' ? `Press ${name(d.on)}?` : d.do === 'window' ? 'Close Cairvio?' : d.do === 'send' ? 'Send your prompt?' : d.do === 'clear' ? 'Clear your prompt?' : d.do === 'card' ? `Make this card? “${d.text}”` : d.do === 'try' ? `I don’t have a button for that. Shall I let the maker try? “${d.text}”` : d.do === 'part' ? `Make a new part called “${d.text}”?` : d.do === 'idea' ? `Keep “${d.text}” as an idea?` : ''))].filter(Boolean).join(' ');
+export const asksSure = (all: Do[], name: (id: string) => string, sets: Setting[] = [], kind: (id: string) => string = () => 'thing', offered: Listed[] = []) => [dropSure(all.flatMap((d) => (d.do === 'drop' ? [d.on] : [])), name, kind), ...all.map((d) => (d.do === 'set' ? setSure(d, sets) : d.do === 'use' ? useSure(d, offered) : d.do === 'press' ? `Press ${name(d.on)}?` : d.do === 'window' ? 'Close Cairvio?' : d.do === 'send' ? 'Send your prompt?' : d.do === 'clear' ? 'Clear your prompt?' : d.do === 'card' ? `Make this card? “${d.text}”` : d.do === 'try' ? `I don’t have a button for that. Shall I let the maker try? “${d.text}”` : d.do === 'part' ? `Make a new part called “${d.text}”?` : d.do === 'idea' ? `Keep “${d.text}” as an idea?` : ''))].filter(Boolean).join(' ');
 
 export interface Choice { id: string; label: string; main?: true; to: Next }
 export interface Shown { heard: string; says?: string; tone?: 'no' | 'busy'; undo?: true; /** Words went into the prompt, so they can be cleared. */ typed?: true; asks?: Asks; /** The nearest thing that can be done. */ instead?: string; /** What wasn’t done, and why. */ left?: string; /** Claude couldn’t be reached, and why. */ alone?: string; /** Cairvio can't do it yet, so it can be kept as a wish. */ wish?: true }
@@ -39,6 +44,6 @@ export function answersFor({ scene, nameOf, kindOf }: { scene: () => Scene; name
     return [...after, ...(wish ? [order('wish', 'Keep it as a wish', { do: 'remark', text: heard })] : []), ...(typed ? [{ id: 'clear', label: 'Clear all', to: CLEAR }] : []), ...(instead ? [{ id: 'instead', label: `Try “${instead}”`, to: next(instead, scene(), null) }] : [])];
   };
   /** The words of the question that is open. */
-  const question = ({ asks, heard }: Shown): string => (!asks ? '' : asks.ask === 'which' ? (asks.none ? `I see nothing called “${asks.name}”. Did you mean one of these?` : asks.unsure ? 'Did you mean this?' : 'Which one?') : asks.ask === 'sure' ? (asks.say ? `Did you mean “${asks.say}”?` : '') || asksSure(asks.all, nameOf, scene().settings, kindOf) : asks.ask === 'more' || asks.ask === 'open' ? asks.say : `${plainWords(asks.text).join() === plainWords(heard).join() ? 'I don’t know what to do with that' : `I don’t know what to do with “${bareStep(asks.text)}”`}.${theBox() ? ' Is it for your prompt?' : ''}`);
+  const question = ({ asks, heard }: Shown): string => (!asks ? '' : asks.ask === 'which' ? (asks.none ? `I see nothing called “${asks.name}”. Did you mean one of these?` : asks.unsure ? 'Did you mean this?' : 'Which one?') : asks.ask === 'sure' ? (asks.say ? `Did you mean “${asks.say}”?` : '') || asksSure(asks.all, nameOf, scene().settings, kindOf, scene().offers) : asks.ask === 'more' || asks.ask === 'open' ? asks.say : `${plainWords(asks.text).join() === plainWords(heard).join() ? 'I don’t know what to do with that' : `I don’t know what to do with “${bareStep(asks.text)}”`}.${theBox() ? ' Is it for your prompt?' : ''}`);
   return { choices, question };
 }

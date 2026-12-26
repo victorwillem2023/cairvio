@@ -17,7 +17,7 @@ const read = (answer: unknown) => meantBy(JSON.stringify(answer), scene);
 
 test('every order that Cairvio knows is on the list, except the answers to its own questions', () => {
   for (const [name, a] of Object.entries(ACTIONS)) expect(LIST.includes(`- ${name} {`), name).toBe(a !== null);
-  expect(Object.entries(ACTIONS).filter(([, a]) => !a).map(([n]) => n)).toEqual(['yes', 'no']);
+  expect(Object.entries(ACTIONS).filter(([, a]) => !a).map(([n]) => n)).toEqual(['yes', 'no', 'use']);
 });
 test('the model reads what is on the screen, with short names, and nothing twice', () => {
   const { text } = screenOf(scene);

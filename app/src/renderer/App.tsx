@@ -16,7 +16,7 @@ import { ProjectPage } from './ProjectPage';
 import { Scripts } from './Scripts';
 import { Session } from './Session';
 import type { Page } from './settings/pages';
-import { goesTo } from './goes-to';
+import { goesTo, placeNow } from './goes-to';
 import { inSight } from './sight';
 import { Slot } from './slots';
 import { placesIn, Sidebar, type Where } from './Sidebar';
@@ -279,7 +279,7 @@ export function App() {
       {!ownWhy && unsaved && <p className="notice over" role="alert"><span>Cairvio can’t save your list of projects and sessions. Another program, the folder protection of Windows or a full disk is in the way of this file: {unsaved}. Keep Cairvio open until that is over, or what is new in the list is lost.</span><button className="tool" aria-label="Close" onClick={() => setUnsaved('')}><Icon name="close" size={14} /></button></p>}
       {ownWhy && <p className="notice over" role="alert">{ownWhy}<button className="tool" aria-label="Close" onClick={() => setOwnWhy('')}><Icon name="close" size={14} /></button></p>}
       <SignInOver hide={!!openId} />
-      <Voice project={project} onPlace={visitPlace} places={[...placesIn(project, open, pages), 'storm']} goes={goes} sessions={here} onSession={show} />
+      <Voice project={project} onPlace={visitPlace} here={placeNow({ openId, place, settingsAt, onPlace: visitPlace, onSettings: toSettings, onSession: show })} places={[...placesIn(project, open, pages), 'storm']} goes={goes} sessions={here} onSession={show} />
       {bins}
       {asked && <StopFirst s={asked} onYes={() => void close(asked.id, true)} onClose={() => setStopping(null)} />}
       {gone && !asking && !thrown && <Closed key={gone.id} s={gone} onBack={() => { setShut(null); void cairvio.unshut(gone.id); }} onClose={() => setShut(null)} />}

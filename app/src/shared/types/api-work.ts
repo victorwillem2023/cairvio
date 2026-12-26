@@ -1,5 +1,6 @@
 import type { HearApi } from '../hear';
 import type { PhoneTalkApi } from '../phone-talk';
+import type { ProgramSaid } from '../offers-tools';
 import type { AccountNow } from '../account';
 import type { BalanceApi } from '../balance';
 import type { Becomes, BecomesNow } from '../becomes';
@@ -416,6 +417,8 @@ export interface WorkApi {
   hear: HearApi;
   /** The person's phone as the microphone. */
   phoneTalk: PhoneTalkApi;
+  /** What the plugins and programs that are on in a project can do. `list` starts their tools and asks them; `close` stops them again. */
+  offers: { list(project: string): Promise<ProgramSaid[]>; run(project: string, owner: string, name: string, fields: Record<string, unknown>): Promise<{ say: string }>; close(project: string): Promise<void> };
   /** Whether Claude knows the person on this computer. */
   account: {
     now(): Promise<AccountNow>;

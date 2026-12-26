@@ -1,3 +1,4 @@
+import { idFields } from './offers';
 import type { Named } from './sounds-like';
 import type { Do, Scene } from './spoken';
 
@@ -10,6 +11,9 @@ export function sameName(s: Scene): { scene: Scene; back: (d: Do) => Do } {
   const one = (v: unknown): unknown => (typeof v === 'string' ? real.get(v) ?? v : Array.isArray(v) ? v.map(one) : v);
   /** Only the fields that hold an id: a text is never touched. */
   const IDS = ['on', 'by', 'a', 'b', 'role', 'kind', 'what'];
-  const back = (d: Do): Do => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, IDS.includes(k) || (k === 'to' && (d.do === 'go' || d.do === 'into')) ? one(v) : k === 'to' && typeof v === 'object' && 'by' in v ? { by: one(v.by) } : v])) as unknown as Do;
+  const back = (d: Do): Do => {
+    if (d.do === 'use') { const o = s.offers?.find((x) => x.full === d.name), keys = o ? idFields(o) : []; return { ...d, fields: Object.fromEntries(Object.entries(d.fields).map(([k, v]) => [k, keys.includes(k) ? one(v) : v])) }; }
+    return Object.fromEntries(Object.entries(d).map(([k, v]) => [k, IDS.includes(k) || (k === 'to' && (d.do === 'go' || d.do === 'into')) ? one(v) : k === 'to' && typeof v === 'object' && 'by' in v ? { by: one(v.by) } : v])) as unknown as Do;
+  };
   return { scene, back };
 }

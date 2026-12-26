@@ -99,8 +99,9 @@ export async function readMerge(ask: Gh, project: string, url: string, approval:
   const [, host, repo, n] = MERGE_REQUEST.exec(url) ?? [];
   if (!host || !repo) throw Error('This is no merge request on GitLab.');
   const get = async (what = '') => JSON.parse(await ask(project, ['api', '--hostname', host, `projects/${encodeURIComponent(repo)}/merge_requests/${n}${what}`])) as unknown;
-  const mr = await get() as MergeRequest, open = mr.state === 'opened', run = pipelineIn(mr);
+  const mr = await get() as MergeRequest, open = mr.state === 'opened';
   const [said, versions] = open ? await Promise.all([get('/approvals'), get('/versions')]) as [Parameters<typeof approvalsIn>[1], Parameters<typeof approvalsIn>[2]] : [{}, []];
+  const run = pipelineIn(mr, versions);
   const seen: Seen = {
     url: mr.web_url, number: mr.iid, title: mr.title, state: open ? 'OPEN' : mr.state === 'merged' ? 'MERGED' : 'CLOSED', isDraft: mr.draft === true, reviewDecision: decisionIn(mr), headRefOid: mr.sha,
     ...(mr.updated_at ? { updatedAt: mr.updated_at } : {}), ...(MERGES[mr.detailed_merge_status ?? ''] ?? { mergeStateStatus: 'BLOCKED' }), reviews: approvalsIn(mr, said, versions),

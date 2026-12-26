@@ -40,8 +40,18 @@ export function approvalsIn(mr, said, versions) {
 }
 /** What GitLab itself decided about it, in GitHub's words. */
 export const decisionIn = (mr) => ({ requested_changes: 'CHANGES_REQUESTED', not_approved: 'REVIEW_REQUIRED' }[mr.detailed_merge_status] ?? '');
+const CI_WAITING = new Set(['ci_still_running', 'ci_must_pass', 'checking', 'unchecked', 'preparing']);
 /** The pipeline of its newest commit, or null. One can also run on the work as it will be on main, and that is another commit. */
-export const pipelineIn = (mr) => { const run = mr.head_pipeline; return run && (run.sha === mr.sha || String(run.ref).endsWith(`/${mr.iid}/merge`)) ? run : null; };
+export function pipelineIn(mr, versions = []) {
+  const run = mr.head_pipeline;
+  if (!run) return null;
+  if (run.sha === mr.sha) return run;
+  if (!String(run.ref).endsWith(`/${mr.iid}/merge`)) return null;
+  if (run.status === 'success' && CI_WAITING.has(mr.detailed_merge_status)) return null;
+  const now = versions.find((v) => v.head_commit_sha === mr.sha);
+  if (run.created_at && now?.created_at && Date.parse(run.created_at) < Date.parse(now.created_at)) return null;
+  return run;
+}
 
 export function gitlab(url, own) {
   const at = gitlabAt(url, own);
@@ -81,8 +91,10 @@ export function gitlab(url, own) {
     },
     watched: (git, commit) => ({ any: Boolean(git('ls-tree', '--name-only', commit, '.gitlab-ci.yml')), gate: false }),
     checks({ number }, any) {
-      const mr = one(number), run = pipelineIn(mr);
-      if (!run) return any || mr.head_pipeline ? { why: 'GitLab has not checked this commit yet. Try again when its pipeline is done.' } : { none: true };
+      const mr = one(number);
+      const merged = mr.head_pipeline && mr.head_pipeline.sha !== mr.sha && String(mr.head_pipeline.ref).endsWith(`/${mr.iid}/merge`);
+      const run = pipelineIn(mr, merged ? ask('GET', `merge_requests/${mr.iid}/versions`) : []);
+      if (!run) return any || mr.head_pipeline || mr.detailed_merge_status === 'ci_still_running' || mr.detailed_merge_status === 'ci_must_pass' ? { why: 'GitLab has not checked this commit yet. Try again when its pipeline is done.' } : { none: true };
       return { results: [{ name: 'the pipeline', bucket: BUCKETS[run.status] ?? 'pending' }] };
     },
     /** Whether main is protected there. GitLab does that itself for a new project, and only its owners change it. */

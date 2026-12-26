@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { commitIn, git, makeRepo, originHas, roots, run, type Repo } from './session-repo';
-import { gitlabAt } from '../../payload/workflow/tools/lib/pulls-gitlab.mjs';
+import { gitlabAt, pipelineIn } from '../../payload/workflow/tools/lib/pulls-gitlab.mjs';
 import { deniedShell, needsWord } from '../../payload/workflow/scripts/stop-shell.mjs';
 
 function labRepo(session = {}, files: Record<string, string> = {}) {
@@ -107,5 +107,14 @@ describe('merge requests on GitLab', () => {
       'glab api -X POST projects/123/merge_requests/7/approve/',
     ]) assert.match(String(deniedShell(c)), /for a person/, c);
     for (const c of ['glab mr view 7', 'glab api projects/1/merge_requests/7/approvals', 'glab mr list --search "approve"']) assert.equal(deniedShell(c), null, c);
+  });
+
+  it('does not accept a stale passing merged-results pipeline from before the newest push', () => {
+    const old = { sha: 'old-synthetic', ref: 'refs/merge-requests/7/merge', status: 'success', created_at: '2026-12-26T09:00:00Z' };
+    assert.equal(pipelineIn({ iid: 7, sha: 'new-sha', detailed_merge_status: 'ci_still_running', head_pipeline: old }), null);
+    assert.equal(pipelineIn({ iid: 7, sha: 'new-sha', detailed_merge_status: 'ci_must_pass', head_pipeline: old }), null);
+    assert.equal(pipelineIn({ iid: 7, sha: 'new-sha', detailed_merge_status: 'mergeable', head_pipeline: old }, [{ head_commit_sha: 'new-sha', created_at: '2026-12-26T10:00:00Z' }]), null);
+    const fresh = { sha: 'new-synthetic', ref: 'refs/merge-requests/7/merge', status: 'success', created_at: '2026-12-26T10:05:00Z' };
+    assert.deepEqual(pipelineIn({ iid: 7, sha: 'new-sha', detailed_merge_status: 'mergeable', head_pipeline: fresh }, [{ head_commit_sha: 'new-sha', created_at: '2026-12-26T10:00:00Z' }]), fresh);
   });
 });

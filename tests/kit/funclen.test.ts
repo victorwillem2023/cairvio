@@ -74,4 +74,22 @@ describe('function length', () => {
     assert.deepEqual(functionsIn('Assets/Player.cs', cs).map((f) => f.name), ['Render', 'GetPair']);
     assert.deepEqual(badCsharpNames('Assets/Player.cs', cs), []);
   });
+  it('C# ref-returning methods are detected for length and naming checks', () => {
+    const cs = `public class Pool
+{
+    public ref int badName(ref int x)
+    {
+${Array.from({ length: 65 }, (_, i) => `        x += ${i};`).join('\n')}
+        return ref x;
+    }
+    public ref readonly int GoodRef(ref int x)
+    {
+        return ref x;
+    }
+}
+`;
+    assert.deepEqual(functionsIn('Assets/Pool.cs', cs).map((f) => f.name), ['badName', 'GoodRef']);
+    assert.ok('Assets/Pool.cs:badName' in longFunctions(files({ 'Assets/Pool.cs': cs }), 60));
+    assert.equal(badCsharpNames('Assets/Pool.cs', cs).length, 1);
+  });
 });

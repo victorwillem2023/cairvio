@@ -11,7 +11,7 @@ const STARTS = [
 ];
 // C#: attributes, words like public, a type (which can hold <>, [] and a tuple's brackets), the name, then (. A constructor has no type,
 // so it needs at least one of the words. The body may start lines further down, and `=> x;` has none
-const CS_WORDS = '(?:public|private|protected|internal|static|async|override|virtual|sealed|abstract|new|extern|unsafe|partial|readonly)\\s+';
+const CS_WORDS = '(?:public|private|protected|internal|static|async|override|virtual|sealed|abstract|new|extern|unsafe|partial|readonly|ref)\\s+';
 const CS_TYPE = '(?!(?:return|await|throw|new|else|using|yield|var|case|goto|in|out|is|as|when|where|delegate|class|struct|interface|record|enum|namespace)\\b)(?:\\([^()=]*,[^()=]*\\)|\\w[\\w.:]*(?:<[^=;{}]*>)?)[?*]?(?:\\[[,\\s]*\\]\\??)*\\s+';
 const CSHARP = new RegExp(`^\\s*(?:\\[[^\\]]*\\]\\s*)*(?:(?:${CS_WORDS})*${CS_TYPE}(?:[\\w.]+(?:<[^()=;]*>)?\\.)?|(?:${CS_WORDS})+)(\\w+)\\s*(?:<[^()=;]*>)?\\s*\\((?!.*\\)\\s*;\\s*$)`);
 const startsIn = (file) => (file.endsWith('.cs') ? [CSHARP] : STARTS);

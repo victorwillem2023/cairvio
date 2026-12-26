@@ -17,6 +17,12 @@ interface Needs {
 /** An agent uses many tools in a row, and what the others decided is looked at once in so many milliseconds. */
 const EVERY = 5000;
 
+/** Whether the team hears what was decided, and a session that starts that. */
+function handleTeam(handle: Handle, { known, start }: Pick<Needs, 'known' | 'start'>) {
+  handle('decided-shared', (project: string) => isShared(known(project)));
+  handle('decided-share', (project: string) => start(known(project), SHARE_DECIDED, 'Share what was decided with the team'));
+}
+
 /** The choices of a project: the big ones on its page, and what the person decided in its talks. */
 export function handleDecisions(handle: Handle, { sessions, known, notes, start, startAbout }: Needs) {
   const of = (project: string) => sessions().filter((s) => s.project === project);
@@ -38,8 +44,7 @@ export function handleDecisions(handle: Handle, { sessions, known, notes, start,
     return startAbout(project, LOOK_AGAIN, `Look again: ${one.about}`, one);
   });
   handle('decided', (project: string) => { const all = of(known(project)); return checked(project, all, heard(project, all)); });
-  handle('decided-shared', (project: string) => isShared(known(project)));
-  handle('decided-share', (project: string) => start(known(project), SHARE_DECIDED, 'Share what was decided with the team'));
+  handleTeam(handle, { known, start });
   handle('decided-again', (project: string, session: string, about: string) => {
     const one = heard(project, of(known(project))).find((d) => d.session === session && d.about === about);
     if (!one) throw Error('You decided this again already.');

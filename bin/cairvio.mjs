@@ -85,6 +85,7 @@ async function main(rawArgs) {
   if (verb === 'parts') {
     // the shelf belongs to the computer, so a project's pinned version has no say in it
     const context = createContext(start, { allowOutsideGit: true, allowUninitialized: true });
+    if (rest[0] === 'studio' || rest[0] === 'share') return (await import('../src/parts-share.mjs')).runShare(rest, { ...context, agent: (await import('../src/config.mjs')).isAgentEnvironment() });
     return (await import('../src/parts.mjs')).runPartsCli(rest, context);
   }
   if (verb === 'turn') {

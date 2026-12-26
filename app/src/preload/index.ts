@@ -307,6 +307,8 @@ const api: Api = {
     keep: (project, id, print) => ipcRenderer.invoke('part-keep', project, id, print),
     no: (project, id) => ipcRenderer.invoke('part-no', project, id),
     drop: (project, name) => ipcRenderer.invoke('part-drop', project, name),
+    studio: (project, off) => ipcRenderer.invoke('parts-studio', project, off),
+    share: (project, name) => ipcRenderer.invoke('part-share', project, name),
   },
   panes: {
     list: (project) => ipcRenderer.invoke('panes', project),

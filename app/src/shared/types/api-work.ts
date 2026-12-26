@@ -360,6 +360,10 @@ export interface WorkApi {
     keep(project: string, id: string, print: string): Promise<PartsNow>;
     no(project: string, id: string): Promise<PartsNow>;
     drop(project: string, name: string): Promise<PartsNow>;
+    /** Puts one of their own in the folder of their studio. */
+    share(project: string, name: string): Promise<PartsNow>;
+    /** Asks for that folder, or stops using it on this computer. */
+    studio(project: string, off?: boolean): Promise<PartsNow>;
   };
   /** What Cairvio found in the projects that could be of use again. */
   /** Windows on the parts of a project. */

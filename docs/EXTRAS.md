@@ -93,8 +93,11 @@ For a game in Godot you can keep an effect or a material too, or have a new one 
 cairvio parts                    # shows what you saved
 cairvio parts take date-picker   # copies it into this project
 cairvio parts news               # shows which parts have a newer version
+cairvio parts studio Z:\parts    # uses a folder your whole team can reach
+cairvio parts share date-picker  # puts one of yours in it
 ```
 
 - **Your changes are safe.** Cairvio never overwrites what an app changed in its copy.
 - **Looking for parts uses a little of your Claude plan.** You can switch it off on that page.
-- **Your parts are only on this computer**, in `~/.cairvio/plugins/my-parts`.
+- **Your parts are only on this computer**, in `~/.cairvio/plugins/my-parts`, until you share one with your studio.
+- **A studio shares parts through a folder**, such as a shared drive or a git repository. Cairvio keeps a copy, so you can go on when the drive is away. It never overwrites a part that somebody else made newer.

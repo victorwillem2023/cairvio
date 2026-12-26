@@ -65,5 +65,5 @@ export const CHECKS: Record<string, Words> = {
 /** The safety stops nobody can loosen, in the order they are shown. */
 export const ALWAYS: Record<string, string> = {
   secrets: 'Secrets', leaks: 'Leaked passwords', tests: 'Tests', typecheck: 'Types fit together', migrations: 'Database changes', signoff: 'Your sign-off',
-  loosened: 'Rules made looser', licences: 'Licences', packages: 'Packages match', network: 'Outside connections', ai: 'AI calls in one place', image: 'What goes online',
+  held: 'One at a time on a scene or model', loosened: 'Rules made looser', licences: 'Licences', packages: 'Packages match', network: 'Outside connections', ai: 'AI calls in one place', image: 'What goes online',
 };

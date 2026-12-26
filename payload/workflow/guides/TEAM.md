@@ -30,6 +30,9 @@ with their own change.
   lines only, as for parallel sessions. A conflict keeps both sides.
 - **One at a time on a scene, model, picture or sound**: git can't join two versions. `cairvio held` says who has what;
   `--share` (once) turns on Git LFS locks, `--take FILE` before a change, `--give-back FILE` once it is on main. Never take someone else's.
+- **What was decided**: `cairvio decided` says it. Only on the owner's word, `--share` puts decisions in the project, where everyone
+  who can read it reads them; from then on `--write` adds those of this work, and the gate asks for it.
+- **Parts for every project of the studio**: `cairvio parts` shows them; only a person shares one.
 - **Talk on the card**: a question about a card is a comment on it, not a chat message, so the next person finds it.
 
 ## Review between people

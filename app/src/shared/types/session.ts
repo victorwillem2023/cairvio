@@ -250,7 +250,7 @@ export interface Uses { /** The agents this window runs itself: always switched 
 export interface Picks { cards: string; agents: string[]; checks: string }
 /** A part of an app, kept on this computer to use in every other one. `plugin`: it came with that plugin, and isn't the person's own. */
 export interface ShelfPart {
-  name: string; title: string; description: string; version: string; license: string; from: string; plugin?: string;
+  name: string; title: string; description: string; version: string; license: string; from: string; plugin?: string; /** The studio shared it. */ studio?: true;
   /** Other parts it brings along; packages an app needs for it. */
   needs: string[]; packages: string[]; files: string[];
   /** A picture, or a small page that shows it. */
@@ -263,8 +263,8 @@ export interface ShelfPart {
   apps: { project: string; name: string; version: string; old?: true }[];
 }
 /** A copy an agent laid ready. `print`: what the person saw, which their yes is for; `why`: it can't go on the shelf like this. */
-export interface LaidPart { id: string; session: string; print: string; why?: string; part?: Omit<ShelfPart, 'apps' | 'plugin'>; /** The version it follows on the shelf. */ after?: string }
-export interface PartsNow { shelf: ShelfPart[]; laid: LaidPart[]; /** This project is a game in Godot. */ godot?: true }
+export interface LaidPart { id: string; session: string; print: string; why?: string; part?: Omit<ShelfPart, 'apps' | 'plugin' | 'studio'>; /** The version it follows on the shelf. */ after?: string }
+export interface PartsNow { shelf: ShelfPart[]; laid: LaidPart[]; /** This project is a game in Godot. */ godot?: true; /** The folder where a studio keeps its parts together, and whether it could be reached. */ studio?: { folder: string; there: boolean } }
 /** Something in a project that could be of use in another one. Cairvio found it, and the person didn't choose it yet. `used`: where it is used there; `from`: the file that says what a script did, when it isn't in the project itself; `into`: the session that makes a loose copy of it, after a press on Save. */
 export interface Find { id: string; project: string; kind: FindKind; name: string; does: string; files: string[]; used: string[]; from?: string; into?: string; /** It is a package of the owner: another project only has to name it. */ pack?: { name: string; from: string }; /** What a person could see of its work, when the app doesn't show that well by itself. */ shows?: string }
 /** `app`: the name of its project; `making`: how the session that copies it stands. */

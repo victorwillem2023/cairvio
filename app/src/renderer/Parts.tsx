@@ -75,6 +75,7 @@ export function Parts({ project, onSession, found, onFound }: { found: FindsNow 
       {now.godot && <MakeEffect onSend={(t) => go(cairvio.parts.effect(project.path, t, true))} />}
       <Found now={found} onNow={onFound} onSession={onSession} />
       <KeepSome project={project} godot={now.godot} go={go} />
+      <Studio now={now} busy={busy} onStudio={(off) => void act(() => cairvio.parts.studio(project.path, off))} />
       {inside && <PaneView title={now.shelf.find((p) => p.name === inside)?.title ?? 'Part'} open={() => cairvio.panes.part(inside)} onClose={() => setInside(undefined)} />}
       <section className="shelf">
         <h2>Look into a part of {project.name}</h2>
@@ -94,6 +95,7 @@ export function Parts({ project, onSession, found, onFound }: { found: FindsNow 
               {part.system?.madeFor && <><dt>Made for</dt><dd>{part.system.madeFor}</dd></>}
               {part.apps.length > 0 && <><dt>Used in</dt><dd>{part.apps.map((a) => `${a.name}${a.old ? ' (an older version)' : ''}`).join(', ')}</dd></>}
               {part.from && <><dt>Comes from</dt><dd>{part.from}</dd></>}
+              {part.studio && <><dt>Shared by</dt><dd>Your studio</dd></>}
               {part.plugin && <><dt>In the plugin</dt><dd>{part.plugin}</dd></>}
               {part.needs.length > 0 && <><dt>Brings along</dt><dd>{part.needs.map((n) => now.shelf.find((p) => p.name === n)?.title ?? n).join(', ')}</dd></>}
               <dt>Version</dt><dd>{part.version}</dd><dt>Licence</dt><dd>{part.license}</dd>
@@ -102,7 +104,8 @@ export function Parts({ project, onSession, found, onFound }: { found: FindsNow 
             {here && !here.old ? <p className="green has"><Icon name="ok" size={14} />{project.name} has it</p>
               : here ? <button className="button main" disabled={busy} onClick={() => void go(cairvio.parts.use(project.path, part.name, '')).catch(() => undefined)}>Bring the newer one into {project.name}</button>
                 : <><h3>Use it in {project.name}</h3><Composer placeholder={part.system ? 'Say what you want to make with it' : part.kind === 'effect' ? 'Say where, like “in the lantern on the boat”' : part.kind === 'material' ? 'Say on what, like “on the rocks”' : 'Say where, like “to sort the list of routes”'} onSend={(t) => go(cairvio.parts.use(project.path, part.name, t))} /></>}
-            {!part.plugin && (sure
+            {now.studio && !part.plugin && !part.studio && <p className="choices"><button className="button" disabled={busy} onClick={() => void act(() => cairvio.parts.share(project.path, part.name))}>Share it with your studio</button></p>}
+            {!part.plugin && !part.studio && (sure
               ? <p className="choices"><span className="grow soft">Take it off your shelf? Projects that have it keep it.</span><button className="button" autoFocus onClick={() => setSure(false)}>Leave it</button><button className="button" disabled={busy} onClick={() => { close(); void act(() => cairvio.parts.drop(project.path, part.name)); }}>Take it off</button></p>
               : <button className="link off" onClick={() => setSure(true)}>Take it off your shelf</button>)}
           </div>
@@ -130,6 +133,20 @@ function Laid({ l, project, busy, onSession, onKeep, onNo }: { l: LaidPart; proj
         </div>
       </div>
     </li>
+  );
+}
+
+/** The folder where a team keeps its parts together. */
+function Studio({ now: { studio, shelf }, busy, onStudio }: { now: PartsNow; busy: boolean; onStudio: (off?: boolean) => void }) {
+  const n = shelf.filter((p) => p.studio).length;
+  return (
+    <section className="shelf">
+      <h2>Parts of your studio</h2>
+      {studio
+        ? <><p className="soft">{n === 1 ? 'One part comes' : `${n} parts come`} from {studio.folder}. Open one of your own parts to share it there.</p>{!studio.there && <p className="amber"><Icon name="alert" size={14} />That folder can’t be reached now, so you see how it was the last time.</p>}</>
+        : <p className="soft">Do you work with others? Choose a folder you can all reach, such as a shared drive. What one of you shares there, everyone can use.</p>}
+      <div className="choices">{studio ? <button className="link off" disabled={busy} onClick={() => onStudio(true)}>Stop using it on this computer</button> : <button className="button" disabled={busy} onClick={() => onStudio()}>Choose the folder</button>}</div>
+    </section>
   );
 }
 

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { areaFiles, toAreas } from '../src/engine/areas';
+import { areaFiles, areasPart, toAreas } from '../src/engine/areas';
 import { toFound } from '../src/engine/choices';
 import { architecturePage, plainCards, productPage } from '../src/engine/starting';
 import { firstOf, firstsSaid, piecesOf, said } from '../src/shared/starting';
@@ -27,7 +27,8 @@ test('the parts are a small choice Cairvio made itself, and stand in the project
   expect(piecesOf(s).find((p) => p.id === 'rules')).toMatchObject({ name: '3 parts', does: 'Orders, Stock, Bills' });
   // in Godot scenes and scripts stand together, in names Godot uses itself
   const game = { ...s, words: 'A game in Godot', weighed: { ...s.weighed!, areas: toAreas([part('Boss fights', [], 'boss-fights'), part('Loot'), part('Town')]) } };
-  expect(Object.keys(areaFiles(game))).toContain('game/boss_fights/CLAUDE.md');
+  expect(areasPart(game)).not.toContain('.cairvio/arch-modules.json');
+  expect(Object.keys(areaFiles(game))).toEqual(['game/boss_fights/CLAUDE.md', 'game/loot/CLAUDE.md', 'game/town/CLAUDE.md']);
   expect(areaFiles(start('A list'))).toEqual({});
   expect(architecturePage(start('A list'))).not.toContain('How the code is divided');
 });

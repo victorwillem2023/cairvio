@@ -307,6 +307,51 @@ describe('voice functions and background agent build (pretend agent, no Claude c
     const fakeBin = join(kept, 'blender.exe');
     writeFileSync(fakeBin, 'bin');
     expect(findBlender({ BLENDER: fakeBin }, 'win32')).toBe(fakeBin);
+    expect(findBlender({ BLENDER: `"${fakeBin}"` }, 'win32')).toBe(fakeBin);
+
+    // Cross-platform PATH delimiter: ':' on linux/darwin even when tested on Windows
+    const nixBinDir = join(kept, 'nix-bin');
+    mkdirSync(nixBinDir, { recursive: true });
+    writeFileSync(join(nixBinDir, 'blender'), 'bin');
+    const prevCwd = process.cwd();
+    process.chdir(nixBinDir);
+    try {
+      expect(findBlender({ PATH: '/nonexistent:.' }, 'linux')).toBe('blender');
+    } finally { process.chdir(prevCwd); }
+
+    // WindowsApps store install under LOCALAPPDATA
+    const storeDir = join(kept, 'local', 'Microsoft', 'WindowsApps');
+    mkdirSync(storeDir, { recursive: true });
+    const storeExe = join(storeDir, 'blender.exe');
+    writeFileSync(storeExe, 'alias');
+    expect(findBlender({ PATH: '', LOCALAPPDATA: join(kept, 'local') }, 'win32')).toBe(storeExe);
+  });
+
+  it('never overwrites an edited own file during an async re-raise, and shifts step on trim while raising or before undo', async () => {
+    let finish!: () => void;
+    let gate = new Promise<void>((r) => { finish = r; });
+    const { call } = open({
+      run: async ({ out }) => { await gate; writeFileSync(out, glb(4)); },
+    });
+    const held = call<Drawn>('hold', dir, undefined, 'house', look());
+    call<Drawn>('hold', dir, held.id, 'house', look('#111111')); // step 1
+
+    // First raise finishes cleanly at drawings/house.glb (step 1)
+    finish();
+    const first = await call<Promise<{ thing: Drawn; file: string }>>('raise', dir, held.id);
+    expect(first.file).toBe('drawings/house.glb');
+
+    // Second raise starts while user edits drawings/house.glb and trims steps past MOST_STEPS
+    gate = new Promise<void>((r) => { finish = r; });
+    const second = call<Promise<{ thing: Drawn; file: string }>>('raise', dir, held.id);
+    writeFileSync(join(dir, 'drawings/house.glb'), Buffer.from('edited while re-raising'));
+    for (let i = 0; i < MOST_STEPS + 2; i++) call<Drawn>('hold', dir, held.id, 'house', look(`#3000${String(i + 10)}`));
+    finish();
+    const res = await second;
+
+    expect(readFileSync(join(dir, 'drawings/house.glb'), 'utf8')).toBe('edited while re-raising');
+    expect(res.file).toBe('drawings/house 2.glb');
+    expect(res.thing.models?.find((m) => m.file === 'drawings/house 2.glb')?.step).toBe(-1);
   });
 });
 

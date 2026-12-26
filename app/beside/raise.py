@@ -10,13 +10,19 @@ import os
 import re
 import sys
 import xml.etree.ElementTree as ET
+import bmesh
 import bpy
 from mathutils import Vector
+from mathutils.geometry import interpolate_bezier
 
 DEFAULT_HEX = "#e5ae52"
 TARGET_SIZE = 1.0
 DEPTH_HALF = 0.06
 PART_STEP = 0.0005
+SEMI_STEPS = 6
+CAP_AROUND = 16
+CAP_HEMI = 3
+CURVE_SAMPLES = 8
 PATH_TOKEN = re.compile(r"[MmLlHhVvZz]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
 
 
@@ -136,139 +142,185 @@ def clear_scene() -> None:
     bpy.ops.object.delete(use_global=False)
 
 
-def build_polylines(paths: list[tuple[str, str]]) -> list[tuple[bpy.types.Object, str]] | None:
-    parsed: list[tuple[list[tuple[list[tuple[float, float]], bool]], str]] = []
+def clean_polyline(pts: list[tuple[float, float]], closed: bool) -> list[tuple[float, float]]:
+    clean: list[tuple[float, float]] = []
+    for p in pts:
+        if not clean or abs(p[0] - clean[-1][0]) > 1e-6 or abs(p[1] - clean[-1][1]) > 1e-6:
+            clean.append(p)
+    if closed and len(clean) >= 2 and (abs(clean[0][0] - clean[-1][0]) > 1e-6 or abs(clean[0][1] - clean[-1][1]) > 1e-6):
+        clean.append(clean[0])
+    return clean
+
+
+def polylines_from_paths(paths: list[tuple[str, str]]) -> list[tuple[list[list[tuple[float, float]]], str]] | None:
+    out: list[tuple[list[list[tuple[float, float]]], str]] = []
     for d, colour in paths:
         subpaths = parse_polyline_d(d)
         if subpaths is None:
             return None
-        if subpaths:
-            parsed.append((subpaths, colour))
-    if not parsed:
-        return []
-    out: list[tuple[bpy.types.Object, str]] = []
-    for idx, (subpaths, colour) in enumerate(parsed):
-        curve = bpy.data.curves.new(name=f"part_{idx + 1}", type="CURVE")
-        curve.dimensions = "2D"
+        lines: list[list[tuple[float, float]]] = []
         for pts, closed in subpaths:
-            # Remove adjacent duplicates so zero-length segments don't collapse normals
-            clean: list[tuple[float, float]] = []
-            for p in pts:
-                if not clean or abs(p[0] - clean[-1][0]) > 1e-6 or abs(p[1] - clean[-1][1]) > 1e-6:
-                    clean.append(p)
-            if len(clean) < 2:
-                continue
-            spline = curve.splines.new("POLY")
-            spline.points.add(len(clean) - 1)
-            for j, (px, py) in enumerate(clean):
-                # SVG Y points down; flip to Blender +Y so top of drawing is up
-                spline.points[j].co = (px, -py, 0.0, 1.0)
-            spline.use_cyclic_u = closed
-        if not curve.splines:
-            bpy.data.curves.remove(curve)
-            continue
-        obj = bpy.data.objects.new(name=f"part_{idx + 1}", object_data=curve)
-        bpy.context.collection.objects.link(obj)
-        out.append((obj, colour))
+            # Flip SVG Y down to Y up so the top of the drawing stands at +Z.
+            flipped = clean_polyline([(px, -py) for px, py in pts], closed)
+            if flipped:
+                lines.append(flipped)
+        if lines:
+            out.append((lines, colour))
     return out
 
 
-def import_fallback(svg_path: str, paths: list[tuple[str, str]]) -> list[tuple[bpy.types.Object, str]]:
+def polylines_from_import(svg_path: str, paths: list[tuple[str, str]]) -> list[tuple[list[list[tuple[float, float]]], str]]:
+    """Fallback for SVGs with Bezier/arc commands: sample Blender's imported curves into polylines."""
     before = set(bpy.data.objects)
     bpy.ops.import_curve.svg(filepath=svg_path)
     curves = [o for o in bpy.context.scene.objects if o not in before and o.type == "CURVE"]
     strokes = [c for _, c in paths]
-    out: list[tuple[bpy.types.Object, str]] = []
+    out: list[tuple[list[list[tuple[float, float]]], str]] = []
     for idx, obj in enumerate(curves):
+        mat = obj.matrix_world.copy()
         colour = strokes[idx] if idx < len(strokes) else (strokes[-1] if strokes else DEFAULT_HEX)
-        obj.name = f"part_{idx + 1}"
-        out.append((obj, colour))
+        lines: list[list[tuple[float, float]]] = []
+        for spline in obj.data.splines:
+            pts: list[tuple[float, float]] = []
+            if spline.type == "BEZIER" and len(spline.bezier_points) >= 2:
+                bp = spline.bezier_points
+                count = len(bp) if spline.use_cyclic_u else len(bp) - 1
+                for i in range(count):
+                    a, b = bp[i], bp[(i + 1) % len(bp)]
+                    sampled = interpolate_bezier(mat @ a.co, mat @ a.handle_right, mat @ b.handle_left, mat @ b.co, CURVE_SAMPLES)
+                    for v in sampled[:-1]:
+                        pts.append((v.x, v.y))
+                last = mat @ bp[0 if spline.use_cyclic_u else -1].co
+                pts.append((last.x, last.y))
+            else:
+                for p in spline.points:
+                    w = mat @ Vector((p.co[0], p.co[1], p.co[2]))
+                    pts.append((w.x, w.y))
+                if spline.use_cyclic_u and pts:
+                    pts.append(pts[0])
+            cleaned = clean_polyline(pts, False)
+            if cleaned:
+                lines.append(cleaned)
+        if lines:
+            out.append((lines, colour))
+        bpy.data.objects.remove(obj, do_unlink=True)
     return out
 
 
-def normalize_and_extrude(items: list[tuple[bpy.types.Object, str]], bevel: float) -> list[tuple[bpy.types.Object, float, float, float, bpy.types.Material]]:
-    world_xs: list[float] = []
-    world_ys: list[float] = []
-    for obj, _ in items:
-        mat = obj.matrix_world.copy()
-        for spline in obj.data.splines:
-            pts = spline.bezier_points if spline.type == "BEZIER" else spline.points
-            for p in pts:
-                w = mat @ Vector((p.co[0], p.co[1], p.co[2]))
-                world_xs.append(w.x)
-                world_ys.append(w.y)
-    if not world_xs:
+def stadium_profile(bevel: float, extrude: float) -> list[tuple[float, float]]:
+    """Counter-clockwise (u, y) cross-section matching a bevelled extruded 2D stroke."""
+    pts: list[tuple[float, float]] = []
+    for k in range(SEMI_STEPS + 1):
+        a = math.pi * k / SEMI_STEPS
+        pts.append((bevel * math.cos(a), extrude + bevel * math.sin(a)))
+    for k in range(SEMI_STEPS + 1):
+        a = math.pi + math.pi * k / SEMI_STEPS
+        pts.append((bevel * math.cos(a), -extrude + bevel * math.sin(a)))
+    return pts
+
+
+def add_segment_tube(bm: bmesh.types.BMesh, p0: tuple[float, float], p1: tuple[float, float], profile: list[tuple[float, float]]) -> None:
+    """Build one straight bevelled stadium tube between p0 and p1 with outward normals."""
+    dx, dz = p1[0] - p0[0], p1[1] - p0[1]
+    length = math.hypot(dx, dz)
+    if length <= 1e-6:
+        return
+    # Right vector U such that U x Y = T (so outward quad winding is [r0[i], r0[j], r1[j], r1[i]]).
+    ux, uz = dz / length, -dx / length
+    r0 = [bm.verts.new((p0[0] + u * ux, y, p0[1] + u * uz)) for u, y in profile]
+    r1 = [bm.verts.new((p1[0] + u * ux, y, p1[1] + u * uz)) for u, y in profile]
+    n = len(profile)
+    for i in range(n):
+        j = (i + 1) % n
+        face = bm.faces.new((r0[i], r0[j], r1[j], r1[i]))
+        face.smooth = True
+
+
+def add_round_joint(bm: bmesh.types.BMesh, x: float, z: float, bevel: float, extrude: float) -> None:
+    """Build a rounded capsule joint/cap along Y so every corner and endpoint stays bounded."""
+    p_front = bm.verts.new((x, extrude + bevel, z))
+    p_back = bm.verts.new((x, -(extrude + bevel), z))
+    ring_specs: list[tuple[float, float]] = []
+    for k in range(1, CAP_HEMI + 1):
+        lat = (math.pi * 0.5) * (1.0 - k / CAP_HEMI)
+        ring_specs.append((bevel * math.cos(lat), extrude + bevel * math.sin(lat)))
+    for k in range(CAP_HEMI):
+        lat = -(math.pi * 0.5) * (k / CAP_HEMI)
+        ring_specs.append((bevel * math.cos(lat), -extrude + bevel * math.sin(lat)))
+
+    rings: list[list[bmesh.types.BMVert]] = []
+    for rad, y in ring_specs:
+        ring = []
+        for m in range(CAP_AROUND):
+            a = 2.0 * math.pi * m / CAP_AROUND
+            ring.append(bm.verts.new((x + rad * math.cos(a), y, z + rad * math.sin(a))))
+        rings.append(ring)
+
+    for m in range(CAP_AROUND):
+        m2 = (m + 1) % CAP_AROUND
+        bm.faces.new((p_front, rings[0][m2], rings[0][m])).smooth = True
+        for r in range(len(rings) - 1):
+            bm.faces.new((rings[r][m], rings[r][m2], rings[r + 1][m2], rings[r + 1][m])).smooth = True
+        bm.faces.new((rings[-1][m], rings[-1][m2], p_back)).smooth = True
+
+
+def build_part_meshes(items: list[tuple[list[list[tuple[float, float]]], str]], bevel: float) -> list[bpy.types.Object]:
+    xs = [p[0] for lines, _ in items for line in lines for p in line]
+    ys = [p[1] for lines, _ in items for line in lines for p in line]
+    if not xs:
         raise RuntimeError("No curve points found after importing SVG.")
-    min_x, max_x = min(world_xs), max(world_xs)
-    min_y, max_y = min(world_ys), max(world_ys)
+    min_x, max_x = min(xs), max(xs)
+    min_y, max_y = min(ys), max(ys)
     scale = TARGET_SIZE / max(max_x - min_x, max_y - min_y, 1e-6)
     cx = (min_x + max_x) * 0.5
 
+    # Group by colour in first-appearance order so same-colour parts share one depth layer cleanly.
+    by_colour: list[tuple[str, list[list[tuple[float, float]]]]] = []
+    colour_pos: dict[str, int] = {}
+    for lines, colour in items:
+        key = colour.lower()
+        norm_lines = [[((px - cx) * scale, (py - min_y) * scale) for px, py in line] for line in lines]
+        if key not in colour_pos:
+            colour_pos[key] = len(by_colour)
+            by_colour.append((colour, norm_lines))
+        else:
+            by_colour[colour_pos[key]][1].extend(norm_lines)
+
     materials: dict[str, bpy.types.Material] = {}
-    caps: list[tuple[bpy.types.Object, float, float, float, bpy.types.Material]] = []
-    for index, (obj, colour) in enumerate(items):
-        mat_world = obj.matrix_world.copy()
-        obj.matrix_world.identity()
-        material = material_for(colour, materials)
+    meshes: list[bpy.types.Object] = []
+    for index, (colour, lines) in enumerate(by_colour):
         extrude = DEPTH_HALF + index * PART_STEP
-        for spline in obj.data.splines:
-            if spline.type == "BEZIER":
-                for p in spline.bezier_points:
-                    for attr in ("co", "handle_left", "handle_right"):
-                        w = mat_world @ getattr(p, attr)
-                        setattr(p, attr, Vector(((w.x - cx) * scale, (w.y - min_y) * scale, 0.0)))
-                ends = [spline.bezier_points[0].co, spline.bezier_points[-1].co] if not spline.use_cyclic_u and len(spline.bezier_points) >= 2 else []
-            else:
-                for p in spline.points:
-                    w = mat_world @ Vector((p.co[0], p.co[1], p.co[2]))
-                    p.co = ((w.x - cx) * scale, (w.y - min_y) * scale, 0.0, 1.0)
-                ends = [spline.points[0].co, spline.points[-1].co] if not spline.use_cyclic_u and len(spline.points) >= 2 else []
-            for end in ends:
-                caps.append((obj, end[0], end[1], extrude, material))
-        data = obj.data
-        data.dimensions = "2D"
-        data.fill_mode = "NONE"
-        data.extrude = extrude
-        data.bevel_depth = bevel
-        data.bevel_resolution = 3
-        data.use_fill_caps = True
-        data.resolution_u = 8
-        data.materials.clear()
-        data.materials.append(material)
-        obj.rotation_euler = (math.pi / 2.0, 0.0, 0.0)
-    return caps
+        profile = stadium_profile(bevel, extrude)
+        bm = bmesh.new()
+        seen_segs: set[tuple[tuple[float, float], tuple[float, float]]] = set()
+        seen_pts: set[tuple[float, float]] = set()
 
+        def q(p: tuple[float, float]) -> tuple[float, float]:
+            return (round(p[0], 4), round(p[1], 4))
 
-def add_round_caps(caps: list[tuple[bpy.types.Object, float, float, float, bpy.types.Material]], bevel: float) -> None:
-    """Place bevelled round end caps matching SVG stroke-linecap='round' and join into each part."""
-    by_owner: dict[bpy.types.Object, list[bpy.types.Object]] = {}
-    for idx, (owner, x, y, extrude, material) in enumerate(caps):
-        bpy.ops.mesh.primitive_cylinder_add(
-            vertices=16,
-            radius=bevel,
-            depth=(extrude + bevel) * 2.0,
-            location=(x, 0.0, y),
-            rotation=(math.pi / 2.0, 0.0, 0.0),
-        )
-        cap = bpy.context.active_object
-        cap.name = f"cap_{idx + 1}"
-        cap.data.name = cap.name
-        mod = cap.modifiers.new(name="Round", type="BEVEL")
-        mod.width = bevel * 0.96
-        mod.segments = 3
-        mod.affect = "EDGES"
-        mod.limit_method = "ANGLE"
-        bpy.ops.object.modifier_apply(modifier=mod.name)
-        bpy.ops.object.shade_smooth()
-        cap.data.materials.append(material)
-        by_owner.setdefault(owner, []).append(cap)
-    for owner, parts in by_owner.items():
-        bpy.ops.object.select_all(action="DESELECT")
-        owner.select_set(True)
-        for p in parts:
-            p.select_set(True)
-        bpy.context.view_layer.objects.active = owner
-        bpy.ops.object.join()
+        for line in lines:
+            for p in line:
+                qp = q(p)
+                if qp not in seen_pts:
+                    seen_pts.add(qp)
+                    add_round_joint(bm, p[0], p[1], bevel, extrude)
+            for a, b in zip(line, line[1:]):
+                qa, qb = q(a), q(b)
+                if qa == qb:
+                    continue
+                seg_key = (qa, qb) if qa < qb else (qb, qa)
+                if seg_key not in seen_segs:
+                    seen_segs.add(seg_key)
+                    add_segment_tube(bm, a, b, profile)
+
+        mesh = bpy.data.meshes.new(name=f"part_{index + 1}")
+        bm.to_mesh(mesh)
+        bm.free()
+        mesh.materials.append(material_for(colour, materials))
+        obj = bpy.data.objects.new(name=f"part_{index + 1}", object_data=mesh)
+        bpy.context.collection.objects.link(obj)
+        meshes.append(obj)
+    return meshes
 
 
 def raise_svg(svg_path: str, out_path: str) -> None:
@@ -279,34 +331,20 @@ def raise_svg(svg_path: str, out_path: str) -> None:
         raise RuntimeError("The SVG had no lines to raise into 3D.")
     clear_scene()
 
-    items = build_polylines(paths)
+    items = polylines_from_paths(paths)
     if items is None:
-        items = import_fallback(svg_path, paths)
+        items = polylines_from_import(svg_path, paths)
     if not items:
         raise RuntimeError("The SVG had no lines to raise into 3D.")
 
-    caps = normalize_and_extrude(items, bevel)
-
-    bpy.ops.object.select_all(action="DESELECT")
-    for obj, _ in items:
-        obj.select_set(True)
-    bpy.context.view_layer.objects.active = items[0][0]
-    bpy.ops.object.convert(target="MESH")
-    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-
-    add_round_caps(caps, bevel)
-
-    meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
-    bpy.ops.object.select_all(action="DESELECT")
-    for o in meshes:
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = meshes[0]
-    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-
+    meshes = build_part_meshes(items, bevel)
     min_z = min((o.matrix_world @ v.co).z for o in meshes for v in o.data.vertices)
     if abs(min_z) > 1e-6:
+        bpy.ops.object.select_all(action="DESELECT")
         for o in meshes:
             o.location.z -= min_z
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = meshes[0]
         bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)

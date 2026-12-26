@@ -31,9 +31,12 @@ export interface DrawnApi {
   /** Stops watching for a background build that was taken back. */
   unbuild(project: string, id: string, session: string): Promise<void>;
 }
-export const MOST_STEPS = 40, OWN_HUE = '#e5ae52';
+export const MOST_STEPS = 40, MOST_MODELS = 40, OWN_HUE = '#e5ae52';
 /** The folder in the project. */
 export const DRAWINGS = 'drawings';
+
+/** Shifts a saved step index when `over` middle steps were trimmed after the first. */
+export const shiftStep = (n: number, over: number) => (over > 0 && n > 0 ? (n > over ? n - over : -1) : n);
 
 /** The look of something that was drawn, without the place where it lies. */
 export function lookOf({ line, hue, parts }: { line: readonly number[]; hue?: string | undefined; parts?: Part[] | undefined }): Look {
@@ -49,9 +52,8 @@ export function stepped(m: Drawn, look: Look, at: number): Drawn {
   if (had >= 0) return { ...m, now: had };
   const all = [...m.steps, { at, look }], over = Math.max(0, all.length - MOST_STEPS), { files, models, ...bare } = m;
   // the first one is how it began, so the ones after it go first
-  const shift = (n: number) => (over && n > 0 ? (n > over ? n - over : -1) : n);
   const steps = over ? [all[0]!, ...all.slice(1 + over)] : all;
-  return { ...bare, steps, now: steps.length - 1, ...(files ? { files: { ...files, step: shift(files.step) } } : {}), ...(models ? { models: models.map((x) => ({ ...x, step: shift(x.step) })) } : {}) };
+  return { ...bare, steps, now: steps.length - 1, ...(files ? { files: { ...files, step: shiftStep(files.step, over) } } : {}), ...(models ? { models: models.map((x) => ({ ...x, step: shiftStep(x.step, over) })) } : {}) };
 }
 /** The file in the project shows how it looks now. */
 export const isSaved = (m: Drawn) => m.files?.step === m.now;

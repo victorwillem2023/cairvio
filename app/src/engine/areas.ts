@@ -58,7 +58,7 @@ export function areaFiles(s: Start): Record<string, string> {
   if (!all.length) return {};
   const list: Module[] = all.map((a) => ({ name: a.folder, path: areaPath(s, a), uses: a.uses, about: `${a.name}: ${a.does}` })), map = { list, packages: [], wiring: [] };
   return {
-    ...(madeWith(s) === 'godot' ? {} : { '.cairvio/arch-modules.json': `${JSON.stringify(map, null, 2)}\n` }),
+    ...(ownPlace(s) !== null ? {} : { '.cairvio/arch-modules.json': `${JSON.stringify(map, null, 2)}\n` }),
     ...Object.fromEntries(list.map((m) => [`${m.path as string}/CLAUDE.md`, withModuleNote(null, m, map, m.path as string).replaceAll('`npm run arch -- ', '`cairvio arch ')])),
   };
 }

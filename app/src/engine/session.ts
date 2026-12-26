@@ -12,6 +12,7 @@ import { buttonSaid } from '../shared/plain';
 import { NO_OTHERS } from '../shared/starting';
 import { ACTIONS_HINT, asksPlan, answersTo, askFrom, asksMore, agreed, plainYes, runReplyAction, stripActions } from './ask';
 import { givesOver, isYes } from './actions';
+import { applySaveButton, CHANGED_SINCE_SHOWN, runSaveAnswer, shownKeyOf, shownSaveOf, type ShownSave } from './save-button';
 import { confirming } from './confirming';
 import { goesAlong } from './along';
 import { heldBy, keepPart, keptPart, tooFull, writeNotes } from './onward';
@@ -53,7 +54,7 @@ import { Runs } from './runs';
 import { Pulls } from './pulling';
 import type { AgentQuery, Tools as AllTools } from './tools';
 import { Vows } from './vows';
-import { heldForYes, UNKEPT, Work } from './work';
+import { heldForYes, Work } from './work';
 
 export type { AgentQuery, Beside } from './tools';
 export type Tools = AllTools<Session>;
@@ -268,7 +269,7 @@ export class Session {
     this.triedOut = Boolean(info.spike?.end);
     // The program closed while the agent was busy: that is a stop halfway, not a session that is still working.
     // Its work was handed over already, and only a picture of it was still being taken: that is no stop.
-    if (info.glancing) { delete info.glancing; info.state = 'needs-you'; }
+    if (info.glancing) { delete info.glancing; info.state = 'needs-you'; } else if (info.reviewing) { delete info.reviewing; if (info.state === 'quiet') info.state = 'needs-you'; }
     if (info.state === 'working') { this.trouble = { kind: 'stopped' }; info.state = 'needs-you'; }
     if (info.broken) this.trouble ??= { kind: 'stopped' };
     // It goes on as words the program sends: a yes in it has to be given again.
@@ -305,13 +306,13 @@ export class Session {
       get left() { return s.left; },
       get closes() { return s.closes; },
       watch: () => s.tools.watch?.(s),
-      touch: () => s.touch(), now: () => s.now(), nextId: () => s.nextId(), becomes: (state) => s.becomes(state),
+      touch: () => s.touch(), now: () => s.now(), nextId: () => s.nextId(), becomes: (state) => s.becomes(state), syncReview: () => s.handover.syncReview(),
       say: (text, pointed, button) => s.say(text, pointed, button), send: (text, person) => s.send(text, person), goOn: (model) => s.goOn(model),
     };
   }
 
   get question(): Question | null {
-    return this.pending[0]?.question ?? (this.trouble ? this.troubleQuestion(this.trouble) : this.closing && this.spiking ? (this.info.spike?.note && !this.info.spike.end ? null : this.closing) : this.closing && (this.heeds.difference() ?? this.heeds.clash() ?? this.heeds.place() ?? (this.handover.unread ? unanswered(this.closing) : this.heeds.reached() ?? this.heeds.style() ?? this.pulls.named(this.mending(this.unreviewed(this.closing))))));
+    return this.pending[0]?.question ?? (this.trouble ? this.troubleQuestion(this.trouble) : this.closing && this.spiking ? (this.info.spike?.note && !this.info.spike.end ? null : this.closing) : this.closing && (this.heeds.difference() ?? this.heeds.clash() ?? this.heeds.place() ?? (this.handover.unread ? unanswered(this.closing) : this.heeds.reached() ?? this.heeds.style() ?? this.pulls.named(this.mending(this.handover.notice(this.closing))))));
   }
   /**
    * Finished work keeps its commit, whatever the talk went on about: the agent's last words can be about something else. Finished is what was handed over before, or what
@@ -319,25 +320,18 @@ export class Session {
    */
   private withCommit(q: Question | null, was?: string): Question | null {
     this.ownAsk = q;
-    this.added = '';
-    // a first version is only played with: nothing of it is asked for a yes yet
-    if (this.playing) return null;
-    if (this.spiking || this.trouble || this.helped.length || this.info.wakeAt || (q && (q.kind !== 'reply' || q.choices.some((c) => c.key !== 'yes' && !c.key.startsWith('reply:'))))) return q;
-    const { stages } = this.t, { due } = this.info;
-    const commit = !stages.includes('commit') && this.work.planned && Boolean(this.info.changes?.length) && !this.work.halfway && (due === 'commit' || this.work.checkedWork);
-    // a push while there is newer work would leave that work behind
-    if (!commit && !(due === 'push' && !this.info.pull && !this.t.loose && stages.includes('commit') && !stages.includes('push'))) return q;
-    const choice: Choice = commit ? { key: 'done', label: q ? 'Save it as it is' : 'Save it' } : { key: 'push', label: 'Push it' };
-    const id = q?.id ?? was ?? this.nextId();
-    this.added = id;
-    return q ? { ...q, choices: [...q.choices, choice] } as Question : { kind: 'reply', id, title: commit ? UNKEPT : 'It is saved, and not on GitHub yet', choices: [{ ...choice, main: true }] };
+    const res = applySaveButton(q, { playing: this.playing, spiking: this.spiking, trouble: Boolean(this.trouble), helped: this.helped.length > 0, wakeAt: this.info.wakeAt, stages: this.t.stages, due: this.info.due, planned: this.work.planned, changes: this.info.changes, halfway: this.work.halfway, checkedWork: this.work.checkedWork, loose: this.t.loose, pull: Boolean(this.info.pull), was, nextId: () => this.nextId() });
+    this.added = res.replaced ? '' : res.added; this.replaced = res.replaced ? res.added : '';
+    if (res.replaced && this.work.planned) this.info.due = res.q?.kind === 'reply' && res.q.choices.some((c) => c.key === 'push') ? 'push' : 'commit';
+    this.saveShown = res.q?.kind === 'reply' && res.q.choices.some((c) => givesOver(c.key)) ? shownSaveOf(res.q.id, this.info.project, this.cwd, this.info.changes, this.t.loose) : null;
+    return res.q;
   }
   /** Its checks still run, out of sight of the talk. */
   private get checking() { return Boolean(this.t.afar && !this.t.afar.stale && this.run && behind(this.run)); }
   /** The commit is on offer, by the agent or because it still was. */
   private get stillOn() { return !this.helped.length && this.closing?.kind === 'reply' && this.closing.choices.some((c) => givesOver(c.key)); }
-  /** What the agent asked itself, without that button. */
-  private ownAsk: Question | null = null;
+  /** What the agent asked itself, without that button; what was shown for a Save button; and which Save press is checking disk. */
+  private ownAsk: Question | null = null; private saveShown: ShownSave | null = null; private saving = '';
   /** What is known about the work comes in after the agent stopped. So its commit can stand there a moment later, and goes when nothing is left to commit or the checks were about older code. */
   private offerLate() {
     this.offerNow();
@@ -346,18 +340,15 @@ export class Session {
     if (key && this.stillOn && !this.trouble && this.info.state !== 'working') this.info.whole = key;
   }
   private offerNow() {
-    if (this.closing && this.closing.id === this.added && this.info.state !== 'working') {
-      this.closing = this.withCommit(this.ownAsk, this.added);
-      if (!this.closing && this.info.state === 'needs-you' && !this.pending.length && !this.trouble && !this.offers.asksOnCard) this.info.state = 'quiet';
+    const moved = Boolean(this.saveShown?.fromChanges && this.closing?.id === this.saveShown.id && this.saveShown.key !== shownKeyOf(this.info.changes));
+    if (this.closing && (this.closing.id === this.added || this.closing.id === this.replaced || this.closing.id === this.ownAsk?.id || moved) && this.info.state !== 'working') {
+      this.closing = this.withCommit(moved && this.ownAsk ? { ...this.ownAsk, id: this.nextId() } : this.ownAsk, moved ? undefined : this.added || this.replaced || this.closing.id);
+      this.handover.syncReview();
       return;
     }
     if (this.closing || this.pending.length || this.trouble || this.info.state !== 'quiet') return;
     this.closing = this.withCommit(null);
-    if (this.closing) this.info.state = 'needs-you';
-  }
-  /** Committing goes before a review when the person wants that, and they know it then. */
-  private unreviewed(q: Question): Question {
-    return q.kind === 'reply' && q.title === UNKEPT && this.work.outdated && !this.looks.reviewedAgain && (this.work.partial || this.info.second?.key !== this.work.lookedKey()) ? { ...q, title: `${UNKEPT}. The newest code isn’t reviewed` } : q;
+    if (this.closing) this.handover.syncReview();
   }
   /** Work with a failed check can't be committed, so repairing it comes first. */
   private mending(q: Question): Question {
@@ -481,8 +472,8 @@ export class Session {
     else if (last && this.info.state === 'needs-you') this.trouble ??= { kind: 'stopped' };
     this.offers.counted = this.work.ran.length;
     this.unsaid();
-    this.touch();
     void this.look();
+    this.handover.syncReview(); this.touch();
   }
 
   /** Puts back what the agent never heard before the program closed. */
@@ -557,10 +548,14 @@ export class Session {
     if (q.kind === 'style') { q.values.forEach((v) => this.heeds.heeded(styleKey(v))); this.say(keys[0] === 'new' ? NEW_STYLE : MY_STYLE); return; }
     if (q.kind === 'reply' && keys[0] === 'repair') { this.say(MEND(this.work.failing.map((c) => c.label)), [], true); return; }
     if (q.kind === 'reply' && q.each && !q.choices.some((c) => c.key === keys[0])) { const said = answersTo(q.each, keys); if (said) { const pressed = [...this.answered, ...q.each.flatMap((e, i) => (keys.some((k) => k.startsWith(`${i}:`) || k.startsWith(`${i}=`)) ? [e.text] : []))]; this.info.said = ''; this.say(said); this.answered = pressed; } return; }
-    const opens = q.kind === 'reply' && q.choices.some((c) => c.key === keys[0]) ? this.pulls.yes(keys[0]!) : null;
-    if (opens) { this.say(opens); return; }
+    if (q.kind === 'reply' && keys[0] && givesOver(keys[0]) && q.choices.some((c) => c.key === keys[0])) {
+      if (this.saving === q.id) return;
+      this.saving = q.id;
+      try { await runSaveAnswer({ q, key: keys[0], shown: this.saveShown?.id === q.id ? this.saveShown : null, project: this.info.project, cwd: this.cwd, topic: this.topic, changes: this.info.changes, touches: this.t.touches, tools: this.tools, stillOpen: () => this.question?.id === q.id, commitWords: COMMIT_IT, ownAdded: q.id === this.added || q.id === this.replaced || q.id === this.restored?.id, pullWords: this.pulls.yes(keys[0]), say: (t) => this.say(t), onChanged: (updated) => { if (updated) { this.info.changes = updated; for (const c of updated) this.t = withChanges(this.t, c); } this.t = add(this.t, { id: `n${this.nextId()}`, kind: 'busy', text: CHANGED_SINCE_SHOWN }); this.closing = this.withCommit(this.ownAsk ? { ...this.ownAsk, id: this.nextId() } : null); this.touch(); } }); } finally { if (this.saving === q.id) this.saving = ''; }
+      return;
+    }
     // a button that Cairvio added or kept answers nothing the agent asked last, so its words say themselves what they are for
-    if (q.kind === 'reply' && (q.id === this.added || q.id === this.restored?.id) && (keys[0] === 'done' || keys[0] === 'push') && q.choices.some((c) => c.key === keys[0])) { this.say(keys[0] === 'done' ? COMMIT_IT : PUSH_IT); return; }
+    if (q.kind === 'reply' && (q.id === this.added || q.id === this.replaced || q.id === this.restored?.id) && keys[0] === 'push' && q.choices.some((c) => c.key === 'push')) { this.say(PUSH_IT); return; }
     if (q.kind === 'reply') {
       const k = keys[0];
       if (k && q.choices.some((c) => c.key === k)) await runReplyAction(k, { project: this.info.project, topic: this.topic, tools: this.tools, say: (t) => this.say(t) });
@@ -571,6 +566,7 @@ export class Session {
   }
 
   async stop() {
+    if (this.handover.stopReview()) { this.takenBack = true; this.touch(); return; }
     // stopped already: what it offers then stays
     if (this.trouble?.kind === 'stopped' && !this.busy) return;
     // only a helper is stopped then: why the talk itself stands still goes on, with its way out
@@ -648,7 +644,7 @@ export class Session {
   /** Lets go of the agent, so the session can go on somewhere else. Nothing is lost: the agent keeps it. */
   close() {
     this.closes += 1;
-    this.looks.dropLook();
+    this.handover.onClose();
     if (this.timer) clearTimeout(this.timer);
     if (this.lookAgain) clearTimeout(this.lookAgain);
     const lost = this.under === 'working' || this.left ? [] : this.pending.flatMap((p) => (p.question.kind === 'tool' ? [p.question.ask.name] : []));
@@ -765,12 +761,12 @@ export class Session {
     // a command changed something after all: that question was about other code
     if (this.restored && this.closing?.id === this.restored.id && this.work.changeKey() !== this.restored.key) { delete this.info.stands; this.closing = null; this.lastSaid = ''; if (this.info.state === 'needs-you') this.becomes('quiet'); }
     this.offerLate();
-    this.touch();
     if (this.info.state !== 'working') {
       // The agent stopped while this look was busy, so it may have missed the last edit.
       if (this.lookOnce) { this.lookOnce = false; void this.look(); } else void this.handover.judge();
-      return;
+      this.handover.syncReview(); this.touch(); return;
     }
+    this.touch();
     this.lookOnce = false;
     this.lookAgain = setTimeout(() => { this.lookAgain = null; void this.look(); }, again);
     this.lookAgain.unref?.();
@@ -826,8 +822,8 @@ export class Session {
   private get handsOver() { const { closing } = this; return closing?.kind === 'reply' && closing.id !== this.added && closing.choices.some((c) => givesOver(c.key) || c.key === 'push'); }
   /** The hand-over holds a question that nobody answered. Once it stands again after words they typed, those were the answer; after buttons only what they pressed is. */
   private get asksOwn() { return Boolean(this.closing && !(this.info.stands && !this.answered.length) && asksMore(this.closing, this.lastSaid, this.answered)); }
-  /** The question that got its button from Cairvio, and not from the agent. */
-  private added = '';
+  /** The question that got its button from Cairvio (added alone, or replacing an agent save button). */
+  private added = ''; private replaced = '';
   /** That happened since the program opened. Only then may a reading that costs something start by itself. */
   private get delivered(): boolean { return this.handed && this.finished; }
 
@@ -1020,7 +1016,7 @@ export class Session {
     this.unglance();
     if (person && this.info.state === 'working') this.more = true;
     // new words of the person are new work, and that may go back again
-    if (person) this.looks.dropLook();
+    this.handover.stopWaiting(false); this.looks.dropLook();
     if (person) this.answered = [];
     if (person && this.info.looked) this.info.looked = { ...this.info.looked, repairs: 0 };
     if (person) { this.glances = 0; this.offered = ''; if (this.info.state !== 'working') this.tools.see?.before(this.info, { topic: this.topic, url: this.liveUrl }); }
@@ -1034,9 +1030,7 @@ export class Session {
     }
     if (person) this.untold = null;
     this.awake();
-    delete this.info.reading;
-    delete this.info.stands;
-    delete this.info.halted;
+    delete this.info.reading; delete this.info.reviewing; delete this.info.stands; delete this.info.halted;
     // "Go on" goes on with a repair that was broken off, and other words come in its place
     if (this.info.second?.repair && this.info.state !== 'working') this.info.second = { ...this.info.second, repair: text.startsWith(GO_ON) || text.startsWith(FIX) || repairIn(text) ? 'busy' : 'cut' };
     this.trouble = null;
@@ -1470,10 +1464,10 @@ export class Session {
     this.closing = this.withCommit(asked);
     this.restored = back && this.closing ? { id: this.closing.id, key: standing.key } : null;
     this.offers.takeCards();
-    // a helper that ends doesn't change that it goes on later
-    if (this.info.wakeAt) this.later(this.info.wakeAt); else this.becomes(this.closing || this.offers.asksOnCard ? 'needs-you' : 'quiet');
     this.handed = true;
     if (this.info.second?.repair === 'busy') { const { repair: _repair, ...done } = this.info.second; this.info.second = done; }
+    // a helper that ends doesn't change that it goes on later
+    if (this.info.wakeAt) this.later(this.info.wakeAt); else this.info.state = 'quiet';
     this.offers.takeWanted();
     this.offers.takeBrief();
     this.offers.takeDecided();
@@ -1484,6 +1478,7 @@ export class Session {
     // One last look, so the card shows what is there now that the agent stopped.
     if (this.lookAgain) { clearTimeout(this.lookAgain); this.lookAgain = null; }
     void this.look();
+    this.handover.afterRest();
   }
 
   private limit(): Trouble { return { kind: 'limit', ...(this.limitAt ? { resetsAt: this.limitAt } : {}) }; }

@@ -17,7 +17,7 @@ export const onlyTried = (s: SessionInfo) => Boolean(s.spike?.end) && !s.changes
  * talk that the person has read. Work that isn't committed, also a small change after a commit, a question and an alarm keep it there.
  */
 export function finished(s: SessionInfo): boolean {
-  if (s.state !== 'quiet' || s.alarm || s.wakeAt || s.unheard || s.unread || s.loose || s.places?.includes(UNSURE) || s.cards?.some(waitsOn) || s.legs?.some((l) => l.state === 'busy')) return false;
+  if (s.state !== 'quiet' || s.reviewing || s.alarm || s.wakeAt || s.unheard || s.unread || s.loose || s.places?.includes(UNSURE) || s.cards?.some(waitsOn) || s.legs?.some((l) => l.state === 'busy')) return false;
   // what waits on GitHub is not on main yet
   if (s.pull && s.landed !== 'main') return false;
   return s.stages.includes('commit') || s.stages.includes('push') || onlyTried(s) || (!s.stages.length && !s.changes?.length && !s.beside && !s.spike);
@@ -52,5 +52,6 @@ export const allCommitted = (folder: string) => git(folder, ['status', '--porcel
 /** Normalizes a closed session's persisted state so its in-memory Session instance can be evicted instead of re-instantiated. */
 export function settleClosed(info: SessionInfo): void {
   if (info.glancing) { delete info.glancing; info.state = 'needs-you'; }
+  if (info.reviewing) { delete info.reviewing; if (info.state === 'quiet') info.state = 'needs-you'; }
   if (info.state === 'working' || info.wakeAt) { delete info.wakeAt; info.broken = true; info.state = 'needs-you'; }
 }

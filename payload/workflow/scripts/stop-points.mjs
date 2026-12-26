@@ -26,6 +26,8 @@ import { basename, dirname, isAbsolute, join, parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NOTE } from './notes.mjs';
 import { pushesMain, whereOf } from './push-target.mjs';
+import { otherProjectCommit } from './first-save.mjs';
+import { verifySaveScope } from './save-scope.mjs';
 
 /** How long the owner's word holds: a "done" said this morning does not commit tonight's next feature. */
 export const HOLDS_MS = 3 * 60 * 60 * 1000;
@@ -52,7 +54,17 @@ function looked(command, noted, now, ctx) {
   if (!words.length) return { ok: true };
   // with pull requests a finish also puts the work on GitHub, so it waits for both words
   const word = [...words, ...(ctx.pulls && finishes(command) ? ['push'] : [])].find((w) => !(noted?.[w] && now - noted[w] <= HOLDS_MS));
-  if (!word) return { ok: true };
+  if (!(ctx.pulls && finishes(command) && word === 'push')) {
+    const otherProj = otherProjectCommit(command, ctx);
+    if (otherProj) return { ok: false, why: `${otherProj} (${by})` };
+  }
+  if (!word) {
+    if (words.includes('commit') && noted?.scope) {
+      const bad = verifySaveScope(command, noted.scope, ctx);
+      if (bad) return { ok: false, why: `${bad} (${by})` };
+    }
+    return { ok: true };
+  }
   const say = { push: '"push"', merge: '"merge it" (or "put it on main"; "done" and "push" only open the pull request)', commit: '"save it" (or "done", "commit")' }[word];
   return { ok: false, why: `Stop point: this ${word} waits for the owner. They have not said ${say} in this chat in the last ${HOLDS_MS / 3600000} hours.${ontoMain && word === 'merge' ? ' It reads as a push onto main. If it is about a branch, name it: git push origin <branch>.' : ''} Hand the change over as the skill says and ask; do not try another way to ${word}. (${by})` };
 }
@@ -123,7 +135,8 @@ export function nextNote(all, key, said, now = Date.now(), print = null) {
   const kept = Object.fromEntries(Object.entries(all ?? {}).filter(([, v]) => v && typeof v === 'object' && fresh(v)));
   // what the person typed, by its fingerprint, for the tool hook to check the transcript against (the last few hours, at most 200)
   const typed = [...(kept[key]?.typed ?? []).filter((t) => t.at > now - HOLDS_MS), ...(print ? [{ h: print, at: now }] : [])].slice(-200);
-  const words = said.clear ? {} : { commit: kept[key]?.commit, push: kept[key]?.push, merge: said.noMerge ? undefined : kept[key]?.merge, ...(said.commit ? { commit: now } : {}), ...(said.push ? { push: now } : {}), ...(said.merge ? { merge: now } : {}) };
+  const scope = said.clear ? undefined : said.commit ? said.scope : kept[key]?.scope;
+  const words = said.clear ? {} : { commit: kept[key]?.commit, push: kept[key]?.push, merge: said.noMerge ? undefined : kept[key]?.merge, ...(said.commit ? { commit: now } : {}), ...(said.push ? { push: now } : {}), ...(said.merge ? { merge: now } : {}), ...(scope ? { scope } : {}) };
   const mine = Object.fromEntries(Object.entries({ ...words, ...(typed.length ? { typed } : {}) }).filter(([, v]) => v != null));
   if (Object.keys(mine).length) kept[key] = mine; else delete kept[key];
   return kept;

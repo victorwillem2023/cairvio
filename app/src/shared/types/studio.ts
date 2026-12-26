@@ -320,7 +320,7 @@ export type Item =
   | { id: string; kind: 'seen'; looks: Seen[] }
   | { id: string; kind: 'intent'; state: 'reading' | 'read' | 'failed'; points: Point[] }
   | { id: string; kind: 'effect'; effect: Effect }
-  | { id: string; kind: 'second'; by: Agent; state: 'reading' | 'read' | 'failed'; remarks: Remark[]; sent?: number[]; partial?: true }
+  | { id: string; kind: 'second'; by: Agent; state: 'reading' | 'read' | 'failed'; remarks: Remark[]; sent?: number[]; partial?: true; stopped?: true; timedOut?: true }
   | { id: string; kind: 'stage'; stage: Stage }
   | { id: string; kind: 'trouble'; trouble: Trouble; by?: Agent }
   | { id: string; kind: 'hands'; from: Agent; to: Agent }

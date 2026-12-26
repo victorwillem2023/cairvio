@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { stripSaveScope } from '../../../payload/workflow/scripts/save-scope.mjs';
 import { PULL_IT } from '../shared/pull';
 import type { Pull } from '../shared/pull-types';
 import { FIX_PULL } from './pulling';
@@ -25,11 +26,11 @@ export const practicePulls: PullTools = {
   },
 };
 
-export const aboutPull = (text: string) => text === PULL_IT || text.startsWith(FIX_PULL) || /^Merge it:/.test(text);
+export const aboutPull = (text: string) => { const plain = stripSaveScope(text); return plain === PULL_IT || plain.startsWith(FIX_PULL) || /^Merge it:/.test(plain); };
 type Use<M> = (name: string, input: Record<string, unknown>, output?: string) => AsyncGenerator<M>;
 /** What the practice agent does with one: open it or put work in it, solve what GitHub says, and merge it. */
 export async function* pullTurn<M>(text: string, use: Use<M>, talk: (text: string) => AsyncGenerator<M>, gate: string): AsyncGenerator<M> {
-  if (text === PULL_IT) {
+  if (stripSaveScope(text) === PULL_IT) {
     now.sent++; now.looks = 0; now.merged = false;
     yield* use('Bash', { command: 'cairvio session --finish city-options', description: 'Open the pull request' }, `Pull request: ${PRACTICE_PULL}\nGitHub runs the checks on it; the session folder stays for fixes (finish again to update it).`);
     yield* talk('The work is in the pull request. GitHub runs the checks on it now.');

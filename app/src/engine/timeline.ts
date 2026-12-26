@@ -203,12 +203,12 @@ const isReading = (it: Item) => it.kind === 'intent' && it.state === 'reading';
 export const withoutReading = (t: Timeline): Timeline => ({ ...t, items: t.items.filter((it) => !isReading(it)) });
 
 /** What the other agent thinks of the change. Null takes away a look that no longer fits it. */
-export function withSecond(t: Timeline, state: Extract<Item, { kind: 'second' }>['state'] | null, look: Omit<Second, 'key'>): Timeline {
+export function withSecond(t: Timeline, state: Extract<Item, { kind: 'second' }>['state'] | null, look: Omit<Second, 'key'> & { stopped?: true; timedOut?: true }): Timeline {
   if (!state) return { ...t, items: t.items.filter((it) => it.kind !== 'second' || it.state === 'read') };
   const at = t.items.findLast((it) => it.kind === 'second' && it.state !== 'read') ?? (look.sent ? t.items.findLast((it) => it.kind === 'second' && !it.sent) : undefined);
   // remarks nothing was done with go once there are newer ones: what the person ticks there would be taken from the new list
   const items = t.items.filter((it) => it.kind !== 'second' || it === at || (it.state === 'read' && (it.sent || state !== 'read')));
-  const card = { kind: 'second' as const, state, by: look.by, remarks: look.remarks, ...(look.sent ? { sent: look.sent } : {}), ...(look.partial ? { partial: true as const } : {}) };
+  const card = { kind: 'second' as const, state, by: look.by, remarks: look.remarks, ...(look.sent ? { sent: look.sent } : {}), ...(look.partial ? { partial: true as const } : {}), ...(look.stopped ? { stopped: true as const } : {}), ...(look.timedOut ? { timedOut: true as const } : {}) };
   // a look that ends stays where it began, also when the person said something meanwhile
   if (at) return { ...t, items: items.map((it) => (it === at ? { id: at.id, ...card } : it)) };
   return { ...renew({ ...t, items }, 'second', () => ({ id: newId('o'), ...card })), live: t.live };

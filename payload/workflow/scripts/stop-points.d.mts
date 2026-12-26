@@ -1,13 +1,14 @@
+import type { SaveScope } from './save-scope.mjs';
 export const HOLDS_MS: number;
 export function runHook(mode: string, input: Record<string, unknown>, strict?: boolean, asked?: { folder: string; gitDir: string; worktrees: string[] } | null): void;
-type Said = { commit: boolean; push: boolean; clear: boolean; merge?: boolean; noMerge?: boolean };
-type Noted = { commit?: number; push?: number; typed?: { h: string; at: number }[] };
+type Said = { commit: boolean; push: boolean; clear: boolean; merge?: boolean; noMerge?: boolean; scope?: SaveScope };
+type Noted = { commit?: number; push?: number; scope?: SaveScope; typed?: { h: string; at: number }[] };
 export function saidInPrompt(prompt: string): Said;
 export function needsWord(command: string): 'commit' | 'push' | null;
 export function ownersOnly(command: string, ctx?: { standalone?: boolean; cwd?: string; roots?: string[] }): string | null;
 export function deniedShell(command: string): string | null;
 export function siblingShell(command: string, ctx?: { cwd?: string; sure?: boolean; main?: string; worktree?: string; worktrees?: string[]; real?: (path: string) => string; standalone?: boolean }): string | null;
-export function verdict(command: string, noted: Noted | undefined, now?: number, ctx?: { main?: string; worktree?: string; worktrees?: string[] }): { ok: boolean; why?: string };
+export function verdict(command: string, noted: Noted | undefined, now?: number, ctx?: { cwd?: string; main?: string; worktree?: string; worktrees?: string[]; real?: (path: string) => string }): { ok: boolean; why?: string };
 export function noteKey(input: { session_id?: string } | undefined, cwd: string): string;
 export function nextNote(all: Record<string, Noted>, key: string, said: Said, now?: number, print?: string | null): Record<string, Noted>;
 export function typedText(entry: unknown): string | null;

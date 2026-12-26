@@ -67,7 +67,7 @@ export interface Tools<S> {
   /** The sessions beside this one, whether two of them change the same place, and a way to reach one. */
   beside?: { others: (info: SessionInfo) => SessionInfo[]; clash: (project: string, a: Changes, b: Changes) => Promise<string[]>; tell: (id: string, words: string) => void };
   /** Who looks at a change that `built` made, and that look. */
-  second?: { by: (project: string, built: Agent) => Reviewer | null; look: (project: string, changes: Changes, asked: string, by: Reviewer, more: Beside) => Promise<Remark[]> };
+  second?: { by: (project: string, built: Agent) => Reviewer | null; mayLook?: (project: string, built: Agent) => boolean; look: (project: string, changes: Changes, asked: string, by: Reviewer, more: Beside) => Promise<Remark[]>; /** Optional time limit in milliseconds before giving up on a hanging reviewer. */ timeoutMs?: number };
   /** The plan of the agent is used up. */
   spent?: (agent: Agent, until?: number) => void;
   /** What Claude says about how much of the plan is left. */

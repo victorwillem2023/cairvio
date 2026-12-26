@@ -49,9 +49,9 @@ function withoutMessages(command) {
 const WORD = `(?!-)(?:"[^"]*"|'[^']*'|[^\\s"'])+`;
 // git with any options before its subcommand (git -C <dir> -c x=y commit), the subcommand in quotes too, and what Start-Process
 // hands to it (-ArgumentList "push")
-const GIT_TO = `git(?:\\.exe)?["']?(?:\\s+(?:-(?:[Cc]|WorkingDirectory|WindowStyle|Verb|RedirectStandard\\w+)\\s+${WORD}|--(?:git-dir|work-tree|namespace)\\s+${WORD}|--?[\\w-]+(?:=${WORD})?))*(?:\\s+|\\s+-\\w+:\\s*)[@("']*`;
+const GIT_TO = `git(?:\\.exe)?["']?(?:\\s+(?:-(?:[Cc]|WorkingDirectory|WindowStyle|Verb|RedirectStandard\\w+)(?:\\s+|:\\s*)${WORD}|--(?:git-dir|work-tree|namespace)\\s+${WORD}|--?[\\w-]+(?:=${WORD})?))*(?:\\s+|\\s+-\\w+:\\s*)[@("']*`;
 // where a command starts: also in a PowerShell block ({git push}), by its full path, and after Start-Process or cmd /c
-const START = `(?:^|[;&|({\\n])\\s*(?:(?:start-process|saps|start)\\s+(?:-FilePath\\s+)?|cmd(?:\\.exe)?\\s+/c\\s+)?(?:"[^"\\n]*[\\\\/]|'[^'\\n]*[\\\\/]|["']|[^\\s"';&|({]*[\\\\/])?`;
+const START = `(?:^|[;&|({\\n])\\s*(?:(?:start-process|saps|start)\\s+(?:-FilePath(?:\\s+|:\\s*))?|cmd(?:\\.exe)?\\s+/c\\s+)?(?:"[^"\\n]*[\\\\/]|'[^'\\n]*[\\\\/]|["']|[^\\s"';&|({]*[\\\\/])?`;
 
 /** Opening, readying or landing a pull request through gh, also by its API. The whole line is read: a word too many waits for the owner, one too few doesn't. */
 function pullWord(c) {
@@ -80,8 +80,11 @@ export const needsWord = (command) => needsWords(command)[0] ?? null;
 /** Every word it waits for: a merge is no yes to the commit or the push in the same line. */
 export function needsWords(command) {
   const read = asRun(command);
-  // Start-Process git -ArgumentList @("-C","C:\app","push"): the list as plain words
-  const lists = shellSegments(read).filter((s) => /\b(?:start-process|saps)\b/i.test(s)).map((s) => s.replace(/[@()"',]+/g, ' '));
+  // Start-Process/start git -ArgumentList @("-C","./my app","push"): normalize both quoted-space arrays and single-string args
+  const lists = shellSegments(read).filter((s) => /\b(?:start-process|saps|start)\b/i.test(s)).flatMap((s) => {
+    const noAl = s.replace(/\s+-ArgumentList(?:\s+|:\s*)/i, ' ');
+    return [noAl.replace(/[@(),]+/g, ' ').replace(/(["'])([^\s"']+)\1/g, '$2'), noAl.replace(/[@()"',]+/g, ' ')];
+  });
   const c = [read, ...lists].join('\n');
   // not the word in a path or a message. In capitals only where a command starts: Windows runs GIT.EXE, a message may say "Git push"
   const sub = (name) => new RegExp(`(?:^|[\\s;&|({/\\\\"'])${GIT_TO}${name}(?![\\w-])`).test(c) || new RegExp(`${START}${GIT_TO}${name}(?![\\w-])`, 'i').test(c);
@@ -91,8 +94,9 @@ export function needsWords(command) {
   const merges = pull === 'merge' ? ['merge'] : [];
   // every git command that makes a commit: commit and merge, and cherry-pick, revert, am and rebase (stopping one is free)
   const commits = () => ['commit', 'merge', 'cherry-pick', 'revert', 'am', 'rebase'].some((n) => sub(`${n}(?!["']?\\s+--(?:abort|quit))`));
-  if (sub('push') || sub('send-pack') || session('push') || pull === 'push') return [...merges, ...(pull === 'push' && commits() ? ['commit'] : []), 'push'];
-  if (commits() || session('finish|commit-notes')) return [...merges, 'commit'];
+  const hasCommit = () => commits() || session('finish|commit-notes');
+  if (sub('push') || sub('send-pack') || session('push') || pull === 'push') return [...merges, 'push', ...(hasCommit() ? ['commit'] : [])];
+  if (hasCommit()) return [...merges, 'commit'];
   return merges;
 }
 

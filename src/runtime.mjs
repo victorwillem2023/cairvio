@@ -492,12 +492,15 @@ export async function session(context, project, topic) {
   const { createSessionContext, setSessionContext, worktrees, git, folderOf } = await import('../payload/workflow/scripts/session-core.mjs');
   const { MAIN } = await import('../payload/workflow/tools/lib/branch.mjs');
   const ctx = setSessionContext(createSessionContext({ ...context, specDir: '.cairvio/specs' }));
+  const { hasFirstCommit, unbornMainMessage } = await import('../payload/workflow/scripts/first-save.mjs');
   if (!topic) {
     for (const w of worktrees(ctx)) console.log((w.branch || '(detached)') + '  ' + w.dir);
+    if (!hasFirstCommit(ctx.main, MAIN)) console.log('\n' + unbornMainMessage(ctx.main, MAIN));
     return;
   }
   if (ctx.main !== context.worktreeRoot) throw Error('Start a session from the main worktree.');
   if (git(ctx.main, 'branch', '--show-current') !== MAIN) throw Error(`Start a session on the main branch${MAIN === 'main' ? '' : `, ${MAIN}`}.`);
+  if (!hasFirstCommit(ctx.main, MAIN)) throw Error(unbornMainMessage(ctx.main, MAIN));
   const settings = ['cairvio.json'];
   if (existsSync('.cairvio/levels.json')) settings.push('.cairvio/levels.json');
   if (project.agents?.length) {

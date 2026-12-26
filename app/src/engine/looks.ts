@@ -1,6 +1,7 @@
-import type { Remark, Reviewer } from '../shared/types';
+import type { Agent, Remark, Reviewer } from '../shared/types';
 import { withRemarks } from './pointed';
 import { knownOf } from './known';
+import { raceSecondLook, SECOND_TIMEOUT_MS, type SecondNotice } from './review-wait';
 import { FIX, repairFirst } from './second';
 import { withSecond, youSaid } from './timeline';
 import { Part, type Desk } from './desk';
@@ -22,6 +23,19 @@ export class Looks extends Part {
   checking = false;
   /** That look started by itself, and the yes waits for it. */
   combing = false;
+  /** The last second look that failed, stopped or timed out for the current code. */
+  ended: SecondNotice | null = null;
+
+  /** Either an automatic or manual second review is running right now. */
+  get active(): boolean { return this.checking || this.combing; }
+
+  /** A second reviewer is configured and ready (or still loading from settings) to inspect this handover once the diff finishes loading. */
+  get couldComb(): boolean {
+    if (!this.tools.second || !this.still || this.work.failing.length) return false;
+    if (this.tools.second.mayLook) return this.tools.second.mayLook(this.info.project, this.info.agent ?? 'claude');
+    const by = this.tools.second.by(this.info.project, this.info.agent ?? 'claude');
+    return Boolean(by && !by.full);
+  }
 
   /** The other agent looks at the newest code by itself: still busy, or done. */
   get reviewedAgain(): 'busy' | 'done' | null { return this.work.seenNow ? 'done' : this.combs() ? 'busy' : null; }
@@ -40,7 +54,7 @@ export class Looks extends Part {
   }
 
   /** The look that runs now, and the change it is about. */
-  private glass: { code: string; stop: AbortController } | null = null;
+  private glass: { code: string; by: Agent; stop: AbortController } | null = null;
   /** The change whose mistakes go back by themselves once the work stands still. */
   private due = '';
   /** The change nobody could look at. */
@@ -51,6 +65,7 @@ export class Looks extends Part {
     this.due = '';
     this.combRun = null;
     this.combing = false;
+    this.ended = null;
     if (!this.glass) return;
     this.glass.stop.abort();
     this.glass = null;
@@ -58,39 +73,68 @@ export class Looks extends Part {
     this.t = withSecond(this.t, null, { by: 'claude', remarks: [] });
   }
 
+  /** The person pressed Stop while a second review was running or about to run: cancel it and note that it stopped. */
+  stopLook() {
+    const by = this.glass?.by ?? this.other?.agent ?? this.tools.second?.by(this.info.project, this.info.agent ?? 'claude')?.agent ?? 'codex';
+    const key = this.work.lookedKey(), about = this.combKey();
+    this.due = '';
+    this.combRun = null;
+    this.combing = false;
+    if (about) this.uncombed = about;
+    if (this.glass) { this.glass.stop.abort(); this.glass = null; }
+    this.checking = false;
+    if (key) {
+      this.ended = { key, by, kind: 'stopped' };
+      this.t = withSecond(this.t, 'failed', { by, remarks: [], stopped: true });
+    }
+    if (!this.work.weighing && !this.work.reading && !this.work.guarding) delete this.info.reading;
+    this.s.syncReview();
+  }
+
   /** What it finds stands in the session after this, unless the work went on meanwhile. After its first look it only gets what came after that. */
   private lookedAt(eyes: Reviewer): Promise<void> {
     const by = eyes.agent, key = this.work.lookedKey(), code = this.work.changeKey(), about = this.combKey(), asked = this.work.request, stop = new AbortController();
     const { looked, changes = [] } = this.info, topics = looked?.topics ?? {};
     const promises = this.vows.unsettled, still = this.info.promises?.still ?? [], known = knownOf(this.info, this.t, this.work);
+    const timeoutMs = this.tools.second?.timeoutMs ?? SECOND_TIMEOUT_MS;
+    this.ended = null;
     this.checking = true;
     this.t = withSecond(this.t, 'reading', { by, remarks: [] });
-    const mine = { code: about, stop };
+    const mine = { code: about, by, stop };
     this.glass = mine;
     const look = async () => {
-      const work = changes.filter((c) => topics[c.topic]?.tree !== c.tree);
-      const all = await Promise.allSettled(work.map(async (c) => this.tools.second!.look(this.info.project, c, asked, eyes, { promises, still, known, signal: stop.signal, ...(topics[c.topic] ? { since: topics[c.topic]! } : {}) })));
-      if (this.glass !== mine) return;
-      this.glass = null;
-      this.checking = false;
-      // the work went on meanwhile, so what it read is not what is there now
-      if (key !== this.work.lookedKey()) { this.t = withSecond(this.t, null, { by, remarks: [] }); this.touch(); return; }
-      const now = all.flatMap((r) => (r.status === 'fulfilled' ? r.value : [])), was = this.info.second;
-      // the rest of a look that failed halfway comes beside what that one found
-      const found = this.work.partial && !was!.sent ? joined(was!.remarks, now) : now;
-      // with nothing found, one that couldn't finish may not count as "no mistakes"
-      const missed = all.some((r) => r.status === 'rejected'), failed = missed && !now.length;
-      if (!failed) {
-        this.info.second = { by, key, remarks: found, ...(missed ? { partial: true as const } : {}) };
-        const seen = work.flatMap((c, i) => { const r = all[i]!; return r.status === 'fulfilled' ? [[c.topic, { tree: c.tree, base: c.base, remarks: joined(topics[c.topic]?.remarks, r.value) }] as const] : []; });
-        // one that couldn't finish leaves its piece of work unseen
-        this.info.looked = { code: missed ? '' : code, topics: { ...topics, ...Object.fromEntries(seen) }, repairs: this.info.looked?.repairs ?? 0 };
-        const small = joined(this.info.later, found.filter((r) => r.weight === 'advice'));
-        if (small.length) this.info.later = small;
+      try {
+        const work = changes.filter((c) => topics[c.topic]?.tree !== c.tree);
+        const { results: all, timedOut } = await raceSecondLook(work.map(async (c) => this.tools.second!.look(this.info.project, c, asked, eyes, { promises, still, known, signal: stop.signal, ...(topics[c.topic] ? { since: topics[c.topic]! } : {}) })), stop, timeoutMs);
+        if (this.glass !== mine) return;
+        this.glass = null;
+        this.checking = false;
+        // the work went on meanwhile, so what it read is not what is there now
+        if (key !== this.work.lookedKey()) { this.t = withSecond(this.t, null, { by, remarks: [] }); this.s.syncReview(); this.touch(); return; }
+        const now = all.flatMap((r) => (r.status === 'fulfilled' ? r.value : [])), was = this.info.second;
+        // the rest of a look that failed halfway comes beside what that one found
+        const found = this.work.partial && !was!.sent ? joined(was!.remarks, now) : now;
+        // with nothing found, one that couldn't finish may not count as "no mistakes"
+        const missed = all.some((r) => r.status === 'rejected'), failed = missed && !now.length;
+        if (!failed) {
+          this.info.second = { by, key, remarks: found, ...(missed ? { partial: true as const } : {}) };
+          const seen = work.flatMap((c, i) => { const r = all[i]!; return r.status === 'fulfilled' ? [[c.topic, { tree: c.tree, base: c.base, remarks: joined(topics[c.topic]?.remarks, r.value) }] as const] : []; });
+          // one that couldn't finish leaves its piece of work unseen
+          this.info.looked = { code: missed ? '' : code, topics: { ...topics, ...Object.fromEntries(seen) }, repairs: this.info.looked?.repairs ?? 0 };
+          const small = joined(this.info.later, found.filter((r) => r.weight === 'advice'));
+          if (small.length) this.info.later = small;
+        } else {
+          this.ended = { key, by, kind: timedOut ? 'timed-out' : 'failed' };
+          if (about) this.uncombed = about;
+        }
+        this.t = withSecond(this.t, failed ? 'failed' : 'read', { by, remarks: found, ...(missed ? { partial: true as const } : {}), ...(timedOut ? { timedOut: true as const } : {}) });
+        this.s.syncReview();
+        this.touch();
+      } finally {
+        if (this.glass === mine) { this.glass = null; this.checking = false; this.s.syncReview(); this.touch(); }
       }
-      this.t = withSecond(this.t, failed ? 'failed' : 'read', { by, remarks: found, ...(missed ? { partial: true as const } : {}) });
-      this.touch();
     };
+    this.s.syncReview();
     this.touch();
     return look();
   }
@@ -113,7 +157,8 @@ export class Looks extends Part {
   private get still() { return this.work.planned && this.s.delivered && !this.info.halted && !this.work.halfway && !this.work.waits && this.asksNothing && !this.s.spiking && !this.s.playing && this.info.state !== 'working' && !this.t.stages.includes('commit') && !this.s.pending.length && !this.s.trouble && !this.info.wakeAt; }
   combs() {
     const key = this.combKey();
-    return Boolean(this.tools.second && key) && this.still && !this.work.failing.length && (this.combing || this.due === key || (this.glass?.code !== key && !this.work.seenNow && this.uncombed !== key));
+    if (this.tools.second?.mayLook && !this.tools.second.mayLook(this.info.project, this.info.agent ?? 'claude')) return false;
+    return Boolean(this.tools.second && key) && this.still && !this.work.failing.length && !this.other?.full && (this.combing || this.due === key || (this.glass?.code !== key && !this.work.seenNow && this.uncombed !== key));
   }
 
   /** Handed-over work is looked at by the other agent before the person has to, and mistakes go back to be repaired. True when they did, or when the work isn't there anymore to go on with. */
@@ -134,24 +179,31 @@ export class Looks extends Part {
     this.combing = true;
     // closing the program before this is done means doing it again after opening it
     this.info.reading = true;
+    this.s.syncReview();
     this.touch();
     const go = async () => {
-      // the caller has to know this run before it can end
-      await null;
-      // who looks is read from the project's settings, and that takes a moment the first time
-      for (let i = 0; i < 20 && mine() && !this.other && this.still; i++) await new Promise((r) => { setTimeout(r, 150).unref?.(); });
-      if (!mine()) return;
-      const eyes = this.other;
-      if (eyes && !eyes.full && this.still && code === this.combKey()) await this.lookedAt(eyes);
-      if (!mine()) return;
-      this.combRun = null;
-      this.combing = false;
-      const now = this.combKey();
-      if (this.info.second && !this.info.second.sent && this.info.second.key === this.work.lookedKey()) this.due = now;
-      // it costs some of the plan, so what gave nothing isn't asked again about the same code
-      if (!this.work.seenNow && this.still && change === this.work.changeKey()) this.uncombed = now;
-      if (!this.work.weighing && !this.work.reading && !this.work.guarding) delete this.info.reading;
-      this.touch();
+      try {
+        // the caller has to know this run before it can end
+        await null;
+        // who looks is read from the project's settings, and that takes a moment the first time
+        for (let i = 0; i < 20 && mine() && !this.other && this.still && (!this.tools.second?.mayLook || this.tools.second.mayLook(this.info.project, this.info.agent ?? 'claude')); i++) await new Promise((r) => { setTimeout(r, 150).unref?.(); });
+        if (!mine()) return;
+        const eyes = this.other;
+        if (eyes && !eyes.full && this.still && code === this.combKey()) await this.lookedAt(eyes);
+        if (!mine()) return;
+        const now = this.combKey();
+        if (this.info.second && !this.info.second.sent && this.info.second.key === this.work.lookedKey()) this.due = now;
+        // it costs some of the plan, so what gave nothing isn't asked again about the same code
+        if (!this.work.seenNow && this.still && change === this.work.changeKey()) this.uncombed = now;
+      } finally {
+        if (mine()) {
+          this.combRun = null;
+          this.combing = false;
+          if (!this.work.weighing && !this.work.reading && !this.work.guarding) delete this.info.reading;
+          this.s.syncReview();
+          this.touch();
+        }
+      }
     };
     run.end = go();
     return run;

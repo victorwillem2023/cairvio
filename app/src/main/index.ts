@@ -425,7 +425,7 @@ const tools: Tools = {
   cards: (project) => demo || ownBoard(project) || Boolean(boardRepo(project)),
   wanted: ((w) => ({ ...w, hint: (project, file) => [habits?.hint(project), sessionIn(file)?.spike ? '' : compassHint(compassOf(project), join(dirname(file), CARDS_FILE)), decisions.hint(file), becomes?.hint(file), w.hint(project, file)].filter(Boolean).join('\n\n') }) satisfies typeof w)(wantedTools(wantedShelf, home, (project, w) => worth?.suggested(project, w))),
   likes: ((l) => ({ ...l, heard: (info, typed, folder) => { l.heard(info, typed, folder); void habits?.heard(info, typed); } }) satisfies typeof l)(likesTools(likes)),
-  second: { by: (project, built) => reviewers.of(project, built), look: async (project, c, asked, by, { promises, still, known, since, signal }) => {
+  second: { by: (project, built) => reviewers.of(project, built), mayLook: (project, built) => reviewers.mayLook(project, built), look: async (project, c, asked, by, { promises, still, known, since, signal }) => {
     const work = { ...await workOf(project, c, asked, promises), still, known, signal };
     // an earlier change can be gone from git: then it is a first look again
     const after = since && await readSince(project, since.tree, c, since.base).catch(() => null);
@@ -559,7 +559,7 @@ function tell(s: Session) {
   const where = store.projectPaths.length > 1 ? starts.list().find((x) => x.path === s.info.project)?.name || basename(s.info.project) : undefined;
   const say = noticeFor(before, s.info, s.view().question, where);
   states.set(id, state);
-  if (id !== shownNow || !win?.isFocused()) s.info.unread = true;
+  if ((id !== shownNow || !win?.isFocused()) && !s.info.reviewing) s.info.unread = true;
   notices.get(id)?.close();
   notices.delete(id);
   if (!say || !win || win.isFocused()) return;

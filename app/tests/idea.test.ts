@@ -142,6 +142,20 @@ test('an idea that gets longer is read again, and what was asked stays', async (
   await vi.waitFor(() => expect(gameOf(all.get(id))).toBe(true));
   const s = all.get(id);
   expect([madeWith(s), s.answers.who, questionsOf(s).map((q) => q.id)]).toEqual(['godot', 'me', ['who', 'where', 'offline', 'first']]);
+
+  // an offline start that later gets an unsure reading keeps its existing questions and stays marked as a guess
+  let online = false;
+  const offline = desk(async () => (online ? heard({ kind: 'unsure', says: 'Birds' }) : null)).all;
+  await offline.heard.soon('birds');
+  const oid = offline.begin('birds');
+  for (const [q, a] of [['who', 'me'], ['where', 'computer'], ['offline', 'no'], ['first', 'See birds']] as const) offline.answer(oid, q, a);
+  expect(nextQuestion(offline.get(oid))).toBeUndefined();
+  online = true;
+  await offline.say(oid, 'with dark colours');
+  await vi.waitFor(() => expect(offline.get(oid).heard).toBeDefined());
+  expect(questionsOf(offline.get(oid)).map((q) => q.id)).toEqual(['who', 'where', 'offline', 'first']);
+  expect(nextQuestion(offline.get(oid))).toBeUndefined();
+  expect(renderToStaticMarkup(createElement(GivenAnswers, { s: offline.get(oid), onAnswer: () => undefined }))).toContain('a guess by your words');
 });
 
 test('a program Cairvio can’t start in is named, and nothing is made up about it', () => {

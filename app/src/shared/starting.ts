@@ -30,14 +30,14 @@ export const isSkipped = (s: IdeaNow, q: About) => Boolean(s.heard?.skip.include
 /** What this project is asked: the questions every project gets as far as its idea leaves them open, and those that belong to this idea. */
 export function questionsOf(s: IdeaNow): Question[] {
   const own = (s.heard?.asks ?? []).map((a): Question => ({ ...a, choices: a.choices.map((c) => [c, c]) }));
-  return [...(s.heard?.kind === 'unsure' ? [KIND] : []), ...QUESTIONS.filter((q) => q.id !== 'first' && !isSkipped(s, q.id)), ...own, ...QUESTIONS.filter((q) => q.id === 'first')];
+  return [...(s.heard?.kind === 'unsure' && !isSkipped(s, 'kind') ? [KIND] : []), ...QUESTIONS.filter((q) => q.id !== 'first' && !isSkipped(s, q.id)), ...own, ...QUESTIONS.filter((q) => q.id === 'first')];
 }
 /** The person never said it: it stood in their idea. */
 export const isTold = (s: IdeaNow, q: About) => (q === 'who' || q === 'where' || q === 'offline') && s.answers?.[q] !== undefined && s.heard?.told[q] === s.answers[q];
 /** Which question it is at, of the ones that are really asked. */
 export const atQuestion = (s: IdeaNow, q: Question) => { const all = questionsOf(s).filter((x) => !isTold(s, x.id)); return `Question ${all.findIndex((x) => x.id === q.id) + 1} of ${all.length}`; };
 /** A new reading after the idea got longer. The questions stay as they were asked, and a doubt doesn't take away what was clear. */
-export const heardMore = (was: Heard | undefined, now: Heard): Heard => { if (!was) return { ...now, told: {}, skip: [], asks: [] }; return { ...now, kind: now.kind === 'unsure' ? was.kind : now.kind, told: was.told, skip: was.skip, asks: was.asks }; };
+export const heardMore = (was: Heard | undefined, now: Heard): Heard => { if (!was) return { ...now, told: {}, skip: now.kind === 'unsure' ? ['kind'] : [], asks: [] }; return { ...now, kind: now.kind === 'unsure' ? was.kind : now.kind, told: was.told, skip: was.skip, asks: was.asks }; };
 // a game is played alone unless somebody says otherwise, and needs no code for the house
 export const answerOf = (s: Start, q: 'who' | 'where' | 'offline') => { const a = s.answers[q]; return a !== UNSURE && !isSkipped(s, q) ? a : q === 'who' && gameOf(s) ? 'me' : TAKEN[q]; };
 /** Whether the person says that the app itself keeps nothing. “It saves nothing to a server” says only where. */

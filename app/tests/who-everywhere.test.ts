@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createPanelCount,
@@ -172,5 +173,13 @@ describe('page-owned panel counter', () => {
     leaveSecond();
     expect(panels.get()).toBe(false);
     expect(seen).toEqual([true, true, true, false]);
+  });
+});
+
+describe('floating panel layout clearance', () => {
+  it('reserves right-side room inside .pagehere .scroll so the floating panel does not overlap page content', () => {
+    const css = readFileSync(new URL('../src/renderer/whopanel.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/\.place:has\(\.whopanel\.floating:not\(\.small\)\)[^\n]*\.pagehere \.scroll\s*\{\s*padding-right:/);
+    expect(css).toMatch(/\.place:has\(\.whopanel\.floating\.small\)[^\n]*\.pagehere \.scroll\s*\{\s*padding-right:/);
   });
 });

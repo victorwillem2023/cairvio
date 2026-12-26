@@ -14,4 +14,7 @@
 :is(.pmap:has(.pm-picked), .lookat:has(.proposed)) .whopanel ul, :is(.place:has(.side-of), .place:has(.cm-side), .place:has(.teamside), .place:has(.t-side)) .whopanel.floating ul { padding-top: 7px; }
 /* never sit over an embedded live app view */
 .place:has(.live) .whopanel.floating { display: none; }
-@media (max-width: 980px) { .whopanel { top: 108px; width: 58px; max-height: calc(100% - 300px); } .whopanel.floating { top: 66px; max-height: calc(100% - 260px); } .whopanel :is(header, li span) { display: none; } .whopanel ul { padding-top: 7px; } .pmap:has(.pm-picked) .whopanel, :is(.place:has(.side-of), .place:has(.cm-side), .place:has(.teamside), .place:has(.t-side)) .whopanel.floating { display: none; } }
+/* leave room on the right of scrollable pages so the floating team panel never covers content */
+.place:has(.whopanel.floating:not(.small)):not(:has(.live, .side-of, .cm-side, .teamside, .t-side)) .pagehere .scroll { padding-right: 210px; }
+.place:has(.whopanel.floating.small):not(:has(.live, .side-of, .cm-side, .teamside, .t-side)) .pagehere .scroll { padding-right: 74px; }
+@media (max-width: 980px) { .whopanel { top: 108px; width: 58px; max-height: calc(100% - 300px); } .whopanel.floating { top: 66px; max-height: calc(100% - 260px); } .whopanel :is(header, li span) { display: none; } .whopanel ul { padding-top: 7px; } .place:has(.whopanel.floating):not(:has(.live, .side-of, .cm-side, .teamside, .t-side)) .pagehere .scroll { padding-right: 74px; } .pmap:has(.pm-picked) .whopanel, :is(.place:has(.side-of), .place:has(.cm-side), .place:has(.teamside), .place:has(.t-side)) .whopanel.floating { display: none; } }

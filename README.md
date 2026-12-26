@@ -64,6 +64,8 @@ Open `app/Cairvio.cmd` on Windows, or run `npm install` and `npm start` in `app`
 
 ## From idea to finished work
 
+![Animated walkthrough of Cairvio 6.12: What's next board, reviewing the plan before building, safety pause, and checking the proof before saying Save it.](docs/assets/app-walkthrough.webp)
+
 ### 1. Shape the idea and map the project
 
 Throw ideas on a wall with agents sketching along, map your parts and brand, or start from one sentence with a plain-English setup summary and stack advice.

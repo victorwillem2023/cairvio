@@ -48,14 +48,62 @@ export function agedFacts(kit, now = new Date()) {
   return { stale, undated };
 }
 
+export const SELFTEST_GROUPS = {
+  checks: ['script-size', 'top-level', 'aged-facts', 'typecheck', 'pack', 'text-sizes', 'slow'],
+  root: ['root'],
+  kit: ['kit'],
+};
+
+export const ALL_SELFTEST_PHASES = [
+  'root', 'slow', 'kit', 'script-size', 'top-level', 'aged-facts', 'typecheck', 'pack', 'text-sizes',
+];
+
+/** Parses `--only <checks|root|kit>` and `--shard <X/Y>` flags for `scripts/selftest.mjs`. */
+export function parseSelftestArgs(argv) {
+  let only = null;
+  let shard = null;
+  const nextVal = (flag, i) => {
+    if (i + 1 >= argv.length) throw new Error(`Missing value for ${flag}`);
+    return argv[i + 1];
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--only' || arg.startsWith('--only=')) {
+      const val = arg === '--only' ? nextVal('--only', i++) : arg.slice('--only='.length);
+      if (!(val in SELFTEST_GROUPS)) throw new Error(`Invalid --only value "${val}" (expected: ${Object.keys(SELFTEST_GROUPS).join(', ')})`);
+      if (only !== null && only !== val) throw new Error(`Conflicting --only values: "${only}" and "${val}"`);
+      only = val;
+    } else if (arg === '--shard' || arg.startsWith('--shard=')) {
+      const val = arg === '--shard' ? nextVal('--shard', i++) : arg.slice('--shard='.length);
+      if (!/^[1-9]\d*\/[1-9]\d*$/.test(val)) throw new Error(`Invalid --shard value "${val}" (expected X/Y with 1 <= X <= Y)`);
+      const [x, y] = val.split('/').map(Number);
+      if (x > y) throw new Error(`Invalid --shard value "${val}" (shard index ${x} exceeds total ${y})`);
+      if (shard !== null && shard !== val) throw new Error(`Conflicting --shard values: "${shard}" and "${val}"`);
+      shard = val;
+    } else {
+      throw new Error(`Unknown argument "${arg}" (supported: --only <checks|root|kit>, --shard <X/Y>)`);
+    }
+  }
+  if (shard && only !== 'root' && only !== 'kit') {
+    throw new Error('--shard requires --only root or --only kit');
+  }
+  return { only, shard, phases: only ? [...SELFTEST_GROUPS[only]] : [...ALL_SELFTEST_PHASES] };
+}
+
 /** Runs the distribution's own kit + module test suites directly and asserts a nonzero expected test count. */
-export function runKitSuite(kit, minTests = 500) {
-  const r = spawnSync(process.execPath, [
-    '--import', './scripts/kit-test-loader.mjs', '--test', 'tests/kit/*.test.ts', 'tests/modules/*/*.test.ts',
-  ], { cwd: kit, env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' }, encoding: 'utf8', maxBuffer: 64 << 20 });
+export function runKitSuite(kit, opts = {}) {
+  const { minTests = 500, shard = null } = typeof opts === 'number' ? { minTests: opts } : opts;
+  const totalShards = shard ? Number(shard.split('/')[1]) : 1;
+  const expectedMin = shard && totalShards > 1 ? Math.max(1, Math.floor(minTests / (totalShards * 2))) : minTests;
+  const args = ['--import', './scripts/kit-test-loader.mjs', '--test'];
+  if (shard) args.push(`--test-shard=${shard}`);
+  args.push('tests/kit/*.test.ts', 'tests/modules/*/*.test.ts');
+  const r = spawnSync(process.execPath, args, {
+    cwd: kit, env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' }, encoding: 'utf8', maxBuffer: 64 << 20,
+  });
   const out = `${r.stdout ?? ''}${r.stderr ?? ''}`.replace(/\x1b\[[0-9;]*m/g, '');
   const passed = Number(/^ℹ pass (\d+)$/m.exec(out)?.[1] ?? 0);
   const failed = Number(/^ℹ fail (\d+)$/m.exec(out)?.[1] ?? 0);
-  const ok = r.status === 0 && failed === 0 && passed >= minTests;
+  const ok = r.status === 0 && failed === 0 && passed >= expectedMin;
   return { ok, passed, failed, tail: out.trim().split('\n').slice(-40).join('\n') };
 }

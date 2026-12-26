@@ -24,6 +24,8 @@ jobs:
     defaults:
       run:
         working-directory: app
+    env:
+      electron_config_cache: ${{ runner.temp }}/electron-cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,6 +33,15 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: starter/.tool-versions
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Cache Electron binary
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ${{ runner.temp }}/electron-cache
+          key: electron-${{ runner.os }}-${{ matrix.chip }}-${{ hashFiles('app/package-lock.json') }}
+          restore-keys: |
+            electron-${{ runner.os }}-${{ matrix.chip }}-
       - run: npm ci
       - run: npm run dmg
         env:

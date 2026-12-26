@@ -119,7 +119,7 @@ func _beat() -> void:
 	var now := {
 		"pid": OS.get_process_id(), "x": w.position.x, "y": w.position.y, "width": w.size.x, "height": w.size.y, "min": w.mode == Window.MODE_MINIMIZED, "full": w.mode == Window.MODE_MAXIMIZED or w.mode == Window.MODE_FULLSCREEN, "moving": _moving,
 		"front": Array(DisplayServer.get_window_list()).any(func(id: int) -> bool: return DisplayServer.window_is_focused(id)),
-		"level": top.scene_file_path if top else "", "selected": _hands.selected(top),
+		"level": top.scene_file_path if top else "", "open": top != null, "selected": _hands.selected(top),
 		# Godot knows this since 4.7
 		"unsaved": not EditorInterface.call("get_unsaved_scenes").is_empty() if EditorInterface.has_method("get_unsaved_scenes") else null,
 		"saved": _saves, "undone": _hands.undone(),
@@ -140,6 +140,14 @@ func _beat() -> void:
 		if DirAccess.remove_absolute(_at.path_join(file)) != OK:
 			continue
 		if asked is Dictionary:
-			_waits[file.replace("ask-", "answer-")] = _hands.do(asked, _at)
+			if asked.get("what") == "picture" and _who.shows(): _picture(file.replace("ask-", "answer-"))
+			else: _waits[file.replace("ask-", "answer-")] = _hands.do(asked, _at)
 	for name: String in _waits.keys():
 		if _write(name, _waits[name]): _waits.erase(name)
+
+## The list would lie over what they drew, so it steps aside until the picture is made.
+func _picture(answer: String) -> void:
+	_who.aside(true)
+	for i: int in 2: await get_tree().process_frame
+	_waits[answer] = _hands.picture(_at)
+	_who.aside(false)

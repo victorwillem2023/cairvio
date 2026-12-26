@@ -9,7 +9,7 @@ import type { Options, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-a
 // Cairvio's bar on top of a real program, so far the editor of Godot. Everything here works without a window.
 
 /** What the program tells about itself. The numbers are real pixels of the screen. */
-export interface Now { pid: number; x: number; y: number; width: number; height: number; min: boolean; /** It fills its screen. */ full?: boolean; /** The window is being moved or made another size. */ moving?: boolean; front: boolean; level: string; selected: string[]; unsaved: boolean | null; /** What Godot itself saved lately, and when in seconds. */ saved?: Record<string, number>; /** Which of the changes from here were taken back there, by their ids. */ undone?: string[] }
+export interface Now { pid: number; x: number; y: number; width: number; height: number; min: boolean; /** It fills its screen. */ full?: boolean; /** The window is being moved or made another size. */ moving?: boolean; front: boolean; level: string; /** A level is open, also one without a file yet. */ open?: boolean; selected: string[]; unsaved: boolean | null; /** What Godot itself saved lately, and when in seconds. */ saved?: Record<string, number>; /** Which of the changes from here were taken back there, by their ids. */ undone?: string[] }
 export interface Level { level: string; parts: Record<string, unknown>[]; selected: string[]; cut: boolean; mark?: Record<string, unknown> }
 export interface Change { do: 'copy' | 'add' | 'set' | 'remove'; node: string; type?: string; name?: string; set?: Record<string, unknown> }
 export interface Said { say: string; changes: Change[]; chat?: boolean; /** Too big for this level: a card of its own. */ card?: { title?: unknown; make?: unknown } }

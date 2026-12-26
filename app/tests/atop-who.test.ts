@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { planner } from '../src/engine/atop';
-import { callIn, WhoFile, whoIsThere } from '../src/engine/atop-who';
+import { callIn, talkIs, WhoFile, whoIsThere } from '../src/engine/atop-who';
 import { FIRST_TEAM } from '../src/shared/roles';
 
 const now = { level: 'res://levels/town.tscn', selected: [] as string[] };
@@ -41,10 +41,25 @@ it('has the agent that was called answer in its own role', async () => {
   expect(asked[1]).not.toContain('called');
 });
 
-it('hears who is called in the bar', () => {
-  expect(callIn('Make the tree bigger', FIRST_TEAM)).toMatchObject({ by: 'maker', ask: { words: 'Make the tree bigger' } });
-  expect(callIn('Maker, make it red', FIRST_TEAM).ask).toEqual({ words: 'make it red' });
-  const { by, ask, signed } = callIn('Doubter, what goes wrong here?', FIRST_TEAM);
-  expect([by, ask.words, ask.as?.name, signed('It is dark.')]).toEqual(['doubter', 'what goes wrong here?', 'Doubter', 'Doubter: It is dark.']);
-  expect(callIn('Doubter', FIRST_TEAM).ask.words).toBe('What do you see here?');
+it('hears who is called in the bar, and leaves what is about the level alone', () => {
+  const call = (t: string, parts: string[] = ['.', 'Ground']) => callIn(t, FIRST_TEAM, parts);
+  expect(call('Doubter, what goes wrong here?')).toEqual({ by: 'doubter', as: { name: 'Doubter', does: expect.any(String) } });
+  expect(call('Player, is this too dark?').by).toBe('user');
+  expect(call('Player, a bit more to the left', ['.', 'Houses/Player2']).by).toBe('maker');
+  expect(call('@player is this too dark?', ['Player']).by).toBe('user');
+  for (const t of ['Make the tree bigger', 'Call the player Bob', 'Player: twice as big', 'Ask the player for a name when the level starts', 'Sales: put a sign here', 'Maker, make it red']) expect(call(t)).toEqual({ by: 'maker' });
+});
+
+it('says of the agent in the talk only what is so now', () => {
+  const still = { busy: false, asks: false, wonders: false, stuck: false }, job = { ready: false, sent: true, ended: false };
+  expect(talkIs(null, still)).toBeNull();
+  expect(talkIs(null, { ...still, busy: true })).toBe('elsewhere');
+  expect(talkIs(job, { ...still, busy: true })).toBe('busy');
+  expect(talkIs({ ...job, sent: false }, { ...still, busy: true })).toBe('wait');
+  expect(talkIs({ ...job, ready: true }, still)).toBe('put');
+  expect(talkIs(job, { ...still, wonders: true })).toBe('asks');
+  expect(talkIs(job, { ...still, asks: true, stuck: true })).toBe('stuck');
+  // it stopped with that, and did something else since
+  expect(talkIs({ ...job, ended: true }, still)).toBeNull();
+  expect(talkIs({ ...job, ended: true }, { ...still, busy: true })).toBe('elsewhere');
 });

@@ -15,6 +15,7 @@ var _turns: Array[Control] = []
 var _names: Array[Control] = []
 var _on := true
 var _known := false
+var _aside := false
 var _scale := 1.0
 var button: Button
 
@@ -167,13 +168,24 @@ func _place() -> void:
 	var flat := EditorInterface.get_editor_viewport_2d().get_parent() as Control
 	var deep := EditorInterface.get_editor_viewport_3d(0).get_parent() as Control
 	var frame := flat if flat.is_visible_in_tree() else deep if deep.is_visible_in_tree() else null
-	_box.visible = _on and _known and frame != null and frame.size.x > 260 * _scale
-	if not _box.visible: return
-	# a small view keeps its room: there only the faces stand
-	var small := frame.size.x < 620 * _scale
-	for words: Control in _names: words.visible = not small
-	_box.size = _box.get_combined_minimum_size()
+	var small := false
+	if frame:
+		# a small view keeps its room: there only the faces stand
+		small = frame.size.x < 620 * _scale
+		for words: Control in _names: words.visible = not small
+	var size := _box.get_combined_minimum_size()
+	# worked out first and set once: each turn on and off draws the whole editor again
+	var shows := _on and _known and not _aside and frame != null and frame.size.x > 260 * _scale and size.y < frame.size.y
+	if _box.visible != shows: _box.visible = shows
+	if not shows: return
+	_box.size = size
 	var at := frame.get_global_rect()
 	# the 3D view has its own compass in that corner
-	_box.global_position = Vector2(at.end.x - _box.size.x - 14 * _scale, at.position.y + (120 if frame == deep else 14) * _scale)
-	_box.visible = _box.size.y < at.size.y
+	_box.global_position = Vector2(at.end.x - size.x - 14 * _scale, at.position.y + (120 if frame == deep else 14) * _scale)
+
+func shows() -> bool:
+	return _box.visible
+
+func aside(away: bool) -> void:
+	_aside = away
+	_place()

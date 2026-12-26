@@ -7,7 +7,7 @@ import { carryOut, firstLevel, heldBy, howFor, isOf, levelsIn, Line, markOpen, n
 import { godotIn } from '../engine/engine';
 import { bigIn } from '../engine/barcards';
 import { barCards } from './barcards';
-import { callIn, WhoFile } from '../engine/atop-who';
+import { callIn, talkIs, WhoFile } from '../engine/atop-who';
 import type { Team } from '../shared/roles';
 import { swapping } from './swap';
 import type { AtopNow, AtopOpened, BarCard, ChatCard } from '../shared/types';
@@ -58,7 +58,7 @@ const EVERY = 30, WIDE = 860;
 
 type Runs = ReturnType<typeof runsAtOnce>;
 /** `runs`: what in it would run by itself in Godot, for the person to say yes to first. What the agent in the chat makes for this level. `send`: what it still has to hear; `ready`: it is there, and waits for the person; `still`: since when the agent does nothing; `again`: it had to repair it once; `after`: asked while the agent was stopped already; `away`: the person put its line away. */
-interface Job { session: string; words: string; say: string; level: string; send: { how: string; words?: string; note?: PointedAt } | null; ready: Ready | null; runs?: Runs; still: number; again: boolean; after: boolean; away: boolean; told: string; /** How its line in the bar stood last. */ is?: 'busy' | 'wait' | 'asks' | 'put'; busy: boolean }
+interface Job { session: string; words: string; say: string; level: string; send: { how: string; words?: string; note?: PointedAt } | null; ready: Ready | null; runs?: Runs; still: number; again: boolean; after: boolean; away: boolean; told: string; /** The agent stopped with this. */ ended?: true; busy: boolean }
 /** A change that went in. `gone`: they took it back, `heard` from the bar only or `seen` in Godot too. */
 interface Done extends Before { id: string; session: string; gone?: 'heard' | 'seen'; /** The agent knows that it is gone. */ knows?: boolean }
 /** One program with the bar on top of it. */
@@ -158,7 +158,7 @@ export function handleAtop(handle: Handle, w: With) {
     const [job, ...later] = o.jobs;
     if (now && later.length) now = { ...now, text: `${now.text.replace(/[.\s]+$/, '')}. ${later.length === 1 ? 'What you asked after it comes next.' : `Then the ${later.length} things you asked after it.`}` };
     const as = JSON.stringify(now);
-    if (job) { if (now) job.is = now.state; if (job.told === as) return; job.told = as; }
+    if (job) { if (job.told === as) return; job.told = as; }
     say(o, 'job', now);
   }
   function done(o: Open, job: Job) {
@@ -260,6 +260,7 @@ export function handleAtop(handle: Handle, w: With) {
     if (ready && !('wrong' in ready)) return put(o, job, ready);
     if (ready && !job.again) { mend(job, ready.wrong); return; }
     if (busy || asks) job.still = 0; else job.still ||= Date.now();
+    if (job.still && Date.now() - job.still > 2000) job.ended = true;
     if (asks) job.away = false;
     if (job.away) return;
     if (asks) tellJob(o, { text: now.stuck ? what! : job.send?.words ? `${job.say} But your agent needs an answer from you first.` : 'Your agent needs an answer from you.', state: 'asks' });
@@ -370,8 +371,7 @@ export function handleAtop(handle: Handle, w: With) {
       if (!o.stepped && (!typing || windowsOf(o).includes(typing)) && o.bar?.isVisible() && o.line.now?.front && !o.line.now.moving) stepAside(o);
       if (!o.taking) undone(o);
       lay(o);
-      const [asked] = o.jobs, its = asked?.session ?? o.session;
-      o.who.look(o.line.now, () => w.team(o.session), asked, () => ({ title: w.title(its), busy: w.work(its).busy }));
+      o.who.look(o.line.now, () => w.team(o.session), () => talkOf(o));
       cards.show(o);
       // what they opened may hold changes of theirs from now on
       if (news && o.line.now && o.line.now.level !== level) { level = o.line.now.level; if (o.jobs[0]?.level === level) offer(o); }
@@ -383,6 +383,7 @@ export function handleAtop(handle: Handle, w: With) {
     }, EVERY);
   }
 
+  const talkOf = (o: Open) => { const [job] = o.jobs, its = job?.session ?? o.session, is = talkIs(job ? { ready: Boolean(job.ready), sent: !job.send?.words, ended: Boolean(job.ended) } : null, w.work(its)); return is && { title: w.title(its), is }; };
   const seen = (o: Open) => { for (const f of levelsIn(o.root)) try { o.levels.set(f, statSync(f).mtimeMs); } catch { /* gone meanwhile */ } };
   /** An agent did something: a level that is open in Godot and was changed in its file has to be told about, because the next save there wipes that out. */
   function changedBeside(o: Open) {
@@ -527,15 +528,17 @@ export function handleAtop(handle: Handle, w: With) {
     const words = String(said).trim().slice(0, 8000), { drawn } = o;
     if (!words || o.busy) return;
     w.typed(o.session);
-    const stop = o.busy = new AbortController(), { by, ask, signed } = callIn(words, w.team(o.session));
-    o.who.by = by;
+    const stop = o.busy = new AbortController();
+    o.who.by = 'maker';
     say(o, 'busy', true);
     try {
       // what they did themselves is in the file first, apart from this
       await keep(o);
+      const { by, as } = callIn(words, w.team(o.session), (await o.line.ask<Level>('look')).parts?.map((p) => String(p.path)) ?? []);
+      o.who.by = by;
       const id = randomUUID(), before = o.before.filter((d) => !d.gone).slice(-5).map(({ words, say, changes }) => ({ words, say, changes }));
-      const did = await carryOut(o.line, w.plan, { id, ...ask, before, ...(drawn?.mark ? { mark: drawn.mark } : {}), ...(drawn?.bytes.length ? { picture: drawn.bytes } : {}) }, stop.signal);
-      did.say = signed(did.say);
+      const did = await carryOut(o.line, w.plan, { id, words, ...(as ? { as } : {}), before, ...(drawn?.mark ? { mark: drawn.mark } : {}), ...(drawn?.bytes.length ? { picture: drawn.bytes } : {}) }, stop.signal);
+      if (as && did.say) did.say = `${as.name}: ${did.say}`;
       const big = bigIn(did);
       if (big) { cards.offer(o, { ...big, words, say: did.say, drawn }); o.drawn = null; say(o, 'said', { text: '' }); return; }
       if (did.chat === true && !did.changes.length) { await passOn(o, words, did.say); o.drawn = null; say(o, 'said', { text: '' }); return; }

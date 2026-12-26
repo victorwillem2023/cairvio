@@ -9,17 +9,17 @@ import type { Now } from './atop';
 export interface There { name: string; face: string; hue: string; is: 'busy' | 'asks' | 'you' | 'next' | ''; says: string }
 export interface Works {
   team: Team;
-  /** What the program told last. */ now: Pick<Now, 'level' | 'selected'>;
+  /** What the program told last. */ now: Pick<Now, 'level' | 'selected' | 'open'>;
   /** Who answers in the bar this moment. */ by: Helper | null;
   /** The agent of the talk: how it stands with what was asked here, or that it does something else there. */
-  talk: { title: string; is: 'busy' | 'wait' | 'asks' | 'put' | 'elsewhere' } | null;
+  talk: { title: string; is: 'busy' | 'wait' | 'asks' | 'put' | 'stuck' | 'elsewhere' } | null;
 }
-const TALK = { busy: 'Makes what you asked for here', wait: 'Comes to this next', asks: 'Needs an answer from you', put: 'Has something ready for you', elsewhere: 'At work in its own talk' } as const;
+const TALK = { busy: 'Makes what you asked for here', wait: 'Comes to this next', asks: 'Needs an answer from you', put: 'Has something ready for you', stuck: 'Can’t go on now. Its talk says why', elsewhere: 'At work in its own talk' } as const;
 const last = (path: string) => path.split('/').at(-1)!;
 
 export function whoIsThere({ team, now, by, talk }: Works): There[] {
   const roles = rolesNow(true, team), names = roles.map((r) => r.name), { selected } = now;
-  const you = selected.length ? `At ${selected[0] === '.' ? 'the whole level' : last(selected[0]!)}${selected.length > 1 ? ` and ${selected.length - 1} more` : ''}` : now.level ? `Has “${last(now.level).replace(/\.t?scn$/, '')}” open` : 'No level is open';
+  const you = selected.length ? `At ${selected[0] === '.' ? 'the whole level' : last(selected[0]!)}${selected.length > 1 ? ` and ${selected.length - 1} more` : ''}` : now.level ? `Has “${last(now.level).replace(/\.t?scn$/, '')}” open` : now.open ? 'Has a new level open' : 'No level is open';
   return [
     { name: 'You', face: 'Y', hue: HUES.you, is: 'you', says: you },
     ...(talk ? [{ name: talk.title, face: '…', hue: '#9a9aa6', is: talk.is === 'busy' || talk.is === 'elsewhere' ? 'busy' as const : talk.is === 'wait' ? 'next' as const : 'asks' as const, says: TALK[talk.is] }] : []),
@@ -28,10 +28,24 @@ export function whoIsThere({ team, now, by, talk }: Works): There[] {
   ];
 }
 
-/** Who is called in the bar, and what is asked. `as`: the role to answer in; the maker is how the bar answers anyway. */
-export function callIn(words: string, team: Team): { by: Helper; ask: { words: string; as?: { name: string; does: string } }; signed: (say: string) => string } {
-  const called = calledIn(words, team), as = called && called.role !== 'maker' ? rolesNow(true, team).find((r) => r.id === called.role) : undefined;
-  return { by: called?.role ?? 'maker', ask: { words: called ? called.words || 'What do you see here?' : words, ...(as ? { as: { name: as.name, does: as.does } } : {}) }, signed: (say) => (as && say ? `${as.name}: ${say}` : say) };
+/**
+ * Who is called in the bar. `as`: the role to answer in; the maker is how the bar answers anyway. A level has a Player and a Builder of its own, so here only a
+ * name with a comma behind it calls, or one with a question, and not when a part of the level has that name. An @ always does. The words stay whole.
+ */
+export function callIn(words: string, team: Team, parts: string[]): { by: Helper; as?: { name: string; does: string } } {
+  const sure = /^\s*@/.test(words), called = sure || !/^\s*(?:(?:hey|hi|ok|okay)[ ,]+)?(?:(?:ask|call)\b|[^,:]*:)/i.test(words) ? calledIn(words, team) : null, role = called && rolesNow(true, team).find((r) => r.id === called.role);
+  if (!role || (!sure && [role.name, ...role.also].some((n) => parts.some((p) => last(p).toLowerCase().includes(n.toLowerCase()))))) return { by: 'maker' };
+  return { by: role.id, ...(role.id === 'maker' ? {} : { as: { name: role.name, does: role.does } }) };
+}
+
+/** What the agent of the talk really does, from how it stands now. `sent`: it has what was asked here. `ended`: it stopped with that since. */
+export function talkIs(job: { ready: boolean; sent: boolean; ended: boolean } | null, { busy, asks, wonders, stuck }: { busy: boolean; asks: boolean; wonders: boolean; stuck: boolean }): NonNullable<Works['talk']>['is'] | null {
+  if (!job) return busy ? 'elsewhere' : null;
+  if (job.ready) return 'put';
+  if (stuck) return 'stuck';
+  if (asks || (job.sent && wonders && !busy)) return 'asks';
+  if (!job.sent) return 'wait';
+  return busy ? (job.ended ? 'elsewhere' : 'busy') : null;
 }
 
 /** Writes the list for the add-on. It touches the file every two seconds, so the add-on knows that Cairvio is still there and says nothing old. */
@@ -46,15 +60,15 @@ export class WhoFile {
     const text = JSON.stringify(who), file = join(this.folder, 'who.json');
     try {
       if (text !== this.said) { writeFileSync(`${file}.part`, text); renameSync(`${file}.part`, file); this.said = text; this.at = now; }
-      else if (now - this.at > 2000) { utimesSync(file, now / 1000, now / 1000); this.at = now; }
+      else if (Math.abs(now - this.at) > 2000) { utimesSync(file, now / 1000, now / 1000); this.at = now; }
     } catch { this.said = ''; /* Windows holds it for a moment, and the next round tries it again */ }
   }
-  /** Looking a few times a second is enough. `job`: how the agent of the talk stands with what was asked here, if anything was. */
-  look(now: Works['now'] | null, team: () => Team, job: { is?: 'busy' | 'wait' | 'asks' | 'put' } | undefined, talk: () => { title: string; busy: boolean }) {
-    if (!now || Date.now() - this.asked < 250) return;
+  /** Looking a few times a second is enough. */
+  look(now: Works['now'] | null, team: () => Team, talk: () => Works['talk']) {
+    // the clock of a computer can be set back
+    if (!now || Math.abs(Date.now() - this.asked) < 250) return;
     this.asked = Date.now();
-    const { title, busy } = talk(), is = job ? job.is ?? 'wait' : busy ? 'elsewhere' : null;
-    this.tell(whoIsThere({ team: team(), now, by: this.by, talk: is && { title, is } }));
+    this.tell(whoIsThere({ team: team(), now, by: this.by, talk: talk() }));
   }
-  gone() { this.said = ''; rmSync(join(this.folder, 'who.json'), { force: true, maxRetries: 3, retryDelay: 50 }); }
+  gone() { this.said = ''; try { rmSync(join(this.folder, 'who.json'), { force: true }); } catch { /* Windows holds it: the add-on sees by its time that it is old */ } }
 }

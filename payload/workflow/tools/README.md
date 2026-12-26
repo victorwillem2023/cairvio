@@ -462,7 +462,7 @@ beside this one) the line in its package.json to change. It never commits, tags 
 For a part another app could use (an engine split off its first app), in this order:
 1. **The history**: in the app, `git subtree split --prefix=<folder> -b <name>-split` makes a branch of only that folder's
    commits, the folder as its root. The owner makes the new repo on GitHub; `git push <its url> <name>-split:main`.
-2. **The kit there**: in a clone of it, `node <kit>/install.mjs .`, then `/setup` with "a package other apps use".
+2. **Cairvio there**: in a clone of it, `cairvio init`, then `/setup` with "a package other apps use".
 3. **The cards**: in the app, `npm run board -- --move-to <owner/name> <n,m,...>` says what would move; `--go` moves them.
 4. **The app takes it**: tag `v0.1.0` there; the app's package.json gets `"<name>": "github:<owner/name>#v0.1.0"`, its
    imports point at the package and the folder goes, in one card. Later versions: `npm run release` there.
@@ -614,7 +614,7 @@ live app (`http://127.0.0.1:<main port>`) with an installed Chrome or Edge, head
 Set `CHROME_PATH` if the browser is not in its usual place. It gives up after 30 s and always closes Chrome.
 
 ## Using it in another project
-Run the kit's `install.mjs` (see the kit's README.md): it copies this folder and the skills, fills the config and package scripts,
+Run `cairvio init` (see Cairvio's README.md): it sets up Cairvio's checks and agent hooks, writes `cairvio.json`,
 and leaves you the files to edit. By hand: copy `workflow/tools/`, `workflow/scripts/session.mjs`, `workflow/scripts/shots.mjs`, `.claude/skills/` and
 `workflow/config/`, edit the config (roots, test glob, commands, boundaries, security folders, session, board), run
 `--update-baseline` once, add the npm scripts (`gate`, `gate:all`, `map`, `board`).

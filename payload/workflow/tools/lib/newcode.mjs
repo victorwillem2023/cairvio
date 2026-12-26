@@ -88,7 +88,7 @@ export function heldBaseline(name, { baseline, before: { files, paths, renamed }
   const more = (key, extra) => ({ ...baseline, [key]: Array.isArray(extra) ? [...(baseline[key] ?? []), ...extra] : { ...baseline[key], ...extra } });
   const { include, maxLines, maxDepth } = config.functions ?? {};
   switch (name) {
-    case 'size': return more('sizes', Object.fromEntries(Object.entries(found).flatMap(([f, n]) => { const was = files.has(f) ? count(files.get(f), f) : 0; return was > limit ? [[f, grow ? n : was]] : []; })));
+    case 'size': return { ...more('sizes', Object.fromEntries(Object.entries(found).flatMap(([f, n]) => { const was = files.has(f) ? count(files.get(f), f) : 0; return was > limit ? [[f, grow ? n : was]] : []; }))), ...(grow ? { reasons: {} } : {}) };
     case 'functions': return more('functions', allowedFor(found, longFunctions(only(include), maxLines), grow));
     case 'nesting': return more('depths', allowedFor(found, deepFunctions(only(include), maxDepth), grow));
     case 'naming': {

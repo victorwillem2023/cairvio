@@ -204,3 +204,16 @@ test('case two', () => {
   assert.notEqual(r.status, 0, r.out);
   assert.match(r.out, /^FAIL copies/m);
 });
+
+test('stale baseline.reasons in prototype phase advises instead of hard-failing size', t => {
+  const { put, gate } = project(t, 'typescript', few(10, {
+    '.cairvio/baseline.json': `${JSON.stringify({
+      boundaries: [], sizeMeasure: 'work', sizes: {},
+      reasons: { 'src/part-0.ts': 'legacy monolith (already split)' }, docs: [], cycles: [],
+    }, null, 2)}\n`,
+  }));
+  put({ 'src/part-1.ts': 'export const part1 = 2;\n' });
+  const r = gate();
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /^adv  size/m);
+});

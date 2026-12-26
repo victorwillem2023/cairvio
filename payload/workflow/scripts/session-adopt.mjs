@@ -17,7 +17,7 @@
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { git, gitQuiet, main, sessionCfg, worktrees, sameDir, FIRST_PORT, SESSION_ENV, usedPorts, free, warmTypecheck, bringSpec, cardOf, moveAndSay, stopServer } from './session-core.mjs';
+import { git, gitQuiet, main, sessionCfg, worktrees, sameDir, FIRST_PORT, SESSION_ENV, usedPorts, free, warmTypecheck, bringSpec, cardOf, moveAndSay, stopServer, detachDivergedModules, locksDiffer } from './session-core.mjs';
 import { unlinkModules } from './session-stop.mjs'; import { orcaRun, quoted } from '../tools/lib/orca.mjs'; import { MAIN } from '../tools/lib/branch.mjs'; import { noteSessionFolder } from '../tools/lib/sessionfiles.mjs'; import { checkClaims } from './session-claims.mjs';
 import { readConfig, updateConfig } from '../tools/lib/config.mjs';
 import { detectAgent } from '../tools/lib/agents.mjs';
@@ -63,7 +63,13 @@ export async function prepare(dir, topic) {
   const had = keptPort(dir);
   let exists = true;
   try { lstatSync(join(dir, 'node_modules')); } catch { exists = false; }
-  if (!exists && existsSync(join(main, 'node_modules'))) symlinkSync(join(main, 'node_modules'), join(dir, 'node_modules'), 'junction');
+  if (exists) {
+    const broken = detachDivergedModules(dir, main);
+    if (broken.detached) console.log(`Packages warning: ${broken.reason}`);
+  } else if (existsSync(join(main, 'node_modules'))) {
+    if (locksDiffer(dir, main)) console.log('Packages warning: this session\'s package-lock.json differs from main, so node_modules was not linked to main (run npm ci here for its own copy).');
+    else symlinkSync(join(main, 'node_modules'), join(dir, 'node_modules'), 'junction');
+  }
   warmTypecheck(dir);
   bringSpec(dir, topic);
   if (!sameDir(dirname(dir), dirname(main))) noteSessionFolder(main, dir); // for the cost report (lib/sessionfiles.mjs)

@@ -8,7 +8,7 @@ import { networkInterfaces, tmpdir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { startHidden } from '../tools/lib/hidden.mjs';
 import { apartFileOf, dataCopyOf, pidFileOf, restSessionServer, sessionPort, uiLoopPidFileOf } from './session-stop.mjs'; import { orcaNote, orcaOpen } from './session-adopt.mjs'; import { MAIN } from '../tools/lib/branch.mjs';
-import { CHECKPOINT, FIRST_PORT, PREFIX, cardOf, eachCard, moveAndSay, catchUp, conflictsIn, ensurePackages, folderEnv, folderOf, git, gitQuiet, keepBoth, looseWork, stageLoose, main, mainState, mapPages, writePages, pagesFailed, mapScript, npmRun, sessionCfg, splitConflicts, stopServer } from './session-core.mjs';
+import { CHECKPOINT, FIRST_PORT, PREFIX, SESSION_ENV, cardOf, eachCard, moveAndSay, catchUp, conflictsIn, ensurePackages, folderEnv, folderOf, git, gitQuiet, keepBoth, lockDivergence, looseWork, stageLoose, main, mainState, mapPages, writePages, pagesFailed, mapScript, npmRun, sessionCfg, splitConflicts, stopServer } from './session-core.mjs';
 import { inMode } from '../tools/lib/standalone.mjs';
 
 // "serve" under "session" in workflow/config/sessions.json: `lan` is what makes the app listen on every address (its own setting names),
@@ -28,11 +28,23 @@ const envValue = (dir, name) => {
   return m ? m[1].replace(/^(["'])(.*)\1$/, '$2') || undefined : undefined;
 };
 
+/** Where the main project's real data folder lives according to `.env` or `serve.data.from`. */
+function realDataDir(cfg = serveCfg()) {
+  const named = envValue(main, cfg.data.env) ?? String(cfg.data.from).split('{main}').join(main);
+  return isAbsolute(named) ? named : resolve(main, named);
+}
+
+/** True when a session preview should isolate data by default: main has a data folder and DATA_DIR is not explicitly set. */
+export function shouldAutoCopyData(dir, cfg = serveCfg()) {
+  if (cfg.data.env in (SESSION_ENV ?? {}) || envValue(dir, cfg.data.env)) return false;
+  const from = realDataDir(cfg);
+  return existsSync(from) && statSync(from).isDirectory();
+}
+
 /** Copies the real data (the folder the main folder's .env names, else `serve.data.from`) to a folder outside the session; stopping the server removes it. */
 function copyData(dir) {
   const cfg = serveCfg();
-  const named = envValue(main, cfg.data.env) ?? String(cfg.data.from).split('{main}').join(main);
-  const from = isAbsolute(named) ? named : resolve(main, named);
+  const from = realDataDir(cfg);
   if (!existsSync(from) || !statSync(from).isDirectory()) throw new Error(inMode`There is no data folder to copy at ${from} (${cfg.data.env} in the main folder's .env, else "serve": { "data": { "env": "<the setting>", "from": "<the folder>" } } under "session" in workflow/config/sessions.json).`);
   const to = dataCopyOf(dir);
   rmSync(to, { recursive: true, force: true });
@@ -95,7 +107,7 @@ async function ensureUiLoop(dir, topic, devUrl, port, { answersAt }) {
  * a PORT or data folder left set in the shell. `lan`: it listens on every address, for a phone on the same Wi-Fi. `copyData`: it
  * runs on a copy of the real data. Neither is written into the folder: both end when the server is stopped.
  */
-export async function serve(topic, { lan = false, copyData: withCopy = false, phone = false, noUiLoop = false } = {}) {
+export async function serve(topic, { lan = false, copyData: withCopy = false, noCopyData = false, phone = false, noUiLoop = false } = {}) {
   const dir = folderOf(topic);
   if (!existsSync(dir)) throw new Error(`${dir} is not there.`);
   const env = join(dir, '.env');
@@ -119,12 +131,13 @@ export async function serve(topic, { lan = false, copyData: withCopy = false, ph
     console.log([`The dev server runs already: ${url}`, loopLine, ...(phone ? [orcaOpen(dir, openUrl, serveCfg().device)].filter(Boolean) : []), watch].filter(Boolean).join('\n'));
     return;
   }
-  ensurePackages('before the dev server starts');
+  const div = lockDivergence(dir, main);
+  if (div.diverged) console.log(`Packages warning: ${div.reason}`); else ensurePackages('before the dev server starts');
   const scripts = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).scripts ?? {};
   if (!scripts.dev) throw new Error(`${dir} has no "dev" script, so there is nothing to open: a change without a screen is tried with a command (.claude/skills/build/try-it.md).`);
   const extra = {};
   const said = [];
-  if (withCopy) {
+  if (withCopy || (!noCopyData && shouldAutoCopyData(dir))) {
     const { from, to } = copyData(dir);
     const cfg = serveCfg();
     extra[cfg.data.env] = to;
@@ -160,12 +173,14 @@ export async function serve(topic, { lan = false, copyData: withCopy = false, ph
  * --rest <topic>: ends the server --serve started when nobody uses it (Cairvio's window asks this); --serve starts it again on the same
  * port. One on a copy of the data or on the Wi-Fi stays: --serve alone would bring it back on the real data, or not on the Wi-Fi.
  */
-export async function restServer(topic) {
+export async function restServer(topic, { force = false } = {}) {
   const dir = folderOf(topic);
   if (!existsSync(dir)) throw new Error(`${dir} is not there.`);
   if (!existsSync(pidFileOf(dir))) { console.log('Left running: --serve did not start it.'); return; }
-  if (existsSync(apartFileOf(dir)) || existsSync(dataCopyOf(dir))) { console.log('Left running: it was started with --lan or --copy-data.'); return; }
+  if (!force && existsSync(apartFileOf(dir))) { console.log('Left running: it was started with --lan or --copy-data.'); return; }
   if (!restSessionServer(dir)) { console.log('Left running: what --serve started is gone already.'); return; }
+  rmSync(dataCopyOf(dir), { recursive: true, force: true });
+  if (force) rmSync(apartFileOf(dir), { force: true });
   const port = sessionPort(dir);
   if (port && await fetch(`http://127.0.0.1:${port}`, { signal: AbortSignal.timeout(2000) }).then(() => true, () => false)) { console.log(`Left running: something still answers on port ${port}.`); return; }
   try { appendFileSync(devLogOf(topic), inMode`\nCairvio's window ended this server because nobody used it. Start it again: node workflow/scripts/session.mjs --serve ${topic}\n`); } catch { /* only a note */ }

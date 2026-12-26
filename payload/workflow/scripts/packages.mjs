@@ -68,6 +68,48 @@ export function checkShortcuts(dir) {
   return missingShortcuts(pkg, (name) => read(join(dir, 'node_modules', name, 'package.json')), (bin) => existsSync(join(dir, 'node_modules', '.bin', bin)));
 }
 
+/** Returns true when `dir/node_modules` is a symlink or junction pointing to `mainDir/node_modules`. */
+export function isLinkedToMain(dir, mainDir, fs = { lstatSync, existsSync, realpathSync }) {
+  const link = join(dir, 'node_modules'), target = join(mainDir, 'node_modules');
+  try {
+    if (!fs.lstatSync(link).isSymbolicLink() || !fs.existsSync(target)) return false;
+    const norm = (p) => (process.platform === 'win32' ? fs.realpathSync(p).toLowerCase() : fs.realpathSync(p));
+    return norm(link) === norm(target);
+  } catch { return false; }
+}
+
+/** Returns true when `dir/package-lock.json` differs from `mainDir/package-lock.json`. */
+export function locksDiffer(dir, mainDir) {
+  const a = join(dir, 'package-lock.json'), b = join(mainDir, 'package-lock.json');
+  const hasA = existsSync(a), hasB = existsSync(b);
+  if (!hasA && !hasB) return false;
+  if (hasA !== hasB) return true;
+  return !readFileSync(a).equals(readFileSync(b));
+}
+
+/** Detects when a session shares `mainDir/node_modules` via a link while its `package-lock.json` differs from main. */
+export function lockDivergence(dir, mainDir, fs) {
+  const linked = isLinkedToMain(dir, mainDir, fs);
+  const diverged = linked && locksDiffer(dir, mainDir);
+  const reason = diverged
+    ? inMode`This session's package-lock.json differs from the main folder's while node_modules is linked to main. Installing packages would mutate main's node_modules for other sessions; unlink it first or run: node workflow/scripts/packages.mjs --own`
+    : '';
+  return { diverged, linked, reason };
+}
+
+/** Breaks a diverged `node_modules` junction safely without touching main, optionally running a local `npm ci`. */
+export function detachDivergedModules(dir, mainDir, { install = false, fs } = {}) {
+  const check = lockDivergence(dir, mainDir, fs);
+  if (!check.diverged) return { detached: false, diverged: false, installed: false, reason: '' };
+  (fs?.unlinkSync ?? unlinkSync)(join(dir, 'node_modules'));
+  let installed = false;
+  if (install) {
+    // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true
+    installed = spawnSync('npm', ['ci', '--no-audit', '--no-fund'], { cwd: dir, stdio: 'inherit', shell: process.platform === 'win32' }).status === 0;
+  }
+  return { detached: true, diverged: true, installed, reason: check.reason };
+}
+
 /**
  * What to run for the missing ones. In a session folder node_modules is a link to the main folder's, so a package the session
  * added goes into that shared folder without touching the main folder's package.json or lock (--no-save); it lands there for real
@@ -78,6 +120,9 @@ export function packagesFix(dir, list) {
   try { linked = lstatSync(join(dir, 'node_modules')).isSymbolicLink(); } catch { /* no node_modules at all: npm install */ }
   if (!linked) return 'run npm install';
   const target = realpathSync(join(dir, 'node_modules')).replace(/[\\/]node_modules$/, '');
+  if (locksDiffer(dir, target)) {
+    return inMode`this session's package-lock.json differs from the main folder's while node_modules is linked to main. Give this session its own copy so main's packages stay untouched: node workflow/scripts/packages.mjs --own`;
+  }
   return `this session shares the main folder's packages. Either the main folder gets them: cd "${target}" && npm install --no-save `
     + `${list.map((p) => `${p.name}@${p.want}`).join(' ')} (it writes in the main folder, so a permission rule may ask the owner), `
     + inMode`or this session gets its own copy and nothing outside it changes: node workflow/scripts/packages.mjs --own (slower: a full npm ci here)`;

@@ -61,9 +61,9 @@ import '../tools/lib/nowindow.mjs'; // no console window per child process on Wi
 import '../tools/lib/frommain.mjs'; // a session folder with an older kit than the main folder's: the main folder's copy runs instead (lib/frommain.mjs)
 import { merge, openPullRequest, takeTheirs } from './session-pr.mjs';
 import { clean, list, resume } from './session-list.mjs';
-import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { heldMessage, removeFolder, unlinkModules } from './session-stop.mjs'; import { refuseOpenGame } from './session-game.mjs'; import { keepData } from './session-data.mjs'; import { adopt, release, connect, prepare, orcaCreate, orcaNote, orcaCards, startAgent, spawnAgent, sessionNote, asTyped } from './session-adopt.mjs';
+import { heldMessage, removeFolder, unlinkModules } from './session-stop.mjs'; import { refuseOpenGame } from './session-game.mjs'; import { keepData } from './session-data.mjs'; import { discard } from './session-discard.mjs'; import { adopt, release, connect, prepare, orcaCreate, orcaNote, orcaCards, startAgent, spawnAgent, sessionNote, asTyped } from './session-adopt.mjs';
 import { getSessionContext, git, gitQuiet, main, PREFIX, folderOf, FLOW, hasOrigin, mainState, waiting, looseMessage, catchUp, cardOf, moveAndSay, sayPartial, isAncestor, looseWork, stageLoose, stopServer, ensurePackages, ensureShortcuts, rebaseOn, remakeMap, runChecks, finishChecks, dropSpecs, CHECKPOINT } from './session-core.mjs';
 import { sync, checkMain, commitNotes, carryNotes, onOf, branchExists, stackedOn, restack, recordShip, linkRepo } from './session-extras.mjs'; import { restServer, serve, catchUpSession, handover } from './session-live.mjs'; import { beside, checkClaims, claimLines } from './session-claims.mjs'; import { MAIN, ORIGIN_MAIN } from '../tools/lib/branch.mjs'; import { markPushed, STOPPED_FILE } from '../tools/lib/stopped.mjs'; import { readConfig } from '../tools/lib/config.mjs'; import { linkedRepos, localLinkDeps, localLinkLock, resolveChatTargets } from '../tools/lib/workspace.mjs';
 import { inMode } from '../tools/lib/standalone.mjs';
@@ -98,7 +98,7 @@ async function make(topic, card, on, start, anyway, approved = false, security =
   // with an orchestrator the folder is its own (its place, its terminal, its sidebar); when it cannot, or there is none, the kit's
   const theirs = orcaCreate(topic, from);
   if (theirs) dir = theirs;
-  else git(main, 'worktree', 'add', '-b', topic, dir, from);
+  else { mkdirSync(dirname(dir), { recursive: true }); git(main, 'worktree', 'add', '-b', topic, dir, from); }
   if (from !== MAIN) git(main, 'config', `branch.${topic}.kitOn`, from);
   const port = await prepare(dir, topic);
   if (card !== undefined) {
@@ -365,13 +365,13 @@ try {
     spawnAgent(dir, topic ?? 'main', { task: textOf('--task'), stage: textOf('--stage'), builder: textOf('--builder'), profile: textOf('--profile'), agent: textOf('--agent'), model: textOf('--model'), effort: textOf('--effort'), prompt: promptOf('--prompt'), promptFile: textOf('--prompt-file') });
   }
   else if (a === '--connect') connect(b);
-  else if (a === '--serve' && b) await serve(b, { lan: has('--lan'), copyData: has('--copy-data'), phone: has('--phone'), noUiLoop: has('--no-ui-loop') });
-  else if (a === '--rest' && b) await restServer(b);
+  else if (a === '--serve' && b) await serve(b, { lan: has('--lan'), copyData: has('--copy-data'), noCopyData: has('--no-copy-data'), phone: has('--phone'), noUiLoop: has('--no-ui-loop') });
+  else if (a === '--rest' && b) await restServer(b, { force: has('--force') });
   else if (a === '--catch-up' && b) catchUpSession(b);
   else if (a === '--handover' && b) await handover(b);
   else if (a === '--push') push({ noChecks: has('--no-checks') });
   else if (a === '--merge' && b) await merge(b);
-  else if (a === '--remove' && b) remove(b);
+  else if (a === '--remove' && b) remove(b); else if (a === '--discard' && b) discard(b, has('--yes'));
   else if (a === '--drop' && b) drop(b);
   else if (a === '--finish' && b) await finish(b, { noChecks: has('--no-checks'), keepCommits: has('--keep-commits'), partial: textOf('--partial'), subject: textOf('--subject'), body: textOf('--body') });
   else if (a === '--beside') await beside(b && !b.startsWith('--') ? b : besideTopic());
@@ -379,7 +379,7 @@ try {
   else if (a === '--unlink') linkRepo(b, argv[2], true);
   else if (a === '--restack' && b) { if (!onOf(b)) console.log(`"${b}" is not built on another session.`); else if (!restack(b)) process.exit(1); }
   else if (a && !a.startsWith('--')) await make(a, valueOf('--card'), valueOf('--on'), promptOf('--start'), has('--anyway'), has('--approved'), has('--security'));
-  else console.log(inMode`usage: node workflow/scripts/session.mjs <topic> [--card <n>[,<m>]] [--on <topic>] [--approved] [--start "<prompt>"] [--anyway] | --beside [<topic>] | --chat "<prompt>" [--repo <alias>] | --adopt [--card <n>] [--approved] | --release | --connect orca | --check-main | --sync | --commit-notes "<subject>" | --carry-notes <topic> | --serve <topic> [--lan] [--copy-data] [--phone] | --catch-up <topic> | --handover <topic> | --restack <topic> | --finish <topic> [--subject "<approved subject>"] [--body "<why>"] [--no-checks] [--keep-commits] [--partial "<what is left>"] | --push [--no-checks] | --merge <topic> | --remove <topic> | --drop spike-<topic> | --clean [--yes] | --list | --resume [<topic> | --card <n>]`);
+  else console.log(inMode`usage: node workflow/scripts/session.mjs <topic> [--card <n>[,<m>]] [--on <topic>] [--approved] [--start "<prompt>"] [--anyway] | --beside [<topic>] | --chat "<prompt>" [--repo <alias>] | --adopt [--card <n>] [--approved] | --release | --connect orca | --check-main | --sync | --commit-notes "<subject>" | --carry-notes <topic> | --serve <topic> [--lan] [--copy-data] [--no-copy-data] [--phone] | --catch-up <topic> | --handover <topic> | --restack <topic> | --finish <topic> [--subject "<approved subject>"] [--body "<why>"] [--no-checks] [--keep-commits] [--partial "<what is left>"] | --push [--no-checks] | --merge <topic> | --remove <topic> | --discard <topic> [--yes] | --drop spike-<topic> | --clean [--yes] | --list | --resume [<topic> | --card <n>]`);
 } catch (e) {
   console.error(e.stderr?.toString().trim() || e.message);
   process.exit(1);

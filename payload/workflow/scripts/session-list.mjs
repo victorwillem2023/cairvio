@@ -4,7 +4,7 @@ import { specOf } from '../tools/lib/sessionclaims.mjs';
 import { isApproved } from '../tools/lib/endstate.mjs';
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { git, gitQuiet, cardOf, eachCard, main, PREFIX, sameDir, MAIN_PORT, FLOW, usedPorts, mainState, waiting } from './session-core.mjs';
+import { git, gitQuiet, cardOf, eachCard, main, PREFIX, sameDir, MAIN_PORT, FLOW, usedPorts, mainState, waiting, getSessionContext, searchRootsOf } from './session-core.mjs';
 import { removeEmptyStrangers } from './session-stop.mjs';
 import { MAIN } from '../tools/lib/branch.mjs';
 import { standalone, inMode } from '../tools/lib/standalone.mjs';
@@ -99,11 +99,18 @@ export function resume(topic, card) {
   if (!all.length) console.log('No matching kit session.');
 }
 
-/** `<prefix>-*` folders next to the main folder that git does not list as a worktree: named, never deleted (they may hold work). */
+/** `<prefix>-*` folders next to the main folder (or in a configured worktreesDir) that git does not list as a worktree: named, never deleted. */
 function strangers(known) {
-  return readdirSync(dirname(main), { withFileTypes: true })
-    .filter((e) => e.isDirectory() && e.name.startsWith(`${PREFIX}-`) && !known.some((s) => sameDir(s.dir, join(dirname(main), e.name))))
-    .map((e) => join(dirname(main), e.name));
+  const found = [];
+  for (const root of searchRootsOf(getSessionContext())) {
+    if (!existsSync(root)) continue;
+    for (const e of readdirSync(root, { withFileTypes: true })) {
+      if (!e.isDirectory() || !e.name.startsWith(`${PREFIX}-`)) continue;
+      const full = join(root, e.name);
+      if (!known.some((s) => sameDir(s.dir, full)) && !found.some((d) => sameDir(d, full))) found.push(full);
+    }
+  }
+  return found;
 }
 
 const strangerNote = (dirs) => (dirs.length ? `\nFolders next to ${basename(main)} that git does not know as sessions (not touched; check them by hand):\n${dirs.map((d) => `  ${d}`).join('\n')}` : '');

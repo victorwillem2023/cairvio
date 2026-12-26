@@ -55,15 +55,31 @@ export function ruleset(flow = 'direct', team = false, gate = true) {
   };
 }
 
-const GITHUB_REPO = /^[\w.-]+\/[\w.-]+$/;
+const GITHUB_OWNER = /^[a-z0-9][a-z0-9-]*$/i;
+const GITHUB_REPO_NAME = /^[a-z0-9_][a-z0-9._-]*$/i;
+const SAFE_BRANCH = /^[A-Za-z0-9._/-]+$/;
 
-/** Extracts "owner/repo" from a GitHub HTTPS or SSH remote URL, or null for any other address. */
+/** True when `name` is a safe git branch name with no control chars, whitespace, shell metacharacters, or `..`. */
+export function isSafeBranchName(name) {
+  if (typeof name !== 'string' || !name.length || name.length > 200) return false;
+  if (!SAFE_BRANCH.test(name)) return false;
+  if (/^[-./]|[./]$|\.lock$|\.\.|\/\/|\/\.|\.\//.test(name)) return false;
+  return true;
+}
+
+/** Extracts "owner/repo" from a GitHub HTTPS or SSH remote URL, or null for any other or unsafe address. */
 export function githubRepoFromUrl(url) {
   const u = String(url ?? '').trim();
-  const m = /^(?:https?|ssh|git):\/\/(?:[^/\s]+@)?(?:www\.|ssh\.)?github\.com(?::\d*)?\/([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/i.exec(u)
-    ?? /^(?:[^@/\s]+@)?github\.com:([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/i.exec(u);
-  if (!m || m[1].includes('@')) return null;
-  return GITHUB_REPO.test(m[1]) ? m[1] : null;
+  const m = /^(?:https?|ssh|git):\/\/(?:[^/\s]+@)?(?:www\.|ssh\.)?github\.com(?::\d*)?\/([^/\s]+)\/([^/\s]+?)\/?$/i.exec(u)
+    ?? /^(?:[^@/\s]+@)?github\.com:([^/\s]+)\/([^/\s]+?)\/?$/i.exec(u);
+  if (!m) return null;
+  const owner = m[1];
+  const rawRepo = m[2];
+  if (owner.includes('@') || rawRepo.includes('@')) return null;
+  const repo = rawRepo.replace(/\.git$/i, '');
+  if (!GITHUB_OWNER.test(owner) || !GITHUB_REPO_NAME.test(repo)) return null;
+  if (repo === '.' || repo === '..' || repo.includes('..') || repo.endsWith('.') || repo.toLowerCase() === '.git') return null;
+  return `${owner}/${repo}`;
 }
 
 /** The repository as GitHub's API names it, "owner/name". Ignores Cairvio's local board key and falls back to the git origin URL. */
@@ -85,27 +101,29 @@ export function verdict(status, out, branch = 'main') {
   return { ok: false, line: `GitHub: not set (${String(out).trim().split('\n').pop().slice(0, 200) || 'gh failed'})` };
 }
 
-const shDouble = (text) => String(text).replace(/[\\"$`]/g, '\\$&');
-const shSingle = (text) => String(text).replaceAll("'", "'\\''");
+/** True only when a pre-push hook file starts with Cairvio's own header (never a custom hook that appended --print-hook). */
+export function isCairvioHook(content) {
+  return /^#!\/bin\/sh\r?\n# written by workflow\/tools\/protect\.mjs:/.test(String(content ?? ''));
+}
 
 /** Whether a pre-push hook was written by Cairvio and guards the given default branch. */
 export function hookGuardsBranch(content, main = 'main') {
-  const text = String(content ?? '');
-  return text.includes('workflow/tools/protect.mjs') && text.includes(`'refs/heads/${shSingle(main)}'`);
+  if (!isSafeBranchName(main)) return false;
+  return isCairvioHook(content) && String(content).includes(`'refs/heads/${main}'`);
 }
 
 /** The pre-push hook: refuses a push that deletes the default branch on the remote or rewrites it. Plain sh, so it runs wherever git does. */
 export function hookText(flow = 'direct', main = 'main') {
-  const label = shDouble(main);
-  const direct = flow === 'pr' ? `\n  echo "refused: this project works with pull requests, nothing is pushed to ${label} directly. Use: node workflow/scripts/session.mjs --finish <topic>, then --merge <topic>"; exit 1` : '';
+  if (!isSafeBranchName(main)) throw new Error(`Invalid branch name for push guard: ${JSON.stringify(main)}`);
+  const direct = flow === 'pr' ? `\n  echo "refused: this project works with pull requests, nothing is pushed to ${main} directly. Use: node workflow/scripts/session.mjs --finish <topic>, then --merge <topic>"; exit 1` : '';
   return `#!/bin/sh
 # written by workflow/tools/protect.mjs: ${main} on the remote is never deleted or rewritten from this computer
 while read local_ref local_sha remote_ref remote_sha; do
-  [ "$remote_ref" = 'refs/heads/${shSingle(main)}' ] || continue
-  case "$local_sha" in 0000000*) echo "refused: this push would delete ${label} on the remote"; exit 1;; esac
+  [ "$remote_ref" = 'refs/heads/${main}' ] || continue
+  case "$local_sha" in 0000000*) echo "refused: this push would delete ${main} on the remote"; exit 1;; esac
   case "$remote_sha" in 0000000*) continue;; esac${direct}
   if ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
-    echo "refused: this push would rewrite ${label} on the remote (a force push, or ${label} moved there). Use: node workflow/scripts/session.mjs --push"
+    echo "refused: this push would rewrite ${main} on the remote (a force push, or ${main} moved there). Use: node workflow/scripts/session.mjs --push"
     exit 1
   fi
 done

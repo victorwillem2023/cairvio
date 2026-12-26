@@ -27,10 +27,10 @@ export interface ProtectApplyOptions {
 }
 
 /** Whether there is still protection Cairvio can turn on or retry. */
-export const needsProtection = (s: ProtectStatus): boolean => s.local === 'off' || s.remote === 'off' || s.remote === 'unavailable';
+export const needsProtection = (s: ProtectStatus): boolean => s.local === 'off' || s.remote === 'off' || (s.remote === 'unavailable' && s.host !== 'other');
 
-/** Whether the branch is protected everywhere that applies (on this computer, and online when connected). */
-export const isFullyProtected = (s: ProtectStatus): boolean => s.local === 'on' && (s.remote === 'on' || s.remote === 'no-remote');
+/** Whether the branch is protected everywhere that applies (on this computer, and online when connected to a supported host). */
+export const isFullyProtected = (s: ProtectStatus): boolean => s.local === 'on' && (s.remote === 'on' || s.remote === 'no-remote' || (s.host === 'other' && s.remote === 'unavailable'));
 
 /** Human name for the online service shown beside local protection. */
-export const remotePlaceName = (s: ProtectStatus): string => (s.host === 'gitlab' ? 'On GitLab' : 'On GitHub');
+export const remotePlaceName = (s: ProtectStatus): string => (s.host === 'gitlab' ? 'On GitLab' : s.host === 'other' ? 'On your Git host' : 'On GitHub');

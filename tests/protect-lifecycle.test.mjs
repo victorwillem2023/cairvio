@@ -90,12 +90,12 @@ test('cairvio sync restores missing local guard, updates for pr flow, respects o
   assert.equal(spawnSync(process.execPath, [bin, '--project', app, 'sync'], { cwd: dir, env, encoding: 'utf8', windowsHide: true }).status, 0);
   assert.match(readFileSync(hookPath, 'utf8'), /works with pull requests/);
 
-  // Replace with custom hook -> sync must NOT overwrite it
-  const customHook = '#!/bin/sh\n# do not overwrite\n';
-  writeFileSync(hookPath, customHook);
-  const syncCustom = spawnSync(process.execPath, [bin, '--project', app, 'sync'], { cwd: dir, env, encoding: 'utf8', windowsHide: true });
-  assert.equal(syncCustom.status, 0, syncCustom.stdout + syncCustom.stderr);
-  assert.equal(readFileSync(hookPath, 'utf8'), customHook);
+  // Replace with custom hook that appended --print-hook -> sync must NOT overwrite it
+  const appendedHook = `#!/bin/sh\n# custom first\n${readFileSync(hookPath, 'utf8')}`;
+  writeFileSync(hookPath, appendedHook);
+  const syncAppended = spawnSync(process.execPath, [bin, '--project', app, 'sync'], { cwd: dir, env, encoding: 'utf8', windowsHide: true });
+  assert.equal(syncAppended.status, 0, syncAppended.stdout + syncAppended.stderr);
+  assert.equal(readFileSync(hookPath, 'utf8'), appendedHook);
 
   // Explicit opt-out session.protect: false -> sync does not recreate a removed hook
   rmSync(hookPath);
@@ -103,4 +103,33 @@ test('cairvio sync restores missing local guard, updates for pr flow, respects o
   writeFileSync(join(app, 'cairvio.json'), JSON.stringify(doc, null, 2) + '\n');
   assert.equal(spawnSync(process.execPath, [bin, '--project', app, 'sync'], { cwd: dir, env, encoding: 'utf8', windowsHide: true }).status, 0);
   assert.equal(existsSync(hookPath), false);
+
+  // Untrusted git.main with newline/injection in cairvio.json must never be written into the hook
+  doc.session = {};
+  doc.git = { main: 'main\necho PWNED' };
+  writeFileSync(join(app, 'cairvio.json'), JSON.stringify(doc, null, 2) + '\n');
+  const syncUnsafe = spawnSync(process.execPath, [bin, '--project', app, 'sync'], { cwd: dir, env, encoding: 'utf8', windowsHide: true });
+  assert.equal(syncUnsafe.status, 0, syncUnsafe.stdout + syncUnsafe.stderr);
+  const safeHook = readFileSync(hookPath, 'utf8');
+  assert.doesNotMatch(safeHook, /PWNED/);
+  assert.match(safeHook, /'refs\/heads\/main'/);
+});
+
+test('importing src/glue.mjs before bindProject does not freeze MAIN before git.main is bound', (t) => {
+  const dir = makeTemp(t);
+  const env = makeEnv(dir);
+  const app = join(dir, 'trunk-app');
+  mkdirSync(app);
+  execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: app, env, windowsHide: true });
+  const script = [
+    `import { pathToFileURL } from 'node:url';`,
+    `await import(pathToFileURL(${JSON.stringify(join(runtimeRoot, 'src/glue.mjs'))}).href);`,
+    `const { bindProject } = await import(pathToFileURL(${JSON.stringify(join(runtimeRoot, 'payload/workflow/tools/lib/standalone.mjs'))}).href);`,
+    `bindProject({ projectRoot: ${JSON.stringify(app)}, config: { git: { main: 'trunk' } } });`,
+    `const { MAIN } = await import(pathToFileURL(${JSON.stringify(join(runtimeRoot, 'payload/workflow/tools/lib/branch.mjs'))}).href);`,
+    `process.stdout.write(MAIN);`,
+  ].join('\n');
+  const res = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: app, env, encoding: 'utf8', windowsHide: true });
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.stdout, 'trunk');
 });

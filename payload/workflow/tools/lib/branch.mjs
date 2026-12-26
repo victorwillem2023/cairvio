@@ -5,21 +5,22 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readConfig } from './config.mjs';
+import { isSafeBranchName } from './protect.mjs';
 
 /** Detects the project's default branch (main, master, or git.main) in `cwd` (default: current directory). */
 export function mainBranch(cwd) {
   const ask = (...args) => { try { return execFileSync('git', args, { ...(cwd ? { cwd } : {}), encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
   const root = ask('rev-parse', '--show-toplevel');
   if (!root) return 'main';
-  try { const named = readConfig(root).git?.main; if (named) return named; } catch { /* no settings that read: the branches say it */ }
+  try { const named = readConfig(root).git?.main; if (isSafeBranchName(named)) return named; } catch { /* no settings that read: the branches say it */ }
   const refs = new Set(ask('for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes/origin').split('\n').filter(Boolean));
   const here = (name) => refs.has(`refs/heads/${name}`), has = (name) => here(name) || refs.has(`refs/remotes/origin/${name}`);
   const online = ask('symbolic-ref', '--short', '--quiet', 'refs/remotes/origin/HEAD').replace(/^origin\//, '');
   // git never renews that by itself: after master was renamed online it still names it, and then only main is here
-  if (online && has(online) && !(online === 'master' && !here('master') && here('main'))) return online;
+  if (isSafeBranchName(online) && has(online) && !(online === 'master' && !here('master') && here('main'))) return online;
   if (!has('master')) {
     // unborn repo with no commits yet: HEAD names the initial branch (e.g. master)
-    if (!refs.size) { const head = ask('symbolic-ref', '--short', 'HEAD'); if (head) return head; }
+    if (!refs.size) { const head = ask('symbolic-ref', '--short', 'HEAD'); if (isSafeBranchName(head)) return head; }
     return 'main';
   }
   if (here('main') !== here('master')) return here('main') ? 'main' : 'master';

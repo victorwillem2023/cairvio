@@ -120,13 +120,22 @@ test('custom non-Cairvio pre-push hook is reported as other and never overwritte
   expect(readFileSync(join(dir, '.git', 'hooks', 'pre-push'), 'utf8')).toBe(custom);
 }, 60_000);
 
-test('parseProtectOutput falls back cleanly for plain-text output from older Cairvio pins', () => {
+test('parseProtectOutput falls back cleanly for plain-text output and handles non-GitHub hosts without false warnings', () => {
   const parsed = parseProtectOutput('this computer: the guard is in place\nGitLab: master is protected already\n', 'master');
   expect(parsed.branch).toBe('master');
   expect(parsed.local).toBe('on');
   expect(parsed.remote).toBe('on');
   expect(parsed.host).toBe('gitlab');
   expect(remotePlaceName(parsed)).toBe('On GitLab');
+
+  const otherProtected: ProtectStatus = { ...parsed, host: 'other', local: 'on', remote: 'unavailable' };
+  expect(remotePlaceName(otherProtected)).toBe('On your Git host');
+  expect(isFullyProtected(otherProtected)).toBe(true);
+  expect(needsProtection(otherProtected)).toBe(false);
+
+  const otherUnprotected: ProtectStatus = { ...otherProtected, local: 'off' };
+  expect(isFullyProtected(otherUnprotected)).toBe(false);
+  expect(needsProtection(otherUnprotected)).toBe(true);
 });
 
 test('handlePlaces IPC supports practice mode without touching git or GitHub, and real mode routes through known/mayChange', async () => {

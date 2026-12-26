@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, writeFileSync, rmSync, mkdirSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checksOf, githubRepoFromUrl, hookGuardsBranch, hookText, needsApproval, protectStatus, repoName, reviewsOf, ruleset, verdict, watchesPulls } from '../../payload/workflow/tools/lib/protect.mjs';
+import { checksOf, githubRepoFromUrl, hookGuardsBranch, hookText, isCairvioHook, isSafeBranchName, needsApproval, protectStatus, repoName, reviewsOf, ruleset, verdict, watchesPulls } from '../../payload/workflow/tools/lib/protect.mjs';
 
 const script = fileURLToPath(new URL('../../payload/workflow/tools/protect.mjs', import.meta.url));
 
@@ -59,9 +59,33 @@ describe('the GitHub rule', () => {
     assert.equal(githubRepoFromUrl('git@bitbucket.org:me/app.git'), null);
     assert.equal(githubRepoFromUrl('not a url'), null);
     assert.equal(repoName({}), null);
+    // path traversal and unsafe repo segments must always be rejected
+    for (const bad of [
+      'https://github.com/../admin',
+      'https://github.com/owner/..',
+      'https://github.com/owner/.',
+      'git@github.com:./..',
+      'https://github.com/owner/.git',
+      'https://github.com/owner/..git',
+      'https://github.com/owner/a..b',
+      'https://github.com/owner/repo/extra',
+      'https://github.com/.hidden/repo',
+    ]) assert.equal(githubRepoFromUrl(bad), null, bad);
+    assert.equal(githubRepoFromUrl('https://github.com/me/my.app.git'), 'me/my.app');
   });
-  it('builds hooks and structured status for both main and master branches', () => {
+  it('builds hooks and structured status for both main and master branches, and rejects unsafe branch names', () => {
+    for (const good of ['main', 'master', 'trunk', 'release/v1.0', 'main_2']) assert.equal(isSafeBranchName(good), true, good);
+    for (const bad of ['main\nrm -rf /', 'main\rid', 'main\0x', 'main; id', '$(whoami)', "main' ; echo x", '-main', 'a..b', '/main', 'main/', '.main', 'main.', 'main.lock', '']) {
+      assert.equal(isSafeBranchName(bad), false, bad);
+      assert.throws(() => hookText('direct', bad), /Invalid branch name/, bad);
+      assert.equal(hookGuardsBranch(hookText('direct', 'main'), bad), false, bad);
+    }
     const masterHook = hookText('direct', 'master');
+    assert.equal(isCairvioHook(masterHook), true);
+    // a custom hook that appended --print-hook at the bottom is NOT Cairvio's own hook
+    const appended = `#!/bin/sh\necho "custom check"\n${masterHook}`;
+    assert.equal(isCairvioHook(appended), false);
+    assert.equal(hookGuardsBranch(appended, 'master'), false);
     assert.match(masterHook, /'refs\/heads\/master'/);
     assert.match(masterHook, /delete master on the remote/);
     assert.match(masterHook, /rewrite master on the remote/);
@@ -184,12 +208,12 @@ describe('the guard on this computer', () => {
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
-  it('never overwrites a custom non-Cairvio pre-push hook and reports local as other', () => {
+  it('never overwrites a custom pre-push hook (even if --print-hook was appended) and handles malformed gh output + host detection in --json', () => {
     const dir = mkdtempSync(join(tmpdir(), 'protect-custom-'));
     try {
       git(dir, 'init', '-q', '-b', 'main');
       const hook = join(dir, '.git', 'hooks', 'pre-push');
-      const custom = '#!/bin/sh\n# my custom hook\nexit 0\n';
+      const custom = `#!/bin/sh\n# my custom hook\n${hookText('direct', 'main')}`;
       mkdirSync(join(dir, '.git', 'hooks'), { recursive: true });
       writeFileSync(hook, custom);
       const checked = JSON.parse(execFileSync(process.execPath, [script, '--check', '--json'], { cwd: dir, encoding: 'utf8' }));
@@ -198,6 +222,22 @@ describe('the guard on this computer', () => {
       const applied = JSON.parse(execFileSync(process.execPath, [script, '--local', '--json'], { cwd: dir, encoding: 'utf8' }));
       assert.equal(applied.local, 'other');
       assert.equal(readFileSync(hook, 'utf8'), custom);
+
+      // host detection in --local --json for GitLab and Bitbucket remotes
+      git(dir, 'remote', 'add', 'origin', 'https://gitlab.com/me/app.git');
+      const gl = JSON.parse(execFileSync(process.execPath, [script, '--local', '--json'], { cwd: dir, encoding: 'utf8' }));
+      assert.equal(gl.host, 'gitlab');
+      git(dir, 'remote', 'set-url', 'origin', 'https://bitbucket.org/me/app.git');
+      const bb = JSON.parse(execFileSync(process.execPath, [script, '--local', '--json'], { cwd: dir, encoding: 'utf8' }));
+      assert.equal(bb.host, 'other');
+
+      // malformed gh stdout on exit 0 still yields valid JSON with remote=unavailable
+      git(dir, 'remote', 'set-url', 'origin', 'https://github.com/me/app.git');
+      const badGh = join(dir, 'bad-gh.mjs');
+      writeFileSync(badGh, 'console.log("not json at all"); process.exit(0);\n');
+      const bad = JSON.parse(execFileSync(process.execPath, [script, '--check', '--json'], { cwd: dir, encoding: 'utf8', env: { ...process.env, WORKFLOW_GH: badGh } }));
+      assert.equal(bad.remote, 'unavailable');
+      assert.match(bad.remoteDetail, /unreadable/i);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });

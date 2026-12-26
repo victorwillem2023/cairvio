@@ -1,8 +1,10 @@
 export const RULE_NAME: string;
+export function isSafeBranchName(name: unknown): boolean;
 export function ruleset(flow?: string, team?: boolean, gate?: boolean): { name: string; target: string; enforcement: string; conditions: unknown; rules: { type: string }[] };
 export function githubRepoFromUrl(url: string | null | undefined): string | null;
 export function repoName(board?: { github?: string; owner?: string; repo?: string } | null, remoteUrl?: string | null): string | null;
 export function verdict(status: number | null, out: string, branch?: string): { ok: boolean; line: string };
+export function isCairvioHook(content: string | null | undefined): boolean;
 export function hookGuardsBranch(content: string | null | undefined, main?: string): boolean;
 export function hookText(flow?: string, main?: string): string;
 export function protectStatus(o: { branch?: string; flow?: string; local?: 'on' | 'off' | 'other'; remote?: 'on' | 'off' | 'unavailable' | 'no-remote'; host?: 'github' | 'gitlab' | 'other'; localDetail?: string; remoteDetail?: string }): {

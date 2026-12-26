@@ -1,22 +1,39 @@
 // Local branch protection installed automatically by `cairvio new`, `cairvio init`, and `cairvio sync`.
-// Never overwrites a custom pre-push hook written by someone else, and respects `session.protect: false`.
+// Never overwrites a custom pre-push hook written by someone else, respects `session.protect: false`,
+// and intentionally avoids importing payload/workflow/tools/lib/branch.mjs so module-level `MAIN` is never evaluated early.
 import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { mainBranch } from '../payload/workflow/tools/lib/branch.mjs';
-import { hookGuardsBranch, hookText } from '../payload/workflow/tools/lib/protect.mjs';
+import { hookGuardsBranch, hookText, isCairvioHook, isSafeBranchName } from '../payload/workflow/tools/lib/protect.mjs';
+
+function gitOut(cwd, ...args) {
+  try { return execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); }
+  catch { return ''; }
+}
 
 function hookPathOf(root) {
-  try {
-    const common = execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: root, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    return common ? join(resolve(root, common), 'hooks', 'pre-push') : null;
-  } catch {
-    return null;
+  const common = gitOut(root, 'rev-parse', '--git-common-dir');
+  return common ? join(resolve(root, common), 'hooks', 'pre-push') : null;
+}
+
+function detectGitDefaultBranch(root) {
+  const refs = new Set(gitOut(root, 'for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes/origin').split('\n').filter(Boolean));
+  const here = (name) => refs.has(`refs/heads/${name}`), has = (name) => here(name) || refs.has(`refs/remotes/origin/${name}`);
+  const online = gitOut(root, 'symbolic-ref', '--short', '--quiet', 'refs/remotes/origin/HEAD').replace(/^origin\//, '');
+  if (isSafeBranchName(online) && has(online) && !(online === 'master' && !here('master') && here('main'))) return online;
+  if (!has('master')) {
+    if (!refs.size) { const head = gitOut(root, 'symbolic-ref', '--short', 'HEAD'); if (isSafeBranchName(head)) return head; }
+    return 'main';
   }
+  if (here('main') !== here('master')) return here('main') ? 'main' : 'master';
+  const at = /^branch refs\/heads\/(.+)$/m.exec(gitOut(root, 'worktree', 'list', '--porcelain').split(/\r?\n\r?\n/)[0])?.[1];
+  return has('main') && at !== 'master' ? 'main' : 'master';
 }
 
 function branchOf(root, projectDoc) {
-  return projectDoc?.git?.main || mainBranch(root);
+  const configured = projectDoc?.git?.main;
+  if (isSafeBranchName(configured)) return configured;
+  return detectGitDefaultBranch(root);
 }
 
 /** Reads the local pre-push guard state without changing any file. */
@@ -27,7 +44,7 @@ export function localBranchGuardState(root, projectDoc) {
   if (!hookPath) return { state: 'no-git', branch };
   if (!existsSync(hookPath)) return { state: 'off', branch, hookPath };
   const existing = readFileSync(hookPath, 'utf8');
-  if (!existing.includes('workflow/tools/protect.mjs')) return { state: 'other', branch, hookPath };
+  if (!isCairvioHook(existing)) return { state: 'other', branch, hookPath };
   return { state: hookGuardsBranch(existing, branch) ? 'on' : 'off', branch, hookPath };
 }
 
@@ -41,7 +58,7 @@ export function ensureLocalBranchGuard(root, projectDoc) {
   const desired = hookText(flow, branch);
   if (existsSync(hookPath)) {
     const existing = readFileSync(hookPath, 'utf8');
-    if (!existing.includes('workflow/tools/protect.mjs')) return { state: 'other', branch, hookPath };
+    if (!isCairvioHook(existing)) return { state: 'other', branch, hookPath };
     if (existing.replace(/\r\n/g, '\n') === desired) {
       try { chmodSync(hookPath, 0o755); } catch { /* best effort on Windows */ }
       return { state: 'unchanged', branch, hookPath };

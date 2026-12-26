@@ -11,7 +11,7 @@ import { cmd, inMode } from './lib/standalone.mjs';
 import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { checksOf, hookGuardsBranch, hookText, needsApproval, protectStatus, repoName, ruleset, verdict } from './lib/protect.mjs';
+import { checksOf, githubRepoFromUrl, hookGuardsBranch, hookText, isCairvioHook, needsApproval, protectStatus, repoName, ruleset, verdict } from './lib/protect.mjs';
 import { ghRun } from './lib/gh.mjs';
 import { pullsOf } from './lib/pulls.mjs';
 import { readConfig } from './lib/config.mjs';
@@ -24,8 +24,23 @@ const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: '
 const hook = join(resolve(root, execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: root, encoding: 'utf8', windowsHide: true }).trim()), 'hooks', 'pre-push');
 const flow = (() => { try { return readConfig(root).session?.flow === 'pr' ? 'pr' : 'direct'; } catch { return 'direct'; } })();
 const readHook = () => (existsSync(hook) ? readFileSync(hook, 'utf8') : null);
-const ours = (text) => typeof text === 'string' && text.includes('workflow/tools/protect.mjs');
+const ours = (text) => isCairvioHook(text);
 const gh = (a, input) => ghRun(a, input); // lib/gh.mjs: no shell, gh's Windows place, WORKFLOW_GH in tests
+
+function parseRulesets(stdout) {
+  try {
+    const parsed = JSON.parse(stdout || '[]');
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function hostOf(originUrl) {
+  if (!originUrl) return 'github';
+  if (pullsOf(root).mainGuard) return 'gitlab';
+  return githubRepoFromUrl(originUrl) ? 'github' : 'other';
+}
 
 function inspectLocal() {
   const existing = readHook();
@@ -70,7 +85,12 @@ function remoteGuard(check) {
     const line = 'GitHub: not set. gh is not installed (https://cli.github.com), then: gh auth login';
     return { state: 'unavailable', host: 'github', line, detail: 'Install GitHub’s command line (gh) and run "gh auth login" to protect it on GitHub too.' };
   }
-  if (list.status === 0 && JSON.parse(list.stdout || '[]').some((r) => r.name === rule.name && r.enforcement === 'active')) {
+  const rules = list.status === 0 ? parseRulesets(list.stdout) : null;
+  if (list.status === 0 && rules === null) {
+    const line = 'GitHub: not set (unexpected answer from gh)';
+    return { state: 'unavailable', host: 'github', line, detail: 'GitHub returned an unreadable response.' };
+  }
+  if (rules?.some((r) => r?.name === rule.name && r?.enforcement === 'active')) {
     const line = `GitHub: ${MAIN} is protected already`;
     const detail = flow === 'pr' ? `Blocks force-pushes and deleting ${MAIN}, and requires ${gate ? 'passing checks and ' : ''}a pull request${team ? ' with approval' : ''}.` : `Blocks force-pushes and deleting ${MAIN} on GitHub.`;
     return { state: 'on', host: 'github', line, detail };
@@ -102,7 +122,8 @@ else if (checkOnly) {
 } else {
   const loc = applyLocal(), rem = localOnly ? null : remoteGuard(false);
   if (asJson) {
-    const checked = rem ?? { state: git('-C', root, 'remote', 'get-url', 'origin') ? 'unavailable' : 'no-remote', host: 'github', detail: 'Only this computer was updated.' };
+    const originUrl = git('-C', root, 'remote', 'get-url', 'origin');
+    const checked = rem ?? { state: originUrl ? 'unavailable' : 'no-remote', host: hostOf(originUrl), detail: 'Only this computer was updated.' };
     console.log(JSON.stringify(protectStatus({ branch: MAIN, flow, local: loc.state, remote: checked.state, host: checked.host, localDetail: loc.detail, remoteDetail: checked.detail })));
   } else {
     console.log([loc.line, ...(rem ? [rem.line] : [])].join('\n'));

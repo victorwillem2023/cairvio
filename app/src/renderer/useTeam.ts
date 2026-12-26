@@ -1,14 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FIRST_TEAM, type Helper, type Team } from '../shared/roles';
+import { FIRST_TEAM, type Team } from '../shared/roles';
 import type { TeamChange, TeamNow } from '../shared/team';
 import { said } from './Notes';
-import { HUES as MINDS } from './WallCard';
 
 const { cairvio } = window;
-const OWN = ['#7ab0ff', '#d8c07a', '#a5cf7a', '#d79be0', '#e0a48c', '#86c5d8'];
-const HUES: Partial<Record<Helper | 'you', string>> = { maker: '#8fc46b', seller: '#e58fb8', ...MINDS };
-/** The colour of somebody. One that the person made up keeps its own, also when others leave. */
-export const hueOf = (by: Helper | 'you', team: Team) => HUES[by] ?? OWN[Math.max(0, team.filter((m) => m.id.startsWith('own-')).findIndex((m) => m.id === by)) % OWN.length]!;
+export { hueOf } from '../shared/hues';
 
 interface Use { project: string | undefined; run: <T>(what: () => Promise<T>) => Promise<T | undefined>; tell: (text: string, undo?: () => void) => void; hush: () => void; /** An agent can have written the file when this changes. */ pace: string }
 /** The agents of a project. `run`: does it, and says why when it didn't work. */

@@ -53,7 +53,7 @@ function row() {
   const { big, which, card } = bigger(() => job.hidden === true);
   const selected = make('span', { id: 'selected', title: 'What you selected in Godot' }), picture = make('img', { alt: 'What you drew' });
   const mark = make('button', { id: 'mark', title: 'Take the drawing away', hidden: true, onclick: () => { mark.hidden = true; bar.unmark(); words.focus(); } }, picture);
-  const words = make('input', { placeholder: 'Say what should change', ariaLabel: 'Say what should change', onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) go(); } });
+  const words = make('input', { placeholder: 'Say what should change, or call an agent', ariaLabel: 'Say what should change', onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) go(); } });
   const draw = make('button', { textContent: 'Draw', title: 'Circle a spot in your level', ariaPressed: 'false', onclick: () => bar.draw() }), send = make('button', { textContent: 'Send', className: 'main', onclick: () => go() });
   const all = make('div', { id: 'all' }, big, job, box, make('div', { className: 'box' }, make('button', { textContent: '‹ Back to Cairvio', onclick: () => bar.back() }), which, selected, mark, words, draw, send));
   let busy = false;

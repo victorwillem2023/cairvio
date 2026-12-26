@@ -1,3 +1,4 @@
+import { HUES } from '../shared/hues';
 import { useEffect, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react';
 import { FIND_NAMES, mindName, noteFrom, sourceName, WIDE, type Mind, type Part, type Remark, type Spot, type Thought, type Topic } from '../shared/storm';
 import type { Drawing } from '../shared/types';
@@ -8,7 +9,7 @@ import { SketchPencil } from './SketchPencil';
 import { faceOf } from '../shared/face';
 
 /** Your own thoughts, and the three that think along. */
-export const HUES: Record<Mind | 'you' | 'found', string> = { you: '#e5ae52', dreamer: '#b9a0f2', user: '#58c3c0', doubter: '#ea9270', found: '#92929c' };
+export { HUES };
 export const hueOf = (t: Pick<Thought, 'by' | 'mind'>) => (t.by === 'you' ? HUES.you : HUES[t.mind ?? 'found']);
 
 const closed = new Map<string, string>();

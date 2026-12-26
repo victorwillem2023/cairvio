@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { agentNow, listed, type AgentNow } from '../shared/agent-now';
+import { letters } from '../shared/hues';
 import { here, rolesNow, type Helper } from '../shared/roles';
 import { partsAfter } from '../shared/team';
 import type { SessionInfo } from '../shared/types';
@@ -17,8 +18,6 @@ export interface WhoProps {
   onSession: (id: string) => void;
 }
 export interface One { key: string; name: string; face: ReactNode; hue: string; now: string; says: string; calls: boolean; press: () => void }
-/** One letter, or two when somebody else starts with the same one. */
-const letters = (name: string, all: string[]) => { const [a, b = ''] = name; return all.filter((n) => n[0]!.toLowerCase() === a!.toLowerCase()).length > 1 ? a!.toUpperCase() + b : a!.toUpperCase(); };
 
 /** The agents and the talks that run, with what each does. Who is at work or waits for the person comes first. */
 export function everybody({ map, sessions, onCall, onMark, onSession }: Omit<WhoProps, 'you'>): One[] {

@@ -125,6 +125,8 @@ import { barCard } from '../engine/barcards';
 import { planner } from '../engine/atop';
 import { stepAside } from './aside';
 import { handleAtop } from './atop';
+import { readTeam } from '../engine/team';
+import { FIRST_TEAM } from '../shared/roles';
 import { handlePrograms } from './programs';
 import { godotEngine, hasGodot } from '../engine/engine';
 import { nameGodot } from '../engine/getting';
@@ -1606,6 +1608,7 @@ const atop = handleAtop(handle, {
   },
   work: (id) => sessionOf(id).atWork, halt: (id) => { void sessionOf(id).stop(); }, arrived: (id, say, pictures) => sessionOf(id).arrived(say, pictures),
   cardIn: (id, away) => barCard(sessionOf(id).info, store.sessions, (s) => sessionOf(s).question?.kind === 'plan', away), ask: (id, card) => sessionOf(id).askCard(card), title: (id) => sessionOf(id).info.title,
+  team: (id) => { try { return readTeam(sessionOf(id).info.project); } catch { return FIRST_TEAM; } },
   aside: (where) => stepAside(win, where),
   back: (id) => {
     if (win?.isMinimized()) win.restore();

@@ -8,6 +8,8 @@ var _said := ""
 ## Answers that aren't written yet.
 var _waits := {}
 var _hands: RefCounted
+## The list of who works along.
+var _who: Control
 var _beats := 0
 ## When it last said how it stands: each second, so Cairvio sees that this doesn't hang.
 var _told := 0
@@ -41,11 +43,20 @@ func _enter_tree() -> void:
 	resource_saved.connect(func(r: Resource) -> void: _saved(r.resource_path))
 	EditorInterface.get_resource_filesystem().filesystem_changed.connect(_hands.files)
 	_hands.files()
+	_who = preload("who.gd").new(_at)
+	EditorInterface.get_base_control().add_child(_who)
+	add_control_to_container(CONTAINER_TOOLBAR, _who.button)
 	var beat := Timer.new()
 	beat.wait_time = 0.05
 	beat.autostart = true
 	beat.timeout.connect(_beat)
 	add_child(beat)
+
+func _exit_tree() -> void:
+	if _who == null: return
+	remove_control_from_container(CONTAINER_TOOLBAR, _who.button)
+	_who.button.queue_free()
+	_who.queue_free()
 
 func _saved(path: String) -> void:
 	_saves.erase(path)

@@ -71,6 +71,10 @@ test('the fixed name of a line stays with it, and never shows', async () => {
   expect(now).toContain('You wait. #id:a_1111\nbram: Who is there?\nbram: Good evening to you, stranger! # as: A man #id:a_2222\nbram: Go home. #id:a_3333\n+ [Down #id:a_5555] -> END\n+ [Go up] -> b\n');
   expect(text('story/two.ink')).toContain('Light. #id:b_1111\n');
   expect(readTale(dir)).toEqual(u);
+  // also when the scene name has accents, as lines.mjs writes them
+  put('story/story.ink', '-> début\n\n=== début ===\n# scene: Début\nBonjour. #id:début_1234\n-> END\n');
+  const accented = readTale(dir).scenes[0]!;
+  expect({ own: accented.own, text: accented.text }).toEqual({ own: undefined, text: 'Bonjour.' });
 });
 
 test('names that lead out of the folder are refused', () => {

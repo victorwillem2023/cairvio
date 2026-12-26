@@ -134,7 +134,7 @@ function sceneOf(raw: string, key: string, simple: boolean, people: string[]): S
 }
 
 /** The fixed name of a line, for its translations and recordings (the plugin's lines.mjs gives it). The person never sees it, and it stays with its line. */
-const NAMED = /[ \t]*#[ \t]*id:[ \t]*([\w-]+)(?=[ \t]*(?:$|[\]#]|->|\/\/))/i;
+const NAMED = /[ \t]*#[ \t]*id:[ \t]*([\p{L}\p{N}_-]+)(?=[ \t]*(?:$|[\]#]|->|\/\/))/iu;
 export const unnamed = (ink: string) => ink.split('\n').map((l) => l.replace(NAMED, '')).join('\n');
 /** Puts the names of `was` back on the lines of a scene that was written again: first where the words are the same, then where they changed in the same place. */
 export function rename(now: string, was: string): string {

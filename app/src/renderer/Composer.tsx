@@ -59,12 +59,12 @@ export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, on
   const field = useRef<HTMLTextAreaElement>(null);
   const spoken = useSpoken(text, setText, field);
   const send = async () => {
-    if (spoken.last || adding) return;
+    if (spoken.last || adding || (spoken.waits && !spoken.on)) return;
     // Enter while talking waits for the last words, and sends them along
     const all = spoken.on ? await spoken.end() : text;
     if (!all?.trim()) return;
     const going = onSend(all);
-    setText('');
+    setText(''); spoken.sent();
     if (going instanceof Promise) going.catch(() => { const box = here.current ? back : keep && boxes.get(keep); if (box) box(all); else if (keep) keepUnsent(keep, [all, unsent.get(keep)].filter(Boolean).join('\n')); });
   };
   useEffect(() => { if (pointed.length) field.current?.focus(); }, [pointed.length]);
@@ -95,14 +95,15 @@ export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, on
       )}
       {before}
       <textarea
-        ref={field} autoFocus={focus} rows={1} value={text} readOnly={spoken.on} placeholder={hint} aria-label={hint} onChange={(e) => setText(e.target.value)}
+        ref={field} autoFocus={focus} rows={1} value={text} readOnly={spoken.on} placeholder={hint} aria-label={hint} onChange={(e) => { setText(e.target.value); spoken.typed(); }}
         // words copied from a document come with a picture of them: then the words are meant
         onPaste={(e) => { const all = [...e.clipboardData.files]; if (onFiles && all.length && !e.clipboardData.types.includes('text/plain')) { e.preventDefault(); onFiles(all); } }}
         onKeyDown={(e) => { if (spoken.keys(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !onWords) { e.preventDefault(); void send(); } }}
       />
+      {spoken.clears}
       {spoken.button}
       {onStop && <button className={text.trim() ? 'round second' : 'round'} onClick={() => { void send(); onStop(); }} aria-label="Stop" title={text.trim() ? 'Stop it, and let it hear this first' : 'Stop'}><Icon name="stop" /></button>}
-      {!onWords && (!onStop || text.trim()) && <button className="round" onClick={() => void send()} disabled={!text.trim() || adding || spoken.last} aria-label="Send" title="Send"><Icon name="up" /></button>}
+      {!onWords && (!onStop || text.trim()) && <button className="round" onClick={() => void send()} disabled={!text.trim() || adding || spoken.last || spoken.waits} aria-label="Send" title="Send"><Icon name="up" /></button>}
       {spoken.says}
     </div>
     {under && <div className="boxline">{under}</div>}

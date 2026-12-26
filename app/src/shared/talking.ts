@@ -11,7 +11,7 @@ export type Asks =
 export type Next = { then: 'do'; all: Do[] } | { then: 'ask'; asks: Asks } | { then: 'none'; name: string } | { then: 'unknown' } | { then: 'let go' };
 
 /** What can't be taken back, or goes out of Cairvio, is always asked first. */
-const HARD: Do['do'][] = ['drop', 'send'], FIRST: Do['do'][] = [...HARD, 'card'];
+const HARD: Do['do'][] = ['drop', 'send'], FIRST: Do['do'][] = [...HARD, 'card', 'clear'];
 function weigh(h: Heard): Next {
   if (h.is === 'do') return h.all.some((d) => FIRST.includes(d.do)) ? { then: 'ask', asks: { ask: 'sure', all: h.all, hard: h.all.some((d) => HARD.includes(d.do)) } } : { then: 'do', all: h.all };
   if (h.is === 'which') return { then: 'ask', asks: { ask: 'which', name: h.name, of: h.of, again: h.again, ...(h.unsure ? { unsure: true } : {}) } };
@@ -28,7 +28,7 @@ export function next(text: string, s: Scene, waits: Asks | null): Next {
     if (one) return pick(one, s, waits);
   }
   // an answer can be anything, so only a clear order goes before it
-  if (waits?.ask === 'more' && !(said && ['undo', 'off', 'help'].includes(said.do))) { const again = weigh(understand(waits.again.replace('…', text), s)); if (again.then !== 'unknown') return again; }
+  if (waits?.ask === 'more' && !(said && ['undo', 'off', 'help', 'clear'].includes(said.do))) { const again = weigh(understand(waits.again.replace('…', text), s)); if (again.then !== 'unknown') return again; }
   // words that mean nothing leave a question standing: they were most likely the answer, misheard
   return waits && waits.ask !== 'more' && h.is === 'unknown' ? { then: 'ask', asks: waits } : weigh(h);
 }

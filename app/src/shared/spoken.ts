@@ -1,3 +1,4 @@
+import { asksClear } from './clear';
 import { likeness, namedBy, nearest, plainWords, type Named } from './sounds-like';
 
 /** What a sentence asks for. A script decides that, so it costs nothing and does the same every time. */
@@ -8,7 +9,7 @@ export type Do =
   | { do: 'go'; to: string } | { do: 'idea' | 'card' | 'type'; text: string } | { do: 'note'; on: string; text: string } | { do: 'part'; kind: string; text: string }
   | { do: 'ring' | 'pick' | 'think'; on: string[] } | { do: 'tie'; a: string; b: string } | { do: 'sign'; sign: Sign; on: string } | { do: 'draw'; text: string; on?: string }
   | { do: 'keep' | 'drop'; on: string } | { do: 'move'; on: string; to: { way: Way } | { by: string } }
-  | { do: 'zoom'; to: 'in' | 'out' | 'all' } | { do: 'send' | 'undo' | 'off' | 'help' | 'no' } | { do: 'yes'; /** With what it is about: a yes alone is too easily misheard for what can't be taken back. */ sure?: true }
+  | { do: 'zoom'; to: 'in' | 'out' | 'all' } | { do: 'send' | 'undo' | 'off' | 'help' | 'no' | /** Empties the box with words. */ 'clear' } | { do: 'yes'; /** With what it is about: a yes alone is too easily misheard for what can't be taken back. */ sure?: true }
   /** An agent is called by its role. `on`: what it is about, empty when nothing was named or picked. */
   | { do: 'call'; role: string; text: string; on: string[] };
 /** `again`: the sentence that would say the same with the missing part in it, `…` where it belongs. */
@@ -117,6 +118,7 @@ function one(whole: Line, s: Scene): Heard {
   if (/^(?:no|nope|dont|dont do it|cancel|never mind|nevermind|leave it|stop that)$/.test(t)) return done({ do: 'no' });
   if (/^(?:undo|undo (?:it|that|this)|take (?:it|that) back|no undo(?: that)?|not that|no not that|go back one step|oops)$/.test(t)) return done({ do: 'undo' });
   if (/^(?:stop|stop listening|be quiet|go to sleep|microphone off|turn off the microphone|turn the microphone off)$/.test(t)) return done({ do: 'off' });
+  if (asksClear(reads(whole))) return done({ do: 'clear' });
   if (/^(?:help|what can i say|what can i ask|what can you do)$/.test(t)) return done({ do: 'help' });
   if (/^(?:send|send it|send that|send this|send the message)$/.test(t)) return done({ do: 'send' });
   if (/^(?:zoom in|closer|bigger)$/.test(t)) return done({ do: 'zoom', to: 'in' });

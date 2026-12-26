@@ -5,12 +5,12 @@ import { handsNow } from './hands';
 import { Icon } from './Icon';
 import { NeedsModel } from './NeedsModel';
 import { useHearing, useListening } from './talk';
-import { asksSure, useOrders, type Orders, type Shown } from './useOrders';
+import { asksSure, CLEAR, useOrders, type Orders, type Shown } from './useOrders';
 import { PhoneMic } from './PhoneMic';
 import { usePhoneTalk } from './usePhoneTalk';
 import './voice.css';
 
-const SAY = ['Circle the …', 'Connect the … with the …', 'Put a note on the … saying …', 'Draw a star on the …', 'Make a part called …', 'Maker, what do you think?', 'Go to the Studio', 'Undo that'];
+const SAY = ['Circle the …', 'Connect the … with the …', 'Put a note on the … saying …', 'Draw a star on the …', 'Make a part called …', 'Maker, what do you think?', 'Go to the Studio', 'Clear everything', 'Undo that'];
 
 /** Talking to Cairvio itself: it understands by a script, shows what it understood, and one word takes it back. */
 export function Voice(own: Omit<Orders, 'off'>) {
@@ -49,7 +49,7 @@ function Understood({ shown, on, orders: { go, scene, nameOf, setHelps } }: { sh
     <>
       <p className="voiceheard">“{heard}”</p>
       {shown.tone === 'busy' && <p><span className="spin" />On it</p>}
-      {shown.says && <p className={shown.tone === 'no' ? 'amber' : ''}>{shown.says}{shown.undo && <button className="link" onClick={() => void go({ then: 'do', all: [{ do: 'undo' }] }, 'Undo')}>Undo</button>}</p>}
+      {shown.says && <p className={shown.tone === 'no' ? 'amber' : ''}>{shown.says}{shown.undo && <button className="link" onClick={() => void go({ then: 'do', all: [{ do: 'undo' }] }, 'Undo')}>Undo</button>}{shown.typed && <button className="link" onClick={() => void go(CLEAR, 'Clear all')}>Clear all</button>}</p>}
       {asks?.ask === 'which' && <><p>{asks.unsure ? 'Did you mean this?' : 'Which one?'}</p><div className="voicepicks">{asks.of.map((n, i) => <button key={n.id} className="button" onClick={() => answer(pick(n.id, scene(), asks))}><b>{i + 1}</b>{n.name}</button>)}<button className="link" onClick={no}>None</button></div></>}
       {asks?.ask === 'more' && <p>{asks.say} <button className="link" onClick={no}>Never mind</button></p>}
       {asks?.ask === 'sure' && <><p>{asksSure(asks.all, nameOf)}</p><div className="voicepicks"><button className="button" onClick={() => answer({ then: 'do', all: asks.all })}>Yes</button><button className="button" onClick={no}>No</button></div>{on && asks.hard && <p className="soft">Or say “Yes, {asks.all.some((d) => d.do === 'drop') ? 'delete' : 'send'} it”.</p>}</>}

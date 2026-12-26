@@ -76,7 +76,7 @@ function Begin({ given, onWall, onBegun }: { given: Given | null; onWall: (key: 
         {!given?.start && !asking && <HowItStarts idea={nowOf(idea.heard)} pick={pick} onPick={setPick} />}
         {asking && <MayAdd busy={busy} blender={by === 'blender'} go="Add and build" no="No, build it from code" onBack={() => setAsking(null)} onNo={() => void go(asking, { with: 'code', add: [] })} onYes={(m) => go(asking, m)} />}
         {!asking && <WaysToStart given={!!given} busy={busy} none={none || elsewhere} onWall={wall} onPress={(way) => void press(way)} />}
-        <p className="soft" role={why ? 'alert' : undefined}>{why || (given ? 'Both make a project in a folder of its own, and your board goes along. Nothing goes to GitHub until you say so.' : 'Building and planning make a project in a folder of its own. Nothing goes to GitHub until you say so.')}</p>
+        <p className="soft" role={why ? 'alert' : undefined}>{why || (given ? 'Both make a project in a folder of its own, and your board goes along. Nothing goes to GitHub until you say so.' : 'Claude reads your idea while you write it. Building and planning make a project in a folder of its own, and nothing goes to GitHub until you say so.')}</p>
         {!given && <YourBoards onWall={onWall} onWhy={setWhy} />}
       </section></div></div>
     </main>

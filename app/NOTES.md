@@ -66,6 +66,15 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   What no order does is offered to the maker as a talk of its own (`try`), after a yes. What is missing in Cairvio itself is kept with one press in `wishes-for-cairvio.txt`, on this computer.
   What wasn't done is always said. A question stays open until it is answered, and what comes next is read as the answer first. Deleting, sending and making a card are asked first.
   A page lays what it can do in `useHands`, and does it the way a press goes. The tips come from the same list of orders (`spoken-tips.ts`): an order without a tip doesn't compile, and a test says every tip out loud.
+- **Whoever can do something says so itself** (`src/shared/offers.ts`). A page, a plugin or a connected program puts its offers in one
+  register and takes them out when it closes. An offer has the shape of an MCP tool: a name, one sentence, and its fields as a JSON
+  Schema, so a program needs no code in Cairvio. The register keeps a fixed order, leaves out what it can't check and says why, checks
+  every field against the schema and the screen, and decides itself what is asked first (`careOf`): removing, sending, spending and
+  publishing always, and a tool of a program unless a plugin the person said yes to says it only reads or destroys nothing.
+  The tools of the plugins that are on in a project are asked over MCP (`src/engine/offers-programs.ts`, `src/main/offers.ts`), by the
+  same guarded command an agent gets, and only once somebody talks (`linkPrograms` in `src/renderer/offers.ts`). A page uses
+  `useOffers`. Starting a project in any engine is an offer too (`offers-start.ts`). Not wired into the talk yet: the orders in
+  `actions.ts` still stand there.
 - **The prompt you prepare is parked above the bar**, so talking about the board never touches it. The label in the bar says where the words go (`callin.ts`): press into a message box, or say "write a prompt", and they go there until you press the board or say "back to the board".
   A page hands its own things to the bar with `Into` (`slots.tsx`): on the map that is Draw and the faces.
 - **Settings, sessions and projects by voice** (`spoken-set.ts`, `useSettings.ts`, `goes-to.ts`): a setting is read again before Cairvio says it changed, and what makes it less careful can't be done by voice alone.

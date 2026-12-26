@@ -9,7 +9,7 @@ The story is the person's. They write it on the Story page of Cairvio, and you b
 
 1. `story/book.md`: what they want, and the rules of the world.
 2. `characters/<name>.md` of everyone in the scene: `## Who`, `## How they talk`, and `## Looks` when somebody designed them. Never let someone talk in another way.
-3. `story/story.ink`: the scenes. `story/board.json` only holds where the cards lie; leave it alone.
+3. `story/story.ink`: the scenes. A line `INCLUDE storm.ink` at its top takes in another file of the folder `story`, a chapter: read those too. `story/board.json` only holds where the cards lie; leave it alone.
 
 ## How a scene is written
 
@@ -36,11 +36,13 @@ bram: Evening! # as: A man on the rocks
 
 Never change what happens or what somebody says without asking. When something doesn't fit, say what and give a proposal.
 
-After every change: `npx inkcheck story/story.ink`. It plays the ways through and finds dead ends. Tell the person before the first time that npx fetches it.
+A large story, or one with more than one writer, has a file for each chapter. A new scene goes in the chapter it belongs to. Never move a scene to another file without asking, and give no two scenes the same name, also not in two files.
+
+After every change: `npx inkcheck story/story.ink --max-time 30`. It plays the ways through and finds dead ends. Never without that limit: a story in which the player can come back to a scene has no last way, and it would go on for hours. When it stops by the limit, say that it did not see every way. Tell the person before the first time that npx fetches it.
 
 ## In the game
 
 - **Godot**: InkForGodot, free, in the Godot Asset Store. Import a new project twice when you do that without a window (`godot --headless --import`): the first time it can stop with an error. Show the name from `# <name>` in the character's file, not the fixed name. With the plugin Music on, its `Sounds.scene(tags)` plays the `# sound:` and `# under:` of a scene.
 - **Unity**: ink-unity-integration, by the makers of Ink. **Web**: inkjs. **Unreal**: Inkpot.
-- Don't make a dialogue system of your own, and keep no second copy of the text: the game reads `story/story.ink`.
+- Don't make a dialogue system of your own, and keep no second copy of the text: the game reads `story/story.ink`, and the chapters through it.
 - Play the scene afterwards and take each choice. Look at the names, the sounds and the way on.

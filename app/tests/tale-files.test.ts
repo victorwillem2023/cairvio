@@ -242,3 +242,56 @@ test('a file in another encoding is not broken: the story is refused, and the pl
   expect(() => saveTale(dir, t)).toThrow(/UTF-8/);
   expect(readFileSync(at('story/story.ink')).equals(old)).toBe(true);
 });
+
+// A story in several files
+
+const four = () => {
+  put('story/story.ink', '// The lighthouse\nINCLUDE chapters/storm.ink\n-> start\n\n=== start ===\nYou sail.\n-> storm\n');
+  put('story/chapters/storm.ink', '// by Kim\n\n=== storm ===\nIt rains.\n-> home\n\n=== by_hand ===\n{ x: rain | sun }\n-> END\n');
+};
+
+test('every scene stays in the file it is in, and only that file changes', () => {
+  four();
+  const t = readTale(dir), main = text('story/story.ink');
+  expect(t.scenes.map((s) => [s.key, s.file])).toEqual([['start', undefined], ['storm', 'chapters/storm.ink'], ['by_hand', 'chapters/storm.ink']]);
+  expect([t.chapters, t.odd]).toEqual([['chapters/storm.ink'], undefined]);
+  saveTale(dir, { ...t, scenes: [...t.scenes.map((s) => (s.key === 'storm' ? { ...s, text: 'It pours.' } : s)), scene('home', { file: 'chapters/storm.ink', end: true })] });
+  expect(text('story/story.ink')).toBe(main);
+  expect(text('story/chapters/storm.ink')).toMatch(/^\/\/ by Kim\n\n=== storm ===[\s\S]+It pours\.[\s\S]+\{ x: rain \| sun \}[\s\S]+=== home ===/);
+  expect(cardOf(readTale(dir), 'storm').body).toContain('`story/chapters/storm.ink`');
+  put('story/chapters/storm.ink', text('story/chapters/storm.ink').replace('pours', 'snows'));
+  expect(() => saveTale(dir, { ...t, rules: ['x'] })).toThrow(/changed somewhere else/);
+});
+
+test('a scene moves to another chapter, also a new one, and what was written by hand stays', () => {
+  four();
+  let t = readTale(dir);
+  t = saveTale(dir, { ...t, scenes: t.scenes.map((s) => ({ ...s, file: s.key === 'start' ? 'night.ink' : undefined })) });
+  expect(t.scenes.map((s) => [s.key, s.file])).toEqual([['start', 'night.ink'], ['storm', undefined], ['by_hand', 'chapters/storm.ink']]);
+  expect(text('story/story.ink')).toMatch(/^\/\/ The lighthouse\nINCLUDE chapters\/storm\.ink\nINCLUDE night\.ink\n-> start\n/);
+  expect(text('story/night.ink')).toMatch(/^=== start ===/);
+  expect(text('story/chapters/storm.ink')).not.toContain('=== storm');
+  t = saveTale(dir, { ...t, scenes: [t.scenes[1]!, t.scenes[0]!, t.scenes[2]!] });
+  expect([t.scenes[0]!.key, /^-> storm$/m.test(text('story/story.ink'))]).toEqual(['storm', true]);
+  put('story/other.ink', 'Mine');
+  expect(() => saveTale(dir, { ...t, scenes: t.scenes.map((s) => ({ ...s, file: 'other.ink' })) })).toThrow(/already that the story doesn’t use/);
+  for (const file of ['../x.ink', '/etc/x.ink', 'c:/x.ink', 'x.txt', 'a/./b.ink']) expect(() => saveTale(dir, { ...t, scenes: t.scenes.map((s) => ({ ...s, file })) })).toThrow(/A chapter can’t be in/);
+});
+
+test('one name in two files is said, and nothing is lost by it', () => {
+  four();
+  put('story/chapters/storm.ink', `${text('story/chapters/storm.ink')}\n=== start ===\nTwice.\n`);
+  const t = readTale(dir);
+  expect(t.odd).toEqual([expect.stringMatching(/“start” is in story\/story\.ink and in story\/chapters\/storm\.ink/)]);
+  expect(() => saveTale(dir, { ...t, scenes: t.scenes.filter((s) => s.key !== 'start') })).toThrow(/Two scenes are called/);
+  saveTale(dir, { ...t, scenes: t.scenes.map((s) => (s.key === 'storm' ? { ...s, text: 'Wind.' } : s)) });
+  expect(text('story/chapters/storm.ink')).toContain('Twice.');
+});
+
+test('files that take each other in, or that are not there, are read once', () => {
+  put('story/story.ink', 'INCLUDE a.ink\nINCLUDE gone.ink\nINCLUDE ../out.ink\n');
+  put('story/a.ink', 'INCLUDE b.ink\nINCLUDE story.ink\n=== one ===\n-> two\n');
+  put('story/b.ink', 'INCLUDE a.ink\n=== two ===\n-> END\n');
+  put('out.ink', '=== three ===\n-> END\n');
+  expect(readTale(dir).scenes.map((s) => [s.key, s.file])).toEqual([['one', 'a.ink'], ['two', 'b.ink']]);
+});

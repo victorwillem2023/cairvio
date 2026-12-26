@@ -6,6 +6,7 @@ import { COLOURS, PARTS, VIEWS, type Part, type View } from '../shared/figure';
 import { godotIn } from './engine';
 import { at, calm, lf, loud, pageOf, part, partsOf, put, read, write } from './pages';
 import { DATA, fence, list, readOnce, rows, words, type OneShot } from './reader';
+import { inkFiles } from './tale';
 import { Wrote } from './wrote';
 
 // How the characters look, in the same files where the story keeps who they are
@@ -57,7 +58,7 @@ function isOurs(project: string, m: Member | undefined, v: View): boolean {
   return !svg || by(svg.replace(SIGNED, '')) === SIGNED.exec(svg)?.[1] || Boolean(m?.look && svg.replace(SIGNED, '') === sheetFile(m.look, v));
 }
 /** Everyone who says something in the story. */
-const speakers = (project: string) => new Set([...lf(read(project, 'story/story.ink')).matchAll(/^\s*([a-z][a-z0-9_]*):/gm)].map((m) => m[1]!));
+const speakers = (project: string) => new Set([...inkFiles(project).map((f) => f.ink).join('\n').matchAll(/^\s*([a-z][a-z0-9_]*):/gm)].map((m) => m[1]!));
 function memberOf(project: string, key: string, page: string, speaks: boolean): Member {
   const parts = partsOf(page), looks = part(parts, 'Looks'), yaml = FENCE.exec(looks)?.[1], f = fieldsOf(yaml ?? ''), file = fileOf(project, key);
   const { rules } = rulesIn(looks.replace(FENCE, '')), colours = pairsOf(f, 'colours');

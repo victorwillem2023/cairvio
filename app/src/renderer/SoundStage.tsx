@@ -44,7 +44,7 @@ export function SceneStage({ s, project, scene, scenes, part, onPart, put, draw,
     <Stage {...{ s, name, by, onClose }} title={scene.title} says={scene.hear || scene.text} face={scene} loop={part === 'under'} none={part === 'sound' ? undefined : scene.under ? 'Silence' : 'The same as before this scene'}>
       <div className="s-bar"><div className="switch" role="group" aria-label="Which sound">{([['sound', 'At the start'], ['under', 'Goes on below']] as const).map(([p, t]) => <button key={p} aria-pressed={part === p} onClick={() => { hush(); onPart(p); }}>{t}</button>)}</div>
         {!scene.pic && <button className="button small quiet" disabled={drawing !== ''} title="An agent draws a simple picture of this scene. It uses some of your plan." onClick={drawIt}>{drawing === scene.key && <span className="spin" />}{drawing === scene.key ? 'Drawing it' : 'Draw this scene'}</button>}</div>
-      {scene.own ? <p className="soft">This scene was written by hand, with more in it than fits here. Change its sound in story/story.ink, or ask your agent.</p> : <Choice key={`${scene.key} ${part}`} {...{ s, project, scene, scenes, put }} f={part} />}
+      {scene.own ? <p className="soft">This scene was written by hand, with more in it than fits here. Change its sound in story/{scene.file ?? 'story.ink'}, or ask your agent.</p> : <Choice key={`${scene.key} ${part}`} {...{ s, project, scene, scenes, put }} f={part} />}
       <Before s={s} />
     </Stage>
   );

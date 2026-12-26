@@ -17,10 +17,11 @@ export interface Scene {
   own?: true;
 }
 /** `mood`: how exciting it is, 1 to 5. `card`: its number on the board. `pic`: a drawing of it. */
-export interface Placed extends Scene { x: number; y: number; mood: number; card?: number; pic?: string }
+/** `file`: the chapter it is in, a file beside story.ink. Without one it is in story.ink itself. */
+export interface Placed extends Scene { file?: string; x: number; y: number; mood: number; card?: number; pic?: string }
 export interface Person { key: string; name: string; who: string; talk: string; like: string; /** The art studio keeps something in its file too. */ looks?: true }
 export interface Book { people: Person[]; rules: string[]; /** The answers to QUESTIONS. */ told: string[] }
-export interface Tale extends Book { scenes: Placed[]; /** What it was read from. A change counts only on top of the same. */ mark: string; /** Names that something in the file has, so a new scene can't. */ taken: string[]; /** What is wrong with the files, in words for the person. */ odd?: string[]; /** Nobody began it yet. */ fresh?: true }
+export interface Tale extends Book { scenes: Placed[]; /** The other files of the story, in the order in which story.ink names them. */ chapters?: string[]; /** What it was read from. A change counts only on top of the same. */ mark: string; /** Names that something in the file has, so a new scene can't. */ taken: string[]; /** What is wrong with the files, in words for the person. */ odd?: string[]; /** Nobody began it yet. */ fresh?: true }
 export const MOVED = 'The story changed somewhere else meanwhile. Here is how it is now. Undo puts yours back.';
 export interface Direction { title: string; text: string; say: Line[]; feel: string }
 export interface Loose { kind: 'lost' | 'stop' | 'open' | 'round' | 'knows' | 'stranger' | 'tags' | 'read'; at: string; title: string; text: string; who?: string }
@@ -142,6 +143,18 @@ const ordered = (pieces: Piece[], first: string): Scene[] => {
 };
 /** The scenes of a file, the one it begins with first. */
 export function scenesIn(ink: string, people: string[] = []): Scene[] { const { pieces, first } = piecesOf(ink, people); return ordered(pieces, first); }
+/** The scene that a file says the story begins with. Empty when it doesn't say. */
+export const beginOf = (ink: string): string => piecesOf(ink, []).first;
+/** The files that a file takes in, as Ink reads them: seen from the folder of story.ink. One outside that folder is left alone. */
+export const includesOf = (ink: string): string[] => [...ink.matchAll(/^[ \t]*INCLUDE[ \t]+(.+?)[ \t]*$/gm)].map((m) => m[1]!.replaceAll('\\', '/')).filter(isChapter);
+export const isChapter = (file: string): boolean => /^[^/:]/.test(file) && !/(?:^|\/)\.{1,2}(?:\/|$)|[\x00-\x1f:]/.test(file) && file !== 'story.ink';
+/** story.ink with one more file in it. */
+export const withInclude = (ink: string, file: string): string => {
+  const last = [...ink.matchAll(/^[ \t]*INCLUDE[ \t]+.+$/gm)].at(-1), at = last ? last.index + last[0].length : 0;
+  return last ? `${ink.slice(0, at)}\nINCLUDE ${file}${ink.slice(at)}` : `INCLUDE ${file}\n${ink ? `${/^\s*INCLUDE|^\n/.test(ink) ? '' : '\n'}${ink}` : ''}`;
+};
+/** What a chapter is called in the window: "chapters/the_storm.ink" is "The storm". */
+export const chapterName = (file: string | undefined): string => (file ? file.replace(/^.*\//, '').replace(/\.\w+$/, '').replace(/[_-]+/g, ' ').trim().replace(/^./, (c) => c.toUpperCase()) || file : 'Main story');
 /** The names that more than one scene in the file has. */
 export const twiceIn = (ink: string): string[] => [...new Set(piecesOf(ink, []).pieces.flatMap((p) => p.twice ?? []))];
 /** Every name that something in this file has already: a new scene can't have it too. */
@@ -151,8 +164,8 @@ export const namesIn = (ink: string): string[] => [...new Set(ink.split('\n').fl
 }))];
 const bare = ({ key, title, place, hear, sound, under, text, say, go, end, tags }: Scene) => JSON.stringify([key, title, place, hear, sound, under, text, say.map((l) => [l.who, l.line, l.as ?? '']), go.map((g) => [g.label, g.to]), end, tags ?? []]);
 /** The file with these scenes in it. What didn't change keeps every letter, and so does everything that isn't a scene. `people`: the ones the scenes were read with. */
-export function withScenes(ink: string, scenes: Scene[], people: string[] = []): string {
-  const { head, pieces, first } = piecesOf(ink, people), left = new Map(scenes.map((s) => [s.key, s])), was = ordered(pieces, first)[0]?.key;
+export function withScenes(ink: string, scenes: Scene[], people: string[] = [], /** Where the whole story begins, when it has more files than this one. */ start?: { was?: string; now?: string }): string {
+  const { head, pieces, first } = piecesOf(ink, people), left = new Map(scenes.map((s) => [s.key, s])), was = start ? start.was : ordered(pieces, first)[0]?.key;
   const kept = pieces.flatMap((p) => {
     if (!p.scene) return [p.raw];
     const now = left.get(p.key!);
@@ -160,7 +173,7 @@ export function withScenes(ink: string, scenes: Scene[], people: string[] = []):
     if (!now) return p.scene.own ? [p.raw] : []; // what was written by hand goes only by hand
     return [p.scene.own || bare(p.scene) === bare(now) ? p.raw : `${inkOf(now)}${/\s*$/.exec(p.raw)![0].replace(/[^\n]/g, '')}`];
   });
-  const begin = scenes[0]?.key;
+  const begin = start ? start.now : scenes[0]?.key;
   let top = head;
   // only when the person begins somewhere else now, and never when the story begins with something that isn't a card here
   if (begin !== was) {

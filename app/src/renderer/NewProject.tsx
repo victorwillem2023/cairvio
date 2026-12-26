@@ -45,26 +45,19 @@ function useStarts(): StartTool[] {
 
 /** The first sentence about a new project, and the ways to start it. `board`: the ideas board it starts from. */
 function Begin({ given, onWall, onBegun }: { given: Given | null; onWall: (key: string) => void; onBegun: (id: string) => void }) {
-  const [why, setWhy] = useState(''), [words, setWords] = useState(''), [busy, setBusy] = useState(false);
-  const run = (what: () => Promise<void>) => { setBusy(true); setWhy(''); return what().catch((e: unknown) => { setWhy(said(e)); setBusy(false); }); };
-  /** The words changed here wait in the box while the person looks at the board again. */
-  const box = given && `begin ${given.key}`;
-  const [pick, setPick] = useState<Picked | null>(null);
-  /** What they pressed, while it waits for the one question about adding something. */
+  const [why, setWhy] = useState(''), [words, setWords] = useState(''), [busy, setBusy] = useState(false), [pick, setPick] = useState<Picked | null>(null);
   const [asking, setAsking] = useState<{ way: 'quick' | 'begin'; blender: boolean; tool?: StartTool } | null>(null);
-  /** What the idea is: read by a small AI, and corrected by the person. */
-  const idea = useHeard(words, Boolean(given?.start)), [told, setKind] = useState<{ kind: Kind; of: string } | null>(null), kind = told && sameIdea(told.of, words) ? told.kind : undefined, [needs, setNeeds] = useState<'quick' | null>(null);
+  const run = (what: () => Promise<void>) => { setBusy(true); setWhy(''); return what().catch((e: unknown) => { setWhy(said(e)); setBusy(false); }); };
+  const box = given && `begin ${given.key}`, idea = useHeard(words, Boolean(given?.start));
+  const [told, setKind] = useState<{ kind: Kind; of: string } | null>(null), kind = told && sameIdea(told.of, words) ? told.kind : undefined, [needs, setNeeds] = useState<'quick' | null>(null);
   useEffect(() => setNeeds(null), [words]);
   const nowOf = (heard: Heard | null | undefined, k = kind) => ({ words, ...(heard ? { heard } : {}), answers: k ? { kind: k } : {} });
   const starts = useStarts(), by = given?.start ? null : wayNow(nowOf(idea.heard), pick, starts), elsewhere = by === 'unity' || by === 'unreal';
   const press = async (way: 'quick' | 'begin', k = kind) => {
     if (given?.start && way === 'begin') return go(way);
     setBusy(true); setNeeds(null); setWhy('');
-    // pressed before it was read: it waits for that a moment, so nothing is made from a guess that could be better
-    const heard = await idea.read(), now = wayNow(nowOf(heard, k), pick, starts);
+    const heard = await idea.read(), now = wayNow(nowOf(heard, k), pick, starts), step = startStep(way, now, { hasStart: Boolean(given?.start), unsure: heard?.kind === 'unsure', kind: k });
     setBusy(false);
-    // a plan asks this as its first question; a version in one go has no other moment for it
-    const step = startStep(way, now, { hasStart: Boolean(given?.start), unsure: heard?.kind === 'unsure', kind: k });
     if (step.kind === 'ask-kind') setNeeds('quick');
     else if (step.kind === 'may-start') setAsking({ way, blender: false, tool: step.tool });
     else if (step.kind === 'may-add') setAsking({ way, blender: step.blender });

@@ -244,14 +244,12 @@ import { handleShare } from './share';
 import { handleStudioRules } from './studio-rules';
 import { heldToRules, OFFLINE_ENV, StudioRules } from '../engine/studio-rules';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const demo = process.argv.includes('--demo');
+const here = dirname(fileURLToPath(import.meta.url)), demo = process.argv.includes('--demo');
 // a new folder each time: Windows gives an old process number out again, and an old practice project would come back with it
 calmStarts();
 /** Only tried out, in a folder of its own: it leaves the person's list and the computer itself alone. */
 const apart = demo ? null : apartIn(process.argv);
-if (!demo) app.setPath('userData', apart ?? join(app.getPath('appData'), 'cairvio-app')); // the same place for the exe and for Cairvio.cmd
-if (demo) app.setPath('userData', process.env.CAIRVIO_PRACTICE || mkdtempSync(join(app.getPath('temp'), 'cairvio-practice-')));
+app.setPath('userData', demo ? (process.env.CAIRVIO_PRACTICE || mkdtempSync(join(app.getPath('temp'), 'cairvio-practice-'))) : (apart ?? join(app.getPath('appData'), 'cairvio-app'))); // the same place for the exe and for Cairvio.cmd
 
 // `npm start` runs this program in production mode and puts its own tools in front in the path. The agents and the projects are not part of
 // that: their tests would fail, and npm would leave out half of what a project needs.
@@ -267,8 +265,7 @@ app.commandLine.appendSwitch('blink-settings', 'dnsPrefetchingEnabled=false');
 /** In a live copy the page stands in another Cairvio (beside/run.mjs). Only practice has this door. */
 const door = demo && process.connected ? new Door() : null;
 
-let win: BrowserWindow | null = null;
-let live: LiveApp | null = null;
+let win: BrowserWindow | null = null, live: LiveApp | null = null;
 const phone = new Phone((s) => win?.webContents.send('phone', s ? { ...s, qr: qrOf(s.url) } : null), undefined, () => apk.shut());
 const apk: Apk = new Apk({ data: app.getPath('userData'), phone, tell: (s) => win?.webContents.send('apk', s), env: cleanEnv, demo });
 /** This repo's own Cairvio. The exe has a copy of it beside it. */
@@ -276,8 +273,7 @@ const program = join(...(app.isPackaged ? [process.resourcesPath, 'cairvio'] : [
 // practice has plugins and a board of its own, in a folder that goes away with it
 if (demo) process.env.CAIRVIO_HOME = join(app.getPath('userData'), 'home');
 if (apart) { process.env.CAIRVIO_HOME = homeIn(apart); staysOff(); }
-const leaving = process.argv.includes('--leave'); // asked by the uninstaller
-const mac = process.platform === 'darwin' && app.isPackaged;
+const leaving = process.argv.includes('--leave'), mac = process.platform === 'darwin' && app.isPackaged;
 // an app from the Finder of a Mac doesn't get the path of the person's terminal, and so finds no Claude, Node.js or Homebrew
 if (mac) process.env.PATH = widerPath(terminalPath(), process.env.PATH ?? '');
 /** The exe brings the `cairvio` command itself. This stands above everything that keeps a copy of the path. */
@@ -287,22 +283,14 @@ if (bin) {
   try { addToPath(process.env, [dirname(claudeProgram())]); } catch { /* a review then says that it isn't there */ }
   try { putModels(); } catch { /* the review says that no model is chosen */ }
 }
-/** The same Cairvio in a terminal. Without Node.js on the computer that is the command the exe put there. */
 /** What Cairvio keeps for this computer, like the plugins and parts. */
-const home = process.env.CAIRVIO_HOME || join(homedir(), '.cairvio');
-const notes = join(app.getPath('temp'), POINTED_FOLDER);
-const pointed = new Map<string, PointedAt>();
-let store: Store;
-let starts: Starts;
-const shelf = new Shelf(join(app.getPath('userData'), 'collection'));
-/** The letters a project brings itself, read again after a while: a font is seldom added. */
-const letters = new Map<string, { at: number; fonts: Promise<Fonts> }>();
+const home = process.env.CAIRVIO_HOME || join(homedir(), '.cairvio'), notes = join(app.getPath('temp'), POINTED_FOLDER), pointed = new Map<string, PointedAt>();
+let store: Store, starts: Starts;
+const shelf = new Shelf(join(app.getPath('userData'), 'collection')), letters = new Map<string, { at: number; fonts: Promise<Fonts> }>();
 function lettersOf(project: string): Promise<Fonts> {
   const known = letters.get(project);
   if (known && Date.now() - known.at < 60_000) return known.fonts;
-  const fonts = fontsOf(project);
-  letters.set(project, { at: Date.now(), fonts });
-  return fonts;
+  const fonts = fontsOf(project); letters.set(project, { at: Date.now(), fonts }); return fonts;
 }
 /** What counts for everyone in the studio of the person. */
 const rules = new StudioRules(home, askPlugins(program), () => { for (const s of open.values()) s.renew(); win?.webContents.send('pages'); });

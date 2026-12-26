@@ -446,17 +446,12 @@ export async function doctor(context, project) {
   const staleLegacy = ['workflow/tools', 'workflow/scripts', 'workflow/tests', 'workflow/config', 'workflow/record']
     .filter(p => existsSync(join(context.worktreeRoot, p)));
 
-  console.log('Cairvio doctor (' + project.version + ')');
-  console.log('  Runtime   ' + runtimeStatus);
-  console.log('  Node      ' + process.versions.node + (nodeMajor >= 24 ? ' (ok)' : ' (requires >=24)'));
-  console.log('  Git       ' + gitVer);
-  console.log('  Project   ' + context.projectRoot);
-  console.log('  Worktree  ' + context.worktreeRoot);
-  console.log('  Main      ' + context.mainWorktreeRoot);
-  console.log('  Home      ' + context.home);
-  console.log('  Profile   ' + project.profile + ' / ' + (project.madeWith?.title ?? project.language) + ' / ' + project.levels.phase);
-  console.log('  Modules   ' + (project.modules?.length ? project.modules.join(', ') : '(none)'));
-  if (staleLegacy.length) console.log('  Legacy    stale paths found: ' + staleLegacy.join(', '));
+  console.log([
+    `Cairvio doctor (${project.version})`, `  Runtime   ${runtimeStatus}`, `  Node      ${process.versions.node}${nodeMajor >= 24 ? ' (ok)' : ' (requires >=24)'}`, `  Git       ${gitVer}`,
+    `  Project   ${context.projectRoot}`, `  Worktree  ${context.worktreeRoot}`, `  Main      ${context.mainWorktreeRoot}`, `  Home      ${context.home}`,
+    `  Profile   ${project.profile} / ${project.madeWith?.title ?? project.language} / ${project.levels.phase}`, `  Modules   ${project.modules?.length ? project.modules.join(', ') : '(none)'}`,
+    ...(staleLegacy.length ? [`  Legacy    stale paths found: ${staleLegacy.join(', ')}`] : []),
+  ].join('\n'));
   if (runtimeStatus.startsWith('MISSING')) throw Error(runtimeStatus);
   if (nodeMajor < 24) throw Error('Node 24 or newer is required.');
   if (gitVer === 'MISSING') throw Error('Git is required on PATH.');

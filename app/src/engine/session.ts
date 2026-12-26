@@ -321,7 +321,7 @@ export class Session {
   private withCommit(q: Question | null, was?: string): Question | null {
     this.ownAsk = q;
     const res = applySaveButton(q, { playing: this.playing, spiking: this.spiking, trouble: Boolean(this.trouble), helped: this.helped.length > 0, wakeAt: this.info.wakeAt, stages: this.t.stages, due: this.info.due, planned: this.work.planned, changes: this.info.changes, halfway: this.work.halfway, checkedWork: this.work.checkedWork, loose: this.t.loose, pull: Boolean(this.info.pull), was, nextId: () => this.nextId() });
-    this.added = res.added;
+    this.added = res.replaced ? '' : res.added; this.replaced = res.replaced ? res.added : '';
     if (res.replaced && this.work.planned) this.info.due = 'commit';
     this.saveShown = res.q?.kind === 'reply' && res.q.choices.some((c) => givesOver(c.key)) ? shownSaveOf(res.q.id, this.info.project, this.cwd, this.info.changes, this.t.loose) : null;
     return res.q;
@@ -331,9 +331,7 @@ export class Session {
   /** The commit is on offer, by the agent or because it still was. */
   private get stillOn() { return !this.helped.length && this.closing?.kind === 'reply' && this.closing.choices.some((c) => givesOver(c.key)); }
   /** What the agent asked itself, without that button; what was shown for a Save button; and which Save press is checking disk. */
-  private ownAsk: Question | null = null;
-  private saveShown: ShownSave | null = null;
-  private saving = '';
+  private ownAsk: Question | null = null; private saveShown: ShownSave | null = null; private saving = '';
   /** What is known about the work comes in after the agent stopped. So its commit can stand there a moment later, and goes when nothing is left to commit or the checks were about older code. */
   private offerLate() {
     this.offerNow();
@@ -343,8 +341,8 @@ export class Session {
   }
   private offerNow() {
     const moved = Boolean(this.saveShown?.fromChanges && this.closing?.id === this.saveShown.id && this.saveShown.key !== shownKeyOf(this.info.changes));
-    if (this.closing && (this.closing.id === this.added || this.closing.id === this.ownAsk?.id || moved) && this.info.state !== 'working') {
-      this.closing = this.withCommit(moved && this.ownAsk ? { ...this.ownAsk, id: this.nextId() } : this.ownAsk, moved ? undefined : this.added || this.closing.id);
+    if (this.closing && (this.closing.id === this.added || this.closing.id === this.replaced || this.closing.id === this.ownAsk?.id || moved) && this.info.state !== 'working') {
+      this.closing = this.withCommit(moved && this.ownAsk ? { ...this.ownAsk, id: this.nextId() } : this.ownAsk, moved ? undefined : this.added || this.replaced || this.closing.id);
       this.handover.syncReview();
       return;
     }
@@ -553,13 +551,11 @@ export class Session {
     if (q.kind === 'reply' && keys[0] && givesOver(keys[0]) && q.choices.some((c) => c.key === keys[0])) {
       if (this.saving === q.id) return;
       this.saving = q.id;
-      try {
-        await runSaveAnswer({ q, key: keys[0], shown: this.saveShown?.id === q.id ? this.saveShown : null, project: this.info.project, cwd: this.cwd, topic: this.topic, changes: this.info.changes, touches: this.t.touches, tools: this.tools, stillOpen: () => this.question?.id === q.id, commitWords: COMMIT_IT, ownAdded: q.id === this.added || q.id === this.restored?.id, pullWords: this.pulls.yes(keys[0]), say: (t) => this.say(t), onChanged: (updated) => { if (updated) { this.info.changes = updated; for (const c of updated) this.t = withChanges(this.t, c); } this.t = add(this.t, { id: `n${this.nextId()}`, kind: 'busy', text: CHANGED_SINCE_SHOWN }); this.closing = this.withCommit(this.ownAsk ? { ...this.ownAsk, id: this.nextId() } : null); this.touch(); } });
-      } finally { if (this.saving === q.id) this.saving = ''; }
+      try { await runSaveAnswer({ q, key: keys[0], shown: this.saveShown?.id === q.id ? this.saveShown : null, project: this.info.project, cwd: this.cwd, topic: this.topic, changes: this.info.changes, touches: this.t.touches, tools: this.tools, stillOpen: () => this.question?.id === q.id, commitWords: COMMIT_IT, ownAdded: q.id === this.added || q.id === this.replaced || q.id === this.restored?.id, pullWords: this.pulls.yes(keys[0]), say: (t) => this.say(t), onChanged: (updated) => { if (updated) { this.info.changes = updated; for (const c of updated) this.t = withChanges(this.t, c); } this.t = add(this.t, { id: `n${this.nextId()}`, kind: 'busy', text: CHANGED_SINCE_SHOWN }); this.closing = this.withCommit(this.ownAsk ? { ...this.ownAsk, id: this.nextId() } : null); this.touch(); } }); } finally { if (this.saving === q.id) this.saving = ''; }
       return;
     }
     // a button that Cairvio added or kept answers nothing the agent asked last, so its words say themselves what they are for
-    if (q.kind === 'reply' && (q.id === this.added || q.id === this.restored?.id) && keys[0] === 'push' && q.choices.some((c) => c.key === 'push')) { this.say(PUSH_IT); return; }
+    if (q.kind === 'reply' && (q.id === this.added || q.id === this.replaced || q.id === this.restored?.id) && keys[0] === 'push' && q.choices.some((c) => c.key === 'push')) { this.say(PUSH_IT); return; }
     if (q.kind === 'reply') {
       const k = keys[0];
       if (k && q.choices.some((c) => c.key === k)) await runReplyAction(k, { project: this.info.project, topic: this.topic, tools: this.tools, say: (t) => this.say(t) });
@@ -826,8 +822,8 @@ export class Session {
   private get handsOver() { const { closing } = this; return closing?.kind === 'reply' && closing.id !== this.added && closing.choices.some((c) => givesOver(c.key) || c.key === 'push'); }
   /** The hand-over holds a question that nobody answered. Once it stands again after words they typed, those were the answer; after buttons only what they pressed is. */
   private get asksOwn() { return Boolean(this.closing && !(this.info.stands && !this.answered.length) && asksMore(this.closing, this.lastSaid, this.answered)); }
-  /** The question that got its button from Cairvio, and not from the agent. */
-  private added = '';
+  /** The question that got its button from Cairvio (added alone, or replacing an agent save button). */
+  private added = ''; private replaced = '';
   /** That happened since the program opened. Only then may a reading that costs something start by itself. */
   private get delivered(): boolean { return this.handed && this.finished; }
 
@@ -1020,7 +1016,7 @@ export class Session {
     this.unglance();
     if (person && this.info.state === 'working') this.more = true;
     // new words of the person are new work, and that may go back again
-    if (person) this.looks.dropLook();
+    this.handover.stopWaiting(false); if (person) this.looks.dropLook();
     if (person) this.answered = [];
     if (person && this.info.looked) this.info.looked = { ...this.info.looked, repairs: 0 };
     if (person) { this.glances = 0; this.offered = ''; if (this.info.state !== 'working') this.tools.see?.before(this.info, { topic: this.topic, url: this.liveUrl }); }
@@ -1034,9 +1030,7 @@ export class Session {
     }
     if (person) this.untold = null;
     this.awake();
-    delete this.info.reading; delete this.info.reviewing;
-    delete this.info.stands;
-    delete this.info.halted;
+    delete this.info.reading; delete this.info.reviewing; delete this.info.stands; delete this.info.halted;
     // "Go on" goes on with a repair that was broken off, and other words come in its place
     if (this.info.second?.repair && this.info.state !== 'working') this.info.second = { ...this.info.second, repair: text.startsWith(GO_ON) || text.startsWith(FIX) || repairIn(text) ? 'busy' : 'cut' };
     this.trouble = null;

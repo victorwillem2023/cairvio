@@ -6,7 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readChanges } from '../src/engine/changes';
+import { noticeFor } from '../src/engine/notice';
 import { practice, practiceProject, practiceSignIn } from '../src/engine/practice';
+import { Reviewers } from '../src/engine/reviewer';
 import { Session, type Tools } from '../src/engine/session';
 import { finished, settleClosed } from '../src/engine/shut';
 import type { Project, Remark, SessionInfo } from '../src/shared/types';
@@ -220,5 +222,101 @@ describe('Save it and Needs you wait for a second reviewer', () => {
     opened.push(reopened);
     expect(reopened.info.reviewing).toBeUndefined();
     expect(reopened.info.state).toBe('needs-you');
+  });
+
+  it('keeps automatic second review active on replaced agent save buttons (F8), clears stale wait on send (F10), and suppresses false quiet notices while reviewing (F12)', async () => {
+    // F12: entering second review never fires "It's done, and nothing waits for you."
+    expect(noticeFor('working', { state: 'quiet', title: 'Task', reviewing: true } as SessionInfo, null)).toBeNull();
+    expect(noticeFor('working', { state: 'quiet', title: 'Task' }, null)).toEqual({ title: 'Task', body: 'It’s done, and nothing waits for you.' });
+
+    // F8: replacing an agent's "It works, save it" button keeps handsOver=true so automatic second review still runs
+    const project = practiceProject(join(temp(), 'F8'));
+    const real = practice(0);
+    let finishLook!: (r: Remark[]) => void;
+    let lookCalls = 0;
+    const actionsHandover = 'The routes are ready.\n```cairvio-actions\n{"title":"How does it look?","actions":[{"kind":"reply","label":"It works, save it","main":true}]}\n```';
+    let turned = false;
+    const s = new Session(
+      { id: 'f8', project, title: 'Five routes', card: 1, state: 'quiet', stages: [], updated: 0 },
+      {
+        history: async () => [],
+        signIn: practiceSignIn,
+        changed: () => {},
+        look: readChanges,
+        notes: join(temp(), 'cairvio-pointed'),
+        query: ({ prompt, options }) => Object.assign((async function* () {
+          for await (const m of real({ prompt: prompt as AsyncIterable<SDKUserMessage>, ...(options ? { options } : {}) })) {
+            if (!turned && m.type === 'assistant' && m.message.content.some((b) => b.type === 'text' && b.text.includes('say "done"'))) {
+              turned = true;
+              yield { ...m, message: { ...m.message, content: [{ type: 'text', text: actionsHandover }] } } as never;
+            } else yield m;
+          }
+        })(), { interrupt: async () => undefined }),
+        second: {
+          by: () => ({ agent: 'codex' }),
+          look: () => { lookCalls++; return new Promise((r) => { finishLook = r; }); },
+        },
+      },
+    );
+    opened.push(s);
+    const until = (kind: string) => vi.waitFor(() => { if (s.view().question?.kind !== kind) throw Error(JSON.stringify(s.view().question)); }, { timeout: 20_000, interval: 10 });
+    s.say('/work 1');
+    await until('reply');
+    await s.answer(s.view().question!.id, ['yes']);
+    await until('allow');
+    await s.answer(s.view().question!.id, ['yes']);
+
+    await vi.waitFor(() => expect(lookCalls).toBe(1), { timeout: 20_000, interval: 10 });
+    expect(hasSave(s)).toBe(false);
+    expect(s.info.state).not.toBe('needs-you');
+    finishLook([]);
+    await vi.waitFor(() => { expect(s.info.state).toBe('needs-you'); expect(hasSave(s)).toBe(true); }, { timeout: 20_000, interval: 10 });
+
+    // F10: sending a new message while weigh() is still in flight clears awaitingSecond so a later turn is never stuck under Reviewing
+    let releaseWeigh!: () => void;
+    const s10 = await startHandover(
+      { by: () => ({ agent: 'codex' }), look: async () => [] },
+      { weigh: () => new Promise((r) => { releaseWeigh = () => r(null); }) },
+    );
+    await vi.waitFor(() => expect((s10.s as unknown as { handover: { awaitingSecond: boolean } }).handover.awaitingSecond).toBe(true), { timeout: 20_000, interval: 10 });
+    s10.s.say('save it');
+    expect((s10.s as unknown as { handover: { awaitingSecond: boolean } }).handover.awaitingSecond).toBe(false);
+    releaseWeigh();
+  });
+
+  it('avoids cold-cache Needs you flashes (F9) and skips waiting on single-agent installs (F11)', async () => {
+    let resolvePick!: (v: undefined) => void;
+    const revBoth = new Reviewers({
+      picked: () => new Promise((r) => { resolvePick = r; }),
+      here: () => ['claude', 'codex'],
+      codexFull: async () => null,
+      changed: () => {},
+    });
+    // Cold cache with codex installed: mayLook is true immediately (prevents Needs you flash while settings load)
+    expect((revBoth as unknown as { mayLook: (p: string, b: 'claude') => boolean }).mayLook('/p', 'claude')).toBe(true);
+    resolvePick(undefined);
+    await vi.waitFor(() => expect(revBoth.of('/p', 'claude')).toEqual({ agent: 'codex' }));
+    expect((revBoth as unknown as { mayLook: (p: string, b: 'claude') => boolean }).mayLook('/p', 'claude')).toBe(true);
+
+    // Single-agent install (only claude, no picked reviewer): once loaded, mayLook is false so handover never pauses 3s under Reviewing
+    const revSolo = new Reviewers({
+      picked: async () => undefined,
+      here: () => ['claude'],
+      codexFull: async () => null,
+      changed: () => {},
+    });
+    expect((revSolo as unknown as { mayLook: (p: string, b: 'claude') => boolean }).mayLook('/p', 'claude')).toBe(true);
+    await vi.waitFor(() => expect((revSolo as unknown as { mayLook: (p: string, b: 'claude') => boolean }).mayLook('/p', 'claude')).toBe(false));
+
+    // End-to-end single-agent handover with mayLook: () => false never enters reviewing or waits 3s in startLook
+    let everReviewed = false, everCombing = false;
+    const { s: sSolo } = await startHandover(
+      { by: () => null, mayLook: () => false, look: async () => [] },
+      { changed: (sess) => { if (sess.info.reviewing) everReviewed = true; if ((sess as unknown as { looks: { combing: boolean } }).looks.combing) everCombing = true; } },
+    );
+    await vi.waitFor(() => { expect(sSolo.info.state).toBe('needs-you'); expect(hasSave(sSolo)).toBe(true); }, { timeout: 20_000, interval: 10 });
+    expect(everReviewed).toBe(false);
+    expect(everCombing).toBe(false);
+    expect(sSolo.info.reviewing).toBeUndefined();
   });
 });

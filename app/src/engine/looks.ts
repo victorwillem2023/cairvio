@@ -29,9 +29,10 @@ export class Looks extends Part {
   /** Either an automatic or manual second review is running right now. */
   get active(): boolean { return this.checking || this.combing; }
 
-  /** A second reviewer is configured and ready to inspect this handover once the diff finishes loading. */
+  /** A second reviewer is configured and ready (or still loading from settings) to inspect this handover once the diff finishes loading. */
   get couldComb(): boolean {
     if (!this.tools.second || !this.still || this.work.failing.length) return false;
+    if (this.tools.second.mayLook) return this.tools.second.mayLook(this.info.project, this.info.agent ?? 'claude');
     const by = this.tools.second.by(this.info.project, this.info.agent ?? 'claude');
     return Boolean(by && !by.full);
   }
@@ -156,6 +157,7 @@ export class Looks extends Part {
   private get still() { return this.work.planned && this.s.delivered && !this.info.halted && !this.work.halfway && !this.work.waits && this.asksNothing && !this.s.spiking && !this.s.playing && this.info.state !== 'working' && !this.t.stages.includes('commit') && !this.s.pending.length && !this.s.trouble && !this.info.wakeAt; }
   combs() {
     const key = this.combKey();
+    if (this.tools.second?.mayLook && !this.tools.second.mayLook(this.info.project, this.info.agent ?? 'claude')) return false;
     return Boolean(this.tools.second && key) && this.still && !this.work.failing.length && !this.other?.full && (this.combing || this.due === key || (this.glass?.code !== key && !this.work.seenNow && this.uncombed !== key));
   }
 
@@ -184,7 +186,7 @@ export class Looks extends Part {
         // the caller has to know this run before it can end
         await null;
         // who looks is read from the project's settings, and that takes a moment the first time
-        for (let i = 0; i < 20 && mine() && !this.other && this.still; i++) await new Promise((r) => { setTimeout(r, 150).unref?.(); });
+        for (let i = 0; i < 20 && mine() && !this.other && this.still && (!this.tools.second?.mayLook || this.tools.second.mayLook(this.info.project, this.info.agent ?? 'claude')); i++) await new Promise((r) => { setTimeout(r, 150).unref?.(); });
         if (!mine()) return;
         const eyes = this.other;
         if (eyes && !eyes.full && this.still && code === this.combKey()) await this.lookedAt(eyes);

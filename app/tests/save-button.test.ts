@@ -237,7 +237,7 @@ describe('Cairvio save button under finished work', () => {
   it('never turns non-handover titles without "?" into a real Save button (F6) and keeps practice PR flow working with save scope (F7)', () => {
     const baseState = {
       playing: false, spiking: false, trouble: false, helped: false, stages: ['build' as const],
-      planned: false, changes: [{ topic: 'tiles', base: 'a', tree: 'b'.repeat(40), files: [], areas: [{ name: 'x', files: ['a.txt'], lines: 1 }] }],
+      planned: false, changes: [{ topic: 'tiles', base: 'a', tree: 'b'.repeat(40), files: [], areas: [{ name: 'x', files: ['a.txt'], lines: 1 }] }] as never,
       halfway: false, checkedWork: false, loose: false, pull: false, nextId: () => 'n1',
     };
     const draft = applySaveButton({

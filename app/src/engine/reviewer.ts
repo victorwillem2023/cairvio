@@ -40,6 +40,14 @@ export class Reviewers {
     return until ? { ...(spare ? { agent: spare } : first), full: { agent: first.agent, until } } : first;
   }
 
+  /** Whether a second reviewer is available (not full) or still loading from settings for this project. */
+  mayLook(project: string, built: Agent): boolean {
+    const known = this.choice.get(project);
+    if (!known) { void this.read(project); return EYES.some((a) => this.ways.here().includes(a)); }
+    const by = this.of(project, built);
+    return Boolean(by && !by.full);
+  }
+
   /** The person picked another one, so it is read again. */
   forget() { this.choice.clear(); this.busy.clear(); this.round++; this.ways.changed(); }
   private round = 0;

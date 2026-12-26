@@ -1,0 +1,5 @@
+.speak.round { background: transparent; color: var(--soft); } .speak.round:hover { background: var(--hover); color: var(--text); }
+.speak.round[aria-pressed='true'] { background: var(--red); color: #111113; box-shadow: 0 0 0 calc(var(--loud, 0) * 9px) color-mix(in srgb, var(--red) 30%, transparent); transition: box-shadow 90ms linear; }
+.composer > .why { flex-basis: 100%; padding-bottom: 4px; }
+.needsmodel { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 4px 0 6px; } .needsmodel > span { flex: 1 1 260px; } .needsmodel .why { flex-basis: 100%; }
+.needsmodel progress { flex: 1; }

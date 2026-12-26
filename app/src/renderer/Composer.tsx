@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Pointed } from '../shared/types';
 import { Icon } from './Icon';
+import { useSpoken } from './Spoken';
 
 interface Props {
   placeholder: string;
@@ -56,11 +57,15 @@ export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, on
   }, [keep, text]);
   useEffect(() => { onWords?.(text); }, [text]);
   const field = useRef<HTMLTextAreaElement>(null);
-  const send = () => {
-    if (!text.trim() || adding) return;
-    const going = onSend(text);
+  const spoken = useSpoken(text, setText, field);
+  const send = async () => {
+    if (spoken.last || adding) return;
+    // Enter while talking waits for the last words, and sends them along
+    const all = spoken.on ? await spoken.end() : text;
+    if (!all?.trim()) return;
+    const going = onSend(all);
     setText('');
-    if (going instanceof Promise) going.catch(() => { const box = here.current ? back : keep && boxes.get(keep); if (box) box(text); else if (keep) keepUnsent(keep, [text, unsent.get(keep)].filter(Boolean).join('\n')); });
+    if (going instanceof Promise) going.catch(() => { const box = here.current ? back : keep && boxes.get(keep); if (box) box(all); else if (keep) keepUnsent(keep, [all, unsent.get(keep)].filter(Boolean).join('\n')); });
   };
   useEffect(() => { if (pointed.length) field.current?.focus(); }, [pointed.length]);
   useEffect(() => { if (draft?.text) { setText((t) => (t.trim() ? `${t.trimEnd()}\n${draft.text}` : draft.text)); field.current?.focus(); onDraft?.(); } }, [draft]);
@@ -77,7 +82,7 @@ export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, on
     window.addEventListener('dragover', on); window.addEventListener('dragleave', off); window.addEventListener('drop', drop);
     return () => { window.removeEventListener('dragover', on); window.removeEventListener('dragleave', off); window.removeEventListener('drop', drop); };
   }, [takes]);
-  const hint = over ? 'Drop it here' : pointed.length ? (pointed.every((p) => p.scan) ? 'Say what to do with it' : 'Say what should change about it') : placeholder;
+  const hint = over ? 'Drop it here' : spoken.on ? 'Say it' : pointed.length ? (pointed.every((p) => p.scan) ? 'Say what to do with it' : 'Say what should change about it') : placeholder;
   return (<>
     <div className={over ? 'composer over' : 'composer'}>
       {(pointed.length > 0 || adding) && (
@@ -90,13 +95,15 @@ export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, on
       )}
       {before}
       <textarea
-        ref={field} autoFocus={focus} rows={1} value={text} placeholder={hint} aria-label={hint} onChange={(e) => setText(e.target.value)}
+        ref={field} autoFocus={focus} rows={1} value={text} readOnly={spoken.on} placeholder={hint} aria-label={hint} onChange={(e) => setText(e.target.value)}
         // words copied from a document come with a picture of them: then the words are meant
         onPaste={(e) => { const all = [...e.clipboardData.files]; if (onFiles && all.length && !e.clipboardData.types.includes('text/plain')) { e.preventDefault(); onFiles(all); } }}
-        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !onWords) { e.preventDefault(); send(); } }}
+        onKeyDown={(e) => { if (spoken.keys(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !onWords) { e.preventDefault(); void send(); } }}
       />
-      {onStop && <button className={text.trim() ? 'round second' : 'round'} onClick={() => { send(); onStop(); }} aria-label="Stop" title={text.trim() ? 'Stop it, and let it hear this first' : 'Stop'}><Icon name="stop" /></button>}
-      {!onWords && (!onStop || text.trim()) && <button className="round" onClick={send} disabled={!text.trim() || adding} aria-label="Send" title="Send"><Icon name="up" /></button>}
+      {spoken.button}
+      {onStop && <button className={text.trim() ? 'round second' : 'round'} onClick={() => { void send(); onStop(); }} aria-label="Stop" title={text.trim() ? 'Stop it, and let it hear this first' : 'Stop'}><Icon name="stop" /></button>}
+      {!onWords && (!onStop || text.trim()) && <button className="round" onClick={() => void send()} disabled={!text.trim() || adding || spoken.last} aria-label="Send" title="Send"><Icon name="up" /></button>}
+      {spoken.says}
     </div>
     {under && <div className="boxline">{under}</div>}
   </>);

@@ -78,6 +78,7 @@ const api: Api = {
     get: (project) => ipcRenderer.invoke('map', project), part: (project, key) => ipcRenderer.invoke('map-part', project, key), make: (project, part) => ipcRenderer.invoke('map-make', project, part), edit: (project, key, edit) => ipcRenderer.invoke('map-edit', project, key, edit),
     back: (project, key) => ipcRenderer.invoke('map-back', project, key), remove: (project, key) => ipcRenderer.invoke('map-remove', project, key), keep: (project, change) => ipcRenderer.invoke('map-keep', project, change), think: (project) => ipcRenderer.invoke('map-think', project), code: (project) => ipcRenderer.invoke('map-code', project), next: (project, to, was) => ipcRenderer.invoke('map-next', project, to, was), finish: (project, was) => ipcRenderer.invoke('map-finish', project, was), leave: (project) => ipcRenderer.invoke('map-leave', project),
   },
+  team: calls<Api['team']>('team', ['get', 'change']),
   mapInk: { ...calls<Api['mapInk']>('map-ink', ['get', 'change', 'ask', 'call', 'look', 'stop']), onChange: on('map-ink') },
   path: { cover: (project, key) => ipcRenderer.invoke('path-cover', project, key), show: (project) => ipcRenderer.invoke('path-show', project), get: (project) => ipcRenderer.invoke('path', project), done: (project, id, print) => ipcRenderer.invoke('path-done', project, id, print), later: (project, id, print) => ipcRenderer.invoke('path-later', project, id, print) },
   compass: { get: (project) => ipcRenderer.invoke('compass', project), guess: (project) => ipcRenderer.invoke('compass-guess', project), save: (project, lines, was) => ipcRenderer.invoke('compass-save', project, lines, was) },
@@ -146,7 +147,7 @@ const api: Api = {
     lookBoard: (start) => ipcRenderer.invoke('storm-look-board', start),
     say: (project, id, text) => ipcRenderer.invoke('storm-say', project, id, text),
     move: (project, id, to) => ipcRenderer.invoke('storm-move', project, id, to),
-    drop: (project, id) => ipcRenderer.invoke('storm-drop', project, id),
+    drop: (project, id) => ipcRenderer.invoke('storm-drop', project, id), note: (project, id, text) => ipcRenderer.invoke('storm-note', project, id, text),
     undrop: (project) => ipcRenderer.invoke('storm-undrop', project),
     wild: (project, how, from, words, seen) => ipcRenderer.invoke('storm-wild', project, how, from, words, seen),
     mark: (project, m, round) => ipcRenderer.invoke('storm-mark', project, m, round),
@@ -452,6 +453,10 @@ const api: Api = {
     example: (id, n, choice) => ipcRenderer.invoke('app-example', id, n, choice),
     onState: on('app'),
     onGone: on('app-gone'),
+  },
+  hear: {
+    ...calls<Omit<Api['hear'], 'state' | 'onState' | 'onWords' | 'onSentence' | 'onShut'>>('hear', ['fetch', 'begin', 'more', 'end', 'open', 'names', 'close', 'draw']),
+    state: () => ipcRenderer.invoke('hear'), onState: on('hearing'), onWords: on('heard'), onSentence: on('sentence'), onShut: on('hearing-shut'),
   },
   game: {
     is: (session) => ipcRenderer.invoke('game-is', session),

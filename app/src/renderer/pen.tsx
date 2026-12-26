@@ -4,7 +4,8 @@ import { WIDE, type Spot, type Storm as Board } from '../shared/storm';
 import { Icon } from './Icon';
 import { pictured } from './drawn-picture';
 import { useLine } from './useLine';
-import { Pencil } from './Pencil';
+import { drawsItself } from './hands';
+import { DrawnLine, Pencil } from './Pencil';
 import { HUES, Thread } from './WallCard';
 
 const { cairvio } = window;
@@ -46,12 +47,12 @@ export function usePen({ project, board, stage, world, zoom, run, onRing }: Use)
   const layer = <svg className="pen" aria-hidden="true" width="1" height="1">
     {ties.map(([a, b]) => { const [x, y] = [at.get(a), at.get(b)]; return x && y && <Thread key={`${a} ${b}`} a={x} b={y} wide={WIDE} />; })}
     {/* a circle round nothing says nothing anymore */}
-    {marks.filter((m) => (m.on ? at.has(m.on) : !m.ring || !cards.length || ringed(m, cards).length > 0)).map((m) => <path key={m.id} d={pathOf(pointsOf(m, m.on ? at.get(m.on) : undefined))} />)}
+    {marks.filter((m) => (m.on ? at.has(m.on) : !m.ring || !cards.length || ringed(m, cards).length > 0)).map((m) => { const d = pathOf(pointsOf(m, m.on ? at.get(m.on) : undefined)); return drawsItself(m.line) ? <DrawnLine key={m.id} hue={HUES.you} zoom={zoom} d={d} /> : <path key={m.id} d={d} />; })}
     {line.length > 1 && <><path d={pathOf(line)} /><Pencil at={line.at(-1)} hue={HUES.you} zoom={zoom} /></>}
   </svg>;
   const buttons = <>
     <button className="button quiet" aria-pressed={on} disabled={!at.size} onClick={() => (on ? off() : setOn(true))}><Icon name="change" size={14} />Draw</button>
     {on && did.length > 0 && <button className="button quiet" onClick={back}><Icon name="undo" size={14} />Take back</button>}
   </>;
-  return { on, /** For the box they draw in: the pencil is the pointer. */ look: on ? `drawing with-pencil ${line.length > 1 ? 'draws' : ''}` : '', off, stop, down, move, up, rub, seen, drawnOn, layer, buttons };
+  return { on, /** For the box they draw in: the pencil is the pointer. */ look: on ? `drawing with-pencil ${line.length > 1 ? 'draws' : ''}` : '', off, stop, down, move, up, rub, seen, drawnOn, lying, layer, buttons };
 }

@@ -6,7 +6,7 @@ import { readPieces } from '../engine/rounds';
 import { isPhoto } from '../engine/storm';
 import { readKept, saveFile } from '../engine/save';
 import { MOST_ASKED, MOST_INK, MOST_WORDS, type Busy, type Called, type InkChange, type MapInk, type MapMark, type NewMark, type Suggested, type Word } from '../shared/mapink';
-import { isHelper, type Helper } from '../shared/roles';
+import { here, isHelper, type Helper, type Team } from '../shared/roles';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
 type Loose = Record<string, unknown>;
@@ -43,7 +43,7 @@ class InkShelf {
 /** Somebody who was called, and the drawing they get to see. */
 interface Turn { id: string; by: Helper; seen: unknown }
 interface Now { /** Who still has to come, the first one first. */ turns: Turn[]; running: number; busy: Record<string, Busy>; failed: Record<string, string>; looking: boolean; stop: AbortController }
-interface Needs { file: string; known: (project: string) => string; kinds: (project: string) => Promise<{ game: boolean; kinds: [string, string][] }>; helpers: MapHelpers; tell: (now: { project: string; ink: MapInk }) => void }
+interface Needs { file: string; known: (project: string) => string; kinds: (project: string) => Promise<{ game: boolean; kinds: [string, string][] }>; helpers: MapHelpers; /** Who can be called here. */ team: (project: string) => Team; tell: (now: { project: string; ink: MapInk }) => void }
 /** So many answer at the same time; the others wait. */
 const AT_ONCE = 3;
 
@@ -80,22 +80,22 @@ function changed({ add, edit, now, without }: ReturnType<typeof inkOf>, project:
   return id;
 }
 
+const sure = (team: Team, by: unknown) => { if (!here(team).some((m) => m.id === by)) throw Error('Nobody in your team has that name.'); };
 /** What somebody is called for: some parts, or the whole map. */
-function calledMark(project: string, { role, words, on, layer = '' }: Called): Omit<MapMark, 'id' | 'no'> {
-  if (!isHelper(role)) throw Error('Nobody here has that name.');
+function calledMark(project: string, { words, on, layer = '' }: Called): Omit<MapMark, 'id' | 'no'> {
   const { pieces } = readPieces(project), parts = texts(on, 12).filter((k) => pieces.some((p) => p.key === k)), said = text(words, MOST_WORDS);
   if (Array.isArray(on) && on.length && !parts.length) throw Error('That part isn’t there anymore.');
   return { on: parts, layer, at: [0, 0], near: [], ...(parts.length ? {} : { whole: true as const }), ...(parts.length > 1 ? { ring: true as const } : {}), said: said ? [{ by: 'you', text: said }] : [] };
 }
 
 /** Who answers when. All the asking on a map comes through this one line. */
-function askingOf({ shelf, now, say, without, edit }: ReturnType<typeof inkOf>, { kinds, helpers }: Pick<Needs, 'kinds' | 'helpers'>) {
+function askingOf({ shelf, now, say, without, edit }: ReturnType<typeof inkOf>, { kinds, helpers, team }: Pick<Needs, 'kinds' | 'helpers' | 'team'>) {
   async function one(project: string, id: string, by: Helper, seen: unknown, signal: AbortSignal) {
     const n = now(project);
     try {
       const marks = shelf.of(project), mark = marks.find((m) => m.id === id);
       if (!mark) return;
-      const { pieces } = readPieces(project), a = await helpers.answer({ project, by, pieces, ...await kinds(project), mark, others: marks.filter((m) => m !== mark), ...(isPhoto(seen) ? { jpg: new Uint8Array(Buffer.from(seen.slice(seen.indexOf(',') + 1), 'base64')) } : {}) }, signal);
+      const { pieces } = readPieces(project), a = await helpers.answer({ project, by, team: team(project), pieces, ...await kinds(project), mark, others: marks.filter((m) => m !== mark), ...(isPhoto(seen) ? { jpg: new Uint8Array(Buffer.from(seen.slice(seen.indexOf(',') + 1), 'base64')) } : {}) }, signal);
       if (signal.aborted) return;
       // what the person said meanwhile stays the last, so it still waits for an answer
       edit(project, id, (m) => ({ ...m, said: [...m.said.slice(0, mark.said.length), ...a.said, ...m.said.slice(mark.said.length)], ...(a.offer ? { offer: { ...a.offer, by } } : {}) }));
@@ -104,7 +104,7 @@ function askingOf({ shelf, now, say, without, edit }: ReturnType<typeof inkOf>, 
     }
   }
   const ask = (project: string, ids: string[], by: Helper, seen?: Record<string, string>) => {
-    if (!isHelper(by)) throw Error('Nobody here has that name.');
+    sure(team(project), by);
     const n = now(project), there = shelf.of(project), todo = [...new Set(ids)].filter((id) => there.some((m) => m.id === id) && n.busy[id]?.by !== by && !n.turns.some((t) => t.id === id && t.by === by)).slice(0, MOST_ASKED);
     n.turns.push(...todo.map((id) => ({ id, by, seen: seen?.[id] })));
     n.failed = Object.fromEntries(Object.entries(n.failed).filter(([id]) => !todo.includes(id)));
@@ -127,8 +127,8 @@ function askingOf({ shelf, now, say, without, edit }: ReturnType<typeof inkOf>, 
 }
 
 /** The marks on the map, and the agents that answer on them. Only a press of the person asks them something. */
-export function handleMapInk(handle: Handle, { file, known, kinds, helpers, tell }: Needs) {
-  const all = inkOf(file, tell), { shelf, open, now, ink, say, add, halt } = all, ask = askingOf(all, { kinds, helpers });
+export function handleMapInk(handle: Handle, { file, known, kinds, helpers, team, tell }: Needs) {
+  const all = inkOf(file, tell), { shelf, open, now, ink, say, add, halt } = all, ask = askingOf(all, { kinds, helpers, team });
 
   handle('map-ink-get', (project: string) => ink(known(project)));
   handle('map-ink-change', (project: string, c: InkChange): string => {
@@ -139,7 +139,7 @@ export function handleMapInk(handle: Handle, { file, known, kinds, helpers, tell
   });
 
   handle('map-ink-ask', (project: string, ids: string[], by: Helper, seen?: Record<string, string>) => ask(known(project), ids, by, seen));
-  handle('map-ink-call', (project: string, asked: Called) => { const id = add(known(project), [calledMark(project, asked)]); ask(project, [id], asked.role); return id; });
+  handle('map-ink-call', (project: string, asked: Called) => { sure(team(known(project)), asked.role); const id = add(known(project), [calledMark(project, asked)]); ask(project, [id], asked.role); return id; });
   handle('map-ink-look', async (project: string) => {
     const n = now(known(project)), { signal } = n.stop;
     if (n.looking) return;

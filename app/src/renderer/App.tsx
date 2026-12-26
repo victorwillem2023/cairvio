@@ -28,6 +28,7 @@ import { isPlaying, isSettled } from '../shared/quick';
 import { silent } from './twice';
 import { Architecture, Balance, Brand, Cast, Docs, Goes, Ideas, Settings, Sounds, Start, Storm, Studio, Tale } from './lazy';
 import { SignInOver } from './SignIn';
+import { Voice } from './Voice';
 
 const { cairvio } = window;
 
@@ -274,6 +275,7 @@ export function App() {
       {!ownWhy && unsaved && <p className="notice over" role="alert"><span>Cairvio can’t save your list of projects and sessions. Another program, the folder protection of Windows or a full disk is in the way of this file: {unsaved}. Keep Cairvio open until that is over, or what is new in the list is lost.</span><button className="tool" aria-label="Close" onClick={() => setUnsaved('')}><Icon name="close" size={14} /></button></p>}
       {ownWhy && <p className="notice over" role="alert">{ownWhy}<button className="tool" aria-label="Close" onClick={() => setOwnWhy('')}><Icon name="close" size={14} /></button></p>}
       <SignInOver hide={!!openId} />
+      <Voice project={project} onPlace={visitPlace} places={[...placesIn(project, open, pages), 'storm']} />
       {bins}
       {asked && <StopFirst s={asked} onYes={() => void close(asked.id, true)} onClose={() => setStopping(null)} />}
       {gone && !asking && !thrown && <Closed key={gone.id} s={gone} onBack={() => { setShut(null); void cairvio.unshut(gone.id); }} onClose={() => setShut(null)} />}

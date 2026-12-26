@@ -223,6 +223,9 @@ test('what to do in a game is read from a few words', () => {
   assert.equal(stepOf('go:12:30').what, '12:30');
   assert.deepEqual([stepOf('click:0.5,1').y, stepOf('turn:engine=1.2').value], [1, 1.2]);
   for (const bad of ['Right', 'Right:fast', 'click:2,1', 'click:1', 'turn:engine', 'Right:1:2']) assert.throws(() => stepOf(bad), Error, bad);
+  assert.deepEqual(stepOf('pad-stick-right=0.5+pad-a:1').keys, ['pad-stick-right=0.5', 'pad-a']);
+  assert.equal(stepOf('pad-rt+pad-look-up=1+pad-l3:1').keys.length, 3);
+  for (const bad of ['pad-q:1', 'pad-a=0.5:1', 'pad-stick-right=2:1', 'pad-stick:1', 'pad-stick-right=:1']) assert.throws(() => stepOf(bad), /no part of a controller/, bad);
   assert.deepEqual(mixes(['a=1,2', 'b=3']), [[['a', 1], ['b', 3]], [['a', 2], ['b', 3]]]);
   assert.equal(sum([{ seconds: 3, end: 'crash', state: { metres: 10, end: 'crash', name: 'x' } }, { seconds: 5, end: '', state: { metres: 30, end: '', name: 'x' } }]), 'crash 1x, not over 1x | seconds 3 / 4 / 5 | metres 10 / 20 / 30');
 });
@@ -247,6 +250,7 @@ fs.appendFileSync(${JSON.stringify(join(dir, 'homes'))}, home + ' ' + fs.readdir
 fs.writeFileSync(home + '/saved', 'x');
 console.error('ERROR: no card\\n   at: x (drivers/vulkan/a.cpp:1)');
 if (job.by === 'odd') { console.error('SCRIPT ERROR: Oops\\n   at: _process (res://main.gd:3)'); }
+if (job.pad && job.by === 'keys') for (const what of ['dash', 'Shift']) console.log('@play ' + JSON.stringify({ kind: 'lacks', what }));
 if (job.by === 'stuck') { console.log('@play ' + JSON.stringify({ kind: 'wrong', what: 'There is no key.' })); process.exit(1); }
 console.log('@play ' + JSON.stringify({ kind: 'run', what: { seconds: 2, end: 'crash', state: { metres: job.seed * (job.turns[0]?.[1] ?? 1), end: 'crash' } } }));
 `, { mode: 0o755 });
@@ -266,6 +270,10 @@ console.log('@play ' + JSON.stringify({ kind: 'run', what: { seconds: 2, end: 'c
   assert.equal(odd.status, 1);
   assert.match(odd.stdout, /Oops \(_process \(res:\/\/main\.gd:3\)\)/);
   assert.match(runs('--by', 'stuck').stderr, /no key/);
+  const keys = runs('--by', 'keys', '--times', '3', '--pad'), pad = runs('--by', 'careful', '--times', '1', '--pad');
+  assert.deepEqual([keys.status, (keys.stdout.match(/no button or stick does "dash", "Shift"/g) ?? []).length, pad.status, /played over a controller/.test(pad.stdout), /controller/.test(good.stdout)], [1, 1, 0, true, false], 'told once for all games');
+  const clicks = spawnSync(process.execPath, [join(kit, 'templates/plugins/godot/skills/godot/play.mjs'), 'look', game, 'click:0.5,0.5', '--pad'], { env, encoding: 'utf8' });
+  assert.match(clicks.stderr, /there is no mouse/);
   const homes = readFileSync(join(dir, 'homes'), 'utf8').trim().split('\n');
   assert.equal(new Set(homes).size, homes.length, 'each game has its own place to save');
   assert.ok(homes.every(h => h.endsWith(' 0') && !existsSync(h.slice(0, -2))), 'which was empty, and is gone afterwards');

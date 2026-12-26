@@ -2,6 +2,7 @@
 // Plays a Godot game without the person: to look at it at any spot, or many whole games in seconds to see how hard it is.
 //   node play.mjs look <folder with project.godot> Right:2 Right+Space:0.5 wait:1 go:300 by:careful:3 click:0.5,0.4 turn:engine=1.2
 //   node play.mjs runs <folder with project.godot> --by careful,bold --turn engine=0.8,1,1.2 --times 5
+//   node play.mjs look <folder with project.godot> pad-stick-right=0.5+pad-a:1     buttons and sticks of a controller. With --pad every key and action goes over it
 //   node play.mjs who <folder with project.godot>     the players its play.gd has, and what stands where, as JSON
 //   node play.mjs speed <folder with project.godot> by:careful:30     the slowest moments, and what costs the most to draw
 //   node play.mjs scene scene.json picture.png [--scans <folder with fetched models>] [--size 1280x720]     a scene written down as data, scene.gd says how
@@ -30,6 +31,9 @@ export function godot() {
 const number = (text, what, least, most) => { const n = Number(text); if (!text || !Number.isFinite(n) || n < least || n > most) throw Error(`${what} is a number from ${least} to ${most}, not "${text}".`); return n; };
 const turned = text => { const m = /^([^=]+)=(.+)$/.exec(text ?? ''); if (!m) throw Error(`Say what to turn like engine=1.2, not "${text}".`); return [m[1], m[2]]; };
 
+/** The parts of a controller, by the names of an Xbox one. A stick and a trigger can be held halfway: pad-stick-right=0.5. `look` is the right stick. */
+const PART = /^pad-(?:[abxy]|[lr]b|[lr]3|up|down|left|right|start|back|(?:(?:stick|look)-(?:up|down|left|right)|[lr]t)(?:=(?:0?\.\d+|1(?:\.0+)?))?)$/;
+
 /** `Right+Space:0.5` and its kind, as something to do. */
 export function stepOf(text) {
   const [what, ...rest] = text.split(':'), more = rest.join(':');
@@ -41,6 +45,8 @@ export function stepOf(text) {
   if (what === 'by') return { do: 'by', what: rest.slice(0, -1).join(':'), seconds, say: `${seconds} s played${rest.length > 1 ? ` ${rest[0]}` : ''}` };
   if (rest.length > 1) throw Error(`"${text}" isn't clear. Like Right+Space:0.5.`);
   const keys = what === 'wait' ? [] : what.split('+').filter(Boolean);
+  const odd = keys.find(k => k.startsWith('pad-') && !PART.test(k));
+  if (odd) throw Error(`"${odd}" is no part of a controller. There are pad-a, b, x, y, lb, rb, l3, r3, up, down, left, right, start and back, and pad-stick-right, pad-look-up, pad-lt and pad-rt, which take how far too: pad-stick-right=0.5.`);
   return { do: 'hold', keys, seconds, say: keys.length ? `${keys.join(' and ')} for ${seconds} s` : `${seconds} s of waiting` };
 }
 
@@ -68,6 +74,9 @@ function printOf(root) {
   walk(root);
   return createHash('sha256').update(seen.sort().join('\n')).digest('hex');
 }
+
+/** What a controller could not do, as lines to read. */
+export const without = lacks => (lacks.length ? `\nA controller can't do all that the player did: no button or stick does ${lacks.map(l => `"${l}"`).join(', ')}. Give each an action in the Input Map, with something on a controller.` : '');
 
 const running = new Set();
 const end = run => { if (!run.pid) return; if (win) spawnSync('taskkill', ['/pid', String(run.pid), '/T', '/F'], { windowsHide: true }); else try { process.kill(-run.pid, 'SIGKILL'); } catch { /* it ended by itself */ } };
@@ -249,7 +258,7 @@ export function slow(plays) {
   return out;
 }
 
-const USE = 'Use: node play.mjs look <folder> [steps] [--web] [--size 1280x720] [--out folder], or node play.mjs speed <folder> steps [--web], or node play.mjs runs <folder> [--by way,way] [--turn key=1,2] [--times 5] [--most 300] [--from spot] [--each], or node play.mjs who <folder>. All: [--scene res://x.tscn] [--helper play.gd] [--seed 1].';
+const USE = 'Use: node play.mjs look <folder> [steps] [--web] [--size 1280x720] [--out folder], or node play.mjs speed <folder> steps [--web], or node play.mjs runs <folder> [--by way,way] [--turn key=1,2] [--times 5] [--most 300] [--from spot] [--each], or node play.mjs who <folder>. All: [--scene res://x.tscn] [--helper play.gd] [--seed 1] [--pad].';
 async function main([what, folder, ...rest]) {
   if (what === 'where') { console.log(godot()); return; }
   if (what === 'scene') {
@@ -268,16 +277,17 @@ async function main([what, folder, ...rest]) {
   for (let i = 0; i < rest.length; i++) {
     const name = /^--(.+)$/.exec(rest[i])?.[1];
     if (!name) { if (what === 'runs' || what === 'who') throw Error(`"${rest[i]}" isn't known here. ${USE}`); steps.push(stepOf(rest[i])); continue; }
-    if (![...known, 'scene', 'helper', 'seed'].includes(name)) throw Error(`--${name} isn't known here. ${USE}`);
-    if (name === 'web' || name === 'each') { o[name] = true; continue; }
+    if (![...known, 'scene', 'helper', 'seed', 'pad'].includes(name)) throw Error(`--${name} isn't known here. ${USE}`);
+    if (name === 'web' || name === 'each' || name === 'pad') { o[name] = true; continue; }
     const value = rest[++i];
     if (value === undefined) throw Error(`--${name} needs something after it.`);
     if (name === 'turn') o.turn.push(value); else o[name] = value;
   }
   if (what === 'speed' && !steps.length) throw Error('Say what to play, like by:careful:30 or Right:20.');
   if (o.size && !SIZE.test(o.size)) throw Error('--size is like 1280x720.');
+  if (o.pad && steps.some(s => s.do === 'click')) throw Error("With --pad there is no mouse. Go to a button with pad-down:0.1 and press it with pad-a:0.1.");
   const { root, helper } = gameIn(folder, o.helper);
-  const job = { helper, scene: o.scene ?? '', seed: number(o.seed ?? '1', '--seed', 0, 1e9) };
+  const job = { helper, scene: o.scene ?? '', seed: number(o.seed ?? '1', '--seed', 0, 1e9), pad: Boolean(o.pad) }, lacks = new Set(), missing = ours => ours.forEach(x => { if (x.kind === 'lacks') lacks.add(x.what); });
   if (what === 'runs') {
     if (!helper) throw Error(`To play whole games it needs a helper in the game with func state(game) and func by(game, how): ${HELPERS[0]} or ${HELPERS[1]}. SKILL.md says what goes in it.`);
     const file = helper.slice('res://'.length), code = readFileSync(join(root, file), 'utf8');
@@ -304,6 +314,8 @@ async function main([what, folder, ...rest]) {
       if (kind === 'picture') console.log(`${w.file}: after ${w.after}${Object.keys(w.state).length ? ` ${JSON.stringify(w.state)}` : ''}${w.empty ? ' (one colour only: nothing shows)' : ''}`);
       if (kind === 'note') console.log(w);
     }
+    missing(ours);
+    if (lacks.size) { console.log(without([...lacks])); process.exitCode = 1; }
     const seen = ours.filter(o => o.kind === 'picture').length, due = 1 + steps.filter(s => s.do !== 'turn').length;
     if (!wrong.length && seen < due) wrong.push(`The game ended by itself after picture ${seen} of ${due}.`);
     if (errors.length) console.log(`\nErrors in the game:\n${errors.slice(0, 20).join('\n')}`);
@@ -317,6 +329,7 @@ async function main([what, folder, ...rest]) {
     const play = async (more, options) => {
       const got = await playOnce(root, { ...job, steps, ...more }, options), seen = got.ours.filter(x => x.kind === (more.speed === 'time' ? 'times' : 'drawn')).map(x => x.what);
       got.errors.forEach(e => errors.add(e));
+      missing(got.ours);
       if (!got.wrong.length && seen.length < 1 + steps.filter(s => s.do !== 'turn').length) got.wrong.push('The game ended by itself halfway.');
       if (got.wrong.length) throw Error([...got.wrong, ...errors].join('\n'));
       return seen;
@@ -325,6 +338,7 @@ async function main([what, folder, ...rest]) {
     console.log(`What the game itself works for each frame, without drawing. There are 16 ms for all of it, and a browser is several times slower than this computer:\n${slow(plays).join('\n')}`);
     console.log('\nWhat there is to draw, shadows included. Many draw calls are slow, most of all in a browser:');
     for (const d of await play({ pictures: true, speed: 'draw' }, { limit: 600_000, web: o.web, size: '640x360' })) console.log(`${d.after}: ${d.calls} draw calls, ${d.triangles} triangles. Of these ${d.parts.sort((a, b) => b.calls - a.calls).slice(0, 5).map(p => `${p.name} ${p.calls} and ${p.triangles}`).join(', ') || 'no part stands out'}.`);
+    if (lacks.size) { console.log(without([...lacks])); process.exitCode = 1; }
     if (errors.size) { console.log(`\nErrors in the game:\n${[...errors].slice(0, 20).join('\n')}`); process.exitCode = 1; }
     return;
   }
@@ -339,6 +353,7 @@ async function main([what, folder, ...rest]) {
     for (let one; !wrong.length && (one = all.shift());) {
       const got = await playOnce(root, { ...job, pictures: false, by: one.g.by, turns: one.g.turns, seed: one.seed, most, from: o.from ?? '' }, { limit: 300_000 });
       got.errors.forEach(e => errors.add(e));
+      missing(got.ours);
       const run = got.ours.find(x => x.kind === 'run');
       if (got.wrong.length || !run) wrong.push(...(got.wrong.length ? got.wrong : ['A game ended by itself before it was over.']));
       else {
@@ -353,6 +368,7 @@ async function main([what, folder, ...rest]) {
   console.log(`${count} games, ${Math.round(played)} seconds of play in ${((Date.now() - from) / 1000).toFixed(1)}. Three numbers are the lowest, the middle and the highest.`);
   for (const g of groups) console.log(`${[g.by, ...g.turns.map(([k, v]) => `${k} ${v}`)].filter(Boolean).join(', ') || 'played'}: ${sum(g.runs)}`);
   if (times > 1 && groups.every(g => new Set(g.runs.map(r => JSON.stringify(r))).size === 1)) console.log('Every time was the same: nothing in this game goes by chance, so --times 1 is enough.');
+  if (lacks.size) { console.log(without([...lacks])); process.exitCode = 1; } else if (o.pad) console.log('All of it was played over a controller, as far as Cairvio can stand in for a real one.');
   if (errors.size) { console.log(`\nErrors in the game:\n${[...errors].slice(0, 20).join('\n')}`); process.exitCode = 1; }
 }
 

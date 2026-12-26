@@ -151,7 +151,7 @@ These things cost little on the first day and much when a game is almost done. W
 | --- | --- |
 | Saves | Keeps a save of each version, opens all of them in the game of today, and says what a player would lose. It also tries a damaged save. |
 | Other languages | Finds text a translator can't reach and mistakes in the table. Then it opens the screens in each language, and says what is cut off or runs off the screen. |
-| Controller and own keys | Names what has no button on a controller, keys no player can change, and buttons a controller can't get to. |
+| Controller and own keys | Names what has no button on a controller, keys no player can change, and buttons a controller can't get to. The AI players can play whole games with a controller, and it says what they couldn't do with it. |
 | Colour-blind players | Shows a picture of your game as they see it, and measures whether two things in it look alike. |
 | Speed over time | Plays the same route in your earlier versions and in the game of today, and says which version got slower. |
 | Rough 3D levels | Walks and jumps from the start to the exit through a level of grey blocks. It names what can't be reached and where a player gets stuck, and draws that in two pictures. |

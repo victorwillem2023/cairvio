@@ -185,6 +185,22 @@ test('Godot says which text doesn’t fit, and where a controller gets stuck', {
   for (const why of [/jump has no button or stick/, /nothing is selected when it opens/, /can't get to Quit "Quit"/, /can’t choose any/]) assert.match(controls.stdout, why);
 });
 
+test('a player that holds a controller gets only what the game put on it', { ...NONE, timeout: 170_000 }, t => {
+  const key = k => `Object(InputEventKey,"device":-1,"physical_keycode":${k})`, button = b => `Object(InputEventJoypadButton,"device":-1,"button_index":${b})`, stick = v => `Object(InputEventJoypadMotion,"device":-1,"axis":0,"axis_value":${v})`;
+  const action = (name, ...events) => `${name}={"deadzone": 0.2, "events": [${events.join(', ')}]}\n`;
+  const root = game(t, {
+    'main.tscn': scene('Node2D'),
+    'main.gd': 'extends Node2D\nvar far := 0.0\nvar jumps := 0\nvar dashes := 0\nvar keys := 0\nvar clock := 0.0\nfunc _input(e: InputEvent) -> void:\n\tif e is InputEventKey: keys += 1\nfunc _physics_process(d: float) -> void:\n\tclock += d\n\tfar += Input.get_axis("left", "right") * d\n\tif Input.is_action_just_pressed("jump"): jumps += 1\n\tif Input.is_action_just_pressed("dash"): dashes += 1\n',
+    'play.gd': 'extends RefCounted\nfunc state(g: Node) -> Dictionary: return { "far": snappedf(g.far, 0.1), "jumps": g.jumps, "dashes": g.dashes, "keys": g.keys, "end": "done" if g.clock > 2.0 else "" }\nfunc by(g: Node, how: String) -> Array:\n\tif how == "half": return ["pad-stick-right=0.6"]\n\tvar out := ["D"]\n\tif fmod(g.clock, 1.0) < 0.5: out.append("jump")\n\tif how == "fast" and g.clock > 1.0: out.append("Shift")\n\treturn out\n',
+  }, `[input]\n${action('left', key(65), stick('-1.0'))}${action('right', key(68), stick('1.0'))}${action('jump', key(32), button(0))}${action('dash', key(4194325))}`);
+  const play = (...a) => run('godot/play.mjs', 'runs', root, '--times', '1', ...a);
+  const pad = play('--by', 'slow', '--pad'), keys = play('--by', 'slow'), fast = play('--by', 'fast', '--pad'), half = play('--by', 'half');
+  assert.match(pad.said, /far (?:1\.9|2|2\.1) \| jumps [23] \| dashes 0 \| keys 0/);
+  assert.match(keys.said, /far (?:1\.9|2|2\.1) \| jumps [23] \| dashes 0 \| keys [1-9]/);
+  assert.deepEqual([pad.status, fast.status, /no button or stick does "Shift"/.test(fast.said)], [0, 1, true], fast.said);
+  assert.match(half.said, /far (?:0\.[89]|1|1\.[01]) /, 'a stick that is held halfway goes half as fast');
+});
+
 test('a picture of Godot is read as it is', { ...NONE, timeout: 60_000 }, t => {
   const root = game(t, { 'draw.gd': 'extends SceneTree\nfunc _initialize():\n\tvar i := Image.create(9, 5, false, Image.FORMAT_RGBA8)\n\tfor x in 9:\n\t\tfor y in 5: i.set_pixel(x, y, Color8(x * 20, y * 40, x * y * 5))\n\ti.save_png("res://a.png")\n\tquit()\n' });
   spawnSync(engine, ['--headless', '--path', root, '--script', join(root, 'draw.gd')]);

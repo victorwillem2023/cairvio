@@ -39,6 +39,14 @@ export function feelFor(s: Start, f: Feel | null): Feel | undefined {
 }
 /** What they said about the looks before belonged to the design they had in mind then. */
 export function withFeel({ look: _look, feel: _feel, ...rest }: Start, feel: Feel | undefined): Start { return feel ? { ...rest, feel } : rest; }
+/** Drops design kinds that no longer fit after switching between game and app; asks again if nothing of their choice remains. */
+export function fitFeel(s: Start): Start {
+  if (!s.feel?.kinds.length) return s;
+  const next = readFeel(s, s.feel);
+  if (next.kinds.length === s.feel.kinds.length) return s;
+  const { feel: _feel, ...rest } = s;
+  return next.kinds.length || next.words || next.ideas ? { ...rest, feel: next } : rest;
+}
 const kindsIn = (f?: Feel) => [...APP_FEELS, ...GAME_FEELS].filter((k) => f?.kinds.includes(k.id));
 /** For the person: what they chose, in one line. */
 export const feelSaid = (f: Feel) => [kindsIn(f).map((k) => k.name).join(' + '), f.words && `“${f.words}”`, f.ideas && 'What you kept on the board'].filter(Boolean).join(', ') || 'Surprise me';

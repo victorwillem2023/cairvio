@@ -9,7 +9,7 @@ import { answered, decidedPart, freshStart, heardAgain } from './starting-heard'
 import { choseOf, nextBig } from '../shared/choices';
 import { toChoose } from '../shared/again';
 import { againPart, ownFits } from './again';
-import { feelFor, feelSaid, withFeel } from '../shared/feel';
+import { feelFor, feelSaid, fitFeel, withFeel } from '../shared/feel';
 import { ideaOf } from '../shared/scout';
 import { alone } from './own-script';
 import { areaFiles, areasPart } from './areas';
@@ -686,7 +686,7 @@ export class Starts {
     const { words } = this.get(id);
     void this.heard.of(words).then((now) => {
       const s = this.all.find((x) => x.id === id), heard = s && now && heardAgain(s, words, now);
-      if (heard) { this.set(id, { heard }); this.reweigh(id); }
+      if (heard) { this.put(id, fitFeel({ ...this.get(id), heard })); this.reweigh(id); }
     }).catch(() => undefined);
   }
   answer(id: string, q: About, answer: string | null) {
@@ -696,7 +696,7 @@ export class Starts {
     // an answer is taken away first and then given again: together that is one change
     const key = `${id} ${q}`, was = old ?? this.taken.get(key);
     if (said) { this.taken.delete(key); if (was !== undefined && was !== said) this.did(id, { kind: 'answer', about: q, text: said, was }); } else if (old !== undefined) this.taken.set(key, old);
-    try { this.set(id, { answers: said ? { ...others, [q]: said } : others, ...(heard ? { heard } : {}) }); } finally { this.reweigh(id); }
+    try { this.put(id, fitFeel({ ...this.get(id), answers: said ? { ...others, [q]: said } : others, ...(heard ? { heard } : {}) })); } finally { this.reweigh(id); }
   }
 
   /** What a start was when its choices were looked for. An answer for an older one is thrown away. */

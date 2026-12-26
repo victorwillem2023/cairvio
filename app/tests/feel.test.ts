@@ -1,12 +1,22 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test, vi } from 'vitest';
 import { apart } from '../src/engine/apart';
 import { lost } from '../src/engine/better';
 import { clean, drawPrompt, type Drawer, type DrawWork } from '../src/engine/draw';
 import { drawWords } from '../src/engine/draw-words';
 import { alone, besideScripts, isLive, locked } from '../src/engine/own-script';
+import { practiceMaker, practiceThinker } from '../src/engine/practice-start';
 import { pressing } from '../src/engine/press';
-import { feelFor, feelSaid, feelsFor, lookApart, withFeel } from '../src/shared/feel';
+import { Starts } from '../src/engine/starting';
+import { feelFor, feelSaid, feelsFor, lookApart, readFeel, withFeel } from '../src/shared/feel';
 import type { Start } from '../src/shared/types';
+
+(globalThis as { window?: unknown }).window = { cairvio: {} };
+const { AskFeel } = await import('../src/renderer/AskFeel');
 
 const start = (over: Partial<Start> = {}) => ({ id: 's', at: 1, words: 'booky, my accounting in one place', name: '', wishes: null, answers: { who: 'me', where: 'both', offline: 'no', first: 'The month' }, ...over }) as Start;
 
@@ -94,4 +104,43 @@ test('one that takes too long ends alone, and it is said why', async () => {
 test('another sort of design leaves behind what was said about the last one', () => {
   expect(withFeel(start({ look: 'dark', feel: { kinds: ['dramatic'] } }), { kinds: ['calm'] })).toMatchObject({ feel: { kinds: ['calm'] } });
   expect(withFeel(start({ look: 'dark' }), { kinds: ['calm'] })).not.toHaveProperty('look');
+});
+
+test('flipping between game and app ignores stale feels in AskFeel and clears stale submitted feels', async () => {
+  const s = start({
+    words: 'A cosy farming sim',
+    heard: { kind: 'game', says: 'A cosy farming sim', told: {}, skip: [], asks: [] },
+    answers: { kind: 'app', who: 'me', where: 'computer', offline: 'no', first: 'Track crops' },
+  });
+  const draft = { kinds: ['cosy', 'pixel'] };
+  const html = renderToStaticMarkup(createElement(AskFeel, {
+    s, draft, drawn: false,
+    onDraft: () => undefined, onAnswer: () => undefined, onBoard: () => undefined,
+  }));
+  const choices = html.slice(html.lastIndexOf('<div class="choices">'));
+  expect(html).not.toContain('aria-pressed="true"');
+  expect(readFeel(s, draft)).toEqual({ kinds: [] });
+  expect(choices).toContain('disabled="">This is what I want');
+
+  const dir = mkdtempSync(join(tmpdir(), 'cairvio-feel-'));
+  try {
+    const all = new Starts(join(dir, 'starts.json'), {
+      hear: async () => ({ kind: 'game', says: 'A cosy farming sim', told: {}, skip: [], asks: [] }),
+      think: practiceThinker(0), maker: practiceMaker(),
+      first: {} as never, draw: {} as never, place: async () => undefined, made: () => undefined, changed: () => undefined,
+    });
+    await all.heard.soon('A cosy farming sim');
+    const id = all.begin('A cosy farming sim');
+    await all.feel(id, { kinds: ['cosy', 'pixel'] });
+    expect(all.get(id).feel).toEqual({ kinds: ['cosy', 'pixel'] });
+    all.answer(id, 'kind', 'app');
+    expect(all.get(id).feel).toBeUndefined();
+    expect(drawWords(all.get(id))).not.toContain('Cosy and warm');
+
+    // words of their own stay even when incompatible kinds are dropped
+    all.answer(id, 'kind', 'game');
+    await all.feel(id, { kinds: ['cosy'], words: 'warm wood' });
+    all.answer(id, 'kind', 'app');
+    expect(all.get(id).feel).toEqual({ kinds: [], words: 'warm wood' });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

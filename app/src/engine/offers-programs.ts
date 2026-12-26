@@ -3,8 +3,8 @@ import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
-import { checked, makeRegister, type Offer, type Offers } from '../shared/offers';
-import { toolOffers, type Answer, type Tool } from '../shared/offers-tools';
+import { checked, makeRegister, type Offers } from '../shared/offers';
+import { toolOffers, type Answer, type ProgramSaid, type Tool } from '../shared/offers-tools';
 
 // The plugins and programs a person switched on, asked what they can do. Cairvio talks MCP with them, as an agent would, so their
 // tools can be used out loud too. Only what is on in the project is started, by the same command an agent gets.
@@ -13,8 +13,6 @@ import { toolOffers, type Answer, type Tool } from '../shared/offers-tools';
 export type Server = { plugin: string; tool: string } & ({ type: 'stdio'; command: string; args: string[]; env?: Record<string, string> } | { type: 'streamable-http' | 'sse'; url: string; headers?: Record<string, string> });
 /** An open line to one of them. */
 export interface Link { tools: Tool[]; call: (name: string, fields: Record<string, unknown>) => Promise<Answer>; close: () => Promise<void> }
-/** What one of them offers, as it goes to the window. `why`: it couldn't be asked. */
-export interface Said { owner: string; title: string; about: string; offers: Offer[]; why?: string }
 
 /** A program that is started gets only what a program needs to start, and what its plugin asks for: not the keys that Cairvio itself was started with. */
 export function transportOf(s: Server): Transport {
@@ -39,14 +37,14 @@ const plain = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace
 export const ownerOf = (s: Server, all: Server[]): string => plain(all.filter((x) => x.plugin === s.plugin).length > 1 && s.tool !== s.plugin ? `${s.plugin}-${s.tool}` : s.plugin);
 const NO_SCREEN = { things: [], places: [], roles: [], picked: [], last: [] };
 
-interface Open { key: string; said: Said; offers?: Offers; link?: Link }
+interface Open { key: string; said: ProgramSaid; offers?: Offers; link?: Link }
 /** The programs of the projects that are open. `find`: the tool servers that are on in a project. `about`: what a plugin says it is. */
 export class Programs {
   private readonly open = new Map<string, Promise<Open[]>>();
   constructor(private readonly find: (project: string) => Promise<{ servers: Server[]; about: (plugin: string) => string }>, private readonly connect: (s: Server) => Promise<Link> = (s) => linkOver(transportOf(s))) {}
 
   /** What each of them offers now. One that was switched off since is closed; one that stayed is not asked again. */
-  list(project: string): Promise<Said[]> {
+  list(project: string): Promise<ProgramSaid[]> {
     const before = this.open.get(project) ?? Promise.resolve([]), now = before.catch(() => [] as Open[]).then((had) => this.again(project, had));
     this.open.set(project, now);
     return now.then((all) => all.map((o) => o.said));

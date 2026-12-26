@@ -153,7 +153,7 @@ function valueOf(f: Field, v: unknown, s: Scene, step: number): { v: unknown } |
 }
 /**
  * The fields as they may go to whoever does it, or why not. Only what the offer names gets through, each checked against its schema
- * and, where it holds an id, against the screen. `step`: its place in the answer, so `$1` can only be an earlier one.
+ * and, where it holds an id, against the screen. One field that is given and can't be read stops all of it. `step`: its place in the answer, so `$1` can only be an earlier one.
  */
 export function checked(o: Offer, raw: unknown, s: Scene, step: number): { fields: Record<string, unknown> } | { why: string } {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>, { properties, required } = o.inputSchema, fields: Record<string, unknown> = {};
@@ -163,7 +163,8 @@ export function checked(o: Offer, raw: unknown, s: Scene, step: number): { field
     const given = r[key] ?? (key === about ? r.on : undefined), one = f.type !== 'array' && Array.isArray(given) && given.length === 1 ? given[0] as unknown : given, needed = required.includes(key);
     if (one === undefined || one === null || one === '' || (Array.isArray(one) && !one.length)) { if (needed) return { why: `It isn’t clear ${f.type === 'string' && !f.enum && !f['x-is'] ? 'which words' : 'what'} that is about` }; continue; }
     const ok = valueOf(f, one, s, step);
-    if (!ok) { if (needed) return { why: 'I couldn’t find what that is about' }; continue; }
+    // also for a field that may be left out: without it the order would mean something else than what was asked
+    if (!ok) return { why: 'I couldn’t find what that is about' };
     fields[key] = ok.v;
   }
   return { fields };

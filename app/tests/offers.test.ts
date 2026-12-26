@@ -79,8 +79,9 @@ test('only fields the offer names get through, each checked against its schema a
   expect(checked(o, { size: 900 }, scene, 1)).toEqual({ why: 'I couldn’t find what that is about' });
   expect(checked(o, { size: 4.5 }, scene, 1)).toEqual({ why: 'I couldn’t find what that is about' });
   expect(checked(o, {}, scene, 1)).toEqual({ why: 'It isn’t clear what that is about' });
-  // what may be left out and is wrong, is left out
-  expect(checked(o, { size: 4, by: 'nobody', soft: 'yes', tip: 'square' }, scene, 1)).toEqual({ fields: { size: 4 } });
+  // a field that may be left out and is wrong stops it too: without it the order would mean something else
+  for (const wrong of [{ by: 'nobody' }, { soft: 'yes' }, { tip: 'square' }, { layers: [1] }]) expect(checked(o, { size: 4, ...wrong }, scene, 1)).toEqual({ why: 'I couldn’t find what that is about' });
+  expect(checked(o, { size: 4, by: null, tip: '', layers: [] }, scene, 1)).toEqual({ fields: { size: 4 } });
   expect(checked(o, null, scene, 1)).toEqual({ why: 'It isn’t clear what that is about' });
 });
 

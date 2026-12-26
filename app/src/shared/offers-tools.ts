@@ -7,6 +7,8 @@ import { line, type Offer, type Offers } from './offers';
 export interface Tool { name: string; title?: string; description?: string; inputSchema?: unknown; annotations?: Record<string, unknown> }
 /** What a call gives back, as MCP writes it. */
 export interface Answer { content?: unknown; isError?: boolean }
+/** What one program offers, as it goes to the window. `why`: it couldn't be asked. */
+export interface ProgramSaid { owner: string; title: string; about: string; offers: Offer[]; why?: string }
 export type Call = (name: string, fields: Record<string, unknown>) => Promise<Answer>;
 
 const textOf = (a: Answer): string => line((Array.isArray(a.content) ? a.content : []).flatMap((c: unknown) => { const t = (c as { type?: unknown; text?: unknown } | null); return t?.type === 'text' && typeof t.text === 'string' ? [t.text] : []; }).join(' '), 160);

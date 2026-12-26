@@ -14,7 +14,7 @@ Run `unity status --project-path <folder>`. When it finds no editor:
 3. Ask the person to open the project in Unity. Or start it without a window: the Unity program with `-batchmode -projectPath <folder>` and without `-quit`. Stop that one yourself when you are done.
 
 ## Which folder
-An editor works in the one folder it has open. Before the first change, see in `unity status` that it is the folder you work in. With a work folder of your own, never change the person's through their editor: start one without a window on yours. A session starts from a copy of what Unity prepared in the main folder (`Library`), unless the game was open there. Without that copy the first start takes minutes, because Unity takes in every file again.
+An editor works in the one folder it has open. Before the first change, see in `unity status` that it is the folder you work in. With a work folder of your own, never change the person's through their editor: start one without a window on yours. A session starts from a copy of what Unity prepared in the main folder (`Library`), also when the game is open there. Without that copy the first start takes minutes, because Unity takes in every file again.
 
 ## Working
 1. Read the console before and after each change. Wait until Unity is done compiling before you use a new script.

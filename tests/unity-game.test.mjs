@@ -11,12 +11,14 @@ import { compileErrors, readByUnity, readReport, verdict } from '../payload/work
 const bin = join(import.meta.dirname, '..', 'bin', 'cairvio.mjs');
 const REPORT = (failed) => `<?xml version="1.0"?><test-run id="2" total="2" passed="${failed ? 1 : 2}" failed="${failed ? 1 : 0}"><test-suite><test-case id="1" fullname="Ball.Rolls" result="Passed"/><test-case id="2" fullname="Ball.Stops" result="${failed ? 'Failed' : 'Passed'}">${failed ? '<failure><message><![CDATA[  Expected: 0\n  But was: 3]]></message></failure>' : ''}</test-case></test-suite></test-run>`;
 /** What the stand-in does: it notes each call, gives a new script its .meta, and reads what to answer from the game's own code. */
-const STAND_IN = `import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+const STAND_IN = `import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 const [what, game, , , , out] = process.argv.slice(2);
 appendFileSync(process.env.UNITY_CALLS, what + '\\n');
 const code = game + '/Assets/Ball.cs', text = readFileSync(code, 'utf8');
 if (!existsSync(code + '.meta')) writeFileSync(code + '.meta', 'guid: b1\\n');
 if (text.includes('BROKEN')) { console.log('Assets/Ball.cs(3,9): error CS1002: ; expected\\nAssets/Ball.cs(3,9): error CS1002: ; expected'); process.exit(6); }
+if (text.includes('STUMBLE') && !existsSync(game + '/Library/repaired')) { mkdirSync(game + '/Library', { recursive: true }); writeFileSync(game + '/Library/repaired', ''); console.log('package.json cannot be found'); process.exit(6); }
+if (text.includes('CRASH')) { console.log('crashed'); process.exit(6); }
 const failed = text.includes('WRONG');
 writeFileSync(out, failed ? ${JSON.stringify(REPORT(true))} : ${JSON.stringify(REPORT(false))});
 process.exit(failed ? 8 : 0);
@@ -68,6 +70,23 @@ test('Unity compiles and tests the game, once for the same files', t => {
   assert.equal(calls(), before);
 });
 
+test('Unity is asked once more when it stopped halfway, and only then', t => {
+  const { put, git, run, calls } = place(t);
+  git('checkout', '-qb', 'work');
+  put({ 'Assets/Ball.cs': 'class Ball { STUMBLE }\n' });
+  const good = run(['gate']);
+  assert.equal(good.status, 0, good.all);
+  assert.equal(calls(), 2);
+  put({ 'Assets/Ball.cs': 'class Ball { CRASH }\n' });
+  const bad = run(['gate']);
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.all, /Unity stopped before it was done/);
+  assert.equal(calls(), 4);
+  put({ 'Assets/Ball.cs': 'class Ball { WRONG }\n' });
+  assert.notEqual(run(['gate']).status, 0);
+  assert.equal(calls(), 5);
+});
+
 test('without Unity the game is not checked, and never called good', t => {
   const { put, git, run } = place(t);
   git('checkout', '-qb', 'work'); put({ 'Assets/Ball.cs': 'class Ball { BROKEN }\n' });
@@ -78,12 +97,13 @@ test('without Unity the game is not checked, and never called good', t => {
 
 test('a new session starts from what Unity prepared in the main folder', t => {
   const { dir, put, run } = place(t);
-  put({ 'Library/ArtifactDB': 'made', 'Library/Artifacts/00/a': 'made', 'Library/PackageCache/x/big': 'left out' });
+  put({ 'Library/ArtifactDB': 'made', 'Library/Artifacts/00/a': 'made', 'Library/PackageCache/x/package.json': 'made', 'Library/EditorInstance.json': 'left out' });
   const made = run(['session', 'jump']);
   assert.equal(made.status, 0, made.all);
   const folder = join(dir, /folder: (.+)/.exec(made.stdout)[1].trim().split(/[\\/]/).pop());
   assert.equal(readFileSync(join(folder, 'Library/Artifacts/00/a'), 'utf8'), 'made');
-  assert.ok(!existsSync(join(folder, 'Library/PackageCache')));
+  assert.ok(existsSync(join(folder, 'Library/PackageCache/x/package.json')));
+  assert.ok(!existsSync(join(folder, 'Library/EditorInstance.json')));
 });
 
 test('what Unity says is read as it is meant', () => {
@@ -94,6 +114,7 @@ test('what Unity says is read as it is meant', () => {
   // no report, no pass
   assert.match(verdict({ code: 0 }, null).off, /no report/);
   assert.match(verdict({ code: 6, out: 'another Unity instance is running with this project open' }, null).off, /open in Unity/);
+  assert.match(verdict({ code: 6, out: 'The project at C:/x is already open in a running Editor (PID 108632)' }, null).off, /open in Unity/);
   assert.match(verdict({ code: 11 }, null).off, /isn't on this computer/);
   assert.equal(verdict({ code: 6, out: 'crashed' }, null).ok, false);
   assert.equal(verdict({ code: 0, out: 'Assets/B.cs(1,1): error CS1002: ; expected' }, readReport(REPORT(false))).ok, false);

@@ -82,13 +82,13 @@ export function verdict({ missing, late, code, out = '' }, report) {
   if (late) return off('Unity was still busy after an hour. Open the game in Unity once, so it can prepare its files, and check again');
   const errors = compileErrors(out);
   if (errors.length) return { ok: false, out: `Unity can't compile the game:\n${errors.join('\n')}` };
-  if (/another Unity instance is running|project is already open/i.test(out)) return off('the game is open in Unity. Close it there, then check again with --fresh');
+  if (/another Unity instance is running|project is already open|already open in a running Editor/i.test(out)) return off('the game is open in Unity. Close it there, then check again with --fresh');
   if (/no valid Unity.{0,20}licen[cs]e|licen[cs]e (?:is )?(?:not (?:found|active)|expired|invalid)/i.test(out)) return off('Unity has no active licence on this computer');
   if (report && (report.failedCount || report.failed.length)) return { ok: false, out: `${report.failedCount || report.failed.length} of ${report.total} Unity tests failed:\n${report.failed.join('\n')}` };
   if (code === 0 && report) return { ok: true, note: report.total ? `Unity compiled the code, and ${report.passed} of its ${report.total} tests passed` : 'Unity compiled the code. The game has no Unity tests yet' };
   if (WHY[code]) return off(WHY[code]);
   if (code === 0) return off('Unity gave no report of its tests');
-  return { ok: false, out: `Unity stopped before it was done (code ${code}):\n${out.trim().split('\n').slice(-20).join('\n')}` };
+  return { ok: false, stopped: true, out: `Unity stopped before it was done (code ${code}):\n${out.trim().split('\n').slice(-20).join('\n')}` };
 }
 
 const git = (dir, ...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -114,9 +114,15 @@ export function checkUnity({ root, folder = '.', treeOf, env = process.env }) {
   if (openInUnity(game)) return off('the game is open in Unity. Close it there, then check again with --fresh');
   const tmp = mkdtempSync(join(tmpdir(), 'cairvio-unity-')), file = join(tmp, 'tests.xml'), log = join(tmp, 'editor.log');
   try {
-    const run = ask(['test', game, '--mode', 'EditMode', '--output', file, '--timeout', String(LONGEST_MS / 1000), '--', '-logFile', log], { cwd: root, env });
-    if (existsSync(log)) run.out = `${run.out ?? ''}\n${readFileSync(log, 'utf8')}`; // where the compiler's own lines stand
-    const said = verdict(run, existsSync(file) ? readReport(readFileSync(file, 'utf8')) : null);
+    const once = () => {
+      for (const f of [file, log]) rmSync(f, { force: true });
+      const run = ask(['test', game, '--mode', 'EditMode', '--output', file, '--timeout', String(LONGEST_MS / 1000), '--', '-logFile', log], { cwd: root, env });
+      if (existsSync(log)) run.out = `${run.out ?? ''}\n${readFileSync(log, 'utf8')}`; // where the compiler's own lines stand
+      return verdict(run, existsSync(file) ? readReport(readFileSync(file, 'utf8')) : null);
+    };
+    let said = once();
+    // Unity can stop on files it prepared itself and repair them on the way. An answer about the code or the tests is never asked twice.
+    if (said.stopped) said = once();
     if (!said.ok) return said;
     const after = treeOf(top), all = [content, ...(after !== before && onlyMetas(top, before, after) ? [contentOf(top, after, inside)] : [])];
     try { writeFileSync(kept, JSON.stringify([...all.map((c) => ({ content: c, note: said.note })), ...passed].slice(0, KEEP))); } catch { /* it only costs another run */ }

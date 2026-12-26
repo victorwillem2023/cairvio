@@ -12,6 +12,7 @@ import { endAll, note } from './ending';
 import type { Leftover } from './leftover';
 import { freePort, opens } from './ports';
 import { runsIn, whose } from './whose';
+import { preparePreviewData, worktreeBase } from './worktree-env';
 
 /** How a project shows itself while it is changed. */
 export interface Way { command: string; /** The address this app always has. What the person saved in it belongs to that. */ port?: number }
@@ -55,7 +56,9 @@ export async function makeFolder(project: string, id: string, own?: (topic: stri
   if (own) await own(topic).catch(() => undefined);
   let folder = await listed();
   if (!folder) {
-    await git(project, ['worktree', 'add', '-b', topic, join(dirname(project), `${basename(project)}-${topic}`), 'HEAD']);
+    const base = worktreeBase(project);
+    await mkdir(base, { recursive: true });
+    await git(project, ['worktree', 'add', '-b', topic, join(base, `${basename(project)}-${topic}`), 'HEAD']);
     folder = await listed();
     if (!folder) throw Error('The folder for this could not be made.');
     await furnish(project, folder, apart);
@@ -94,7 +97,7 @@ export function saidAddresses(text: string): string[] {
   return [...all];
 }
 
-interface Running { folder: string; /** It was put to sleep and is ending. */ leaving?: Promise<unknown>; /** Left out: it ran already, from before this program was closed. */ child?: ChildProcess; /** When it started. */ since: number; port: number; said: string; url: string | null; over: boolean; /** It stays off the port the folder has for itself. */ apart?: boolean; /** Its port was free and picked by chance, so no other app is there. */ sure?: boolean; starting: Promise<{ url: string } | { why: string }> }
+interface Running { folder: string; /** It was put to sleep and is ending. */ leaving?: Promise<unknown>; /** Left out: it ran already, from before this program was closed. */ child?: ChildProcess; /** When it started. */ since: number; port: number; said: string; url: string | null; over: boolean; /** It stays off the port the folder has for itself. */ apart?: boolean; /** Its port was free and picked by chance, so no other app is there. */ sure?: boolean; /** Cleans up isolated temp preview data on exit. */ cleanup?: () => void; starting: Promise<{ url: string } | { why: string }> }
 /** It answers, and it is the app of this folder. */
 export const here = async (url: string, folder: string, inside = false) => await answers(url) && await runsIn(url, folder, { inside });
 /** The same page of another copy of the app. */
@@ -163,18 +166,19 @@ export class Workshop {
     // On Windows a program and the one that watches it can't share an open line in: the watcher waits on it for a key, and the app stands still
     // at its first look at it (tsx watch with Vite). Only Cairvio's own copy needs the line, to hear that this program is gone.
     const deaf = process.platform === 'win32' && !isCairvio(folder);
+    const preview = preparePreviewData(folder);
     const from = Date.now(), child = spawn(command, {
       cwd: folder, shell: true, windowsHide: true, detached: process.platform !== 'win32', stdio: [deaf ? 'ignore' : 'pipe', 'pipe', 'pipe'],
-      env: { ...this.env(), PORT: String(port), CAIRVIO_BESIDE: '1', BROWSER: 'none', NO_COLOR: '1' },
+      env: { ...this.env(), ...preview.env, PORT: String(port), CAIRVIO_BESIDE: '1', BROWSER: 'none', NO_COLOR: '1' },
     });
     const ended = this.left?.add(child.pid, from), gone = child.pid ? this.family.root(child.pid, from - EARLY) : undefined;
-    const r: Running = { folder, child, since: Date.now(), port, said: '', url: null, over: false, apart, sure: port !== own, starting: Promise.resolve({ why: END }) };
+    const r: Running = { folder, child, since: Date.now(), port, said: '', url: null, over: false, apart, sure: port !== own, cleanup: preview.cleanup, starting: Promise.resolve({ why: END }) };
     const hear = (d: Buffer) => { r.said = (r.said + d.toString('utf8')).slice(-20_000); };
     child.stdout!.on('data', hear);
     child.stderr!.on('data', hear);
     child.stdin?.on('error', () => undefined);
-    child.on('error', (e) => { r.said += e.message; r.over = true; });
-    child.on('exit', () => { ended?.(); gone?.(Date.now()); r.over = true; if (r.url) this.ended(r.url); });
+    child.on('error', (e) => { r.said += e.message; r.over = true; r.cleanup?.(); });
+    child.on('exit', () => { ended?.(); gone?.(Date.now()); r.over = true; r.cleanup?.(); if (r.url) this.ended(r.url); });
     this.all.set(id, r);
     /** When an address that wasn't its own is looked at again. */
     const later = new Map<string, { at: number; wait: number }>();
@@ -266,10 +270,11 @@ export class Workshop {
 
   /** With all it started: a shell in between would leave the app running. */
   private end(r: Running) {
-    if (r.over) return;
+    if (r.over) { r.cleanup?.(); return; }
     r.over = true;
     r.child?.stdin?.end();
     if (r.child) endTree(r.child);
+    r.cleanup?.();
   }
 }
 /** Ends a program and all it started. It waits for that, so nothing stays behind when this program closes right after. */

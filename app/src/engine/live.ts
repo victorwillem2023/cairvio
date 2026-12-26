@@ -3,6 +3,8 @@ import { connect } from 'node:net';
 import { join } from 'node:path';
 import { folderOf } from './changes';
 import { runNode } from './computer';
+import { shouldIsolateData } from './worktree-env';
+export { shouldIsolateData };
 
 /** An address on this computer only. Anything else is not the app that was just built. */
 export function localAddress(text: string): string | null {
@@ -44,7 +46,7 @@ export const listens = (url: string) => new Promise<boolean>((done) => {
   for (const on of ['connect', 'error', 'timeout'] as const) line.once(on, () => { line.destroy(); done(on === 'connect'); });
 });
 
-/** Starts the session's app the way Cairvio does, so `--finish` stops it again. Its last words when it didn't work. */
+/** Starts the session's app the way Cairvio does (auto-isolating `main/data` by default when `DATA_DIR` is not set in `session.env` or `.env`), so `--rest` and `--finish` stop it cleanly. */
 export function serve(project: string, topic: string, program: string): Promise<{ url: string } | { why: string }> {
   return new Promise((done) => {
     runNode([program, 'session', '--serve', topic, '--no-ui-loop'], { cwd: project, timeout: 120_000, maxBuffer: 8 << 20 }, (_e, stdout, stderr) => {

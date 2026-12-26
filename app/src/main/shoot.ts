@@ -33,10 +33,10 @@ export const hidden = (win: BrowserWindow) => { open.add(win); win.on('closed', 
 export const closeUnseen = () => { for (const win of open) if (!win.isDestroyed()) win.destroy(); open.clear(); };
 
 /** Goes through the app out of the person's sight, so what they look at stays where it is. `clip`: when something moves, it takes a few pictures more. */
-export async function unseen(project: string, url: string, { steps = [], page = '', size = SIZE.browser, clip = false, signal }: { steps?: TryStep[]; page?: string; size?: { width: number; height: number }; clip?: boolean; signal?: AbortSignal }): Promise<Unseen> {
+export async function unseen(project: string, url: string, { steps = [], page = '', size = SIZE.browser, clip = false, signal, sessionId }: { steps?: TryStep[]; page?: string; size?: { width: number; height: number }; clip?: boolean; signal?: AbortSignal; sessionId?: string }): Promise<Unseen> {
   const home = new URL(url).origin, start = new URL(page || '/', url);
   if (start.origin !== home) throw Error('That page isn’t in this app.');
-  const win = new BrowserWindow({ ...size, useContentSize: true, show: false, webPreferences: { offscreen: true, partition: placeOf(project), sandbox: true, contextIsolation: true, nodeIntegration: false, disableDialogs: true } });
+  const win = new BrowserWindow({ ...size, useContentSize: true, show: false, webPreferences: { offscreen: true, partition: placeOf(project, sessionId), sandbox: true, contextIsolation: true, nodeIntegration: false, disableDialogs: true } });
   open.add(win);
   const c = win.webContents;
   const errors: string[] = [];
@@ -78,9 +78,9 @@ export async function unseen(project: string, url: string, { steps = [], page = 
 }
 
 /** Does one test out of the person's sight, so their own app stays as they left it. `clean`: in an app that remembers nothing; else with what theirs remembers, like who is signed in. */
-export async function tryUnseen(project: string, url: string, test: TryTest, clean: boolean, how: Pick<Parameters<typeof drive>[1], 'start' | 'shot' | 'at' | 'signal'>): Promise<TryRun> {
+export async function tryUnseen(project: string, url: string, test: TryTest, clean: boolean, how: Pick<Parameters<typeof drive>[1], 'start' | 'shot' | 'at' | 'signal'>, sessionId?: string): Promise<TryRun> {
   const home = new URL(url).origin;
-  const win = new BrowserWindow({ ...SIZE.browser, useContentSize: true, show: false, webPreferences: { offscreen: true, partition: clean ? `try-${randomUUID()}` : placeOf(project), sandbox: true, contextIsolation: true, nodeIntegration: false, disableDialogs: true } });
+  const win = new BrowserWindow({ ...SIZE.browser, useContentSize: true, show: false, webPreferences: { offscreen: true, partition: clean ? `try-${randomUUID()}` : placeOf(project, sessionId), sandbox: true, contextIsolation: true, nodeIntegration: false, disableDialogs: true } });
   open.add(win);
   const c = win.webContents, errors: string[] = [], own = c.session, { id } = c;
   // nobody is there to say yes to a camera, or to say where a file goes

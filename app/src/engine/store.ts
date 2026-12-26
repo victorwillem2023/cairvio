@@ -141,6 +141,8 @@ export class Store {
   }
 
   addSession(s: SessionInfo) { this.data.sessions.unshift(s); this.save(); }
+  /** Removes a discarded session from the list. */
+  removeSession(id: string) { this.data.sessions = this.data.sessions.filter((s) => s.id !== id); this.save(); }
 
   /** What a page looked like beside the code, as long as the page still says the same. */
   page(project: string, path: string, mark: string): PageCheck | undefined {

@@ -7,7 +7,7 @@ import type { WorkWay } from '../pull-types';
 import type { SafetyAction, SafetyResult, SafetyStatus } from '../safety';
 import type { ShareLook } from '../share';
 import type { Agent, Also, Card, CodeAt, Effort, Job, Learned, Phase, Pickable, Plans, ReadyLists, Rules, Settings, Story, UsedNow, Way, Who } from './core';
-import type { Agents, Begin, Example, Fit, FitChoice, FreeTool, HowOpened, LastWords, NotIn, OpenQuestion, Peek, PlanNote, Plugin, PluginWhere, SessionInfo, SessionView, SpikeRow, TurnNow } from './session';
+import type { Agents, Begin, DiscardResult, Example, Fit, FitChoice, FreeTool, HowOpened, LastWords, NotIn, OpenQuestion, Peek, PlanNote, Plugin, PluginWhere, SessionInfo, SessionView, SpikeRow, TurnNow } from './session';
 import type { Answer, AppState, Asking, AtopNow, AtopOpened, CodePlace, Extra, ExtraChange, Inside, Opened, PhoneWay, Place, PlaceNow, Pointed, ProgramNow, Risk, ScanInto, Script, ScriptRun, Service } from './studio';
 
 export interface SessionApi {
@@ -91,6 +91,8 @@ export interface SessionApi {
   shut(id: string, sure?: boolean): Promise<boolean>;
   /** Back in the list. */
   unshut(id: string): Promise<void>;
+  /** Stops the session, removes its worktree and branch, and clears its caches. Refuses dirty/unmerged work until `sure` is true. */
+  discard(id: string, sure?: boolean): Promise<DiscardResult>;
   scripts: {
     list(project: string): Promise<Script[]>;
     /** Runs one in the project. `sure`: what can't be undone, as it stood on the page when the person said yes. */

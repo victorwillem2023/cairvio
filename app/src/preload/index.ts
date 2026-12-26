@@ -408,7 +408,7 @@ const api: Api = {
   safety: calls<Api['safety']>('safety', ['status', 'run']),
   sessions: () => ipcRenderer.invoke('sessions'),
   open: (id) => ipcRenderer.invoke('open', id),
-  left: (id) => ipcRenderer.invoke('left', id), shut: (id, sure) => ipcRenderer.invoke('shut', id, sure), unshut: (id) => ipcRenderer.invoke('unshut', id),
+  left: (id) => ipcRenderer.invoke('left', id), shut: (id, sure) => ipcRenderer.invoke('shut', id, sure), unshut: (id) => ipcRenderer.invoke('unshut', id), discard: (id, sure) => ipcRenderer.invoke('discard', id, sure),
   scripts: {
     list: (project) => ipcRenderer.invoke('scripts', project),
     run: (project, id, typed, sure) => ipcRenderer.invoke('script-run', project, id, typed, sure),

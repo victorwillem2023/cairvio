@@ -32,6 +32,7 @@ import { Architecture, Balance, Brand, Cast, Docs, Goes, Ideas, Paint, Settings,
 import { SignInOver } from './SignIn';
 import { Voice } from './Voice';
 import { placeNow as whoPlaceNow } from './who-where';
+import { useExtOverlay } from './useExtOverlay';
 
 const { cairvio } = window;
 
@@ -112,6 +113,7 @@ export function App() {
     const starting = starts.some((s) => s.path === to && !s.done);
     setPlace((now) => (stay && !starting && now !== 'start' ? now : opensOn(last.current, to, starting, all?.find((p) => p.path === to)?.cairvio)));
   }, [starts, path, projects]);
+  useExtOverlay(path, go);
   const [opening, setOpening] = useState(false);
   const addProject = useCallback(async (found?: string) => {
     const p = await cairvio.addProject(found);

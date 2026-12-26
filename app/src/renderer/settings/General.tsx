@@ -13,6 +13,22 @@ export const AsksFirst = ({ agents, onAgents }: { agents: Agents; onAgents: (a: 
   </Line>
 );
 
+/** Whether the Working together list floats on external programs used with this project. */
+export function OtherApps() {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    let here = true;
+    void cairvio.overlay.get().then((v) => { if (here) setOn(v); }, () => undefined);
+    return () => { here = false; };
+  }, []);
+  if (on === null) return null;
+  return (
+    <Line name="Show agents on other apps" about="Float the Working together list on external programs you use with this project">
+      <Toggle label="Show agents on other apps" on={on} onChange={(v) => void cairvio.overlay.set(v).then(setOn)} />
+    </Line>
+  );
+}
+
 /** Belongs to the person, not to the project, so it counts at once. */
 function Drawing() {
   const [pace, set] = useState(pacePicked);
@@ -35,6 +51,7 @@ export function General({ project, read, rules, onRules, agents, onAgents, grew,
         <Pick name="How it talks to you" value={rules.replies} normal="Everyday words" options={[['technical', 'With some technical words'], ['detailed', 'With every detail']]}
           onPick={(v) => { const { replies: _was, ...rest } = rules; onRules({ ...rest, ...(v ? { replies: v } : {}) } as Rules); }} />
         <Drawing />
+        <OtherApps />
         {agents && <AsksFirst agents={agents} onAgents={onAgents} />}
       </ul>
     </>

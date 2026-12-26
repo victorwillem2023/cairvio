@@ -1,11 +1,11 @@
 import '@fontsource-variable/inter';
-import type { BarApi, BarCard } from '../shared/types';
+import type { BarApi, BarCard, ExternalWho, WhoEntry } from '../shared/types';
 import './bar.css';
 
-// The bar on top of a real program, and the clear layer one draws on. Two small windows, each with this page.
+// The bar on top of a real program, the clear layer one draws on, and the floating Working together card.
 
 const { bar } = window as unknown as { bar: BarApi };
-type Tags = { button: HTMLButtonElement; canvas: HTMLCanvasElement; div: HTMLDivElement; img: HTMLImageElement; input: HTMLInputElement; p: HTMLParagraphElement; span: HTMLSpanElement };
+type Tags = { aside: HTMLElement; button: HTMLButtonElement; canvas: HTMLCanvasElement; div: HTMLDivElement; h2: HTMLHeadingElement; header: HTMLElement; i: HTMLElement; img: HTMLImageElement; input: HTMLInputElement; li: HTMLLIElement; p: HTMLParagraphElement; small: HTMLElement; span: HTMLSpanElement; strong: HTMLElement; ul: HTMLUListElement };
 const make = <K extends keyof Tags>(tag: K, more: Partial<Tags[K]> = {}, ...inside: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), more) as Tags[K]; e.append(...inside); return e; };
 
 function layer() {
@@ -93,4 +93,49 @@ function row() {
   });
 }
 
-if (location.hash === '#draw') layer(); else row();
+/** Builds one row in the floating Working together overlay. */
+function whoRow(entry: WhoEntry): HTMLLIElement {
+  const face = make('i', { textContent: entry.face });
+  const text = make('span', {}, make('strong', { textContent: entry.name }), make('small', { textContent: entry.says }));
+  if (entry.kind === 'you') {
+    const li = make('li', { className: 'who-you', title: `You: ${entry.says}` }, face, text);
+    li.style.setProperty('--hue', entry.hue);
+    return li;
+  }
+  const cls = entry.is ? `who-btn is-${entry.is}` : 'who-btn';
+  const label = entry.kind === 'agent' ? `Call ${entry.name}: ${entry.says}` : `${entry.name}: ${entry.says}`;
+  const btn = make('button', {
+    type: 'button', className: cls, title: label, ariaLabel: label,
+    onclick: () => (entry.kind === 'agent' ? bar.whoCall(entry.id) : bar.whoSession(entry.id)),
+  }, face, text);
+  btn.style.setProperty('--hue', entry.hue);
+  return make('li', {}, btn);
+}
+
+/** Floating Working together card shown over external programs connected to the open project. */
+function whoCard() {
+  document.body.className = 'who-mode';
+  let folded = false;
+  const heading = make('h2', { textContent: 'Working together' });
+  const toggle = make('button', {
+    type: 'button', className: 'who-fold', textContent: '›', ariaExpanded: 'true',
+    ariaLabel: 'Show only the faces', title: 'Show only the faces',
+    onclick: () => bar.whoFold(!folded),
+  });
+  const list = make('ul', { className: 'who-list' });
+  const card = make('aside', { className: 'whocard', ariaLabel: 'Working together' }, make('header', {}, heading, toggle), list);
+  document.body.append(card);
+  new ResizeObserver(() => bar.whoTall(card.offsetHeight + 4)).observe(card);
+  const render = (w: ExternalWho) => {
+    folded = w.folded;
+    card.classList.toggle('small', folded);
+    toggle.textContent = folded ? '‹' : '›';
+    toggle.ariaExpanded = String(!folded);
+    toggle.ariaLabel = folded ? 'Show what everybody does' : 'Show only the faces';
+    toggle.title = toggle.ariaLabel;
+    list.replaceChildren(...w.entries.map(whoRow));
+  };
+  bar.onWho(render);
+}
+
+if (location.hash === '#draw') layer(); else if (location.hash === '#who') whoCard(); else row();

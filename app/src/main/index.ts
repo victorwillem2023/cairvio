@@ -131,6 +131,7 @@ import { barCard } from '../engine/barcards';
 import { planner } from '../engine/atop';
 import { stepAside } from './aside';
 import { handleAtop } from './atop';
+import { handleExternalOverlay } from './ext-overlay';
 import { readTeam } from '../engine/team';
 import { handlePrograms } from './programs';
 import { godotEngine, hasGodot } from '../engine/engine';
@@ -297,7 +298,7 @@ function lettersOf(project: string): Promise<Fonts> {
   const fonts = fontsOf(project); letters.set(project, { at: Date.now(), fonts }); return fonts;
 }
 /** What counts for everyone in the studio of the person. */
-const rules = new StudioRules(home, askPlugins(program), () => { for (const s of open.values()) s.renew(); win?.webContents.send('pages'); });
+const rules = new StudioRules(home, askPlugins(program), () => { for (const s of open.values()) s.renew(); win?.webContents.send('pages'); extOverlay?.refresh(); });
 /** Claude for everything in this window. In the exe the SDK looks for its program inside the archive, where it can't be started. */
 const inSession: typeof askClaude = heldToRules((p) => askClaude(app.isPackaged ? { ...p, options: { pathToClaudeCodeExecutable: claudeProgram(), ...p.options } } : p), () => rules.offline);
 const account = new Account(demo ? practiceAccount : claudeKnows(claudeProgram, cleanEnv), (now) => win?.webContents.send('account', now), () => { for (const s of open.values()) if ((s.info.agent ?? 'claude') === 'claude') s.signedIn(); });
@@ -1148,6 +1149,7 @@ tools.toolbox = {
     await switchPlugin(askPlugin, mayChange(project), name, print, 'here');
     // the talk it was asked in gets it at once, the others with their next words
     for (const s of open.values()) if (s.info.project === project && s.info.id !== session) s.renew();
+    extOverlay?.refresh();
   },
   refused: (project) => wantedShelf.unwanted(project),
   refuse: (project, name) => wantedShelf.without(project, name),
@@ -1169,7 +1171,7 @@ fitting = handleFitting(handle, {
   tight: () => room.tight, quiet: (project) => wantedShelf.resting(project), tell: (project) => win?.webContents.send('fits', project),
 });
 const { renewed, freeHere, getProgram } = handlePlugins(handle, {
-  store: () => store, open, win: () => win, fitting: () => fitting, askPlugin, program, demo, known, mayChange, isGame: isGameAt, sessionOf, folderOfApp: (s) => folderOfApp(s), godotScript, beginSpike,
+  store: () => store, open, win: () => win, fitting: () => fitting, askPlugin, program, demo, known, mayChange, isGame: isGameAt, onRenew: () => extOverlay?.refresh(), sessionOf, folderOfApp: (s) => folderOfApp(s), godotScript, beginSpike,
   // the page of the try-out is served from the folder that goes
   dropWanted: async (id) => { if (wanted === id) { wanted = null; game.closed(); live?.close(); await phone.close(); } }, start,
 });
@@ -1637,6 +1639,7 @@ const atop = handleAtop(handle, {
   },
   tell: (now) => win?.webContents.send('atop', now),
 });
+const extOverlay = handleExternalOverlay(handle, { demo, store: () => store, win: () => win, known, askPlugin: askQuick, templatesDir: join(dirname(dirname(program)), 'templates', 'plugins'), godotAtopOpen: (p) => atop.openIn(p), sessions: () => store.sessions });
 handleStyle(handle, {
   live: (id) => (wanted === id ? live : null), project: (id) => sessionOf(id).info.project, forWindow: (p) => forWindow(p)!,
   shelf: styleShelf, maker: demo ? practiceStyles() : styleMaker(query, cleanEnv()),
@@ -1739,7 +1742,7 @@ function createWindow() {
   live = new LiveApp(win, (s) => win?.webContents.send('app', s), join(here, '../preload/beside.cjs'), () => { const to = wanted; return (text, note) => { if (to && to === wanted) win?.webContents.send('app-said', { session: to, text, ...(note ? { pointed: forWindow(note)! } : {}) }); }; });
   win.once('ready-to-show', () => win?.show());
   win.on('focus', () => { win?.flashFrame(false); atop.home(); const at = shownNow && open.get(shownNow); if (at) delete at.info.unread; });
-  win.on('closed', () => { win = null; live = null; atop.close(); programs.close(); using.closeAll(); closeUnseen(); void phone.close(); void scanWay.close(); apk.stopNow(); });
+  win.on('closed', () => { win = null; live = null; atop.close(); extOverlay.close(); programs.close(); using.closeAll(); closeUnseen(); void phone.close(); void scanWay.close(); apk.stopNow(); });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
@@ -1799,7 +1802,7 @@ function run(): Promise<void> {
   app.on('second-instance', () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); });
   // what runs for this window ends with it, whichever way the program closes
   quitServed(app, served, demo);
-  app.on('will-quit', () => { ears.stop(); offered.stop(); store?.saveNow(); gate?.shut(); stopScripts(); endApps(); stopRounds(); shots.stop(); stopGuards(); apk.stopNow(); account.close(); });
+  app.on('will-quit', () => { ears.stop(); offered.stop(); extOverlay.close(); store?.saveNow(); gate?.shut(); stopScripts(); endApps(); stopRounds(); shots.stop(); stopGuards(); apk.stopNow(); account.close(); });
   app.on('window-all-closed', () => { stopScripts(); endApps(); if (sendSoon) { clearTimeout(sendSoon); sendNews(); } store?.saveNow(); app.quit(); });
   void leftover.clear();
   return app.whenReady().then(() => {
@@ -1847,7 +1850,7 @@ function run(): Promise<void> {
     if (bin && !apart) win!.once('show', () => void settleIn().catch(() => undefined));
     if (demo) practiceTurns();
     turns.watch();
-    everywhere.begin();
+    everywhere.begin(); extOverlay.start();
     follows?.after();
     setInterval(legsSoon, 60_000).unref();
     setInterval(letRest, 60_000).unref();

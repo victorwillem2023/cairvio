@@ -296,10 +296,16 @@ export interface BarCard { id: string; state: 'offer' | 'waits' | 'busy' | 'plan
  * more, and nothing says which; `other`: what is open there is something else. `at`: when the picture was taken; `made`: the program made it itself; `file`: what can be opened then.
  */
 export interface ProgramNow { session: string; program: string; how: 'window' | 'away' | 'unseen' | 'many' | 'other'; at: number; picture?: string; made?: true; file?: string }
+/** One person, agent, or talk shown in the floating Working together list on an external program. */
+export interface WhoEntry { kind: 'you' | 'agent' | 'session'; id: string; name: string; face: string; hue: string; is: 'you' | 'busy' | 'asks' | 'next' | ''; says: string }
+/** What the floating Working together overlay on an external program draws. */
+export interface ExternalWho { app: string; folded: boolean; entries: WhoEntry[] }
 /** What the bar on top of a real program can do. */
 export interface BarApi {
   tall(px: number): void; back(): void; draw(): void; undraw(): void; unmark(): void; drawn(line: [number, number][]): void; picture(full: string, thumb: string): void;
   say(words: string): void; stop(): void; undo(): void; job(what: 'stop' | 'put' | 'away'): void; card(what: 'yes' | 'here' | 'later' | 'see' | 'open' | 'swap'): void;
+  whoFold(folded: boolean): void; whoCall(role: string): void; whoSession(id: string): void; whoTall(px: number): void;
+  onWho(cb: (w: ExternalWho) => void): () => void;
   onCard(cb: (c: BarCard | null) => void): () => void; /** Which version of the game this is, while more than one is open. */ onWhich(cb: (name: string) => void): () => void;
   /** What the agent in the chat makes for this level. */
   onJob(cb: (j: { text: string; state: 'busy' | 'wait' | 'asks' | 'put' } | null) => void): () => void;

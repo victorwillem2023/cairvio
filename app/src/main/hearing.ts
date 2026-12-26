@@ -2,9 +2,9 @@
 import sherpa from 'sherpa-onnx-node';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
-import { modelIn, pausesIn, RATE, stillest } from '../engine/hear';
+import { modelIn, pausesIn, RATE } from '../engine/hear';
 
-export type ToHearing = { do: 'load'; folder: string; hints: string } | { do: 'begin' } | { do: 'more'; sound: Float32Array } | { do: 'end' } | { do: 'open' | 'names'; hints: string } | { do: 'close' };
+export type ToHearing = { do: 'load'; folder: string; hints: string } | { do: 'more'; sound: Float32Array } | { do: 'open' | 'names'; hints: string } | { do: 'end' };
 export type FromHearing = { is: 'words'; text: string } | { is: 'done'; text: string } | { is: 'sentence'; text: string } | { is: 'trouble'; why: string };
 
 const port = process.parentPort;
@@ -30,46 +30,6 @@ function hear(samples: Float32Array): string {
   return ears.getResult(s).text.trim();
 }
 
-/** What was said so far. Only the last stretch is heard again as it grows; what lies before a still spot stands. */
-let sound = new Float32Array(RATE * 60), size = 0, said = '', fresh = false, asked = false;
-/** The last look: what it heard, and up to where. */
-let seen = { at: 0, text: '' };
-const LONG = 15 * RATE;
-const join2 = (a: string, b: string) => [a, b].filter(Boolean).join(' ');
-function add(more: Float32Array) {
-  if (size + more.length > sound.length) { const wider = new Float32Array((size + more.length) * 2); wider.set(sound.subarray(0, size)); sound = wider; }
-  sound.set(more, size); size += more.length; fresh = true;
-}
-function settle() {
-  while (size > LONG) {
-    const cut = stillest(sound, 5 * RATE, Math.min(size, LONG) - RATE);
-    said = join2(said, hear(sound.slice(0, cut)));
-    sound.copyWithin(0, cut, size); size -= cut; seen = { at: 0, text: '' };
-  }
-}
-const loud = (from: number, to: number) => { let sum = 0; for (let i = from; i < to; i++) sum += sound[i]! ** 2; return to > from ? Math.sqrt(sum / (to - from)) : 0; };
-const quiet = () => Math.max(0.004, loud(0, size) * 0.12);
-/** Hears the last stretch, unless nothing but silence came since the last look. */
-function look(): string {
-  settle();
-  const still = seen.at > RATE && loud(seen.at - RATE * 0.3, size) < quiet();
-  if (!still) seen = { at: size, text: hear(sound.slice(0, size)) };
-  // after a real pause this stretch is done, so the next look has less to hear
-  if (size > 6 * RATE && loud(size - RATE * 1.2, size) < quiet()) { said = join2(said, seen.text); size = 0; seen = { at: 0, text: '' }; return said; }
-  return join2(said, seen.text);
-}
-const empty = () => { size = 0; said = ''; fresh = false; seen = { at: 0, text: '' }; };
-/** After the messages that wait, so a slow computer skips a look instead of falling behind. */
-function soon() {
-  if (asked) return;
-  asked = true;
-  setTimeout(() => {
-    asked = false;
-    if (!fresh) return;
-    fresh = false;
-    try { tell({ is: 'words', text: look() }); } catch (e) { trouble(e); }
-  }, 350);
-}
 const trouble = (e: unknown) => tell({ is: 'trouble', why: e instanceof Error ? e.message : String(e) });
 
 /** Sentence by sentence: one is over after a short silence. Silence itself is never read, so it costs nothing and nothing is made up in it. */
@@ -97,16 +57,24 @@ function follow(more: Float32Array) {
   // the words can be read along while they are spoken
   if (v.isDetected() && long < 12 * RATE && long > next) { next = long + RATE * 0.6; const text = hear(whole()); if (text) tell({ is: 'words', text }); }
 }
+/** Whoever stops right behind their last word has no silence there: what still lies there is a sentence too. */
+function last(): string {
+  const v = vad;
+  if (!v) return '';
+  const spoke = v.isDetected();
+  vad = null;
+  const text = spoke ? hear(whole()) : '';
+  saying = []; long = 0;
+  return text;
+}
 const whole = () => { const s = new Float32Array(long); let at = 0; for (const p of saying) { s.set(p, at); at += p.length; } return s; };
 
 port.on('message', ({ data }: { data: ToHearing }) => {
   try {
     if (data.do === 'load') load(data.folder, data.hints);
-    else if (data.do === 'begin') { vad = null; empty(); }
     else if (data.do === 'open') { names = data.hints; open(); }
     else if (data.do === 'names') names = data.hints;
-    else if (data.do === 'close') vad = null;
-    else if (data.do === 'more') { if (vad) follow(data.sound); else { add(data.sound); soon(); } }
-    else if (data.do === 'end') { tell({ is: 'done', text: look() }); empty(); }
+    else if (data.do === 'more') { if (vad) follow(data.sound); }
+    else if (data.do === 'end') tell({ is: 'done', text: last() });
   } catch (e) { trouble(e); }
 });

@@ -1,39 +1,78 @@
-import { plainWords, type Named } from './sounds-like';
+import { likeness, plainWords, type Named } from './sounds-like';
 import { aboutOf, choiceOf, understand, type Do, type Heard, type Scene } from './spoken';
+import { nameOnly } from './spoken-more';
 
 // One talk with Cairvio: a sentence comes in, and out comes what to do or what to ask back. It knows no window, so all of it can be tested.
 
-export type Asks =
-  | { ask: 'which'; name: string; of: Named[]; again: string; unsure?: true }
+/** `rest`: what was said behind it, still to do. */
+export type Asks = { rest?: string } & (
+  | { ask: 'which'; name: string; of: Named[]; again: string; unsure?: true; /** Nothing has that name, so this is all there is. */ none?: true }
   | { ask: 'more'; say: string; again: string }
   /** `hard`: a bare yes isn't enough. */
-  | { ask: 'sure'; all: Do[]; hard: boolean };
-export type Next = { then: 'do'; all: Do[] } | { then: 'ask'; asks: Asks } | { then: 'none'; name: string } | { then: 'unknown' } | { then: 'let go' };
+  | { ask: 'sure'; all: Do[]; hard: boolean }
+  /** Nobody knows what to do with it: then the person says so. `about`: what they named in it. */
+  | { ask: 'free'; text: string; about?: string });
+export type Next = { then: 'do'; all: Do[]; rest?: string } | { then: 'ask'; asks: Asks } | { then: 'none'; name: string } | { then: 'cannot'; why: string; instead: string } | { then: 'unknown' } | { then: 'let go'; rest?: string };
 
-/** What can't be taken back, or goes out of Cairvio, is always asked first. */
+/** What can't be taken back, or goes out of Cairvio, is always asked first. What was only drawn comes back with one press. */
 const HARD: Do['do'][] = ['drop', 'send'], FIRST: Do['do'][] = [...HARD, 'card', 'clear'];
-function weigh(h: Heard): Next {
-  if (h.is === 'do') return h.all.some((d) => FIRST.includes(d.do)) ? { then: 'ask', asks: { ask: 'sure', all: h.all, hard: h.all.some((d) => HARD.includes(d.do)) } } : { then: 'do', all: h.all };
-  if (h.is === 'which') return { then: 'ask', asks: { ask: 'which', name: h.name, of: h.of, again: h.again, ...(h.unsure ? { unsure: true } : {}) } };
-  if (h.is === 'more') return { then: 'ask', asks: { ask: 'more', say: h.ask, again: h.again } };
-  return h.is === 'none' ? { then: 'none', name: h.name } : { then: 'unknown' };
-}
-/** `waits`: what Cairvio asked last, when that isn't answered yet. */
-export function next(text: string, s: Scene, waits: Asks | null): Next {
-  const h = understand(text, s), said = h.is === 'do' && h.all.length === 1 ? h.all[0]! : null;
-  if (waits && said?.do === 'no') return { then: 'let go' };
-  if (waits?.ask === 'sure' && said?.do === 'yes') return !waits.hard || said.sure ? { then: 'do', all: waits.all } : { then: 'ask', asks: waits };
-  if (waits?.ask === 'which') {
-    const one = waits.unsure && waits.of.length === 1 && said?.do === 'yes' ? waits.of[0]!.id : choiceOf(text, waits.of);
-    if (one) return pick(one, s, waits);
+const isDrawn = (d: Do, s: Scene) => d.do === 'drop' && s.things.find((t) => t.id === d.on)?.sort === 'mark';
+const withRest = <T extends object>(x: T, rest?: string): T => (rest ? { ...x, rest } : x);
+/** So few that all of them can be shown. */
+const FEW = 5;
+function weigh(h: Heard, s: Scene, text = ''): Next {
+  if (h.is === 'do') { const asks = h.all.filter((d) => FIRST.includes(d.do) && !isDrawn(d, s)); return asks.length ? { then: 'ask', asks: withRest({ ask: 'sure' as const, all: h.all, hard: asks.some((d) => HARD.includes(d.do)) }, h.rest) } : withRest({ then: 'do' as const, all: h.all }, h.rest); }
+  if (h.is === 'guess') return { then: 'ask', asks: withRest({ ask: 'sure' as const, all: h.all, hard: false }, h.rest) };
+  if (h.is === 'which') return { then: 'ask', asks: withRest({ ask: 'which' as const, name: h.name, of: h.of, again: h.again, ...(h.unsure ? { unsure: true as const } : {}) }, h.rest) };
+  if (h.is === 'more') return { then: 'ask', asks: withRest({ ask: 'more' as const, say: h.ask, again: h.again }, h.rest) };
+  // only what really can be done is offered instead
+  if (h.is === 'cannot') return understand(h.instead, s).is === 'do' ? { then: 'cannot', why: h.why, instead: h.instead } : { then: 'ask', asks: { ask: 'free', text } };
+  if (h.is === 'none') {
+    const near = s.things.filter((t) => t.sort !== 'mark').map((t) => ({ t, is: likeness(h.name, t) })).sort((a, b) => b.is - a.is).map((x) => x.t);
+    return h.again && near.length ? { then: 'ask', asks: { ask: 'which', name: h.name, of: near.slice(0, FEW), again: h.again, unsure: true, none: true } } : { then: 'none', name: h.name };
   }
-  // an answer can be anything, so only a clear order goes before it
-  if (waits?.ask === 'more' && !(said && ['undo', 'off', 'help', 'clear'].includes(said.do))) { const again = weigh(understand(waits.again.replace('…', text), s)); if (again.then !== 'unknown') return again; }
+  return plainWords(text).length < 2 ? { then: 'unknown' } : { then: 'ask', asks: { ask: 'free', text, ...(h.about ? { about: h.about } : {}) } };
+}
+const LEAD = '(?:(?:yes|yeah|no|ok|okay|please|just|then|well|uh|um|you can|lets) )*', TAIL = '(?: (?:please|then|thanks|for now))*';
+const KEEP = new RegExp(`^${LEAD}(?:(?:keep|save|store|hang|put|write|leave)(?: (?:it|that|this))?(?: (?:up|down))?(?: (?:as|on|with)(?: an?| the| my)?(?: ideas?| map| board| note| ideas board))?|(?:as )?an idea|(?:the )?(?:first|1|one)(?: one)?|(?:its|make it) an idea)${TAIL}$`);
+const TYPE = new RegExp(`^${LEAD}(?:(?:type|dictate)(?: (?:it|that|this))?|(?:put|add|write) (?:it|that|this)(?: (?:in|into|to)(?: the| my)? (?:message|box|message box|prompt|prompt box|chat))|(?:the )?(?:second|2|two|last)(?: one)?|(?:in |to )?(?:the |my )?prompt)${TAIL}$`);
+const WANTS_TEXT = /^(?:type|new idea|make a card|ask) |saying …$/;
+/** What somebody answers when Cairvio didn't know what to do with their words. */
+function freed(text: string, waits: Extract<Asks, { ask: 'free' }>): Next | null {
+  const t = plainWords(text).join(' ');
+  return TYPE.test(t) ? { then: 'do', all: [{ do: 'type', text: waits.text }] } : KEEP.test(t) ? { then: 'do', all: [{ do: 'idea', text: waits.text }] } : null;
+}
+/** `waits`: what Cairvio asked last, when that isn't answered yet. It is read as an answer first, and stays until it is answered or sent away. */
+export function next(text: string, scene: Scene, waits: Asks | null): Next {
+  // “it” is what the question is about
+  const about = waits?.ask === 'free' && waits.about ? [waits.about] : null, s = about ? { ...scene, picked: [], last: about } : scene;
+  const h = understand(text, s), said = h.is === 'do' && h.all.length === 1 && !h.rest ? h.all[0]! : null, after = (n: Next): Next => (waits?.rest && (n.then === 'do' ? !n.rest : false) ? { ...n, rest: waits.rest } as Next : n.then === 'ask' && waits?.rest && !n.asks.rest ? { then: 'ask', asks: { ...n.asks, rest: waits.rest } } : n);
+  if (waits && said?.do === 'no') return withRest({ then: 'let go' as const }, waits.rest);
+  if (waits?.ask === 'free') { const f = freed(text, waits); if (f) return f; }
+  if (waits?.ask === 'sure' && said?.do === 'yes') return !waits.hard || said.sure ? after({ then: 'do', all: waits.all }) : { then: 'ask', asks: waits };
+  if (waits?.ask === 'which') {
+    const one = waits.unsure && waits.of.length === 1 && said?.do === 'yes' ? waits.of[0]!.id : choiceOf(text, waits.of) ?? choiceOf(nameOnly(text), waits.of);
+    if (one) return pick(one, s, waits);
+    // the right one wasn’t among those that came close
+    const other = waits.unsure && !said ? understand(waits.again.replace('…', nameOnly(text)), s) : null;
+    if (other?.is === 'do') return after(weigh(other, s));
+  }
+  // “no, circle the map”: the question goes, and what comes behind the no is what they want
+  const no = waits ? /^\s*(?:no|nope|never mind|not that)[,.!]?\s+(.+)$/i.exec(text) : null;
+  if (no && h.is !== 'do') { const instead = next(no[1]!, s, waits); if (instead.then === 'do' || (instead.then === 'ask' && instead.asks !== waits && instead.asks.ask !== 'free')) return instead; }
+  // where a text is asked for, an answer can be anything, so only a few orders go before it. Where a name is asked for, a whole order is no name
+  const orders = h.is === 'do' && (h.all.length === 1 && !h.rest && ['undo', 'off', 'help', 'clear'].includes(h.all[0]!.do) || (waits?.ask === 'more' && !WANTS_TEXT.test(waits.again) && !['go', 'pick', 'yes', 'no'].includes(h.all[0]!.do)));
+  if (waits?.ask === 'more' && !orders) { const again = weigh(understand(waits.again.replace('…', nameOnly(text)), s), s); if (again.then !== 'unknown' && !(again.then === 'ask' && again.asks.ask === 'free')) return after(again); }
   // words that mean nothing leave a question standing: they were most likely the answer, misheard
-  return waits && waits.ask !== 'more' && h.is === 'unknown' ? { then: 'ask', asks: waits } : weigh(h);
+  return waits && waits.ask !== 'more' && waits.ask !== 'free' && (h.is === 'unknown' || h.is === 'none') ? { then: 'ask', asks: waits } : weigh(h, s, text);
 }
 /** One of the names was meant. */
-export const pick = (id: string, s: Scene, waits: Extract<Asks, { ask: 'which' }>): Next => (s.places.some((p) => p.id === id) ? { then: 'do', all: [{ do: 'go', to: id }] } : weigh(understand(waits.again.replace('…', 'it'), { ...s, picked: [], last: [id] })));
+export function pick(id: string, s: Scene, waits: Extract<Asks, { ask: 'which' }>): Next {
+  if (s.places.some((p) => p.id === id)) return withRest({ then: 'do' as const, all: [{ do: 'go' as const, to: id }] }, waits.rest);
+  // the other names in the sentence stay what they were, so only this one is “it”
+  const n = weigh(understand(waits.again.replace('…', 'it'), { ...s, picked: [], last: [id] }), s);
+  return n.then === 'ask' ? { then: 'ask', asks: withRest(n.asks, waits.rest) } : n.then === 'do' ? withRest(n, n.rest ?? waits.rest) : n;
+}
 export const lastOf = (all: Do[], was: string[]) => all.map(aboutOf).findLast((x) => x.length) ?? was;
 /** So short that it is mostly a cough or a hum. */
 export const isNothing = (text: string) => { const w = plainWords(text); return !w.length || (w.length === 1 && /^(?:um+|uh+|hm+|mm+|ah|oh|eh|the|a|you|so|and)$/.test(w[0]!)); };

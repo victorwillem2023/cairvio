@@ -1,38 +1,43 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Named } from '../shared/sounds-like';
+import { answers } from '../shared/clear';
+import { forPrompt, wantsPrompt } from '../shared/prompting';
+import { plainWords, type Named } from '../shared/sounds-like';
 import type { Do, Scene } from '../shared/spoken';
-import { isNothing, lastOf, next, type Asks, type Next } from '../shared/talking';
+import { isNothing, lastOf, next, pick, type Asks, type Next } from '../shared/talking';
 import type { Project } from '../shared/types';
+import { setTo, theBox, toNow } from './callin';
 import { handsNow, type Done } from './hands';
 import { said } from './Notes';
 import { MENUS, type Where } from './Sidebar';
+import type { useSettings } from './useSettings';
 
 const { cairvio } = window;
 const ALSO: Partial<Record<Where, string[]>> = { project: ['map', 'the project'], board: ['the board', 'my cards', 'cards', 'whats next'], storm: ['ideas board', 'brainstorm'], ideas: ['how it works'] };
-/** The box on the page that words go in. */
-function theBox() {
-  const at = document.activeElement, box = at instanceof HTMLTextAreaElement ? at : document.querySelector<HTMLTextAreaElement>('.composer textarea');
-  if (!box) throw Error('There is no box to type in on this page.');
-  const put = (v: string) => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, v); box.dispatchEvent(new Event('input', { bubbles: true })); };
-  return { was: box.value, put };
+function box() {
+  const at = theBox();
+  if (!at) throw Error('There is no message box on this page.');
+  const put = (v: string) => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(at, v); at.dispatchEvent(new Event('input', { bubbles: true })); };
+  return { at, was: at.value, put };
 }
 /** As if it was typed there. */
 function type(text: string): Done {
-  const { was, put } = theBox();
+  const { was, put } = box();
   put([was.trimEnd(), text].filter(Boolean).join(' '));
-  return { say: 'Typed it. You send it', undo: () => put(was) };
+  return { say: 'Added to your prompt. It waits until you send it', undo: () => put(was) };
 }
-const EMPTY = 'The message box is empty already.';
+const EMPTY = 'Your prompt is empty already.';
 function clear(): Done {
-  const { was, put } = theBox();
+  const { was, put } = box();
   if (!was.trim()) throw Error(EMPTY);
   put('');
-  return { say: 'Cleared the message box', undo: () => put(was) };
+  return { say: 'Cleared your prompt', undo: () => put(was) };
 }
-function send(): Done {
-  const button = document.querySelector<HTMLButtonElement>('.composer button[aria-label="Send"]');
+async function send(): Promise<Done> {
+  // words that were just put there have to stand there first
+  await new Promise((d) => setTimeout(d, 30));
+  const button = theBox()?.closest('.composer')?.querySelector<HTMLButtonElement>('button[aria-label="Send"]');
   if (!button || button.disabled) throw Error('There is nothing to send here.');
-  button.click();
+  button.click(); setTo('board');
   return { say: 'Sent' };
 }
 const WHAT: Partial<Record<Do['do'], string>> = { ring: 'Circling', keep: 'Keeping', think: 'Thinking along', sign: 'Drawing signs', draw: 'Drawing', tie: 'Connecting', note: 'Notes', part: 'Making a part', call: 'Calling an agent', idea: 'Ideas', move: 'Moving', zoom: 'Zooming', drop: 'Deleting' };
@@ -40,56 +45,123 @@ const WHAT: Partial<Record<Do['do'], string>> = { ring: 'Circling', keep: 'Keepi
 /** A press on Clear asks first, like the words do. */
 export const CLEAR: Next = { then: 'ask', asks: { ask: 'sure', all: [{ do: 'clear' }], hard: false } };
 /** What Cairvio asks before it does this. */
-export const asksSure = (all: Do[], name: (id: string) => string) => all.map((d) => (d.do === 'drop' ? `Delete ${name(d.on)}?` : d.do === 'send' ? 'Send what stands in the box?' : d.do === 'clear' ? 'Clear the text in the message box?' : d.do === 'card' ? `Make this card? “${d.text}”` : '')).filter(Boolean).join(' ');
+export const asksSure = (all: Do[], name: (id: string) => string) => all.map((d) => (d.do === 'drop' ? `Delete ${name(d.on)}?` : d.do === 'send' ? 'Send your prompt?' : d.do === 'clear' ? 'Clear your prompt?' : d.do === 'card' ? `Make this card? “${d.text}”` : d.do === 'part' ? `Make a new part called “${d.text}”?` : d.do === 'idea' ? `Keep “${d.text}” as an idea?` : '')).filter(Boolean).join(' ');
 
-export interface Shown { heard: string; says?: string; tone?: 'no' | 'busy'; undo?: true; /** Words went into the box, so they can be cleared. */ typed?: true; asks?: Asks; free?: true }
-export interface Orders { project: Project; places: Where[]; onPlace: (to: Where) => void; /** Stops listening. */ off: () => void }
+export interface Choice { id: string; label: string; main?: true; to: Next }
+export interface Shown { heard: string; says?: string; tone?: 'no' | 'busy'; undo?: true; /** Words went into the prompt, so they can be cleared. */ typed?: true; asks?: Asks; /** The nearest thing that can be done. */ instead?: string }
+/** Somewhere to go that is no page of this project: a session, another project, a page of the settings. */
+export interface GoesTo extends Named { go: () => void }
+export interface Orders { project: Project; places: Where[]; onPlace: (to: Where) => void; goes: GoesTo[]; settings: ReturnType<typeof useSettings>; /** Stops listening. */ off: () => void }
+/** How long something new may take to stand on the page, before the next step can be about it. */
+const THERE = 1500;
 /** What was heard becomes what is done: one order after the other, each with its way back. */
-export function useOrders({ project, places, onPlace, off }: Orders) {
+export function useOrders({ project, places, onPlace, goes, settings: { all: settings, set: setIt }, off }: Orders) {
   const [shown, setShown] = useState<Shown | null>(null), [helps, setHelps] = useState(false);
-  const waits = useRef<Asks | null>(null), last = useRef<string[]>([]), back = useRef<Done[]>([]), queue = useRef(Promise.resolve());
-  const names: Named[] = places.flatMap((id) => { const m = MENUS.find((x) => x[0] === id); return m ? [{ id, name: m[2], ...(ALSO[id] ? { also: ALSO[id] } : {}) }] : []; });
-  const scene = (): Scene => { const h = handsNow(); return { things: h?.things ?? [], places: names, roles: h?.roles ?? [], ...(h?.kinds ? { kinds: h.kinds } : {}), picked: h?.picked ?? [], last: last.current.filter((id) => h?.things.some((t) => t.id === id)) }; };
-  const nameOf = (id: string) => `“${handsNow()?.things.find((t) => t.id === id)?.name ?? names.find((n) => n.id === id)?.name ?? id}”`;
+  const waits = useRef<Asks | null>(null), last = useRef<string[]>([]), before = useRef<Do | undefined>(undefined), back = useRef<Done[]>([]), queue = useRef(Promise.resolve());
+  const pages: Named[] = places.flatMap((id) => { const m = MENUS.find((x) => x[0] === id); return m ? [{ id, name: m[2], ...(ALSO[id] ? { also: ALSO[id] } : {}) }] : []; }), names = [...pages, ...goes];
+  const scene = (): Scene => { const h = handsNow(); return { things: h?.things ?? [], places: names, settings, roles: h?.roles ?? [], ...(h?.kinds ? { kinds: h.kinds } : {}), picked: h?.picked ?? [], last: last.current.filter((id) => h?.things.some((t) => t.id === id)), ...(before.current ? { before: before.current } : {}) }; };
+  const nameOf = (id: string) => { const t = handsNow()?.things.find((x) => x.id === id); return t?.sort === 'mark' ? t.show ?? t.name : `“${t?.name ?? names.find((n) => n.id === id)?.name ?? id}”`; };
 
   const one = async (d: Do): Promise<Done | null> => {
     if (d.do === 'undo') { const done = back.current.pop(); if (!done) throw Error('There is nothing to take back.'); await done.undo!(); return { say: 'Took it back' }; }
     if (d.do === 'off') { off(); return null; }
     if (d.do === 'help') { setHelps(true); return null; }
     if (d.do === 'yes' || d.do === 'no') return null;
-    if (d.do === 'go') { onPlace(d.to as Where); return { say: `This is ${nameOf(d.to)}` }; }
+    if (d.do === 'go') { const to = goes.find((g) => g.id === d.to); if (to) to.go(); else onPlace(d.to as Where); return { say: `This is ${nameOf(d.to)}` }; }
+    if (d.do === 'set') return setIt(d.what, d.to);
     if (d.do === 'type') return type(d.text);
     if (d.do === 'clear') return clear();
     if (d.do === 'send') return send();
     if (d.do === 'card') { const l = await cairvio.addCard(project.path, { title: d.text, kind: 'feature' }); if (!l.ok) throw Error('The card couldn’t be made.'); return { say: 'The card is on your board' }; }
-    const can = handsNow()?.can[d.do] as ((d: Do) => Promise<Done> | Done) | undefined;
-    if (!can) throw Error(`${WHAT[d.do] ?? 'That'} doesn’t work on this page yet.`);
-    return can(d);
+    const all = handsNow()?.can, can = all?.[d.do] as ((d: Do) => Promise<Done> | Done) | undefined;
+    if (can) return can(d);
+    // where nothing opens, it is shown
+    if (d.do === 'open' && all?.pick) return all.pick({ do: 'pick', on: [d.on] });
+    throw Error(`${WHAT[d.do] ?? 'That'} doesn’t work on this page yet.`);
   };
-  const go = async (n: Next, heard: string): Promise<void> => {
-    // no question about a box that is empty
-    if (n.then === 'ask' && n.asks.ask === 'sure' && n.asks.all[0]?.do === 'clear' && !document.querySelector<HTMLTextAreaElement>('.composer textarea')?.value.trim()) { waits.current = null; return setShown({ heard, says: EMPTY, tone: 'no' }); }
-    waits.current = n.then === 'ask' ? n.asks : null;
-    if (n.then === 'ask') return setShown({ heard, asks: n.asks });
-    if (n.then === 'let go') return setShown({ heard, says: 'Never mind then' });
-    if (n.then === 'none') return setShown({ heard, says: `I see nothing here called “${n.name}”.`, tone: 'no' });
-    if (n.then === 'unknown') return setShown({ heard, free: true });
-    const says: string[] = [];
-    let undo = false;
-    setShown({ heard, tone: 'busy' });
-    try {
-      for (const d of n.all) { const done = await one(d); if (!done) continue; says.push(done.say); if (done.undo) { undo = true; back.current = [...back.current, done].slice(-30); } }
-      last.current = lastOf(n.all, last.current);
-      setShown(says.length ? { heard, says: `${says.join('. ')}.`, ...(undo ? { undo: true as const } : {}), ...(n.all.at(-1)?.do === 'type' ? { typed: true as const } : {}) } : null);
-    } catch (e) { setShown({ heard, says: [...says, said(e)].join('. '), tone: 'no', ...(undo ? { undo: true as const } : {}) }); }
+  /** What the next step can be about has to stand there first. */
+  const there = async (id: string) => { for (const end = Date.now() + THERE; Date.now() < end && !handsNow()?.things.some((t) => t.id === id);) await new Promise((d) => setTimeout(d, 40)); };
+
+  /** Does all of it in order. What was done is said, and what wasn’t is said too. One Undo takes all of it back. */
+  const go = async (first: Next, heard: string): Promise<void> => {
+    const says: string[] = [], undos: Done[] = [];
+    let n = first, typed = false;
+    const show = (more: Omit<Shown, 'heard'>) => {
+      const undo = undos.length > 0, all = [...says, ...(more.says ? [more.says] : [])];
+      if (undo) back.current = [...back.current, { say: '', undo: async () => { for (const u of undos.toReversed()) await u.undo!(); } }].slice(-30);
+      const text = all.map((s) => (/[.!?”…]$/.test(s) && !s.endsWith('”') ? s : `${s}.`)).join(' ');
+      setShown(all.length || more.asks ? { heard, ...more, ...(all.length ? { says: text } : {}), ...(undo ? { undo: true as const } : {}), ...(typed ? { typed: true as const } : {}) } : null);
+    };
+    const left = (rest: string | undefined) => (rest ? ` I didn’t do the rest: “${rest}”` : '');
+    for (;;) {
+      waits.current = null;
+      // no question about a prompt that is empty
+      if (n.then === 'ask' && n.asks.ask === 'sure' && n.asks.all[0]?.do === 'clear' && !theBox()?.value.trim()) return show({ says: EMPTY, tone: 'no' });
+      if (n.then === 'ask') { waits.current = n.asks; return show({ asks: n.asks }); }
+      if (n.then === 'none') return show({ says: `I see nothing here called “${n.name}”`, tone: 'no' });
+      if (n.then === 'cannot') return show({ says: n.why, tone: 'no', instead: n.instead });
+      if (n.then === 'unknown') return show({ says: 'I didn’t catch that', tone: 'no' });
+      let rest = n.rest;
+      if (n.then === 'let go') { if (!rest) return show({ says: 'Never mind then' }); }
+      else {
+        setShown({ heard, tone: 'busy' });
+        for (const [i, d] of n.all.entries()) {
+          try {
+            const done = await one(d);
+            if (!done) continue;
+            says.push(done.say);
+            if (done.undo) undos.push(done);
+            if (done.made) await there(done.made);
+            last.current = done.made ? [done.made] : lastOf([d], last.current);
+            if (!['undo', 'type', 'send', 'clear', 'go', 'set'].includes(d.do)) before.current = d;
+            typed = d.do === 'type';
+          } catch (e) { return show({ says: `${said(e)}${n.all.length > i + 1 && !rest ? ' The steps after it weren’t done either' : ''}${left(rest)}`, tone: 'no' }); }
+        }
+      }
+      if (!rest) return show({});
+      n = next(rest, scene(), null);
+    }
+  };
+  /** Said while the words go into the prompt. */
+  const intoPrompt = async (text: string) => {
+    const w = waits.current, yes = w?.ask === 'sure' ? answers(text) : null;
+    if (w && yes !== null) return go(yes ? { then: 'do', all: w.ask === 'sure' ? w.all : [] } : { then: 'let go' }, text);
+    const p = forPrompt(text), add = (words: string): Do[] => (words.trim() ? [{ do: 'type', text: words.trim() }] : []);
+    if (p.is === 'board') { setTo('board'); setShown({ heard: text, says: 'Your prompt waits. What you say is for the board again.' }); return; }
+    if (p.is === 'order') return go(p.do === 'send' ? { then: 'ask', asks: { ask: 'sure', all: [{ do: 'send' }], hard: false } } : { then: 'do', all: [{ do: p.do }] }, text);
+    if (p.is === 'text') return go({ then: 'do', all: [...(p.clears && theBox()?.value.trim() ? [{ do: 'clear' as const }] : []), ...add(p.text)] }, text);
+    if (p.before) await go({ then: 'do', all: add(p.before) }, text);
+    return go({ then: 'ask', asks: { ask: 'sure', all: [{ do: 'clear' }, ...add(p.rest)], hard: false } }, text);
+  };
+  const read = async (text: string) => {
+    if (toNow() === 'prompt') { if (theBox()) return intoPrompt(text); setTo('board'); }
+    if (theBox() && wantsPrompt(text)) { setTo('prompt'); setShown({ heard: text, says: 'What you say now is for your prompt. Say “back to the board” to stop.' }); return; }
+    return go(next(text, scene(), waits.current), text);
   };
   /** One after the other, so the second sentence finds what the first one made. */
-  const hear = (text: string) => { if (isNothing(text)) return; queue.current = queue.current.then(() => go(next(text, scene(), waits.current), text)); };
+  const hear = (text: string) => { if (isNothing(text)) return; queue.current = queue.current.then(() => read(text)).catch((e) => setShown({ heard: text, says: said(e), tone: 'no' })); };
+
+  /** What can be pressed under an answer, in the window and on the phone alike. */
+  const choices = ({ heard, asks, undo, typed, instead }: Shown): Choice[] => {
+    const order = (id: string, label: string, ...all: Do[]): Choice => ({ id, label, to: { then: 'do', all, ...(asks?.rest ? { rest: asks.rest } : {}) } }), no = (label: string): Choice => ({ id: 'no', label, to: { then: 'let go', ...(asks?.rest ? { rest: asks.rest } : {}) } });
+    const after = undo ? [order('undo', 'Undo', { do: 'undo' })] : [];
+    if (asks?.ask === 'which') return [...asks.of.map((n) => ({ id: `pick ${n.id}`, label: n.show ?? n.name, to: pick(n.id, scene(), asks) })), ...(asks.none && theBox() ? [order('type', 'Add it to my prompt', { do: 'type', text: heard })] : []), no('None')];
+    if (asks?.ask === 'sure') return [{ ...order('yes', 'Yes', ...asks.all), main: true }, ...(asks.all[0]?.do === 'part' && !asks.all[1] && handsNow()?.can.draw ? [order('draw', 'Draw it instead', { do: 'draw', text: asks.all[0].text })] : []), no('No')];
+    if (asks?.ask === 'free') {
+      const can = handsNow()?.can, { about, text } = asks;
+      return [...(theBox() ? [{ ...order('type', 'Add it to my prompt', { do: 'type', text }), main: true as const }] : []), ...(about && can?.ring ? [order('ring', `Circle ${nameOf(about)}`, { do: 'ring', on: [about] })] : []), ...(about && can?.note ? [order('note', `Put it on ${nameOf(about)} as a note`, { do: 'note', on: about, text })] : []), ...(can?.idea ? [order('idea', 'Keep it as an idea', { do: 'idea', text })] : []), no('Never mind')];
+    }
+    if (asks) return [no('Never mind')];
+    return [...after, ...(typed ? [{ id: 'clear', label: 'Clear all', to: CLEAR }] : []), ...(instead ? [{ id: 'instead', label: `Try “${instead}”`, to: next(instead, scene(), null) }] : [])];
+  };
+  /** The words of the question that is open. */
+  const question = ({ asks, heard }: Shown): string => (!asks ? '' : asks.ask === 'which' ? (asks.none ? `I see nothing called “${asks.name}”. Did you mean one of these?` : asks.unsure ? 'Did you mean this?' : 'Which one?') : asks.ask === 'sure' ? asksSure(asks.all, nameOf) : asks.ask === 'more' ? asks.say : `${plainWords(asks.text).join() === plainWords(heard).join() ? 'I don’t know what to do with that' : `I don’t know what to do with “${asks.text}”`}.${theBox() ? ' Is it for your prompt?' : ''}`);
+
   // another project has other things to take back
-  useEffect(() => { back.current = []; last.current = []; waits.current = null; setShown(null); }, [project.path]);
+  useEffect(() => { back.current = []; last.current = []; before.current = undefined; waits.current = null; setShown(null); }, [project.path]);
   // what was done stays a while, a question stays until it is answered
   useEffect(() => { if (!shown || shown.asks || shown.tone === 'busy') return; const t = setTimeout(() => setShown(null), 9000); return () => clearTimeout(t); }, [shown]);
 
   const onPage = () => [...(handsNow()?.things ?? []), ...(handsNow()?.roles ?? []), ...names].map((n) => n.name);
-  return { shown, setShown, helps, setHelps, go, hear, scene, nameOf, onPage };
+  return { shown, setShown, helps, setHelps, go, hear, scene, nameOf, onPage, choices, question };
 }

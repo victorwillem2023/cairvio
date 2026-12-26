@@ -12,21 +12,21 @@ interface Needs { win: () => BrowserWindow | null; names: () => string[]; known:
 /** It holds a lot of memory, so it leaves when nobody has spoken for a while. */
 const IDLE = 5 * 60_000;
 
-export function handleHear(handle: Handle, { win, names, known, draws }: Needs): { stop: () => void; /** For a phone that is the microphone. `words`: what is heard while it talks. */ phone: (words: (text: string) => void) => Ears & { ready: () => boolean; names: (names: string[]) => void; /** A phone is here, or on its way: the first sentence shouldn’t wait for the model. */ near: (yes: boolean) => void } } {
+export function handleHear(handle: Handle, { win, names, known, draws }: Needs): { stop: () => void; /** For a phone that is the microphone. `words`: what is heard while it talks. */ phone: (words: (text: string) => void, sentence: (text: string) => void) => Ears & { ready: () => boolean; names: (names: string[]) => void; /** A phone is here, or on its way: the first sentence shouldn’t wait for the model. */ near: (yes: boolean) => void } } {
   const folder = process.env.CAIRVIO_SPEECH || join(app.getPath('appData'), 'cairvio-speech');
   let ears: UtilityProcess | null = null, idle: NodeJS.Timeout | undefined, coming: number | null = null;
   let waits: { done: (text: string) => void; fail: (e: Error) => void } | null = null;
   /** It hears sentence by sentence until the person switches it off. */
   let open = false;
   /** Somebody talks into their phone, so the words go there. */
-  let far: ((text: string) => void) | null = null;
+  let far: { words: (text: string) => void; sentence: (text: string) => void } | null = null;
   let near = false;
   const state = (): Hearing => (coming !== null ? { is: 'coming', part: coming } : { is: hasModel(folder) ? 'ready' : 'missing' });
   const tell = () => win()?.webContents.send('hearing', state());
   const stop = () => { clearTimeout(idle); ears?.kill(); ears = null; };
   const over = (why: string) => { waits?.fail(Error(why)); waits = null; };
   /** The window hears that nobody listens anymore, so its button never shows something that isn’t so. */
-  const shut = () => { if (open) { open = false; win()?.webContents.send('hearing-shut'); } };
+  const shut = (phone = false) => { if (open) { open = false; win()?.webContents.send('hearing-shut', phone); } };
   const wake = () => {
     clearTimeout(idle);
     idle = setTimeout(() => { if (near) wake(); else if (!waits && !open) stop(); }, IDLE); idle.unref();
@@ -35,8 +35,8 @@ export function handleHear(handle: Handle, { win, names, known, draws }: Needs):
     const own = ears = utilityProcess.fork(join(dirname(fileURLToPath(import.meta.url)), 'hearing.js'), [], { serviceName: 'Cairvio listening' });
     own.on('message', (m: FromHearing) => {
       if (ears !== own) return;
-      if (m.is === 'words') { if (far) far(m.text); else win()?.webContents.send('heard', m.text); }
-      else if (m.is === 'sentence') { if (open) win()?.webContents.send('sentence', m.text); }
+      if (m.is === 'words') { if (far) far.words(m.text); else win()?.webContents.send('heard', m.text); }
+      else if (m.is === 'sentence') { if (far) far.sentence(m.text); else if (open) win()?.webContents.send('sentence', m.text); }
       else if (m.is === 'trouble') { over(`Listening went wrong: ${m.why}`); stop(); shut(); }
       else { waits?.done(m.text); waits = null; }
     });
@@ -58,25 +58,27 @@ export function handleHear(handle: Handle, { win, names, known, draws }: Needs):
     let told = 0;
     try { await fetchModel(folder, (part) => { coming = part; if (part === 1 || part - told > 0.01) { told = part; tell(); } }); } finally { coming = null; tell(); }
   });
-  handle('hear-begin', () => { if (far) throw Error('Your phone is talking.'); open = false; if (waits) throw Error('It is still listening to something else.'); send({ do: 'begin' }); });
   handle('hear-more', (sound: Float32Array) => { if (ears && sound instanceof Float32Array) send({ do: 'more', sound }); });
-  handle('hear-end', () => answer({ do: 'end' }));
-  handle('hear-open', (names: string[]) => { if (far) throw Error('Your phone is talking.'); if (waits) throw Error('It is still listening to something else.'); send({ do: 'open', hints: hints(Array.isArray(names) ? names.map(String) : []) }); open = true; });
+  handle('hear-open', (names: string[]) => { if (far) throw Error('Your phone is the microphone now. Stop it there first.'); if (waits) throw Error('It is still listening to something else.'); send({ do: 'open', hints: hints(Array.isArray(names) ? names.map(String) : []) }); open = true; });
   handle('hear-names', (names: string[]) => { if (open) send({ do: 'names', hints: hints(Array.isArray(names) ? names.map(String) : []) }); });
-  handle('hear-close', () => { open = false; if (ears) send({ do: 'close' }); });
+  /** Gives back what was said last, when no silence came after it. */
+  handle('hear-close', () => { const was = open; open = false; return was && ears && !far ? answer({ do: 'end' }) : ''; });
   handle('hear-draw', (project: string, what: string) => { const words = String(what).trim().slice(0, 300); if (!words) throw Error('Say what to draw.'); return draws(known(project), words); });
-  const phone = (words: (text: string) => void) => ({
+  const phone = (words: (text: string) => void, sentence: (text: string) => void) => {
+    let known: string[] = [];
+    return ({
     ready: () => hasModel(folder),
     near: (yes: boolean) => { near = yes; if (yes) wake(); },
-    names: (all: string[]) => { if (ears) send({ do: 'names', hints: hints(all) }); },
+    names: (all: string[]) => { known = all; if (ears) send({ do: 'names', hints: hints(all) }); },
     begin: () => {
-      if (waits) throw Error('A box on your computer is listening already.');
+      if (waits) throw Error('One moment, the last sentence is still being read.');
       // one listens at a time, and the phone in the hand goes first
-      shut();
-      send({ do: 'begin' }); far = words;
+      shut(true);
+      send({ do: 'open', hints: hints(known) }); far = { words, sentence };
     },
     more: (sound: Float32Array) => { if (ears) send({ do: 'more', sound }); },
     end: () => answer({ do: 'end' }).finally(() => { far = null; }),
-  });
+    });
+  };
   return { stop, phone };
 }

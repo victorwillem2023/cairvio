@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { PhoneMode, PhoneSays } from '../shared/phone-talk';
+import type { PhoneSays, TalkTo } from '../shared/phone-talk';
 import { LOOK_RULES } from './phone-look';
 import type { Desk } from './scanway';
 import { MIC, talkPage } from './talkpage';
@@ -9,24 +9,25 @@ import { MIC, talkPage } from './talkpage';
 export interface Ears { begin: () => void; more: (sound: Float32Array) => void; end: () => Promise<string> }
 export interface TalkDeskOptions {
   /** The name of this computer. */ computer: string; ears: Ears;
-  talks: () => void; said: (text: string, mode: PhoneMode) => void; pressed: (id: string) => void;
+  talks: (on: boolean) => void; said: (text: string) => void; pressed: (id: string) => void; to: (to: TalkTo) => void;
   /** A phone opened the page, or the last one left. */ here: (yes: boolean) => void;
-  now?: () => number; /** How long an answer waits for something new. */ hold?: number;
+  now?: () => number; /** How long an answer waits for something new. */ hold?: number; silent?: number;
 }
 const QUIET = 10 * 60_000, LEFT = 30_000;
 /** Three seconds of sound in one go is more than a phone ever sends. */
 const MOST = 16_000 * 2 * 3;
-/** One talk is at most this long, so a phone that hangs doesn't fill the memory. */
-const LONGEST = 16_000 * 60 * 5;
+/** A phone that sends no sound anymore while it is on fell asleep, or its Wi-Fi is gone. */
+const SILENT = 12_000;
 
 /** Takes in what somebody says into a phone, and tells that phone what came of it. Who may knock is up to the way there. */
 export class TalkDesk implements Desk {
   private last: number;
   private readonly pages = new Map<string, number>();
   private left: number | null = null;
-  /** The page that talks now, and how much came. */
+  /** The page that talks now, and how many sentences came. */
   private turn: { page: string; got: number } | null = null;
-  private state: { v: number; words: string; busy: boolean; says: PhoneSays | null; trouble: string } = { v: 1, words: '', busy: false, says: null, trouble: '' };
+  private silent: NodeJS.Timeout | undefined;
+  private state: { v: number; words: string; busy: boolean; says: PhoneSays | null; trouble: string; to: TalkTo; /** Whether the computer asks this phone to listen. `n`: how often it asked. */ asks: { n: number; on: boolean } } = { v: 1, words: '', busy: false, says: null, trouble: '', to: 'board', asks: { n: 0, on: false } };
   private waiting: (() => void)[] = [];
   private readonly now: () => number;
   constructor(private readonly o: TalkDeskOptions) { this.now = o.now ?? Date.now; this.last = this.now(); }
@@ -36,11 +37,15 @@ export class TalkDesk implements Desk {
 
   private put(what: Partial<Omit<TalkDesk['state'], 'v'>>) { this.state = { ...this.state, ...what, v: this.state.v + 1 }; for (const f of this.waiting.splice(0)) f(); }
   words(text: string) { if (this.turn) this.put({ words: text }); }
+  /** One sentence is whole, and the phone goes on listening. */
+  sentence(text: string) { if (!this.turn || !text.trim()) return; this.turn.got++; this.put({ words: '' }); this.o.said(text.trim()); }
   show(says: PhoneSays | null) { this.put({ says }); }
+  to(to: TalkTo) { if (to !== this.state.to) this.put({ to }); }
+  listen(on: boolean) { this.put({ asks: { n: this.state.asks.n + 1, on } }); }
   /** The way is open again, for whoever comes now. */
   open() { this.last = this.now(); this.left = null; }
   /** Nobody can come anymore. */
-  shut() { this.pages.clear(); if (this.turn) { this.turn = null; void this.o.ears.end().catch(() => undefined); } this.put({ words: '', busy: false, says: null, trouble: '' }); }
+  shut() { this.pages.clear(); if (this.turn) { this.quits(); void this.o.ears.end().catch(() => undefined); } this.put({ words: '', busy: false, says: null, trouble: '' }); }
 
   private heard(page: string) {
     this.last = this.now(); this.left = null;
@@ -50,17 +55,20 @@ export class TalkDesk implements Desk {
   }
   private gone(page: string) {
     if (!this.pages.delete(page)) return;
-    if (this.turn?.page === page) void this.over('do', true);
+    if (this.turn?.page === page) void this.over(true);
     if (!this.pages.size) { this.left = this.now(); this.o.here(false); }
   }
-  /** What was said is over. `drop`: it broke off, so nothing is done with it. */
-  private async over(mode: PhoneMode, drop = false) {
-    this.turn = null;
+  private quits() { clearTimeout(this.silent); this.turn = null; this.o.talks(false); }
+  private hears() { clearTimeout(this.silent); this.silent = setTimeout(() => { if (this.turn) void this.over(true); }, this.o.silent ?? SILENT); this.silent.unref(); }
+  /** The phone stops listening. `drop`: it broke off, so nothing is done with the half sentence that is left. */
+  private async over(drop = false) {
+    const got = this.turn?.got ?? 0;
+    this.quits();
     this.put({ busy: !drop, trouble: '' });
     try {
       const text = (await this.o.ears.end()).trim();
-      this.put({ words: '', busy: false, ...(drop || text ? {} : { trouble: 'I heard nothing. Hold the button while you talk.' }) });
-      if (text && !drop) this.o.said(text, mode);
+      this.put({ words: '', busy: false, ...(drop || text || got ? {} : { trouble: 'I heard nothing. Say it a little louder or closer.' }) });
+      if (text && !drop) this.o.said(text);
     } catch (e) { this.put({ words: '', busy: false, trouble: e instanceof Error ? e.message : String(e) }); }
   }
 
@@ -89,12 +97,13 @@ export class TalkDesk implements Desk {
       if (this.turn && this.turn.page !== page) return say(409, 'Somebody else is talking.');
       if (this.state.busy) return say(409, 'I’m still busy with your last sentence.');
       try { this.o.ears.begin(); } catch (e) { return say(409, e instanceof Error ? e.message : String(e)); }
-      this.turn = { page, got: 0 };
+      this.turn = { page, got: 0 }; this.hears();
       this.put({ words: '', says: null, trouble: '' });
-      this.o.talks();
+      this.o.talks(true);
       return say(200, '');
     }
-    if (at === 'off') { if (this.turn?.page === page) void this.over(asked.get('mode') === 'type' ? 'type' : 'do', asked.has('drop')); return say(200, ''); }
+    if (at === 'off') { if (this.turn?.page === page) void this.over(asked.has('drop')); return say(200, ''); }
+    if (at === 'to') { const to = asked.get('to') === 'prompt' ? 'prompt' : 'board'; this.to(to); this.o.to(to); return say(200, ''); }
     return say(404, 'There is nothing here.');
   }
 
@@ -107,8 +116,8 @@ export class TalkDesk implements Desk {
     if (this.turn?.page !== page) return say(409, '');
     const all = Buffer.concat(parts), n = all.length >> 1, sound = new Float32Array(n);
     for (let i = 0; i < n; i++) sound[i] = all.readInt16LE(i * 2) / 32768;
-    this.turn.got += n;
-    if (n && this.turn.got <= LONGEST) this.o.ears.more(sound);
+    this.hears();
+    if (n) this.o.ears.more(sound);
     say(200, '');
   }
 

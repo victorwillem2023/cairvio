@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { agentNow, listed } from '../shared/agent-now';
 import { callName, helperDoes, here, HOW, isKnown, rolesNow, type Helper, type Member, type Role } from '../shared/roles';
 import { laterKey, MOST_DOES, MOST_NAME, missing, notHere, partsAfter, READY, type Missing } from '../shared/team';
 import type { SessionInfo } from '../shared/types';
@@ -10,7 +11,6 @@ import './team.css';
 const HOW_SAYS = { quick: ['Quick', 'Answers fast and uses little of your plan'], '': ['Normal', 'What Cairvio picks for it'], deep: ['Thorough', 'Thinks longer and uses more of your plan'] } as const;
 /** So many parts one call can be about. */
 const MOST_CALLED = 12;
-const list = (names: string[]) => (names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(', ').replace(/, ([^,]*)$/, ' and $1'));
 
 interface Props { map: PartMapNow; sessions: readonly SessionInfo[]; onSession: (id: string) => void; /** Somebody answers there now. */ onMark: (id: string, part: string) => void }
 /** The team of a project: the person, and the agents that work for them. */
@@ -18,7 +18,7 @@ export function TeamView({ map, sessions, onSession, onMark }: Props) {
   const { team, game, ink: { ink } } = map, [on, setOn] = useState<Helper | 'new' | ''>(''), people = here(team), roles = rolesNow(game, team), chosen = people.find((m) => m.id === on);
   const work = sessions.filter((s) => !s.closed && (s.state === 'working' || s.state === 'needs-you'));
   /** What it does this moment, from what is really underway. */
-  const now = (id: Helper) => { const m = ink.marks.find((x) => ink.busy[x.id]?.by === id && ink.busy[x.id]!.runs) ?? ink.marks.find((x) => ink.busy[x.id]?.by === id); if (ink.looking && id === 'maker') return 'Is looking at your map'; return m && (ink.busy[m.id]!.runs ? `Answers on ${m.whole || !m.on.length ? 'the map' : list(m.on.flatMap((k) => map.looked.of.get(k)?.name ?? []))}` : 'Comes to your mark next'); };
+  const now = (id: Helper) => agentNow(ink, id, (k) => map.looked.of.get(k)?.name), at = (id: Helper) => { const n = now(id); return n?.is === 'busy' || n?.is === 'next' ? n.says : undefined; };
   if (!map.ofTeam.ready) return map.ofTeam.why ? <p className="notice" role="alert">{map.ofTeam.why}</p> : <p className="thinking soft hollow"><span className="spin" />Reading your team</p>;
   return (
     <div className="team">
@@ -26,15 +26,15 @@ export function TeamView({ map, sessions, onSession, onMark }: Props) {
         <Ties print={`${people.map((m) => m.id).join()} ${work.map((s) => s.id).join()}`} />
         <div className="boss" data-tie="you"><i>Y</i><span><strong>You</strong><small>Decide on everything</small></span></div>
         <ul className="agents" aria-label="Your agents">
-          {people.map((m) => { const r = roles.find((x) => x.id === m.id)!, busy = now(m.id), after = partsAfter(m, map.pieces).map((p) => p.name); return (
-            <li key={m.id} data-tie="agent"><button className={`agent ${busy ? 'busy' : ''}`} aria-pressed={on === m.id} style={{ '--hue': hueOf(m.id, team) } as CSSProperties} onClick={() => setOn(on === m.id ? '' : m.id)}><strong><i />{r.name}</strong><small>{busy ?? (after.length ? `Looks after ${list(after)}` : r.does)}</small></button></li>
+          {people.map((m) => { const r = roles.find((x) => x.id === m.id)!, says = now(m.id)?.says, busy = at(m.id), after = partsAfter(m, map.pieces).map((p) => p.name); return (
+            <li key={m.id} data-tie="agent"><button className={`agent ${busy ? 'busy' : ''}`} aria-pressed={on === m.id} style={{ '--hue': hueOf(m.id, team) } as CSSProperties} onClick={() => setOn(on === m.id ? '' : m.id)}><strong><i />{r.name}</strong><small>{says ?? (after.length ? `Looks after ${listed(after)}` : r.does)}</small></button></li>
           ); })}
           <li><button className="agent add" aria-pressed={on === 'new'} onClick={() => setOn(on === 'new' ? '' : 'new')}><Icon name="plus" size={15} />Add an agent</button></li>
         </ul>
         {work.length > 0 && <section className="atwork"><h2>At work for you now</h2><ul>{work.map((s) => <li key={s.id}><button className="button" onClick={() => onSession(s.id)}><span className={s.state === 'working' ? 'spin' : 'waits'} />{s.title}{s.state === 'needs-you' && <small className="amber">Waits for you</small>}</button></li>)}</ul></section>}
         <Suggests map={map} onAdded={setOn} />
       </div>
-      {on === 'new' ? <Add map={map} onAdded={setOn} onClose={() => setOn('')} /> : chosen && <About key={chosen.id} map={map} m={chosen} role={roles.find((r) => r.id === chosen.id)!} now={now(chosen.id)} onMark={onMark} onClose={() => setOn('')} />}
+      {on === 'new' ? <Add map={map} onAdded={setOn} onClose={() => setOn('')} /> : chosen && <About key={chosen.id} map={map} m={chosen} role={roles.find((r) => r.id === chosen.id)!} now={at(chosen.id)} onMark={onMark} onClose={() => setOn('')} />}
     </div>
   );
 }

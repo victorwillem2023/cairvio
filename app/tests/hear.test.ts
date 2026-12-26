@@ -4,7 +4,7 @@ import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
-import { fetchModel, hints, stillest } from '../src/engine/hear';
+import { fetchModel, hints } from '../src/engine/hear';
 
 let server: Server | undefined, folder = '';
 afterEach(() => { server?.close(); if (folder) rmSync(folder, { recursive: true, force: true }); });
@@ -30,12 +30,4 @@ test('the right model stands there when it is whole', async () => {
 
 test('names go along as plain words', () => {
   expect(hints(['route-engine', 'a/b:9 thing', 'ab', 'Cairvio'])).toBe('Cairvio :2.5/Codex :2.5/GitHub :2.5/route engine :2.5/a b 9 thing :2.5');
-});
-
-test('a long stretch is cut where it is still', () => {
-  const sound = new Float32Array(16_000 * 10).fill(0.3);
-  sound.fill(0, 16_000 * 6, 16_000 * 7);
-  const cut = stillest(sound, 16_000 * 2, 16_000 * 9);
-  expect(cut).toBeGreaterThan(16_000 * 6);
-  expect(cut).toBeLessThan(16_000 * 7);
 });

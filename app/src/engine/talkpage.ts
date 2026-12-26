@@ -21,7 +21,7 @@ registerProcessor('pieces', Pieces);
 const RUN = `
 const $ = (id) => document.getElementById(id), ME = Math.random().toString(36).slice(2, 12), QUICK = 350;
 const post = (what, more, body) => fetch(what + '?me=' + ME + (more || ''), { method: 'POST', body });
-let room = null, stream = null, talks = false, stays = false, pressed = 0, mode = 'do', before = [], line = Promise.resolve(), queue = [], trouble = '', now = { v: 0 }, opening = null;
+let room = null, stream = null, talks = false, stays = false, pressed = 0, asked = -1, before = [], line = Promise.resolve(), queue = [], trouble = '', now = { v: 0, to: 'board' }, opening = null;
 
 // ---- the microphone
 
@@ -72,7 +72,7 @@ function end(drop) {
   if (!talks) return;
   stays = false; paint();
   // the last sound of a word comes just after it
-  setTimeout(() => { talks = false; flush(); next(() => post('off', '&mode=' + mode + (drop ? '&drop' : ''))); paint(); }, drop ? 0 : 220);
+  setTimeout(() => { talks = false; flush(); next(() => post('off', drop ? '&drop' : '')); paint(); }, drop ? 0 : 220);
 }
 async function down() {
   if (!stream) {
@@ -90,25 +90,26 @@ talk.addEventListener('pointerup', up); talk.addEventListener('pointercancel', u
 // a phone only asks for the microphone after a whole press. A keyboard has no finger to hold it with, so there it is on and off
 talk.addEventListener('click', (e) => { if (!stream) void down(); else if (e.detail === 0) { if (talks) end(); else { begin(); stays = true; paint(); } } });
 talk.addEventListener('contextmenu', (e) => e.preventDefault());
-for (const b of document.querySelectorAll('[data-mode]')) b.onclick = () => { mode = b.dataset.mode; paint(); };
+for (const b of document.querySelectorAll('[data-mode]')) b.onclick = () => { now = { ...now, to: b.dataset.mode }; paint(); post('to', '&to=' + now.to).catch(() => say('Cairvio can’t be reached.')); };
 
 // ---- what Cairvio says
 
 function paint() {
-  const { words, busy, says } = now, no = trouble || now.trouble;
-  for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', b.dataset.mode === mode);
+  const { words, busy, says } = now, no = trouble || now.trouble, prompt = now.to === 'prompt';
+  for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', b.dataset.mode === now.to);
   talk.classList.toggle('on', talks); talk.classList.toggle('off', !stream);
   talk.setAttribute('aria-pressed', talks);
-  $('do').textContent = !stream ? 'Turn on the microphone' : talks ? (stays ? 'Tap to stop' : 'Let go when you’re done') : 'Hold to talk';
-  $('how').textContent = !stream ? 'Your phone asks if this page may use it. It only sends sound while you talk.' : talks ? '' : 'Or tap once to start, and again to stop.';
-  const heard = talks || busy ? words : says && says.heard, card = $('card');
-  $('heard').textContent = heard ? (talks || busy ? heard : '“' + heard + '”') : talks ? 'I’m listening' : busy ? 'One moment' : '';
-  $('says').textContent = no || (talks || busy || !says ? '' : says.tone === 'busy' ? 'On it' : says.says || '');
-  $('says').className = no || (says && says.tone === 'no') ? 'amber' : '';
+  $('do').textContent = !stream ? 'Turn on the microphone' : talks ? (stays ? 'Still listening' : 'Listening') : 'Hold to talk';
+  $('how').textContent = !stream ? 'Your phone asks if this page may use it. It only sends sound while you talk.' : talks ? (stays ? 'Pause, and Cairvio does it. Tap to stop.' : 'Let go when you’re done.') : 'Or tap once to keep it listening.';
+  // while it listens, what the last sentence did stays there until new words come
+  const live = words || (busy ? 'One moment' : ''), done = !live && says;
+  $('heard').textContent = live || (done && says.heard ? '“' + says.heard + '”' : talks ? 'I’m listening' : '');
+  $('says').textContent = no || (done ? says.tone === 'busy' ? 'On it' : says.says || '' : '');
+  $('says').className = no || (done && says.tone === 'no') ? 'amber' : '';
   $('hint').hidden = Boolean($('heard').textContent || $('says').textContent);
-  $('hint').textContent = mode === 'type' ? 'What you say is typed into the message box on your computer. You send it there.' : 'Try “Circle the map”, “Go to the Studio” or “Undo that”.';
+  $('hint').textContent = prompt ? 'What you say is added to your prompt. It waits there until you send it.' : 'Try “Circle the map”, “Go to the Studio” or “Undo that”.';
   const press = $('press'); press.textContent = '';
-  if (!talks && !busy && says) for (const p of says.press) { const b = document.createElement('button'); b.textContent = p.label; b.className = p.main ? 'main' : ''; b.onclick = () => { post('press', '&id=' + encodeURIComponent(p.id)).catch(() => say('Cairvio can’t be reached.')); }; press.append(b); }
+  if (done) for (const p of says.press) { const b = document.createElement('button'); b.textContent = p.label; b.className = p.main ? 'main' : ''; b.onclick = () => { post('press', '&id=' + encodeURIComponent(p.id)).catch(() => say('Cairvio can’t be reached.')); }; press.append(b); }
 }
 let asks = false;
 async function look() {
@@ -121,6 +122,8 @@ async function look() {
       if (a.status === 403) { link('Scan a new code', false); say('Cairvio closed this. Scan a new code on your computer.'); break; }
       const got = await a.json(); link('Connected to ' + PC, true); if (missed) { missed = 0; trouble = ''; }
       if (got.v !== now.v) { now = got; paint(); }
+      // Talk was pressed on the computer
+      if (got.asks && got.asks.n !== asked) { const first = asked < 0; asked = got.asks.n; if (first) continue; if (!got.asks.on) end(); else if (!stream) say('Turn on the microphone here first.'); else if (!talks) { begin(); stays = true; paint(); } }
     } catch { missed++; link('Not connected', false); if (missed === 2) say('Cairvio can’t be reached. Is your phone on the same Wi-Fi, and is Cairvio open?'); await new Promise((d) => setTimeout(d, Math.min(8000, 800 * missed))); }
   }
   asks = false;
@@ -145,7 +148,7 @@ body{user-select:none;-webkit-user-select:none;overscroll-behavior:none}main{ali
 /** Talking to Cairvio with the phone as the microphone. */
 export const talkPage = (nonce: string, computer: string) => phonePage({
   title: 'Talk to Cairvio', beside: `Connected to ${computer}`, nonce, style: STYLE,
-  body: `<main><div class="modes" role="group" aria-label="What happens with what you say"><button data-mode="do">Tell Cairvio</button><button data-mode="type">Type for me</button></div>
+  body: `<main><div class="modes" role="group" aria-label="Where your words go"><button data-mode="board">The board</button><button data-mode="prompt">Your prompt</button></div>
 <div class="card" id="card" role="status"><p id="hint"></p><p id="heard"></p><p id="says"></p><div class="press" id="press"></div></div>
 <div class="ring"><button id="talk" class="off" aria-labelledby="do"><span>${icon('mic')}</span></button></div><div class="under"><p id="do"></p><p id="how"></p></div></main>`,
   script: `const PC = ${JSON.stringify(computer).replace(/</g, '\\u003c')};\n${RUN}`,

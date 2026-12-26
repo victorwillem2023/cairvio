@@ -4,12 +4,12 @@ import type { BrowserWindow } from 'electron';
 import { ownCert } from '../engine/own-cert';
 import { ScanWay } from '../engine/scanway';
 import { TalkDesk, type Ears } from '../engine/talkdesk';
-import type { PhoneSays, PhoneTalk } from '../shared/phone-talk';
+import type { PhoneSays, PhoneTalk, TalkTo } from '../shared/phone-talk';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
 interface Needs {
   win: () => BrowserWindow | null;
-  hearing: (words: (text: string) => void) => Ears & { ready: () => boolean; names: (names: string[]) => void; near: (yes: boolean) => void };
+  hearing: (words: (text: string) => void, sentence: (text: string) => void) => Ears & { ready: () => boolean; names: (names: string[]) => void; near: (yes: boolean) => void };
   /** Where Cairvio keeps its own things. */ folder: string;
   address?: () => string | null;
   /** A live copy of Cairvio never opens a port. */ may: boolean;
@@ -19,10 +19,10 @@ interface Needs {
 export function handlePhoneTalk(handle: Handle, { win, hearing, folder, address, may }: Needs): { close: () => Promise<void> } {
   const tell = (what: PhoneTalk) => win()?.webContents.send('phone-talk', what);
   let name = 'phone';
-  const ears = hearing((text) => { desk.words(text); tell({ is: 'words', text }); });
+  const ears = hearing((text) => { desk.words(text); tell({ is: 'words', text }); }, (text) => desk.sentence(text));
   const desk: TalkDesk = new TalkDesk({
     computer: hostname().replace(/\.local$/, '').slice(0, 30), ears,
-    talks: () => tell({ is: 'talks' }), said: (text, mode) => tell({ is: 'said', text, mode }), pressed: (id) => tell({ is: 'pressed', id }),
+    talks: (on) => tell({ is: 'talks', on }), said: (text) => tell({ is: 'said', text }), to: (to) => tell({ is: 'to', to }), pressed: (id) => tell({ is: 'pressed', id }),
     here: (yes) => tell({ is: 'phone', name: yes ? name : null }),
   });
   const over = () => { ears.near(false); desk.shut(); tell({ is: 'phone', name: null, shut: true }); };
@@ -41,5 +41,7 @@ export function handlePhoneTalk(handle: Handle, { win, hearing, folder, address,
   handle('phone-talk-stop', close);
   handle('phone-talk-names', (names: string[]) => ears.names(Array.isArray(names) ? names.map(String) : []));
   handle('phone-talk-show', (says: PhoneSays | null) => desk.show(says));
+  handle('phone-talk-listen', (on: boolean) => desk.listen(on === true));
+  handle('phone-talk-to', (to: TalkTo) => desk.to(to === 'prompt' ? 'prompt' : 'board'));
   return { close };
 }

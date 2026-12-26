@@ -1,62 +1,112 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { allTips, tipsNow } from '../shared/spoken-tips';
 import type { Do } from '../shared/spoken';
-import { pick, type Next } from '../shared/talking';
-import { handsNow } from './hands';
+import { setTo, theBox, useCalled, useTo, useWhere } from './callin';
+import { handsNow, useHandsKey } from './hands';
 import { Icon } from './Icon';
+import { Menu } from './Menu';
 import { NeedsModel } from './NeedsModel';
-import { useHearing, useListening } from './talk';
-import { asksSure, CLEAR, useOrders, type Orders, type Shown } from './useOrders';
 import { PhoneMic } from './PhoneMic';
+import { Into, Slot, useSlot } from './slots';
+import { useHearing, useListening } from './talk';
+import { useOrders, type Orders, type Shown } from './useOrders';
 import { usePhoneTalk } from './usePhoneTalk';
+import { ON_OFF, useSettings } from './useSettings';
 import './voice.css';
 
-const SAY = ['Circle the …', 'Connect the … with the …', 'Put a note on the … saying …', 'Draw a star on the …', 'Make a part called …', 'Maker, what do you think?', 'Go to the Studio', 'Clear everything', 'Undo that'];
+const NO_TIPS = 'no-tips';
+type Mic = 'pc' | 'phone';
 
-/** Talking to Cairvio itself: it understands by a script, shows what it understood, and one word takes it back. */
-export function Voice(own: Omit<Orders, 'off'>) {
-  const stop = useRef(() => {}), orders = useOrders({ ...own, off: () => stop.current() }), { shown, helps, setHelps } = orders;
-  const hearing = useHearing(), [asksModel, setAsksModel] = useState(false), listening = useListening(orders.hear, orders.onPage), { on, words, loud, why } = listening;
-  stop.current = listening.stop;
-  const turn = () => { if (on) { listening.stop(); return; } if (hearing?.is !== 'ready') { setAsksModel(!asksModel); return; } setAsksModel(false); orders.setShown(null); void listening.start(); };
-  const [code, setCode] = useState(false), far = usePhoneTalk(orders), live = words || far.words;
+/** Which microphone Talk uses. A phone that comes in is the one, until it leaves or the person picks the other. */
+function useMic(orders: ReturnType<typeof useOrders>, near: ReturnType<typeof useListening>) {
+  const far = usePhoneTalk(orders), [picked, setPicked] = useState<Mic>('phone'), [says, setSays] = useState(''), was = useRef(far.phone);
+  const mic: Mic = far.phone && picked === 'phone' ? 'phone' : 'pc';
+  useEffect(() => {
+    if (far.phone && !was.current) { setPicked('phone'); setSays(`Your ${far.phone} is the microphone now.`); near.stop(); }
+    if (!far.phone && was.current && picked === 'phone') setSays(`Your ${was.current} is gone, so this computer’s microphone is used again.`);
+    was.current = far.phone;
+  }, [far.phone]);
+  // whoever talks into the phone means the phone
+  useEffect(() => { if (far.on) { setPicked('phone'); setSays(''); } }, [far.on]);
+  useEffect(() => { if (near.on) setSays(''); }, [near.on]);
+  useEffect(() => { if (!says) return; const t = setTimeout(() => setSays(''), 6000); return () => clearTimeout(t); }, [says]);
+  const pick = (m: Mic) => { if (m === 'pc' && far.on) far.listen(false); if (m === 'phone') near.stop(); setPicked(m); setSays(''); };
+  return { far, mic, pick, says, on: mic === 'phone' ? far.on : near.on, words: near.words || far.words };
+}
+
+/** Talking to Cairvio itself, with one button for all of it: it understands by a script, shows what it understood, and one word takes it back. */
+export function Voice(own: Omit<Orders, 'off' | 'settings'>) {
+  const [quiet, setQuiet] = useState(() => localStorage.getItem(NO_TIPS) === '1'), tipsOn = (on: boolean) => { if (on) localStorage.removeItem(NO_TIPS); else localStorage.setItem(NO_TIPS, '1'); setQuiet(!on); };
+  const settings = useSettings({ id: 'tips', name: 'Tips', also: ['hints', 'advice'], options: ON_OFF, now: quiet ? 'off' : 'on', set: (to) => { tipsOn(to === 'on'); return to; } });
+  const stop = useRef(() => {}), orders = useOrders({ ...own, settings, off: () => stop.current() }), { shown, helps, setHelps, hear, scene, setShown } = orders;
+  const hearing = useHearing(), [asksModel, setAsksModel] = useState(false), near = useListening(hear, orders.onPage), talk = useMic(orders, near), { far, mic, on } = talk, to = useTo(), bar = useSlot('bar');
+  const [code, setCode] = useState(false), [text, setText] = useState(''), field = useRef<HTMLInputElement>(null);
+  useWhere(); useHandsKey();
+  stop.current = () => { if (far.on) far.listen(false); near.stop(); };
+  const ready = () => { if (hearing?.is === 'ready') { setAsksModel(false); return true; } setAsksModel(!asksModel); return false; };
+  const turn = () => {
+    if (on) { stop.current(); return; }
+    if (!ready()) return;
+    if (!shown?.asks) setShown(null);
+    if (mic === 'phone') far.listen(true); else void near.start();
+  };
   const key = useRef(turn);
   key.current = turn;
   useEffect(() => {
-    const press = (e: KeyboardEvent) => { if (e.code === 'Space' && e.ctrlKey && e.shiftKey) { e.preventDefault(); key.current(); } };
+    const press = (e: KeyboardEvent) => { if (e.code === 'Space' && e.ctrlKey) { e.preventDefault(); key.current(); } };
     window.addEventListener('keydown', press);
     return () => window.removeEventListener('keydown', press);
   }, []);
+  // another page has another board
+  useEffect(() => { if (!document.activeElement?.closest('.composer')) setTo('board'); }, [bar]);
+  const roles = handsNow()?.roles ?? [], can = (d: Do['do']) => Boolean(handsNow()?.can[d]);
+  useCalled((id) => { const r = roles.find((x) => x.id === id); if (!r) return; setTo('board'); setText(`@${r.name} `); setTimeout(() => field.current?.focus(), 0); });
+  const called = roles.find((r) => text.toLowerCase().startsWith(`@${r.name.toLowerCase()}`)), prompt = to === 'prompt';
+  const where = called ? `To the ${called.name.toLowerCase()}` : prompt ? 'To your prompt' : 'To the board';
+  const send = () => { const t = text.trim(); if (!t) return; setText(''); hear(called ? `${called.name}, ${t.slice(called.name.length + 1).trim()}` : t); };
+  const now = scene(), tip = quiet || prompt || shown?.asks ? '' : tipsNow(now, can)[0];
+  const tryIt = (t: string) => { if (!t.endsWith('…')) { hear(t); return; } setText(t.slice(0, -1)); field.current?.focus(); };
 
+  const button = <span className="talkone">
+    <button type="button" className="talkbutton" aria-pressed={on} style={{ '--loud': mic === 'pc' ? near.loud : on ? .4 : 0 } as CSSProperties} onClick={turn} title={`${on ? 'Stop listening' : 'Talk to Cairvio'} (Ctrl Space)`}><Icon name={mic === 'phone' ? 'phone' : 'mic'} size={18} />{on ? 'Listening' : 'Talk'}</button>
+    <Menu label="Which microphone" className="mics" value={mic} items={[{ value: 'pc', label: 'This computer', mark: <Icon name="mic" size={16} /> }, far.phone ? { value: 'phone', label: `Your ${far.phone}`, mark: <Icon name="phone" size={16} /> } : { value: 'code', label: 'Your phone', hint: 'Scan a code, and talk into your phone', mark: <Icon name="phone" size={16} />, act: true }, ...(far.phone ? [{ value: 'code', label: 'Another phone, or disconnect', act: true, apart: true }] : [])]} onPick={(v) => { if (v === 'code') { if (ready()) setCode(true); } else talk.pick(v as Mic); }}><Icon name="down" size={14} /></Menu>
+  </span>;
+  const live = talk.words, still = on && !live && !shown;
   return (
-    <aside className="voice" aria-label="Talk to Cairvio" data-on={on}>
-      {(live || shown || why || asksModel || helps) && <div className="voicesays" role="status">
-        {helps && <div className="voicehelp"><header><strong>You can say</strong><button className="tool" aria-label="Close" onClick={() => setHelps(false)}><Icon name="close" size={14} /></button></header><ul>{SAY.map((s) => <li key={s}>{s}</li>)}</ul></div>}
+    <aside className="voice" aria-label="Talk to Cairvio">
+      {(live || shown || near.why || asksModel || helps || talk.says || still) && <div className="voicesays" role="status">
+        {helps && <div className="voicehelp"><header><strong>You can say</strong><button className="tool" aria-label="Close" onClick={() => setHelps(false)}><Icon name="close" size={14} /></button></header><ul>{allTips(now, can).map((s) => <li key={s}>{s}</li>)}</ul>{quiet && <button className="link" onClick={() => tipsOn(true)}>Show tips again</button>}</div>}
         {asksModel && <NeedsModel onReady={() => setAsksModel(false)} />}
-        {why && <p className="red">{why}</p>}
-        {live ? <p className="voiceheard now">{live}</p> : shown && <Understood shown={shown} on={on} orders={orders} />}
+        {near.why && <p className="red">{near.why}</p>}
+        {talk.says && <p className="soft">{talk.says}</p>}
+        {live ? <p className="voiceheard now">{live}</p> : shown ? <Understood shown={shown} orders={orders} /> : still && <p className="soft">{mic === 'phone' ? 'Your phone is listening. Pause, and it’s done.' : 'I’m listening. Pause, and it’s done.'}</p>}
       </div>}
-      <div className="voicerow"><button className="voicebutton phone" data-on={Boolean(far.phone)} aria-label="Use your phone as the microphone" title={far.phone ? `Your ${far.phone} is the microphone` : 'Use your phone as the microphone'} onClick={() => { if (hearing?.is === 'ready') setCode(true); else setAsksModel(!asksModel); }}><Icon name="phone" size={18} /></button>
-      <button className="voicebutton" aria-pressed={on} style={{ '--loud': loud } as CSSProperties} onClick={turn} title={on ? 'Stop listening (Ctrl Shift Space)' : 'Talk to Cairvio (Ctrl Shift Space)'}><Icon name="mic" size={18} />{on ? 'Listening' : 'Talk'}</button></div>
+      {!bar && <div className="voicerow">{theBox() && prompt && <span className="talkto">To your message</span>}{button}</div>}
+      <Into name="bar">
+        <div className="barline"><Slot name="line" />{tip && <p className="trysay">Try <button onClick={() => tryIt(tip)}>“{tip}”</button><button type="button" className="tool" aria-label="Hide tips" title="Hide tips. Say “Turn on tips” to get them back" onClick={() => tipsOn(false)}><Icon name="close" size={12} /></button></p>}</div>
+        <form className="talkbar" onSubmit={(e) => { e.preventDefault(); send(); }}>
+          {button}
+          <input ref={field} value={text} aria-label="Say or type what you want" placeholder={prompt ? 'Say or type more for your prompt' : 'Say or type what you want'} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && text) { e.stopPropagation(); setText(''); } }} />
+          <button type="button" className={`talkto ${prompt ? 'prompt' : ''}`} title={prompt ? 'Your words go into the prompt above. Press to talk to the board' : 'Cairvio does what you say. Press to write a prompt instead'} onClick={() => { if (!called) setTo(prompt ? 'board' : 'prompt'); }}>{where}</button>
+          <Slot name="tools" className="bartools" />
+          <button className="round" disabled={!text.trim()} aria-label="Do it" title="Do it"><Icon name="up" /></button>
+        </form>
+      </Into>
       {code && <PhoneMic phone={far.phone} shut={far.shut} onClose={() => setCode(false)} />}
     </aside>
   );
 }
 
 /** What was heard, what came of it, and what Cairvio asks back. */
-function Understood({ shown, on, orders: { go, scene, nameOf, setHelps } }: { shown: Shown; on: boolean; orders: ReturnType<typeof useOrders> }) {
-  const { asks, heard } = shown, answer = (n: Next) => void go(n, heard), no = () => answer({ then: 'let go' }), order = (d: Do) => answer({ then: 'do', all: [d] });
+function Understood({ shown, orders: { go, setHelps, choices, question } }: { shown: Shown; orders: ReturnType<typeof useOrders> }) {
+  const { asks, heard } = shown, all = choices(shown), rows = Boolean(asks);
   return (
     <>
       <p className="voiceheard">“{heard}”</p>
       {shown.tone === 'busy' && <p><span className="spin" />On it</p>}
-      {shown.says && <p className={shown.tone === 'no' ? 'amber' : ''}>{shown.says}{shown.undo && <button className="link" onClick={() => void go({ then: 'do', all: [{ do: 'undo' }] }, 'Undo')}>Undo</button>}{shown.typed && <button className="link" onClick={() => void go(CLEAR, 'Clear all')}>Clear all</button>}</p>}
-      {asks?.ask === 'which' && <><p>{asks.unsure ? 'Did you mean this?' : 'Which one?'}</p><div className="voicepicks">{asks.of.map((n, i) => <button key={n.id} className="button" onClick={() => answer(pick(n.id, scene(), asks))}><b>{i + 1}</b>{n.name}</button>)}<button className="link" onClick={no}>None</button></div></>}
-      {asks?.ask === 'more' && <p>{asks.say} <button className="link" onClick={no}>Never mind</button></p>}
-      {asks?.ask === 'sure' && <><p>{asksSure(asks.all, nameOf)}</p><div className="voicepicks"><button className="button" onClick={() => answer({ then: 'do', all: asks.all })}>Yes</button><button className="button" onClick={no}>No</button></div>{on && asks.hard && <p className="soft">Or say “Yes, {asks.all.some((d) => d.do === 'drop') ? 'delete' : 'send'} it”.</p>}</>}
-      {shown.free && <><p className="soft">I don’t know what to do with that.</p><div className="voicepicks">
-        {handsNow()?.can.idea && <button className="button" onClick={() => order({ do: 'idea', text: heard })}>Keep it as an idea</button>}
-        <button className="button" onClick={() => order({ do: 'type', text: heard })}>Type it</button>
-        <button className="link" onClick={() => setHelps(true)}>What can I say?</button></div></>}
+      {shown.says && <p className={shown.tone === 'no' ? 'amber' : ''}>{shown.says}{!rows && all.map((c) => <button key={c.id} className="link" onClick={() => void go(c.to, c.id === 'clear' ? 'Clear all' : c.label)}>{c.label}</button>)}</p>}
+      {asks && <><p>{question(shown)}</p><div className="voicepicks">{all.map((c, i) => <button key={c.id} className={c.id === 'no' ? 'link' : `button ${c.main ? 'main-one' : ''}`} onClick={() => void go(c.to, heard)}>{asks.ask === 'which' && c.id.startsWith('pick') && <b>{i + 1}</b>}{c.label}</button>)}{asks.ask === 'free' && <button className="link" onClick={() => setHelps(true)}>What can I say?</button>}</div>
+        {asks.ask === 'sure' && asks.hard && <p className="soft">Or say “Yes, {asks.all.some((d) => d.do === 'drop') ? 'delete' : 'send'} it”.</p>}</>}
     </>
   );
 }

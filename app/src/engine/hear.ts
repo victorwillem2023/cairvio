@@ -57,15 +57,5 @@ export function hints(names: string[], most = 24): string {
   return [...new Set(['Cairvio', 'Codex', 'GitHub', ...clean])].slice(0, most).map((n) => `${n} :2.5`).join('/');
 }
 
-/** The stillest spot of a long stretch, so that a cut falls between two words. */
-export function stillest(sound: Float32Array, from: number, to: number, size = RATE * 0.3): number {
-  let best = from, least = Infinity;
-  for (let i = from; i + size <= to; i += size / 4) {
-    let sum = 0;
-    for (let j = i; j < i + size; j += 4) sum += sound[j]! ** 2;
-    if (sum < least) { least = sum; best = i + size / 2; }
-  }
-  return Math.floor(best);
-}
 /** What people say to Cairvio itself, so the first word isn't heard as another one. */
 export const ORDERS = ['Circle the', 'Connect the', 'Undo that', 'Underline the', 'Cross out', 'Zoom out', 'Zoom in', 'Delete the', 'Draw a', 'Put a note on', 'Add a note', 'Make a card', 'Add a card', 'New idea', 'Move the', 'Show everything', 'Stop listening', 'Keep the', 'Ask the', 'Go to'];

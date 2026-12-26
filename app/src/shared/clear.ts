@@ -6,10 +6,10 @@ const AWAY = '(?:delete|remove|erase|drop|take out|take away|throw away|throw ou
 /** Said of the text, wherever it is said. */
 const WHAT = [
   `(?:clear|wipe|empty|reset|scrap|scratch|clean)(?: out| up| away)?(?: (?:${ALL}|${IT}))?(?: (?:out|away|clean))?`, `${AWAY} ${ALL}`, `(?:throw|take) ${ALL} (?:away|out)`,
-  '(?:start|begin|try)(?: all)?(?: it| this)? (?:again|over|over again|anew|fresh|afresh|from scratch|from zero|from the (?:start|beginning|top))', '(?:start|begin|make) (?:with )?a (?:fresh|new|clean) (?:start|one|page|slate)', '(?:a )?(?:fresh|new|clean) (?:start|slate)', 'go back to the (?:start|beginning)', 'do it (?:all )?(?:again|over)',
+  '(?:start|begin)(?: all)?(?: it| this)? (?:again|over|over again|anew|fresh|afresh|from scratch|from zero|from the (?:start|beginning|top))', '(?:start|begin|make) (?:with )?a (?:fresh|new|clean) (?:start|one|page|slate)', '(?:a )?(?:fresh|new|clean) (?:start|slate)', 'go back to the (?:start|beginning)',
 ].join('|');
 /** Only while talking into a box: on a map “delete it” is about a thing there. */
-const HERE = `${WHAT}|${AWAY} ${IT}|(?:throw|take) ${IT} (?:away|out)`;
+const HERE = `${WHAT}|${AWAY} ${IT}|(?:throw|take) ${IT} (?:away|out)|(?:do|try)(?: it| that)?(?: all)? (?:again|over)`;
 const whole = (what: string) => new RegExp(`^${POLITE}(?:${what})(?: (?:and|or|and then|then) ${POLITE}(?:${what}))*(?: (?:please|now|again|thanks|thank you|for me))*$`);
 const ANYWHERE = whole(WHAT), IN_BOX = whole(HERE);
 const said = (sentence: string) => plainWords(sentence).join(' ');

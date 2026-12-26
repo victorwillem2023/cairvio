@@ -11,6 +11,7 @@ import { createContext, defaultRoots, js, LANGUAGES, version as bundledVersion }
 import { isAgentEnvironment } from './config.mjs';
 import { godotStarter } from './starter-godot.mjs';
 import { askAtTerminal, findUses, formatUses } from './uses.mjs';
+import { madeInOn, startWith } from './start-with.mjs';
 import { whatIsHere } from './what-is-here.mjs';
 
 const sha256 = text => createHash('sha256').update(String(text).replace(/\r\n/g, '\n'), 'utf8').digest('hex');
@@ -50,7 +51,7 @@ function checksSaid({ missing, off }, types, game) {
 }
 
 function parseInitFlags(args) {
-  const opts = { profile: 'solo', language: null, agents: [], agentFiles: 'project', ci: false, cards: null, checks: null, found: false, yes: false, testCmd: null, typecheckCmd: null, madeWith: null, code: null, dryRun: false, json: false };
+  const opts = { profile: 'solo', language: null, agents: [], agentFiles: 'project', ci: false, cards: null, checks: null, found: false, yes: false, testCmd: null, typecheckCmd: null, madeWith: null, code: null, with: null, as: null, dryRun: false, json: false };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--ci') opts.ci = true;
@@ -61,6 +62,7 @@ function parseInitFlags(args) {
     else if (a === '--cards' || a === '--checks') { opts[a.slice(2)] = args[++i]; if (!/^[a-z]+$/.test(args[i] ?? '')) throw Error(`${a} needs one answer. The choices: cairvio init --found`); }
     else if (a === '--profile') { opts.profile = args[++i]; if (!['solo', 'product', 'team', 'minimal'].includes(opts.profile)) throw Error('Invalid --profile: ' + opts.profile); }
     else if (a === '--lang') { opts.language = args[++i]; if (!LANGUAGES.includes(opts.language)) throw Error('Invalid --lang: ' + opts.language); }
+    else if (a === '--with' || a === '--as') { opts[a.slice(2)] = args[++i]; if (!/^[a-z0-9][a-z0-9.-]*$/.test(args[i] ?? '')) throw Error(a === '--with' ? '--with needs the name of a plugin' : '--as needs what the owner was shown'); }
     else if (a === '--made-with') { opts.madeWith = args[++i]?.trim(); if (!opts.madeWith || opts.madeWith.startsWith('-')) throw Error('--made-with needs a name, such as "GameMaker"'); }
     else if (a === '--code') opts.code = (args[++i] ?? '').split(',').map(s => s.trim()).filter(Boolean);
     else if (a === '--agents') {
@@ -127,9 +129,9 @@ export async function runInitCli(args, context, answered = null) {
     // the project would be made without any stop points otherwise
     if (opts.agents.length && !opts.dryRun) checkComputer(opts.agents, context.runtimeRoot);
   }
-  const { language, setup } = whatIsHere(root, opts);
+  const { language, setup, more = {} } = whatIsHere(root, opts, { start: answered?.start, known: answered?.start ? [] : madeInOn(context) });
   const app = language === 'typescript' ? js.readJsProject(root) : null;
-  const commands = setup ? setup.commands : detectCommands(app, language);
+  const commands = setup ? setup.commands : { ...detectCommands(app, language), ...more };
   if (opts.testCmd) {
     commands.test = opts.testCmd;
     const run = js.nodeRun(opts.testCmd);
@@ -197,13 +199,14 @@ export async function runInitCli(args, context, answered = null) {
 export async function runNewCli(args, context) {
   const targetArg = args[0];
   if (!targetArg || targetArg.startsWith('-')) {
-    throw Error('Usage: cairvio new <dir> [--lang typescript|python|godot] [--profile ...] [--agents ...] [--cards cairvio] [--ci] [--yes] [--dry-run] [--json]');
+    throw Error('Usage: cairvio new <dir> [--lang typescript|python|godot | --with PLUGIN] [--profile ...] [--agents ...] [--cards cairvio] [--ci] [--yes] [--dry-run] [--json]');
   }
   const initArgs = args.slice(1);
   const opts = parseInitFlags(initArgs);
-  const language = opts.language ?? 'typescript', godot = language === 'godot';
-  if (!['typescript', 'python', 'godot'].includes(language)) {
-    throw Error('cairvio new currently scaffolds typescript, python or godot projects.');
+  const brought = opts.with ? startWith(opts.with, context, opts.as) : null;
+  const language = brought?.start.title ?? opts.language ?? 'typescript', godot = language === 'godot';
+  if (!brought && !['typescript', 'python', 'godot'].includes(language)) {
+    throw Error('cairvio new makes typescript, python or godot projects. For another engine or language, use a plugin that can start one: --with NAME.');
   }
   const dest = resolve(context.startDir, targetArg);
   const destStat = lstatSync(dest, { throwIfNoEntry: false });
@@ -232,7 +235,7 @@ export async function runNewCli(args, context) {
     },
     include: ['src', 'tests'],
   }, null, 2).replace(/\[\s+([^\]]*?)\s+\]/g, (_, all) => `[${all.replace(/\s+/g, ' ')}]`) + '\n'; // short lists on one line, as Biome writes them
-  const starterOps = godot ? godotStarter(name, context.runtimeRoot, blockNet) : language === 'typescript' ? [
+  const starterOps = brought ? brought.files(name) : godot ? godotStarter(name, context.runtimeRoot, blockNet) : language === 'typescript' ? [
     {
       kind: 'write', path: 'package.json', owner: 'project',
       content: JSON.stringify({
@@ -313,10 +316,10 @@ export async function runNewCli(args, context) {
     operations: starterOps,
   });
   applyPlan(scaffoldPlan);
-  await runInitCli(initArgs, newCtx, { opts, uses });
+  await runInitCli(initArgs, newCtx, { opts, uses, start: brought?.start });
   if (!opts.json) {
-    const installCmd = godot ? 'npm run dev' : language === 'python' ? 'uv sync' : 'npm install';
-    console.log(`Next: cd ${targetArg} && ${installCmd}`);
+    const installCmd = brought ? null : godot ? 'npm run dev' : language === 'python' ? 'uv sync' : 'npm install';
+    console.log(`Next: cd ${targetArg} ${installCmd ? ` && ${installCmd}` : ''}`);
   }
 }
 

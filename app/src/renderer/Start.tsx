@@ -2,20 +2,18 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CodePlace as Where, Drawing, Feel, Goal, MadeHow, Project, Start as Started, Taste, Version } from '../shared/types';
 import { madeWith } from '../shared/ways';
 import { HOW_TO_SIGN_IN, needsYou } from '../shared/account';
-import { chosen, firstOf, firstsSaid, folderFor, nextQuestion, piecesOf, UNSURE, type Place, type Question } from '../shared/starting';
+import { chosen, firstsSaid, folderFor, nextQuestion, UNSURE, type Question } from '../shared/starting';
 import { isWeighing, nextBig } from '../shared/choices';
-import { answersChanged, briefChanged, storyOf, wordsOf } from '../shared/story';
-import { BriefLines } from './Brief';
+import { storyOf, wordsOf } from '../shared/story';
 import { complete, placeFrom, START } from '../shared/places';
-import { AskBig, BigGiven } from './Choices';
+import { AskBig } from './Choices';
 import { Composer } from './Composer';
 import { FromBoard } from './NewProject';
-import { GivenAnswers } from './GivenAnswers';
 import { Icon, type IconName } from './Icon';
 import { PlacePick, useServices } from './Places';
 import { Line } from './settings/rows';
 import { Along, Say } from './Say';
-import { AgainList, AskAgain, LookBack } from './Again';
+import { AskAgain, LookBack } from './Again';
 import { Players } from './Players';
 import { ScoutLine, ScoutPage } from './Scout';
 import { toChoose } from '../shared/again';
@@ -23,40 +21,14 @@ import { Sketching } from './Sketching';
 import { Others } from './Others';
 import { AskFeel } from './AskFeel';
 import { LookBoard, type Wall } from './LookBoard';
-import { feelSaid } from '../shared/feel';
 import { SignInButton, SignInFirst, Trouble, useAccount } from './SignIn';
+import { StartSummary } from './StartSummary';
 import { Easel, said, Sheet } from './Studio';
 import { MayAdd } from './Ways';
 
-const { cairvio } = window;
+export { Fits } from './StartSummary';
 
-const AT: Record<Place, [x: number, y: number]> = { screens: [10, 34], rules: [262, 34], data: [514, 34], copy: [262, 146], people: [514, 146] };
-const [WIDE, TALL] = [196, 58];
-/** The parts of an app that isn't there yet. It grows with the answers. */
-export function Fits({ s }: { s: Started }) {
-  const pieces = piecesOf(s);
-  // only what comes in while you look at it lights up
-  const known = useRef<Set<string> | null>(null);
-  const fresh = pieces.filter((p) => known.current && !known.current.has(`${p.id} ${p.name}`)).map((p) => p.id);
-  useEffect(() => { known.current = new Set(pieces.map((p) => `${p.id} ${p.name}`)); });
-  const mid = (p: Place): [number, number] => [AT[p][0] + WIDE / 2, AT[p][1] + TALL / 2];
-  // the lower row only takes room when there is something in it
-  const tall = Math.max(...pieces.map((p) => AT[p.id][1])) + TALL + 22;
-  return (
-    <svg className="fits" viewBox={`0 ${34 - 22} 720 ${tall - 12}`} role="img" aria-label={pieces.map((p) => `${p.name}: ${p.does}`).join('. ')}>
-      <g className="lines">{pieces.flatMap((p) => p.uses.map((u) => {
-        const [[x1, y1], [x2, y2]] = [mid(p.id), mid(u)];
-        const [from, to] = [x1 + WIDE / 2, x2 - WIDE / 2];
-        return <path key={`${p.id} ${u}`} d={x1 === x2 ? `M${x1} ${y1 - TALL / 2}V${y2 + TALL / 2}` : `M${from} ${y1}C${(from + to) / 2} ${y1} ${(from + to) / 2} ${y2} ${to} ${y2}`} />;
-      }))}</g>
-      {pieces.map((p) => (
-        <g key={`${p.id} ${p.name}`} className={fresh.includes(p.id) ? 'fresh' : ''} transform={`translate(${AT[p.id].join(' ')})`}>
-          <g><rect width={WIDE} height={TALL} rx="10" /><text x={WIDE / 2} y="25" textAnchor="middle">{p.name}</text><text className="count" x={WIDE / 2} y="43" textAnchor="middle">{p.does}</text></g>
-        </g>
-      ))}
-    </svg>
-  );
-}
+const { cairvio } = window;
 
 export function TasteCard({ taste }: { taste: Taste }) {
   return (
@@ -78,7 +50,6 @@ function Answered({ b, waits, below }: { b: { text: string; answer?: string }; w
   const signs = needsYou(useAccount()) && b.answer === HOW_TO_SIGN_IN && !below;
   return <li className="asked-for"><div className="you"><p>{b.text}</p></div>{b.answer ? <><p className="answered">{b.answer}</p>{signs && <SignInButton />}</> : !waits && <span className="soft thinking"><span className="spin" />Looking for an answer</span>}</li>;
 }
-const Changed = ({ list }: { list: { id: string; text: string }[] }) => (list.length ? <ul className="was">{list.map((x) => <li key={x.id}>{x.text}</li>)}</ul> : null);
 
 /** A new project, from its first sentence to its first card, on one line. */
 export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /** Back to the ideas board it started from. */ onBoard?: (key: string) => void; /** To the agents in Settings. */ onAgents: () => void; s: Started; project: Project; onSession: (id: string) => void; onGone: () => void }) {
@@ -110,7 +81,6 @@ export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /*
   /** What fits from other projects, and they left out. */
   const [off, setOff] = useState<string[]>([]);
   const big = nextBig(s), weighing = isWeighing(s);
-  const pieces = piecesOf(s);
   const look = d ? chosen(s, d) : undefined;
   /** They want to choose another sort of design, with looks there already. */
   const [anew, setAnew] = useState(false);
@@ -157,16 +127,16 @@ export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /*
         {s.board && <FromBoard g={s.board} onOpen={onBoard && !s.path && !s.doing ? () => onBoard(s.board!.key) : undefined} />}
         <ol>
           <ScoutLine s={s} onGoal={onGoal} onStop={onStop} onOpen={weigh} />
-          <Moment icon="talk" title="A few questions first" side="About you and the app">
-            <GivenAnswers s={s} onAnswer={(q, a) => run(cairvio.starting.answer(s.id, q, a))} />
-            <Changed list={answersChanged(s)} />
-          </Moment>
-          {s.brief && <Moment icon="light" title="In short" side={s.path ? 'Kept in your docs' : 'Press a line that isn’t right'}><div className="frame"><BriefLines brief={s.brief} onChange={s.path || s.doing ? undefined : (to) => cairvio.starting.brief(s.id, to)} /></div><Changed list={briefChanged(s)} /></Moment>}
-          {s.again && s.again.found.length > 0 && <Moment icon="collection" title={s.again.settled ? 'What it builds on' : 'You already have this'} side={s.path ? 'Kept in your docs' : s.again.settled ? 'From your other projects' : 'Untick what you don’t want here'}><AgainList s={s} off={off} onOff={(k) => setOff((l) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]))} onOpen={s.path || s.doing ? undefined : () => run(cairvio.starting.again(s.id, null))} onSession={onSession} /></Moment>}
+          <StartSummary
+            s={s} off={off} onSession={onSession}
+            onAnswer={(q, a) => run(cairvio.starting.answer(s.id, q, a))}
+            onBrief={(to) => cairvio.starting.brief(s.id, to)}
+            onOff={(k) => setOff((l) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]))}
+            onAgainOpen={() => run(cairvio.starting.again(s.id, null))}
+            onChoice={(c) => run(cairvio.starting.choose(s.id, c, null))}
+            onFeelChange={() => run(cairvio.starting.feel(s.id, null))}
+          />
           {!s.path && !s.doing && <LookBack s={s} onLook={() => run(cairvio.starting.lookBack(s.id))} />}
-          {pieces.length > 0 && <Moment icon="shape" title="How it fits together" side={s.path ? 'Kept in your docs' : 'Grows with every answer'}><div className="frame"><Fits s={s} /></div></Moment>}
-          {s.weighed && !weighing && !asked && <Moment icon="fork" title="Big choices" side={s.path ? 'Kept in your docs' : 'Only what is hard to undo later'}><BigGiven s={s} onChange={(c) => run(cairvio.starting.choose(s.id, c, null))} /></Moment>}
-          {s.feel && <Moment icon="studio" title="The design you want" side={s.path ? '' : s.feel.ideas ? 'Your design starts from this' : 'Your three looks start from this'}><ul className="given"><li><strong>{feelSaid(s.feel)}</strong>{!s.path && <button className="link" disabled={!!s.doing} aria-label="Change: the design you want" onClick={() => run(cairvio.starting.feel(s.id, null))}>Change</button>}</li></ul></Moment>}
           {s.path && story.map((b) => {
             if (b.kind === 'said') return <li key={b.id} className="asked-for"><div className="you"><p>{b.text}</p></div>{b.lost && <span className="soft">{b.lost}</span>}</li>;
             if (b.kind === 'question') return <Answered key={b.id} b={b} waits={!!s.why} below={!!trouble} />;

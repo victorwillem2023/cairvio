@@ -1,9 +1,9 @@
 import { tmpdir } from 'node:os';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { MINDS, mindName, type How, type Mind, type Part, type Asks, type Thought, type Topic } from '../shared/storm';
+import { drawingsOf } from './drawings';
 import { besidePicture, LOOK } from './picture';
 import { DATA, fence, words, type OneShot } from './reader';
-import { onlyShapes } from './shapes';
 import type { AppNow } from './storm';
 
 /**
@@ -79,7 +79,7 @@ SAY: at most 10 words. It is a note you stick on that idea: a doubt, a wish or a
 Then ${count === 1 ? 'one idea' : `${count} ideas that are clearly different from each other`}, not on the board yet${app ? ' and not something the app does already' : ''}, each like this:
 IDEA: a name of 2 to 6 words that makes you see it
 WHAT: one sentence of at most 20 words: what somebody sees or does
-Then one drawing as a single <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200">. It fills the whole frame, edge to edge, and shows the best moment of the idea: the scene of a game, or the screen of an app as somebody would see it. 15 to 40 shapes, big and recognisable, with depth. A bold palette of its own that fits this idea and differs from the other ideas: not every one dark blue. At most a few short words in it, with font-family="sans-serif". Only shapes, paths, text and gradients: no scripts, no images, no filters, no style element. It moves: two to six <animate> or <animateTransform> with repeatCount="indefinite", slow, showing what the idea does. Without them the drawing is still whole.`; };
+Right under it, before the next idea, the drawing of this idea as a single <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200">. It fills the whole frame, edge to edge, and shows the best moment of the idea: the scene of a game, or the screen of an app as somebody would see it. 15 to 40 shapes, big and recognisable, with depth. A bold palette of its own that fits this idea and differs from the other ideas: not every one dark blue. At most a few short words in it, with font-family="sans-serif". Only shapes, paths, text and gradients: no scripts, no images, no filters, no style element. It moves: two to six <animate> or <animateTransform> with repeatCount="indefinite", slow, showing what the idea does. Without them the drawing is still whole.`; };
 
 /** A question with two or three answers to choose from. */
 function questionIn(head: string): Pick<Answer, 'question'> {
@@ -89,13 +89,11 @@ function questionIn(head: string): Pick<Answer, 'question'> {
 const one = (s: string, most: number) => words(s.replace(/\*\*/g, '').replace(/\s+/g, ' '), most);
 /** What came in so far, also halfway a drawing. */
 export function toAnswer(text: string): Answer {
-  const [head = '', ...ideas] = text.split(/^[\s*]*IDEA:/m);
+  const [head = '', ...ideas] = text.split(/^[\s*]*IDEA:/m), drawings = drawingsOf(ideas);
   return {
     on: one(/^[\s*]*ON:(.*)/m.exec(head)?.[1] ?? '', 200), says: one(/^[\s*]*SAY:(.*)/m.exec(head)?.[1] ?? '', 110), ...questionIn(head),
-    parts: ideas.map((idea): Part => {
-      const from = idea.indexOf('<svg'), top = from < 0 ? idea : idea.slice(0, from), rest = from < 0 ? '' : idea.slice(from), end = rest.indexOf('</svg>');
-      // up to its last whole shape
-      const art = onlyShapes(end < 0 ? rest.slice(0, rest.lastIndexOf('>') + 1) : rest.slice(0, end + 6));
+    parts: ideas.map((idea, i): Part => {
+      const top = idea.split('<svg')[0]!, art = drawings[i];
       return { text: one(top.split('\n')[0]!, 90), more: one(/^[\s*]*WHAT:(.*)/m.exec(top)?.[1] ?? '', 240), ...(art ? { art } : {}) };
     }).filter((p) => p.text),
   };

@@ -581,6 +581,8 @@ describe('the question at the end of a turn', () => {
     expect(keys('Shall I push it to GitHub?')).toEqual(['push']);
     expect(keys('Shall I commit and push it?')).toEqual(['done', 'push']);
     expect(keys('Can I commit this and push it to main?')).toEqual(['done', 'push']);
+    expect(keys('May I commit this and close the trial version?')).toEqual(['done']);
+    expect(keys('May I commit this and close the shop?')).toEqual([]);
     expect(keys('Shall I go ahead and commit the change to main?')).toEqual(['done']);
     expect(keys('Shall I make this change and commit it?')).toEqual(['yes']);
   });

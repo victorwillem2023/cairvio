@@ -523,6 +523,10 @@ describe('asking the three', () => {
     const half = toAnswer('ON: Rain\nSAY: Too wet.\nIDEA: **Dry birds**\nWHAT: They sing where it is dry.\n<svg viewBox="0 0 320 200"><rect width="320" height="200"/><circle cx="4');
     expect(half).toEqual({ on: 'Rain', says: 'Too wet.', parts: [{ text: 'Dry birds', more: 'They sing where it is dry.', art: '<svg viewBox="0 0 320 200"><rect width="320" height="200"/>' }] });
     expect(toAnswer(`IDEA: A\nWHAT: b\n${SVG}\nIDEA: C\nWHAT: d\n${SVG}`).parts.map((p) => p.art)).toEqual([SVG, SVG]);
+    // all ideas first and then all drawings: each keeps its own, and one that can't be placed goes to nobody
+    const [one, two] = ['1', '2'].map((n) => SVG.replace('<svg', `<svg width="${n}"`)), arts = (s: string) => toAnswer(s).parts.map((p) => p.art);
+    expect(arts(`IDEA: A\nWHAT: b\nIDEA: C\nWHAT: d\n${one}\n${two}`)).toEqual([one, two]);
+    expect(arts(`IDEA: A\nWHAT: b\nIDEA: C\nWHAT: d\n${one}`)).toEqual([undefined, undefined]);
     expect(onlyShapes('<svg onload="x()"><script>x()</script><image href="http://a/b"/><rect fill="url(#g)" onclick=\'y()\'/><use href="#a"/><foreignObject><p>x</p></foreignObject></svg>')).toBe('<svg><rect fill="url(#g)"/><use href="#a"/></svg>');
   });
   it('leaves only shapes in a sketch, however something else is written', () => {

@@ -29,6 +29,11 @@ describe('where promises come from', () => {
   it('ties each to its point of the plan, and says what the plan misses', () => {
     const out = { points: [{ say: 'The best is on top', point: 1, from: 'plan' }, { say: 'the BEST is on top', point: 1, from: 'plan' }, { say: 'It is on the map', point: 0, from: 'asked' }, { say: '', point: 2, from: 'plan' }] };
     expect(toPromises(out, PLAN)).toEqual([{ id: 'p1', say: 'The best is on top', point: 'The best one stays on top.' }, { id: 'p2', say: 'It is on the map', asked: true }]);
+    // the reader missed it, and the plan has it in so many words
+    const says = (plan: string) => toPromises({ points: [{ say: 'Every photo shows who sent it', point: 0, from: 'asked' }] }, plan)[0]!.asked;
+    expect(says('## Plan\nThe week page: every photo shows the name of who sent it.')).toBeUndefined();
+    expect(says('Every photo shows the date. Who sent it comes later.')).toBe(true);
+    expect(says('Every photo shows the date.\nSomeone sent it.')).toBe(true);
   });
   it('misses nothing when there is no plan, and keeps to three', () => {
     const list = toPromises({ points: 'abcd'.split('').map((say) => ({ say, point: 0, from: 'asked' })) }, '');

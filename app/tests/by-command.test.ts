@@ -40,3 +40,10 @@ it('counts a change by a command as building, and not one beside the project', (
   expect([did.during, did.t.edits]).toEqual(['build', 1]);
   expect(run(empty(), "sed -i 's/a/b/' a.css", 'no such file', true).t.edits).toBe(0);
 });
+
+it('says that something isn’t saved yet when a command changed it after the commit', () => {
+  const kept = { ...empty(), stages: ['build', 'check', 'commit'] as Timeline['stages'], loose: false, reviewed: true };
+  expect(run(kept, "sed -i 's/a/b/' a.css", '').t).toMatchObject({ loose: true, since: true, reviewed: false });
+  expect(run(kept, "sed -n 1,5p a.css", '').t.loose).toBe(false);
+  expect(run(kept, "sed -i 's/a/b/' a.css", 'no such file', true).t.loose).toBe(false);
+});

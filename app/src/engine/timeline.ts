@@ -351,7 +351,7 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean, ru
   const before = { loose: Boolean(t.loose), ran: call.after && Boolean(t.ran) };
   if (call.acts) t = { ...t, ran: true };
   if (call.moves) { const to = call.moves === 'in' ? pathsIn(textOf(content)).filter((p) => /worktrees/.test(p)) : []; t = { ...t, went: call.moves === 'in' && !to.length ? [UNSURE] : to }; if (call.moves === 'in') t = at(t, t.went!); }
-  if (call.ran) t = { ...t, fails: counted(t.fails, call, textOf(content), failed), ...(call.byCommand && !failed ? { edits: t.edits + 1 } : {}) };
+  if (call.ran) t = { ...t, fails: counted(t.fails, call, textOf(content), failed), ...(call.byCommand && !failed ? { edits: t.edits + 1, ...(t.stages.includes('commit') && !isSpike(t.topics.at(-1)) ? { loose: true, since: true as const, fresh: false, reviewed: false } : {}) } : {}) };
   // what it writes beside the project changes nothing in it
   if (call.edits && !failed && !isPointed(call.path)) t = { ...(isAside(call.path, t.home, t.topics) ? t : mended(t)), edits: t.edits + 1, ...(isAside(call.path, t.home, t.topics) ? {} : { loose: true, ...(isSince(t, call.path) ? { since: true as const } : {}), fresh: false, reviewed: false }) };
   const { command } = call;

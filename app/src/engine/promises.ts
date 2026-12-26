@@ -61,6 +61,14 @@ export const sturdy = (query: OneShot, env?: Record<string, string | undefined>)
 
 export const withAlso = (list: Promised[], also: string[][]): Promised[] => list.map((p, i) => (also[i]?.length ? { ...p, also: also[i]! } : p));
 
+const LEFT_OUT = /\b(?:not|no|never|without|later|instead|skip|leave|leaves|left)\b|n['’]t\b/i;
+const bigWords = (s: string) => s.toLowerCase().match(/[\p{L}\d]{4,}/gu) ?? [];
+/** One line of the plan has all its words, and leaves nothing out: then the plan does have it, whatever the reader said. */
+function standsIn(plan: string, say: string): boolean {
+  const mine = bigWords(say);
+  return mine.length > 2 && !LEFT_OUT.test(say) && plan.split('\n').some((l) => { const has = new Set(bigWords(l)); return !LEFT_OUT.test(l) && mine.every((w) => has.has(w)); });
+}
+
 /** Only promises that say something, each once. Without a plan nothing can be missing from it. */
 export function toPromises(out: unknown, plan: string): Promised[] {
   const points = pointsOf(plan);
@@ -70,7 +78,7 @@ export function toPromises(out: unknown, plan: string): Promised[] {
     if (!say || seen.has(say.toLowerCase())) return [];
     seen.add(say.toLowerCase());
     const point = typeof r.point === 'number' ? points[r.point - 1] : undefined;
-    return [{ say, ...(plan && r.from === 'asked' ? { asked: true as const } : point ? { point } : {}) }];
+    return [{ say, ...(plan && r.from === 'asked' && !standsIn(plan, say) ? { asked: true as const } : point ? { point } : {}) }];
   }).slice(0, plan ? MOST : 3).map((p, i) => ({ id: `p${i + 1}`, ...p }));
 }
 

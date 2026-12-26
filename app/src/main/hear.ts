@@ -1,5 +1,3 @@
-import { existsSync } from 'node:fs';
-import { appendFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, utilityProcess, type BrowserWindow, type UtilityProcess } from 'electron';
@@ -8,6 +6,7 @@ import type { Ears } from '../engine/talkdesk';
 import type { Draws } from '../engine/spoken-draw';
 import type { Quick } from '../engine/warm';
 import type { Hearing, Took } from '../shared/hear';
+import { keepTimes, keepWish } from './talk-notes';
 import type { FromHearing, ToHearing } from './hearing';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
@@ -69,14 +68,8 @@ export function handleHear(handle: Handle, { win, names, draws, reader, times, w
   handle('hear-close', () => { const was = open; open = false; return was && ears && !far ? answer({ do: 'end' }) : ''; });
   handle('hear-draw', (what: string, n: number) => { const words = String(what).trim().slice(0, 300); if (!words) throw Error('Say what to draw.'); return draws(words, (now) => win()?.webContents.send('drawn', { ...now, n })); });
   handle('hear-take', (n: number) => { if (ears && (far || open)) send({ do: 'take', n: Number(n) }); });
-  /** Only how long it took, never what was said. */
-  handle('hear-took', async (t: Took) => {
-    const heard = t.spoken ? last : null, row = [new Date().toISOString(), t.by, t.what, t.steps, heard?.quiet ?? '', heard?.took ?? '', t.read, t.first, t.all, heard ? heard.quiet + t.first : ''].map((x) => String(x).replace(/[^\w.:-]/g, '')).join(',');
-    last = null;
-    if (!existsSync(times)) await writeFile(times, 'when,read by,what,steps,quiet and hearing ms,of that hearing ms,understanding ms,until something changed ms,until all was done ms,from last word to change ms\n').catch(() => undefined);
-    await appendFile(times, `${row}\n`).catch(() => undefined /* only for looking back, so talking goes on without it */);
-  });
-  handle('hear-keep', (text: string) => { const words = String(text).replace(/\s+/g, ' ').trim().slice(0, 2000); if (!words) throw Error('There is nothing to keep.'); return appendFile(wishes, `${new Date().toISOString()}  ${words}\n`); });
+  handle('hear-took', (t: Took) => { const heard = t.spoken ? last : null; last = null; return keepTimes(times, t, heard); });
+  handle('hear-keep', (text: string) => keepWish(wishes, text));
   handle('hear-reads', () => reader !== null);
   handle('hear-mean', (prompt: string) => { if (!reader) throw Error('Practice has no Claude.'); const words = String(prompt); if (words.length > MOST_READ) throw Error('There is too much on the screen to read.'); return reader.ask(words); });
   const phone = (words: (text: string) => void, sentence: (text: string) => void) => {

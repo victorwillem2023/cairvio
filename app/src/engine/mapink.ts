@@ -1,10 +1,11 @@
 import { join } from 'node:path';
-import { helperDoes, helperIn, helperName, isKnown, type Helper, type Known, type Member, type Team } from '../shared/roles';
+import { helperIn, helperName, isKnown, roleSays, type Helper, type Known, type Member, type Team } from '../shared/roles';
 import { isMine, MAKER, markSays, MOST_WORDS, type MapMark, type Suggested, type Word } from '../shared/mapink';
 import { kindName } from '../shared/partmap';
 import type { Piece } from '../shared/rounds';
 import { besidePicture, PICTURE } from './picture';
 import { DATA, fence, list, readOnce, rows, words, type OneShot } from './reader';
+import { practiceThinks, thinks, type Thinks } from './agent-idea';
 import { flat, pageOfPiece, readMore } from './rounds';
 import { aboutApp } from './storm';
 
@@ -13,18 +14,13 @@ import { aboutApp } from './storm';
 export interface MapAsked { project: string; by: Helper; /** The agents of this project. */ team: Team; pieces: Piece[]; kinds: readonly [string, string][]; game: boolean; mark: MapMark; /** The other marks on the map. */ others: MapMark[]; /** The drawing on the map, as the person sees it. */ jpg?: Uint8Array }
 export interface MapAnswer { said: Word[]; offer?: Omit<Suggested, 'by'> }
 export interface MapHelpers {
+  /** Thinks up an agent for the team, from what the person said about it. */
+  idea: Thinks;
   answer(asked: MapAsked, signal: AbortSignal): Promise<MapAnswer>;
   /** The maker finds a few places itself. */
   look(asked: Omit<MapAsked, 'mark' | 'by' | 'team'>, signal: AbortSignal): Promise<(MapAnswer & { on: string[] })[]>;
 }
 
-const ROLE: Record<Known, string> = {
-  maker: 'You know how things get made. Read the page of each marked part first, and its code where there is any. Say what it takes, which other parts it touches, and what is smart to do first. Say it when something is much more work than it looks, or much less.',
-  dreamer: 'You take it somewhere nobody expects: another rule, another feeling, a place that surprises. Be concrete, never vague, and stay inside what this project is.',
-  user: 'You are the one who will use this. Say what you would do there, what is unclear, and what would make you come back to it.',
-  doubter: 'You see what will be boring, unclear or too much work. Never only complain: name the weak spot, then the way out.',
-  seller: 'You think about the people who don’t know this yet: who wants it, what makes them stop and look, and what you show them first. Promise only what is in the project now; what is still a plan you call a plan. Never make up numbers, reviews or users.',
-};
 const text = { type: 'string' } as const, many = { type: 'array', items: text } as const;
 const ANSWER = { say: text, question: text, answers: many, kind: text, name: text, is: text, uses: many };
 const ONE = list(ANSWER, ['say']), SOME = list({ on: many, ...ANSWER }, ['on', 'say']);
@@ -59,7 +55,7 @@ const did = (m: MapMark, what: string) => (m.whole ? 'This is about the whole ma
 export function mapPrompt({ project, by, team, pieces, kinds, game, mark, others }: MapAsked, about: string, at?: string): string {
   const of = new Map(pieces.map((p) => [p.key, p])), name = (k: string) => of.get(k)?.name, mine = (team.find((m) => m.id === by)?.after ?? []).flatMap((k) => name(k) ?? []).slice(0, 40);
   const around = others.filter((o) => o.said.some((w) => w.by === 'you')).slice(-12);
-  return `You and the owner of ${game ? 'a game' : 'an app'} look at the same map of all its parts. They marked a spot, and you answer on that spot. Here you are ${helperIn(by, game, team)}. ${isKnown(by) ? ROLE[by] : `The person made up this role. What you do: ${helperDoes(by, team).replace(/[.!?]?$/, '.')}`}${mine.length ? ` You look after these parts: ${mine.join(', ')}.` : ''}
+  return `You and the owner of ${game ? 'a game' : 'an app'} look at the same map of all its parts. They marked a spot, and you answer on that spot. Here you are ${helperIn(by, game, team)}. ${roleSays(by, team)}${mine.length ? ` You look after these parts: ${mine.join(', ')}.` : ''}
 ${DATA} ${by === 'maker' ? '' : 'What you need mostly stands here. '}${MANNER}
 
 ${did(mark, markSays(mark, name))}${at ? ` Read ${join(at, PICTURE)} first: it shows that piece of the map, with what they drew by hand in amber. A circle points at something, a cross takes it out, an arrow leads somewhere, and words are what they wrote.` : ''}
@@ -84,6 +80,7 @@ const MOST_LEFT = 3;
 export const mapHelpers = (query: OneShot, env?: Record<string, string | undefined>): MapHelpers => {
   const how = (maxTurns: number, m?: Member['how']) => ({ model: m === 'deep' ? 'opus' : m === 'quick' ? 'haiku' : 'sonnet', ...(m === 'deep' ? { fallbackModel: 'sonnet' } : {}), maxTurns, ...(env ? { env } : {}) });
   return {
+    idea: thinks(query, env),
     async answer(asked, signal) {
       const about = await aboutApp(asked.project), ask = (at?: string) => readOnce(query, asked.project, mapPrompt(asked, about, at), ONE, { ...how(asked.by === 'maker' ? 20 : 8, asked.team.find((m) => m.id === asked.by)?.how), ...(at ? { additionalDirectories: [at] } : {}) }, 4, signal);
       const out = rows(await (asked.jpg ? besidePicture(asked.jpg, ask) : ask()));
@@ -103,6 +100,7 @@ export function practiceMapHelpers(pace = 1400): MapHelpers {
   const rest = (signal: AbortSignal) => new Promise<void>((ok, no) => { const t = setTimeout(ok, pace); signal.addEventListener('abort', () => { clearTimeout(t); no(Error('Stopped.')); }); });
   const says: Record<Known, string> = { maker: 'the maker says here what it takes, and which parts it touches.', dreamer: 'the dreamer says here where else this could go.', user: 'here you read how it feels to use this.', doubter: 'the doubter says here what goes wrong, and a way out.', seller: 'the salesperson says here who wants this, and why.' };
   return {
+    idea: practiceThinks,
     async answer({ by, team, mark, pieces, kinds }, signal) {
       await rest(signal);
       const say = { by, text: `This is practice: ${isKnown(by) ? says[by] : `${helperName(by, false, team)} answers here, by what you wrote that it does.`}` }, asked = mark.said.some((w) => w.ask), name = 'A practice part';

@@ -1,7 +1,7 @@
 import { renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { hueOf, HUES, letters } from '../shared/hues';
-import { calledIn, rolesNow, type Helper, type Team } from '../shared/roles';
+import { calledIn, roleSays, rolesNow, type Helper, type Team } from '../shared/roles';
 import type { Now } from './atop';
 
 // Who works along in the program that is open, for the list that the add-on shows there. Only what really goes on in it.
@@ -35,7 +35,7 @@ export function whoIsThere({ team, now, by, talk }: Works): There[] {
 export function callIn(words: string, team: Team, parts: string[]): { by: Helper; as?: { name: string; does: string } } {
   const sure = /^\s*@/.test(words), called = sure || !/^\s*(?:(?:hey|hi|ok|okay)[ ,]+)?(?:(?:ask|call)\b|[^,:]*:)/i.test(words) ? calledIn(words, team) : null, role = called && rolesNow(true, team).find((r) => r.id === called.role);
   if (!role || (!sure && [role.name, ...role.also].some((n) => parts.some((p) => last(p).toLowerCase().includes(n.toLowerCase()))))) return { by: 'maker' };
-  return { by: role.id, ...(role.id === 'maker' ? {} : { as: { name: role.name, does: role.does } }) };
+  return { by: role.id, ...(role.id === 'maker' ? {} : { as: { name: role.name, does: roleSays(role.id, team) } }) };
 }
 
 /** What the agent of the talk really does, from how it stands now. `sent`: it has what was asked here. `ended`: it stopped with that since. */

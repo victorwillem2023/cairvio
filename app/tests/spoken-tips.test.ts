@@ -4,7 +4,7 @@ import { TIPS, tipsNow } from '../src/shared/spoken-tips';
 import { forPrompt, wantsPrompt } from '../src/shared/prompting';
 import { next } from '../src/shared/talking';
 
-const scene: Scene = { things: [{ id: 'map', name: 'The map' }, { id: 'roads', name: 'Quiet roads' }, { id: 'mark boat', name: 'boat', sort: 'mark' }], places: [{ id: 'studio', name: 'Studio' }], roles: [{ id: 'maker', name: 'Maker' }], kinds: [{ id: 'screen', name: 'Screens' }], settings: [{ id: 'tips', name: 'Tips', options: [{ id: 'on', name: 'On' }, { id: 'off', name: 'Off' }], now: 'on' }], buttons: [{ id: 'press 1', name: 'Rope bridge', care: 'free' }], picked: [], last: [] };
+const scene: Scene = { things: [{ id: 'map', name: 'The map' }, { id: 'roads', name: 'Quiet roads' }, { id: 'mark boat', name: 'boat', sort: 'mark' }], places: [{ id: 'studio', name: 'Studio' }], roles: [{ id: 'maker', name: 'Maker' }], staff: [{ id: 'maker', name: 'Maker' }], kinds: [{ id: 'screen', name: 'Screens' }], settings: [{ id: 'tips', name: 'Tips', options: [{ id: 'on', name: 'On' }, { id: 'off', name: 'Off' }], now: 'on' }], buttons: [{ id: 'press 1', name: 'Rope bridge', care: 'free' }], picked: [], last: [] };
 test('every tip does what it promises when it is said', () => {
   for (const [d, tip] of Object.entries(TIPS)) {
     const t = tip?.({ it: 'The map', other: 'Quiet roads', drawn: 'boat', role: 'Maker', picked: false });

@@ -5,7 +5,7 @@ import { SIGNS, type Do, type Scene } from './spoken';
 // The one list of what can be asked of Cairvio. Whoever reads a sentence picks from it, a script checks what was picked, and nothing else can come out.
 // Every order has to stand here, or say why it doesn't: TypeScript refuses a new one that is left out.
 
-type Takes = 'things' | 'thing' | 'text' | 'place' | 'role' | 'button' | 'setting' | 'value' | 'kind' | 'colour' | readonly string[];
+type Takes = 'things' | 'thing' | 'text' | 'place' | 'role' | 'member' | 'button' | 'setting' | 'value' | 'kind' | 'colour' | readonly string[];
 export interface Action { does: string; /** A question mark at the end: it can be left out. */ takes: Record<string, Takes> }
 export const ACTIONS: Record<Do['do'], Action | null> = {
   ring: { does: 'draw a circle around things', takes: { on: 'things' } },
@@ -24,6 +24,8 @@ export const ACTIONS: Record<Do['do'], Action | null> = {
   clear: { does: 'empty the prompt', takes: {} },
   send: { does: 'send the prompt', takes: {} },
   call: { does: 'ask an agent for something, by its role. "text" is what is asked, "on" what it is about', takes: { role: 'role', text: 'text', 'on?': 'things' } },
+  agent: { does: 'add a new agent (helper, role, team member) to the team. "text" is who it is, with its name and all they said about it', takes: { text: 'text' } },
+  staff: { does: 'pause an agent of the team, wake it again, or take it out', takes: { role: 'member', to: ['pause', 'wake', 'out'] } },
   look: { does: 'let the maker look over the whole map by itself', takes: {} },
   think: { does: 'let an agent think along about things', takes: { on: 'things' } },
   keep: { does: 'keep an idea', takes: { on: 'thing' } },
@@ -60,9 +62,9 @@ export function taken(raw: unknown, s: Scene, step: number): Do | { why: string 
   for (const [key, takes] of Object.entries(action.takes)) {
     const field = key.replace('?', ''), maybe = key.endsWith('?'), given = r[field], one = takes !== 'things' && Array.isArray(given) && given.length === 1 ? given[0] as unknown : given;
     // an agent is as often given by its name
-    const v = takes === 'role' ? s.roles.find((x) => x.id === one || x.name.toLowerCase() === String(one).toLowerCase())?.id ?? one : one;
+    const all = takes === 'member' ? s.staff : takes === 'role' ? s.roles : undefined, v = all?.find((x) => x.id === one || x.name.toLowerCase() === String(one).toLowerCase())?.id ?? one;
     if (v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)) { if (maybe) { if (takes === 'things') out[field] = []; continue; } return { why: `It isn’t clear ${takes === 'text' ? 'which words' : 'what'} that is about` }; }
-    const ok = takes === 'things' ? (Array.isArray(v) ? v : [v]).every(thing) : takes === 'thing' ? thing(v) : takes === 'text' ? typeof v === 'string' && v.trim().length > 0 : takes === 'place' ? has(s.places, v) : takes === 'role' ? has(s.roles, v) : takes === 'button' ? has(s.buttons, v) : takes === 'setting' ? has(s.settings, v) : takes === 'colour' ? isHue(v) : takes === 'kind' ? has(s.kinds, v) : takes === 'value' ? has(s.settings?.find((x) => x.id === r.what)?.options, v) : takes.includes(v as string);
+    const ok = takes === 'things' ? (Array.isArray(v) ? v : [v]).every(thing) : takes === 'thing' ? thing(v) : takes === 'text' ? typeof v === 'string' && v.trim().length > 0 : takes === 'place' ? has(s.places, v) : takes === 'role' || takes === 'member' ? has(all, v) : takes === 'button' ? has(s.buttons, v) : takes === 'setting' ? has(s.settings, v) : takes === 'colour' ? isHue(v) : takes === 'kind' ? has(s.kinds, v) : takes === 'value' ? has(s.settings?.find((x) => x.id === r.what)?.options, v) : takes.includes(v as string);
     if (!ok) { if (maybe) { if (takes === 'things') out[field] = []; continue; } return { why: 'I couldn’t find what that is about' }; }
     out[field] = takes === 'things' ? [...new Set(Array.isArray(v) ? v : [v])] : takes === 'text' ? (v as string).trim().slice(0, 2000) : v;
   }

@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { drawnAt, type MapMark, type NewMark } from '../shared/mapink';
 import { arrowLine, boxOf, freeSpot, middleOf, over, scaled, shifted, type Box } from '../shared/maproom';
-import { onDark, recoloured } from '../shared/colours';
+import { colouredMark } from '../shared/colour-mark';
 import { kindName, type Spot } from '../shared/partmap';
 import type { Piece } from '../shared/rounds';
 import { helperName, rolesNow, type Helper } from '../shared/roles';
@@ -11,6 +11,7 @@ import type { Way } from '../shared/spoken';
 import { drawItself, useHands, type Done } from './hands';
 import { mineOf } from './MapInk';
 import { sightOf } from './map-sight';
+import { staffOf, teamCan } from './TeamHands';
 import { areaOf, CARD } from './partlayout';
 import { sketched } from './sketch';
 import type { useCamera } from './useCamera';
@@ -91,8 +92,9 @@ export function useMapHands({ map, here, spots, layer, picked, camera, onPick, o
   useHands(!map.now ? null : {
     things: [...here.map((p) => ({ id: p.key, name: p.name })), ...groups.map((g): Named => ({ id: GROUP + g.id, name: g.name, also: [`${g.name} ${g.keys.length}`], sort: 'group' })), ...marks],
     show: (ids) => { const all = ids.flatMap((id) => { try { return [lying(id)]; } catch { return []; /* it lies on another layer */ } }); if (all.length) show(joined(all)); },
-    picked: picked ? [picked] : [], kinds: map.kinds.map(([id, n]) => ({ id, name: n, also: [id] })), roles: rolesNow(map.game, map.team),
+    picked: picked ? [picked] : [], kinds: map.kinds.map(([id, n]) => ({ id, name: n, also: [id] })), roles: rolesNow(map.game, map.team), staff: staffOf(map),
     can: {
+      ...teamCan(map),
       ring: (d) => put({ on: flat(d.on), ring: true }, `Circled ${names(d.on)}`),
       tie: (d) => {
         const [a, b] = [d.a, d.b], inside = [[a, b], [b, a]].find(([x, y]) => y!.startsWith(GROUP) && lies.has(x!) && keys(y!).includes(x!));
@@ -123,15 +125,7 @@ export function useMapHands({ map, here, spots, layer, picked, camera, onPick, o
         show({ left: x, top: y, right: x + b.right - b.left, bottom: y + high });
         return done;
       },
-      colour: async (d) => {
-        const m = markAt(d.on), hue = onDark(d.hue);
-        if (!m.line && !m.ring && m.on.length !== 2) throw Error(`${name(d.on).replace(/^./, (c) => c.toUpperCase())} has no line that can have a colour.`);
-        const to = recoloured(m, hue, d.part);
-        if (!to) throw Error(m.parts ? `I don’t know which part of ${name(d.on)} is the ${d.part}. Its parts are ${[...new Set(m.parts.map((p) => p.name))].join(', ')}.` : `${name(d.on).replace(/^./, (c) => c.toUpperCase())} has no parts with a name, so it can only have one colour.`);
-        const { hue: _hue, parts: _parts, ...bare } = m;
-        sure(await ink.change({ lay: { ...bare, ...to } }));
-        return { say: `${d.part ? `The ${d.part} of ${name(d.on)}` : name(d.on).replace(/^./, (c) => c.toUpperCase())} is ${d.name} now${hue.toLowerCase() === d.hue.toLowerCase() ? '' : ', a bit lighter so you can see it here'}`, made: d.on, undo: () => ink.change({ lay: m }) };
-      },
+      colour: async (d) => { const m = markAt(d.on), { mark, says } = colouredMark(m, d, name(d.on)); sure(await ink.change({ lay: mark })); return { say: says, made: d.on, undo: () => ink.change({ lay: m }) }; },
       drop: async (d) => {
         if (d.on.startsWith(MARK)) { const m = markAt(d.on), says = `Took ${name(d.on)} away`; await ink.change({ drop: m.id }); return { say: says, undo: () => ink.change({ lay: m }) }; }
         const p = map.looked.of.get(only(d.on))!, says = `Threw ${name(d.on)} away`; if (!await map.remove(p)) throw Error('That didn’t work.'); return { say: says, undo: () => map.back(p.key).then(() => map.hush()) };

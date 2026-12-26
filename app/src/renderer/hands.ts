@@ -7,7 +7,7 @@ export interface Done { say: string; undo?: () => unknown; /** What came of it, 
 type One<K, D = Do> = D extends { do: infer X } ? (K extends X ? D : never) : never;
 type Can = { [K in Do['do']]?: (d: One<K>) => Promise<Done> | Done };
 /** What can be done out loud on the page that is open. A page lays its own things here; the script that understands the words knows no page. */
-export interface Hands { things: Named[]; picked: string[]; kinds?: Named[]; roles?: Named[]; /** Brings these in sight. */ show?: (ids: string[]) => void; can: Can }
+export interface Hands { things: Named[]; picked: string[]; kinds?: Named[]; roles?: Named[]; /** Everybody in the team, also who is paused. */ staff?: Named[]; /** Brings these in sight. */ show?: (ids: string[]) => void; can: Can }
 
 const open: { now: Hands }[] = [];
 export function useHands(hands: Hands | null) {

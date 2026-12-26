@@ -14,72 +14,36 @@ import { setTo, theBox, toNow } from './callin';
 import { handsNow, type Done } from './hands';
 import { said } from './Notes';
 import { finishDrawing } from './sketch';
+import { useAhead } from './useAhead';
 import { begun, changed, ready, understood } from './times';
 import { lightUp } from './lights';
 import { buttonsNow, press, setHere, settingsNow } from './on-screen';
+import { clear, EMPTY, send, type } from './prompt-box';
+import { namedIn, settled, THERE } from './settled';
 import { MENUS, type Where } from './Sidebar';
 import { answersFor, type Shown } from './spoken-answers';
 import type { useSettings } from './useSettings';
 
 const { cairvio } = window;
 const ALSO: Partial<Record<Where, string[]>> = { project: ['map', 'the project'], board: ['the board', 'my cards', 'cards', 'whats next'], storm: ['ideas board', 'brainstorm'], ideas: ['how it works'] };
-function box() {
-  const at = theBox();
-  if (!at) throw Error('There is no message box on this page.');
-  const put = (v: string) => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(at, v); at.dispatchEvent(new Event('input', { bubbles: true })); };
-  return { at, was: at.value, put };
-}
-/** As if it was typed there. */
-function type(text: string): Done {
-  const { was, put } = box();
-  put([was.trimEnd(), text].filter(Boolean).join(' '));
-  return { say: 'Added to your prompt. It waits until you send it', undo: () => put(was) };
-}
-const EMPTY = 'Your prompt is empty already.';
-function clear(): Done {
-  const { was, put } = box();
-  if (!was.trim()) throw Error(EMPTY);
-  put('');
-  return { say: 'Cleared your prompt', undo: () => put(was) };
-}
-async function send(): Promise<Done> {
-  // words that were just put there have to stand there first
-  await new Promise((d) => setTimeout(d, 30));
-  const button = theBox()?.closest('.composer')?.querySelector<HTMLButtonElement>('button[aria-label="Send"]');
-  if (!button || button.disabled) throw Error('There is nothing to send here.');
-  button.click(); setTo('board');
-  return { say: 'Sent' };
-}
-const WHAT: Partial<Record<Do['do'], string>> = { ring: 'Circling', keep: 'Keeping', think: 'Thinking along', sign: 'Drawing signs', draw: 'Drawing', tie: 'Connecting', note: 'Notes', colour: 'Colouring', part: 'Making a part', call: 'Calling an agent', idea: 'Ideas', move: 'Moving', zoom: 'Zooming', drop: 'Deleting' };
+const WHAT: Partial<Record<Do['do'], string>> = { ring: 'Circling', keep: 'Keeping', think: 'Thinking along', sign: 'Drawing signs', draw: 'Drawing', tie: 'Connecting', note: 'Notes', colour: 'Colouring', part: 'Making a part', call: 'Calling an agent', agent: 'Adding an agent', staff: 'Changing your team', idea: 'Ideas', move: 'Moving', zoom: 'Zooming', drop: 'Deleting' };
 
 /** Somewhere to go that is no page of this project: a session, another project, a page of the settings. */
 export interface GoesTo extends Named { go: () => void }
 export interface Orders { project: Project; places: Where[]; onPlace: (to: Where) => void; goes: GoesTo[]; settings: ReturnType<typeof useSettings>; /** Stops listening. */ off: () => void }
-/** How long something new may take to stand on the page, before the next step can be about it. */
-const THERE = 1500;
 /** What the model found besides what can be done. */
 interface Also { not?: string[]; asks?: Asks | undefined; alone?: string; /** What was done on the page before this one. */ so?: SoFar | undefined }
 interface SoFar { says: string[]; undos: Done[]; missed: Missed[]; pages: number }
 /** So many pages one sentence can go through. */
 const PAGES = 5;
-/** Another page stands there once nothing changes in it for a moment. */
-const settled = () => new Promise<void>((done) => {
-  let still: ReturnType<typeof setTimeout>;
-  const over = () => { clearTimeout(still); clearTimeout(most); watch.disconnect(); done(); }, wait = () => { clearTimeout(still); still = setTimeout(over, 220); };
-  const watch = new MutationObserver(wait), most = setTimeout(over, THERE);
-  watch.observe(document.querySelector('.place') ?? document.body, { childList: true, subtree: true });
-  wait();
-});
-/** What is called by its name, letter by letter: that is what it is about, whatever they want with it. */
-const namedIn = (text: string, s: Scene) => { const all = ` ${plainWords(text).join(' ')} `; return s.things.filter((t) => { const name = plainWords(t.name).join(' '); return name.length > 2 && all.includes(` ${name} `); }).map((t) => t.id); };
 /** What was heard becomes what is done: one order after the other, each with its way back. */
 export function useOrders(own: Orders) {
   const { project, places, onPlace, goes, settings: { all: settings, set: setIt }, off } = own, latest = useRef(own);
   latest.current = own;
   const [shown, setShown] = useState<Shown | null>(null), [helps, setHelps] = useState(false);
-  const waits = useRef<Asks | null>(null), last = useRef<string[]>([]), before = useRef<Do | undefined>(undefined), madeBy = useRef<Do | undefined>(undefined), back = useRef<Done[]>([]), turns = useRef<Turn[]>([]), queue = useRef(Promise.resolve()), waiting = useRef(0), reads = useRef(false), /** What Claude reads already, while it isn't sure yet that the sentence is over. */ ahead = useRef<{ prompt: string; answer: Promise<string> } | null>(null);
+  const waits = useRef<Asks | null>(null), last = useRef<string[]>([]), before = useRef<Do | undefined>(undefined), madeBy = useRef<Do | undefined>(undefined), back = useRef<Done[]>([]), turns = useRef<Turn[]>([]), queue = useRef(Promise.resolve()), waiting = useRef(0), reads = useRef(false);
   const pages: Named[] = places.flatMap((id) => { const m = MENUS.find((x) => x[0] === id); return m ? [{ id, name: m[2], ...(ALSO[id] ? { also: ALSO[id] } : {}) }] : []; }), names = [...pages, ...goes.filter((g) => !pages.some((x) => x.name === g.name && g.id.startsWith('settings ')))];
-  const scene = (): Scene => { const h = handsNow(); return { things: h?.things ?? [], places: names, settings: settingsNow(settings), buttons: buttonsNow(), roles: h?.roles ?? [], ...(h?.kinds ? { kinds: h.kinds } : {}), picked: h?.picked ?? [], last: last.current.filter((id) => h?.things.some((t) => t.id === id)), ...(before.current ? { before: before.current } : {}), ...(madeBy.current ? { made: madeBy.current } : {}) }; };
+  const scene = (): Scene => { const h = handsNow(); return { things: h?.things ?? [], places: names, settings: settingsNow(settings), buttons: buttonsNow(), roles: h?.roles ?? [], ...(h?.staff ? { staff: h.staff } : {}), ...(h?.kinds ? { kinds: h.kinds } : {}), picked: h?.picked ?? [], last: last.current.filter((id) => h?.things.some((t) => t.id === id)), ...(before.current ? { before: before.current } : {}), ...(madeBy.current ? { made: madeBy.current } : {}) }; };
   const nameOf = (id: string) => { const t = handsNow()?.things.find((x) => x.id === id); return t?.sort === 'mark' ? t.show ?? t.name : `“${t?.name ?? names.find((n) => n.id === id)?.name ?? buttonsNow().find((b) => b.id === id)?.name ?? id}”`; };
 
   const kindOf = (id: string) => { const t = handsNow()?.things.find((x) => x.id === id); return t?.kind ?? (t?.sort === 'mark' ? 'drawing' : 'part'); };
@@ -186,10 +150,10 @@ export function useOrders(own: Orders) {
     if (p.before) await go({ then: 'do', all: add(p.before) }, text);
     return go({ then: 'ask', asks: { ask: 'sure', all: [{ do: 'clear' }, ...add(p.rest)], hard: false } }, text);
   };
+  const ahead = useAhead({ busy: () => waiting.current > 0, waits: () => waits.current, reads: () => reads.current, scene, turns: () => turns.current });
   /** What Claude makes of it. It only picks from the list; everything it picks is checked and done here. */
   const mean = async (text: string, heard = text, so?: SoFar): Promise<void> => {
-    const s = scene(), open = waits.current, prompt = promptOf(text, s, turns.current), known = ahead.current?.prompt === prompt ? ahead.current.answer : null;
-    ahead.current = null;
+    const s = scene(), open = waits.current, prompt = promptOf(text, s, turns.current), known = ahead(prompt);
     setShown({ heard, tone: 'busy' });
     if (!so) lightUp(namedIn(text, s), 'about');
     let m: Meant;
@@ -222,23 +186,6 @@ export function useOrders(own: Orders) {
     waiting.current++; finishDrawing();
     queue.current = queue.current.then(() => { begun(spoken, from); return read(text, spoken); }).catch((e) => setShown({ heard: text, says: said(e), tone: 'no' })).finally(() => { waiting.current--; });
   };
-  /** Most likely all of a sentence, a moment before it is sure. What is plain is done now, and Claude begins to read the rest. */
-  const early = ({ text, n }: { text: string; n: number }) => {
-    if (waiting.current || isNothing(text) || (toNow() === 'prompt' && theBox())) return;
-    const open = waits.current, exact = exactly(text, open), s = scene();
-    if (exact ? exact.is !== 'yes' || !(open?.ask === 'sure' && open.hard) : !open && surely(text, s)) { void cairvio.hear.take(n); return; }
-    if (exact || !reads.current || plainWords(text).length < 2 || (!open && isFiller(text))) return;
-    const prompt = promptOf(text, s, turns.current);
-    if (ahead.current?.prompt === prompt) return;
-    const answer = cairvio.hear.mean(prompt);
-    answer.catch(() => undefined);
-    ahead.current = { prompt, answer };
-    lightUp(namedIn(text, s), 'about');
-  };
-  const earlyNow = useRef(early);
-  earlyNow.current = early;
-  useEffect(() => cairvio.hear.onEarly((e) => { earlyNow.current(e); }), []);
-
   const { choices, question } = answersFor({ scene, nameOf, kindOf });
 
   const [claude, setClaude] = useState(false);

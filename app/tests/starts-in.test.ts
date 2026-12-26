@@ -15,7 +15,7 @@ const { addFirst, madeOf } = await import('../src/main/ways');
 
 const dir = mkdtempSync(join(tmpdir(), 'starts-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
-const AGENT = ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'AI_AGENT'];
+const AGENT = ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'AI_AGENT', 'CODEX_SANDBOX', 'CODEX_THREAD_ID', 'CODEX_CI', 'OPENCODE', 'ANTIGRAVITY_AGENT', 'PI_SESSION_ID', 'CAIRVIO_AGENT'];
 const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !AGENT.includes(k))), CAIRVIO_HOME: join(dir, 'home'), GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.invalid' };
 const kit = async (cwd: string, args: string[]) => execFileSync(process.execPath, [resolve('../bin/cairvio.mjs'), ...args], { cwd, encoding: 'utf8', stdio: 'pipe', env });
 const starts = await listStarts(kit, dir), love = starts.find((t) => t.name === 'love')!;

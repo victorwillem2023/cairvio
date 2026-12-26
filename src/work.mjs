@@ -29,7 +29,7 @@ export function straight(doc) {
 export function guardAgain(root, runtimeRoot) {
   const common = execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: root, encoding: 'utf8', windowsHide: true }).trim();
   const hook = join(resolve(root, common), 'hooks', 'pre-push');
-  if (!existsSync(hook) || !/protect\.mjs: main on the remote/.test(readFileSync(hook, 'utf8'))) return false;
+  if (!existsSync(hook) || !/workflow\/tools\/protect\.mjs/.test(readFileSync(hook, 'utf8'))) return false;
   const r = spawnSync(process.execPath, [join(runtimeRoot, 'bin/cairvio.mjs'), '--project', root, 'protect', '--local'], { cwd: root, encoding: 'utf8', windowsHide: true });
   if (r.status !== 0) console.error('The guard before a push could not be renewed. Run: cairvio protect --local');
   return true;

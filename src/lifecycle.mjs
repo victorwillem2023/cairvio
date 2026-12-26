@@ -13,6 +13,7 @@ import { godotStarter } from './starter-godot.mjs';
 import { askAtTerminal, findUses, formatUses } from './uses.mjs';
 import { listStarts, madeInOn, startWith } from './start-with.mjs';
 import { whatIsHere } from './what-is-here.mjs';
+import { ensureLocalBranchGuard, guardNote } from './protect-local.mjs';
 
 const sha256 = text => createHash('sha256').update(String(text).replace(/\r\n/g, '\n'), 'utf8').digest('hex');
 
@@ -184,6 +185,7 @@ export async function runInitCli(args, context, answered = null) {
   }
 
   const applied = applyPlan(plan);
+  const guard = ensureLocalBranchGuard(root, projectDoc);
   if (opts.json) {
     console.log(JSON.stringify({ dryRun: false, version: bundledVersion, language, profile: opts.profile, corePaths, optInPaths, total: applied.changed, managed: glue.managed.length, ...open }, null, 2));
     return;
@@ -194,6 +196,8 @@ export async function runInitCli(args, context, answered = null) {
   console.log(`  Core paths (${corePaths.length}): ${corePaths.join(', ')}`);
   if (optInPaths.length) console.log(`  Opt-in integrations (${optInPaths.length}): ${optInPaths.join(', ')}`);
   if (uses.board) console.log(uses.board.use === 'cairvio' ? '  Cards: on this computer. The first one: cairvio board --add "<title>" --label feature' : `  Cards: on GitHub (${uses.repo}). To make the board there: cairvio board --init`);
+  const note = guardNote(guard);
+  if (note) console.log(note);
 }
 
 export async function runNewCli(args, context) {

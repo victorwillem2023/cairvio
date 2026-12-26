@@ -9,6 +9,7 @@ import { isExactVersion, isInstalledVersion, versionDir } from './versions.mjs';
 import { isHeld } from './locked.mjs';
 import { version as bundledVersion } from './project.mjs';
 import { setupWelcome } from './welcome.mjs';
+import { localBranchGuardState } from './protect-local.mjs';
 
 function sleepMs(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -191,5 +192,11 @@ export function runSetup(args, context) {
   });
   if (banner) console.log(banner);
   else if (!quiet) console.log(`Cairvio ${result.version} ready (${result.source}).`);
+  if (!quiet && context.mode === 'standalone' && context.worktreeRoot) {
+    let doc = null;
+    try { doc = JSON.parse(readFileSync(join(context.projectRoot, 'cairvio.json'), 'utf8')); } catch { /* ignore */ }
+    const guard = localBranchGuardState(context.worktreeRoot, doc);
+    if (guard.state === 'off') console.log(`Branch protection: your ${guard.branch} branch isn't protected yet. Run "cairvio protect" to guard it on this computer and on GitHub.`);
+  }
   return result;
 }

@@ -55,36 +55,75 @@ export function ruleset(flow = 'direct', team = false, gate = true) {
   };
 }
 
-/** The repository as GitHub's API names it, "owner/name". `board.repo` is that already (the installer writes it so); a bare
- *  name is put after `board.owner`. */
-export function repoName(board) {
-  if (board.github) return board.github; // the own board can go by another name (lib/boarduse.mjs)
-  return String(board.repo).includes('/') ? board.repo : `${board.owner}/${board.repo}`;
+const GITHUB_REPO = /^[\w.-]+\/[\w.-]+$/;
+
+/** Extracts "owner/repo" from a GitHub HTTPS or SSH remote URL, or null for any other address. */
+export function githubRepoFromUrl(url) {
+  const u = String(url ?? '').trim();
+  const m = /^(?:https?|ssh|git):\/\/(?:[^/\s]+@)?(?:www\.|ssh\.)?github\.com(?::\d*)?\/([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/i.exec(u)
+    ?? /^(?:[^@/\s]+@)?github\.com:([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/i.exec(u);
+  if (!m || m[1].includes('@')) return null;
+  return GITHUB_REPO.test(m[1]) ? m[1] : null;
+}
+
+/** The repository as GitHub's API names it, "owner/name". Ignores Cairvio's local board key and falls back to the git origin URL. */
+export function repoName(board, remoteUrl) {
+  if (board?.github) return board.github; // the own board can go by another name (lib/boarduse.mjs)
+  // standalone Cairvio sets `github: null` and `repo: "local/..."` when using the local board without a configured GitHub repo
+  if (board?.repo && !('github' in board) && !String(board.repo).startsWith('local/')) {
+    return String(board.repo).includes('/') ? board.repo : (board.owner ? `${board.owner}/${board.repo}` : null);
+  }
+  return remoteUrl ? githubRepoFromUrl(remoteUrl) : null;
 }
 
 /** What GitHub's answer means, in one plain line: { ok, line }. `out` is what gh printed, `status` its exit code. */
-export function verdict(status, out) {
-  if (status === 0) return { ok: true, line: 'GitHub: main can no longer be deleted or rewritten' };
+export function verdict(status, out, branch = 'main') {
+  if (status === 0) return { ok: true, line: `GitHub: ${branch} can no longer be deleted or rewritten` };
   if (/Upgrade to GitHub|make this repository public/i.test(out)) return { ok: false, line: 'GitHub: not set. Rules for a private repository need a paid plan (GitHub Pro) or a public repository; the guard on this computer still works' };
   if (/not found|404/i.test(out)) return { ok: false, line: inMode`GitHub: not set. The repository was not found: it is not on GitHub yet (run this again after the first push), or board.owner and board.repo in workflow/config/board.json are wrong, or you are not its admin (gh auth status)` };
   if (/gh auth login|not logged in|authentication/i.test(out)) return { ok: false, line: 'GitHub: not set. gh is not signed in: gh auth login' };
   return { ok: false, line: `GitHub: not set (${String(out).trim().split('\n').pop().slice(0, 200) || 'gh failed'})` };
 }
 
-/** The pre-push hook: refuses a push that deletes main on the remote or rewrites it. Plain sh, so it runs wherever git does. */
+const shDouble = (text) => String(text).replace(/[\\"$`]/g, '\\$&');
+const shSingle = (text) => String(text).replaceAll("'", "'\\''");
+
+/** Whether a pre-push hook was written by Cairvio and guards the given default branch. */
+export function hookGuardsBranch(content, main = 'main') {
+  const text = String(content ?? '');
+  return text.includes('workflow/tools/protect.mjs') && text.includes(`'refs/heads/${shSingle(main)}'`);
+}
+
+/** The pre-push hook: refuses a push that deletes the default branch on the remote or rewrites it. Plain sh, so it runs wherever git does. */
 export function hookText(flow = 'direct', main = 'main') {
-  const direct = flow === 'pr' ? '\n  echo "refused: this project works with pull requests, nothing is pushed to main directly. Use: node workflow/scripts/session.mjs --finish <topic>, then --merge <topic>"; exit 1' : '';
+  const label = shDouble(main);
+  const direct = flow === 'pr' ? `\n  echo "refused: this project works with pull requests, nothing is pushed to ${label} directly. Use: node workflow/scripts/session.mjs --finish <topic>, then --merge <topic>"; exit 1` : '';
   return `#!/bin/sh
-# written by workflow/tools/protect.mjs: main on the remote is never deleted or rewritten from this computer
+# written by workflow/tools/protect.mjs: ${main} on the remote is never deleted or rewritten from this computer
 while read local_ref local_sha remote_ref remote_sha; do
-  [ "$remote_ref" = 'refs/heads/${main.replaceAll("'", "'\\''")}' ] || continue
-  case "$local_sha" in 0000000*) echo "refused: this push would delete main on the remote"; exit 1;; esac
+  [ "$remote_ref" = 'refs/heads/${shSingle(main)}' ] || continue
+  case "$local_sha" in 0000000*) echo "refused: this push would delete ${label} on the remote"; exit 1;; esac
   case "$remote_sha" in 0000000*) continue;; esac${direct}
   if ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
-    echo "refused: this push would rewrite main on the remote (a force push, or main moved there). Use: node workflow/scripts/session.mjs --push"
+    echo "refused: this push would rewrite ${label} on the remote (a force push, or ${label} moved there). Use: node workflow/scripts/session.mjs --push"
     exit 1
   fi
 done
 exit 0
 `;
+}
+
+/** Structured branch protection status for CLI --json output and the desktop app. */
+export function protectStatus({ branch = 'main', flow = 'direct', local = 'off', remote = 'no-remote', host = 'github', localDetail = '', remoteDetail = '' }) {
+  const place = host === 'gitlab' ? 'GitLab' : 'GitHub';
+  const normalizedFlow = flow === 'pr' ? 'pr' : 'direct';
+  const summary = local === 'on' && remote === 'on' ? `Your ${branch} branch is protected on this computer and on ${place}.`
+    : local === 'on' && remote === 'off' ? `Your ${branch} branch is protected on this computer, but not on ${place} yet.`
+    : local === 'on' ? `Your ${branch} branch is protected on this computer.`
+    : local === 'other' && remote === 'on' ? `Your ${branch} branch is protected on ${place}. This computer already has its own push hook.`
+    : remote === 'on' ? `Your ${branch} branch is protected on ${place}, but not on this computer yet.`
+    : local === 'other' ? `Your ${branch} branch isn't protected by Cairvio yet. This computer already has its own push hook.`
+    : `Your ${branch} branch isn't protected yet.`;
+  const detail = [localDetail, remoteDetail].filter(Boolean).join('\n');
+  return { branch, local, remote, flow: normalizedFlow, host, summary, detail, localDetail, remoteDetail };
 }

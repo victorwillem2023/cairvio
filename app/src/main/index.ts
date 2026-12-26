@@ -1083,7 +1083,7 @@ handle('begin', (what: Begin, scans: string[]) => {
 const leftover = new Leftover(join(app.getPath('userData'), 'running.json'));
 const shop = new Workshop(cleanEnv, undefined, (url) => phone.ended(url), leftover);
 const beside = handleBeside(handle, {
-  shop, notes, known, mayChange, env: cleanEnv, sessions: () => store.sessions, info: (id) => sessionOf(id).info,
+  shop, notes, known, mayChange, env: cleanEnv, sessions: () => store.sessions, onMain, info: (id) => sessionOf(id).info,
   add: (project, title, id, at) => { add(project, title, null, id, at); sendNews(); },
   folder: (project) => (!demo && projectAt(project).cairvio ? (topic) => askCairvio(project, ['session', topic], 120) : null),
   others: ({ first, id }) => (first ? starts.get(first.start).quick?.versions.flatMap((v) => (v.session === id ? [] : [v.folder])) ?? [] : []),

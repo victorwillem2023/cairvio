@@ -279,12 +279,6 @@ export function endTree({ pid }: ChildProcess, how: NodeJS.Signals = 'SIGTERM') 
   else try { process.kill(-pid, how); } catch { /* gone already */ }
 }
 
-/** The newest of the project's own folder in a folder where nothing was done yet. What is in the way stays as it is. */
-export async function freshen(project: string, folder: string): Promise<void> {
-  if ((await git(folder, ['status', '--porcelain'])).trim()) return;
-  await git(folder, ['merge', '--ff-only', '-q', (await git(project, ['rev-parse', 'HEAD'])).trim()]);
-}
-
 /** What the agent has to know once, in a file, because these are not the person's words. */
 export const houseRules = ({ folder, topic, cairvio, sees }: { folder: string; topic: string; cairvio: boolean; sees: boolean }) => `# How we work in this talk
 

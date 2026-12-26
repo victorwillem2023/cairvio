@@ -480,6 +480,7 @@ const api: Api = {
   live: {
     can: (project) => ipcRenderer.invoke('live-can', project),
     begin: (project) => ipcRenderer.invoke('live-begin', project),
+    newer: (id) => ipcRenderer.invoke('live-newer', id),
   },
   letin: { look: (to) => ipcRenderer.invoke('letin-look', to), open: () => ipcRenderer.invoke('letin-open'), keep: (on) => ipcRenderer.invoke('letin-keep', on), settings: (which) => ipcRenderer.invoke('letin-settings', which) },
   phone: {

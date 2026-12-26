@@ -5,7 +5,7 @@ import type { Play } from '../played';
 import type { WorkWay } from '../pull-types';
 import type { ShareLook } from '../share';
 import type { Agent, Also, Card, CodeAt, Effort, Job, Learned, Phase, Pickable, Plans, ReadyLists, Rules, Settings, Story, UsedNow, Way, Who } from './core';
-import type { Agents, Begin, Example, Fit, FitChoice, FreeTool, HowOpened, LastWords, OpenQuestion, Peek, PlanNote, Plugin, PluginWhere, SessionInfo, SessionView, SpikeRow, TurnNow } from './session';
+import type { Agents, Begin, Example, Fit, FitChoice, FreeTool, HowOpened, LastWords, Newer, OpenQuestion, Peek, PlanNote, Plugin, PluginWhere, SessionInfo, SessionView, SpikeRow, TurnNow } from './session';
 import type { Answer, AppState, Asking, AtopNow, AtopOpened, CodePlace, Extra, ExtraChange, Inside, Opened, PhoneWay, Place, PlaceNow, Pointed, ProgramNow, Risk, ScanInto, Script, ScriptRun, Service } from './studio';
 
 export interface SessionApi {
@@ -246,6 +246,8 @@ export interface SessionApi {
     can(project: string): Promise<{ open: boolean }>;
     /** Opens the app with an empty talk beside it. */
     begin(project: string): Promise<string>;
+    /** The other work that isn't in the project yet, so the app beside this talk doesn't show it. */
+    newer(session: string): Promise<Newer[]>;
   };
   /** Whether the firewall of this computer lets the person's phone in. */
   letin: {

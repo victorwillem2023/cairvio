@@ -3,6 +3,9 @@ import type { Pull } from '../pull-types';
 import type { Agent, BuildJob, BuildPart, Card, CardKey, Changes, Effect, Effort, Guarded, Intent, Leg, Made, PromiseView, Promises, Reach, Reviewer, Stage, Story, Swap, Trouble, TryTest } from './core';
 import type { Brief, ChatCard, FindKind, Item, Looked, MadeWith, Outcome, Question, Remark, Reuse, Said, Second, Seen, SessionState, Tries, Wanted } from './studio';
 
+/** Work that isn't in the project itself yet. */
+export interface Newer { id: string; title: string }
+
 export interface SessionInfo {
   /** Its agent set itself an alarm or watches something, which only goes on while its program runs. */
   alarm?: true;

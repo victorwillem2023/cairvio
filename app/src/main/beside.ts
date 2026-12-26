@@ -3,7 +3,9 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { firstRules } from '../engine/quick';
 import { bringIn, Settling } from '../engine/fresh';
-import { freshen, houseRules, isCairvio, linkPackages, makeFolder, standsStill, wayOf, type Workshop } from '../engine/workshop';
+import { freshen } from '../engine/freshen';
+import { newerThan } from '../engine/newer';
+import { houseRules, isCairvio, linkPackages, makeFolder, standsStill, wayOf, type Workshop } from '../engine/workshop';
 import { runsIn } from '../engine/whose';
 import { RULES_FILE } from '../engine/onward';
 import type { SessionInfo } from '../shared/types';
@@ -19,6 +21,8 @@ interface With {
   mayChange: (project: string) => string;
   info: (session: string) => SessionInfo;
   sessions: () => SessionInfo[];
+  /** Whether this commit is in the project itself. */
+  onMain: (project: string, commit: string) => Promise<boolean>;
   /** Adds a talk without words yet. */
   add: (project: string, title: string, id: string, beside: NonNullable<SessionInfo['beside']>) => void;
   /** Has the project's own Cairvio make the folder; null where it isn't on. */
@@ -52,9 +56,11 @@ export function handleBeside(handle: Handle, w: With) {
     const empty = w.sessions().find((s) => s.project === from && s.beside && !s.agentId && !s.unheard && s.state === 'quiet' && s.title === UNNAMED && existsSync(s.beside.folder));
     if (empty) {
       const { folder } = empty.beside!;
-      await freshen(from, folder).catch(() => undefined);
-      await linkPackages(from, folder).catch(() => undefined);
-      return empty.id;
+      // one that can't be brought up to date would show an old app as if it were this one
+      if (await freshen(from, folder).catch(() => false)) {
+        await linkPackages(from, folder).catch(() => undefined);
+        return empty.id;
+      }
     }
     const id = crypto.randomUUID();
     w.add(from, UNNAMED, id, await makeFolder(from, id, w.folder(from) ?? undefined));
@@ -62,6 +68,7 @@ export function handleBeside(handle: Handle, w: With) {
   };
   handle('live-can', (project: string) => ({ open: wayOf(w.known(project)) !== null }));
   handle('live-begin', begin);
+  handle('live-newer', (id: string) => newerThan(w.info(id), w.sessions(), w.onMain));
 
   const wayIn = (id: string) => { const { beside } = w.info(id); const way = beside && wayOf(beside.folder); return beside && way ? { ...beside, way } : null; };
   const fresh = new Settling(async (id, from) => {

@@ -46,18 +46,18 @@ function movedFrom(base, tree) {
   return out;
 }
 
-/** Whether the checks read a file as the project's code: in its `roots`. A Godot script counts wherever it stands, since a game's folders come and go. */
-export const inProject = (f, roots, engine) => roots.some((r) => f.startsWith(`${r}/`)) || (engine === 'Godot' && f.endsWith('.gd'));
+/** Whether the checks read a file as the project's code: in its `roots`. `ownCode`: the endings that count wherever they stand, such as a Godot script, since a game's folders come and go. */
+export const inProject = (f, roots, ownCode = []) => roots.some((r) => f.startsWith(`${r}/`)) || ownCode.some((e) => f.endsWith(e));
 
 /**
  * The code before this change: `files` under the names they have now, `renamed` the ones that got another name (a move to another
  * folder is none), `paths` every file's name, also outside the code. No `files` while the project is still in its first version. `texts`: the
  * stylesheets and pages the size check reads beside the code.
  */
-export function codeBefore({ base, tree, roots, engine, skip, isCode, isTest, texts: read, from = HELD_FROM }) {
+export function codeBefore({ base, tree, roots, ownCode, skip, isCode, isTest, texts: read, from = HELD_FROM }) {
   const now = new Map([...movedFrom(base, tree)].map(([to, from]) => [from, to]));
   const all = blobsAt(base, (f) => !skip(f)), paths = [...all.keys()].map((f) => now.get(f) ?? f);
-  const blobs = new Map([...all].filter(([f]) => inProject(f, roots, engine) && (isCode(f) || read.has(now.get(f) ?? f))));
+  const blobs = new Map([...all].filter(([f]) => inProject(f, roots, ownCode) && (isCode(f) || read.has(now.get(f) ?? f))));
   if ([...blobs.keys()].filter((f) => isCode(f) && !isTest(f)).length < from) return {};
   const texts = textsOf(blobs.values());
   const last = (f) => f.split('/').pop();
@@ -113,12 +113,12 @@ export function heldBaseline(name, { baseline, before: { files, paths, renamed }
  * `unrecorded`: what to say when no baseline holds the code from before yet. Then a check that stops lets that code be as well,
  * so a project that comes in with years of code is not stopped by it at its first check.
  */
-export function holder({ found, unrecorded, engine, config, base, tree, advised, level, matches, isCode, isTest, texts, limit, aliases }) {
+export function holder({ found, unrecorded, ownCode, config, base, tree, advised, level, matches, isCode, isTest, texts, limit, aliases }) {
   const before = {}; // read once each, and only when one of these checks has something to say
   return (name, check, baseline, put) => {
     const old = unrecorded && level(name) === 'fail';
     if (!found[name] || !(old || advised(name))) return null;
-    const was = before[old] ??= codeBefore({ base, tree: tree(), roots: config.roots, engine, skip: (f) => matches(f, config.skipFiles), isCode, isTest, texts, ...(old ? { from: 1 } : {}) });
+    const was = before[old] ??= codeBefore({ base, tree: tree(), roots: config.roots, ownCode, skip: (f) => matches(f, config.skipFiles), isCode, isTest, texts, ...(old ? { from: 1 } : {}) });
     if (!was.files) return null;
     put(heldBaseline(name, { baseline, before: was, found: found[name], config, matches, count: byKind(measureOf(baseline), isCode), limit, aliases, isCode, grow: !old }));
     try {

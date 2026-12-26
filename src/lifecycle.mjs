@@ -9,18 +9,11 @@ import { computeManagedState, extractGitignoreBlock, extractMarkdownBlock, strip
 import { SUPPORTED_AGENTS } from './integrations/index.mjs';
 import { createContext, defaultRoots, js, LANGUAGES, version as bundledVersion } from './project.mjs';
 import { isAgentEnvironment } from './config.mjs';
-import { ENGINE_NAMES, engineIn, engineSetup, engineTitle } from './engines.mjs';
 import { godotStarter } from './starter-godot.mjs';
 import { askAtTerminal, findUses, formatUses } from './uses.mjs';
+import { whatIsHere } from './what-is-here.mjs';
 
 const sha256 = text => createHash('sha256').update(String(text).replace(/\r\n/g, '\n'), 'utf8').digest('hex');
-
-function detectLanguage(root) {
-  if (existsSync(join(root, 'pyproject.toml')) || existsSync(join(root, 'requirements.txt'))) return 'python';
-  if (existsSync(join(root, 'go.mod'))) return 'go';
-  if (existsSync(join(root, 'Cargo.toml'))) return 'rust';
-  return 'typescript';
-}
 
 function detectCommands(app, language) {
   if (language === 'python') return { test: 'uv run pytest', typecheck: 'uv run mypy src' };
@@ -57,7 +50,7 @@ function checksSaid({ missing, off }, types, game) {
 }
 
 function parseInitFlags(args) {
-  const opts = { profile: 'solo', language: null, agents: [], agentFiles: 'project', ci: false, cards: null, checks: null, found: false, yes: false, testCmd: null, typecheckCmd: null, dryRun: false, json: false };
+  const opts = { profile: 'solo', language: null, agents: [], agentFiles: 'project', ci: false, cards: null, checks: null, found: false, yes: false, testCmd: null, typecheckCmd: null, madeWith: null, code: null, dryRun: false, json: false };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--ci') opts.ci = true;
@@ -68,6 +61,8 @@ function parseInitFlags(args) {
     else if (a === '--cards' || a === '--checks') { opts[a.slice(2)] = args[++i]; if (!/^[a-z]+$/.test(args[i] ?? '')) throw Error(`${a} needs one answer. The choices: cairvio init --found`); }
     else if (a === '--profile') { opts.profile = args[++i]; if (!['solo', 'product', 'team', 'minimal'].includes(opts.profile)) throw Error('Invalid --profile: ' + opts.profile); }
     else if (a === '--lang') { opts.language = args[++i]; if (!LANGUAGES.includes(opts.language)) throw Error('Invalid --lang: ' + opts.language); }
+    else if (a === '--made-with') { opts.madeWith = args[++i]?.trim(); if (!opts.madeWith || opts.madeWith.startsWith('-')) throw Error('--made-with needs a name, such as "GameMaker"'); }
+    else if (a === '--code') opts.code = (args[++i] ?? '').split(',').map(s => s.trim()).filter(Boolean);
     else if (a === '--agents') {
       const raw = args[++i];
       if (!raw || raw.startsWith('-')) throw Error('--agents needs a comma-separated list');
@@ -132,11 +127,8 @@ export async function runInitCli(args, context, answered = null) {
     // the project would be made without any stop points otherwise
     if (opts.agents.length && !opts.dryRun) checkComputer(opts.agents, context.runtimeRoot);
   }
-  const game = !opts.language || ENGINE_NAMES.includes(opts.language) ? engineIn(root, opts.language) : null;
-  if (!game && ENGINE_NAMES.includes(opts.language)) throw Error(`There is no ${engineTitle(opts.language)} project in ${root}.`);
-  const language = game?.engine ?? opts.language ?? detectLanguage(root);
+  const { language, setup } = whatIsHere(root, opts);
   const app = language === 'typescript' ? js.readJsProject(root) : null;
-  const setup = game && engineSetup(root, game, opts.testCmd ?? (js.runsTests(js.readJsProject(root).scripts?.test) ? 'npm test' : null));
   const commands = setup ? setup.commands : detectCommands(app, language);
   if (opts.testCmd) {
     commands.test = opts.testCmd;
@@ -145,7 +137,7 @@ export async function runInitCli(args, context, answered = null) {
     else delete commands.testFiles;
   }
   if (opts.typecheckCmd) commands.typecheck = opts.typecheckCmd;
-  const { all = false, ...where } = app ? js.testSettings(app, js.nodeRun(opts.testCmd ?? app.scripts.test), defaultRoots) : setup ? { roots: setup.roots } : {};
+  const { all = false, ...where } = app ? js.testSettings(app, js.nodeRun(opts.testCmd ?? app.scripts.test), defaultRoots) : setup ? { ...(setup.roots ? { roots: setup.roots } : {}), ...(setup.skipFiles ? { skipFiles: setup.skipFiles } : {}) } : {};
   if (all) delete commands.testFiles;
   const types = app && js.typesIn(app);
   const open = checksOpen(commands, types);
@@ -156,6 +148,7 @@ export async function runInitCli(args, context, answered = null) {
     version: bundledVersion,
     profile: opts.profile,
     language,
+    ...(setup?.madeWith ? { madeWith: setup.madeWith } : {}),
     modules: [],
     ...(opts.agents.length ? { agents: opts.agents } : {}),
     ...(opts.agents.length && opts.agentFiles === 'computer' ? { agentFiles: 'computer' } : {}),
@@ -193,7 +186,7 @@ export async function runInitCli(args, context, answered = null) {
     console.log(JSON.stringify({ dryRun: false, version: bundledVersion, language, profile: opts.profile, corePaths, optInPaths, total: applied.changed, managed: glue.managed.length, ...open }, null, 2));
     return;
   }
-  console.log(`Initialized Cairvio ${bundledVersion} (${language}, ${opts.profile}).`);
+  console.log(`Initialized Cairvio ${bundledVersion} (${setup?.madeWith?.title ?? language}, ${opts.profile}).`);
   console.log('  Phase: production (change in .cairvio/levels.json, e.g. {"phase": "prototype"} or {"phase": "pilot"}; run cairvio phase to check).');
   for (const line of checksSaid(open, types, setup)) console.log(line);
   console.log(`  Core paths (${corePaths.length}): ${corePaths.join(', ')}`);

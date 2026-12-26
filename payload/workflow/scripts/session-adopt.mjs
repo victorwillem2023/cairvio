@@ -26,6 +26,7 @@ import { runCustomLauncher } from '../tools/lib/launcher.mjs';
 import { captureSessionStart } from '../tools/lib/history-session.mjs';
 import { archivePreCleanup } from '../tools/lib/history-finish.mjs';
 import { inMode } from '../tools/lib/standalone.mjs';
+import { seedUnity } from './session-unity.mjs';
 export { detectAgent };
 
 /** Who makes the session folders and runs the agents in them: 'orca', or '' (the kit itself, in folders next to the main one). */
@@ -64,6 +65,7 @@ export async function prepare(dir, topic) {
   let exists = true;
   try { lstatSync(join(dir, 'node_modules')); } catch { exists = false; }
   if (!exists && existsSync(join(main, 'node_modules'))) symlinkSync(join(main, 'node_modules'), join(dir, 'node_modules'), 'junction');
+  seedUnity(main, dir);
   warmTypecheck(dir);
   bringSpec(dir, topic);
   if (!sameDir(dirname(dir), dirname(main))) noteSessionFolder(main, dir); // for the cost report (lib/sessionfiles.mjs)

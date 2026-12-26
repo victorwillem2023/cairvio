@@ -14,7 +14,7 @@ import { rewriteJson } from '../payload/workflow/tools/lib/jsonlayout.mjs';
 import { QUALITY, SAFETY } from '../payload/workflow/tools/lib/levels.mjs';
 import { bindProject, sayWith } from '../payload/workflow/tools/lib/standalone.mjs';
 import { mergeModuleRuntimeConfig } from './modules.mjs';
-import { ENGINE_NAMES, engineTitle } from './engines.mjs';
+import { ENGINE_NAMES, engineIn, engineTitle } from './engines.mjs';
 import { readProject } from './project.mjs';
 import { renderSkillText } from './skills.mjs';
 import { PROJECT_DIRECT_VALUE_KEYS, PROJECT_OBJECT_KEYS, PROJECT_VALUE_KEYS } from './project-settings.mjs';
@@ -268,6 +268,7 @@ export function bind(context, project, { noRecordPass = false } = {}) {
     profile: project.profile,
     language: project.language,
     engine: engineTitle(project.language),
+    engineFolder: (ENGINE_NAMES.includes(project.language) && engineIn(context.projectRoot, project.language)?.folder) || '.',
     langSupportsPicking,
     testPickingReason,
     cliBin: join(context.runtimeRoot, 'bin/cairvio.mjs'),

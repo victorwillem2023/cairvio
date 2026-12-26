@@ -14,12 +14,12 @@ Run `unity status --project-path <folder>`. When it finds no editor:
 3. Ask the person to open the project in Unity. Or start it without a window: the Unity program with `-batchmode -projectPath <folder>` and without `-quit`. Stop that one yourself when you are done.
 
 ## Which folder
-An editor works in the one folder it has open. Before the first change, see in `unity status` that it is the folder you work in. With a work folder of your own, never change the person's through their editor: start one without a window on yours. Its first start takes minutes, because Unity takes in every file again.
+An editor works in the one folder it has open. Before the first change, see in `unity status` that it is the folder you work in. With a work folder of your own, never change the person's through their editor: start one without a window on yours. A session starts from a copy of what Unity prepared in the main folder (`Library`), unless the game was open there. Without that copy the first start takes minutes, because Unity takes in every file again.
 
 ## Working
 1. Read the console before and after each change. Wait until Unity is done compiling before you use a new script.
 2. Move, rename and remove files with `asset`, never on disk: each has a `.meta` file that scenes find it by.
 3. Look at the game with `capture`, also while it plays, and repair what you see. Take it through the game's camera, and ask for a size when the tool takes one: the game view can come out black or stretched. Save pictures outside `Assets`.
-4. Run Unity's own tests with `test`, and say what failed. The project's checks can't compile the code, so say whether Unity did.
+4. Run Unity's own tests with `test`, and say what failed. `cairvio gate` lets Unity compile the code and run its EditMode tests, once for the same files. It can't while the game is open in Unity: then it says "not checked", so say whether Unity compiled the code.
 5. `script_eval` runs any code in the editor: use it only when no other tool fits.
 6. Save the scene when you are done, and stop playing: what changes while it plays is lost.

@@ -61,7 +61,7 @@ import { unlisted } from './lib/envcheck.mjs';
 import { nodeOutOfStep, tofuUnpinned, unpinnedTools } from './lib/versions.mjs';
 import { namingProblems } from './lib/naming.mjs';
 import { policySteps, dataAdvice, unacceptedLoosenings } from './lib/policy.mjs';
-import { dueChecks, missingPartners, touchesApp } from './lib/checks.mjs'; import { FILE as RUNS_FILE, readRuns, recordRun, stopLines } from './lib/gatelog.mjs';
+import { checkUnity, readByUnity } from './lib/unity.mjs'; import { dueChecks, missingPartners, touchesApp } from './lib/checks.mjs'; import { FILE as RUNS_FILE, readRuns, recordRun, stopLines } from './lib/gatelog.mjs';
 import { secretsIn, envFiles } from './lib/secrets.mjs'; import { changeBase, MAIN } from './lib/branch.mjs';
 import { FILE as LEGACY_LEVELS, levelOf, loosenedLine, PRESETS, readLevels } from './lib/levels.mjs';
 import { appsOf, surfacesOf } from './lib/surfaces.mjs'; import { viewsCheck } from './lib/views.mjs'; import { lines } from './lib/text.mjs'; import { useFolderEnv } from './lib/folderenv.mjs'; import { localLinkDeps, localLinkLock } from './lib/workspace.mjs';
@@ -749,6 +749,10 @@ const steps = [
   }],
   ['typecheck', () => {
     // standalone starts without the command only where there are no types at all (src/runtime.mjs): off and said, never passed
+    if (standalone?.engine === 'Unity' && !config.commands.typecheck) {
+      if (!wholeSuite && ![...changed, ...gone].some((f) => readByUnity(f, standalone.engineFolder))) return { ok: true, note: 'nothing changed that Unity reads' };
+      return heavy('Unity', () => checkUnity({ root: standalone.projectRoot, folder: standalone.engineFolder, treeOf }));
+    }
     if (standalone && !config.commands.typecheck) return { off: standalone.engine ? `(only in ${standalone.engine}) - whether the code compiles is seen in ${standalone.engine} itself` : '(no types) - this project has no types, so there is nothing to check' };
     // a change of only docs and settings (`ignoreChanged`, the files no test is picked for either) cannot break a type: not run
     // again for it (the notes commit, a doc edit). With --all, at /ship in a pilot or in production, and on GitHub it always runs.

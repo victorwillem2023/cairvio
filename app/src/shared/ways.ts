@@ -26,6 +26,8 @@ const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/[^\p{L}\p
 /** The plugin that can start what they named: by its name, its title, or a word people use for it. */
 export function startNamed(s: IdeaNow, starts: StartTool[]): StartTool | null {
   const e = engineOf(s), name = e && !e.key ? plain(e.name) : '';
+  // read by nobody: then only what they wrote after "in", "with" or "using", letter for letter, so "in love" is no engine
+  if (!name && !e && !s.heard?.engine) return starts.find((t) => [t.title, ...t.words].some((w) => new RegExp(`(?<!\\p{L})(?:in|with|using|met) ${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').test(s.words))) ?? null;
   return (name && starts.find((t) => [t.name, t.title, ...t.words].some((w) => plain(w) === name || plain(w) === `${name}engine` || `${plain(w)}engine` === name))) || null;
 }
 /** What the person's press on it gives along. */

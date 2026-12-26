@@ -24,6 +24,7 @@ const named = (engine: string) => ({ words: 'a game about bats', heard: { kind: 
 test('an engine they name is found by what people call it, and one nobody can start says so', () => {
   expect(love).toMatchObject({ title: 'LÖVE', kind: 'game', folder: 'game', shown: true, ours: true });
   expect(['LÖVE', 'Love2D', 'love 2d', 'Love2D engine', 'GameMaker', 'Unity'].map((e) => startNamed(named(e), starts)?.name ?? null)).toEqual(['love', 'love', 'love', 'love', null, null]);
+  expect(['a game in Love2D about bats', 'a game in LÖVE', 'a game about bats in love', 'a game with love in it'].map((words) => startNamed({ words }, starts)?.name ?? null)).toEqual(['love', 'love', null, null]);
   expect(notStarted(named('GameMaker'))).toContain('this starts from code');
 });
 

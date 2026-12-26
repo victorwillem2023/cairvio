@@ -37,7 +37,7 @@ try() {
   screencapture -x "$shots/$name-after.png" || true
   kill $pid; wait $pid || true
 }
-steps=('press:Plan first' 'type:Show five routes in a city' 'press:Send' 'see:Change something first')
+steps=('press:To the board' 'press:Plan first' 'type:Show five routes in a city' 'press:Send' 'see:Change something first')
 try plan --demo
 steps=('press:Practice' 'press:Start a new project' 'press:Throw ideas around' 'see:The dreamer' 'type:A game about a lighthouse' 'press:Send' 'see:thinking along')
 try board --demo

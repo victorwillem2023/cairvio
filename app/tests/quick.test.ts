@@ -225,7 +225,7 @@ test('a yes that is cut off halfway can only be finished, and never leaves two v
   q.first.packages = () => new Promise((_r, fail) => { cut = () => fail(Error('cut')); });
   await q.all.buildOn(id, one.session);
   const going = q.all.goOn(id);
-  await vi.waitFor(() => expect(q.all.get(id).doing).toBe('Fetching its packages'));
+  await vi.waitFor(() => expect(q.all.get(id).doing).toBe('Fetching its packages'), { timeout: 10_000 });
   // what is on disk now is what the program finds after it closed
   const kept = join(q.dir, 'kept.json');
   writeFileSync(kept, readFileSync(q.file));

@@ -69,7 +69,7 @@ test('main says which repairs of the line it still misses, until they are brough
   assert.match(cairvio(session, 'line', '--bring', '--force').stderr, /Usage/);
   assert.match(ok(cairvio(session, 'line', '--bring', fix.slice(0, 10))), /Brought over from release-1\.0: A higher jump/);
   git(top, 'merge', '-q', '--ff-only', 'bring-over');
-  assert.equal(readFileSync(join(top, 'src/jump.txt'), 'utf8'), 'high\n');
+  assert.equal(readFileSync(join(top, 'src/jump.txt'), 'utf8').replace(/\r\n/g, '\n'), 'high\n');
   assert.deepEqual([linesOf(top).others[0].lacks, lineSaid(top)], [[], null]);
   assert.equal(JSON.parse(readFileSync(join(top, 'cairvio.json'), 'utf8')).git, undefined, 'main stays main');
   // and on the line itself, what main has is told as something to choose from, without what came from here
@@ -102,7 +102,7 @@ test('a teammate opens a line that is online', t => {
   assert.match(cairvio(kim, 'line', '--new', '1.0').stderr, /already\. Open it/);
   ok(cairvio(kim, 'line', '--open', '1.0'));
   const at = join(temp, 'kim-release-1.0');
-  assert.deepEqual([readFileSync(join(at, 'src/jump.txt'), 'utf8'), git(at, 'branch', '--show-current'), git(at, 'rev-parse', '--abbrev-ref', '@{u}'), git(at, 'status', '--porcelain')], ['high\n', 'release-1.0', 'origin/release-1.0', '']);
+  assert.deepEqual([readFileSync(join(at, 'src/jump.txt'), 'utf8').replace(/\r\n/g, '\n'), git(at, 'branch', '--show-current'), git(at, 'rev-parse', '--abbrev-ref', '@{u}'), git(at, 'status', '--porcelain')], ['high\n', 'release-1.0', 'origin/release-1.0', '']);
 });
 
 test('a new release line in a pull-request project with a push guard can be published once, then refuses direct pushes', t => {

@@ -44,4 +44,8 @@ test('more than one thing can come first, and the rest is kept as an idea', () =
   // what the answers ask for stays, however much comes first
   expect(plainCards({ ...s, answers: { ...s.answers, offline: 'yes' } }).map((c) => c.title)).toContain('Use it without internet');
   expect(piecesOf(s).find((p) => p.id === 'rules')?.name).toBe('2 parts');
+  const found = toFound({ big: [], small: [], areas: [], gone: [] });
+  const afterWeigh = { ...s, weighed: { big: found.big, small: found.small, areas: found.areas } };
+  expect(piecesOf(afterWeigh).find((p) => p.id === 'rules')).toMatchObject({ name: '2 parts', does: 'Orders, Stock' });
+  expect(architecturePage(afterWeigh)).toContain('| 2 parts | Orders, Stock |');
 });

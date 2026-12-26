@@ -45,7 +45,8 @@ export function piecesOf(s: Start): Piece[] {
   const first = firstOf(s);
   const wishes = (s.wishes ?? []).filter((w) => firstsOf(s).includes(w.label)), wish = wishes[0];
   // a larger idea has parts of its own (engine/areas.ts), and more than one thing to try first is more than one part
-  const parts = s.weighed?.areas?.map((a) => a.name) ?? (wishes.length > 1 ? wishes.map((w) => w.part) : []);
+  const areas = s.weighed?.areas;
+  const parts = areas?.length ? areas.map((a) => a.name) : wishes.length > 1 ? wishes.map((w) => w.part) : [];
   const alone = who === 'me';
   // a game keeps its own things on each device, but what somebody writes down on one is wanted on the other
   // then there is no place where things stay, and nobody has to say who they are for it

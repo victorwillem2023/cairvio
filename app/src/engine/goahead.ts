@@ -5,7 +5,7 @@ import { agreed, asksToBuild } from './ask';
 export const KIND = /^[\s>*_#-]*kind of work[*_\s]*:[*_\s]*([^\n]+)/im;
 
 /** A yes to go on, with nothing against it: "yes, but smaller" first gives another plan. */
-const goes = (text: string) => agreed(text, false) && !/\bbut\b|\bmaar\b|\?/i.test(text);
+const goes = (text: string) => agreed(text, false);
 const before = (items: Item[], at: number) => items.slice(0, at).findLast((it) => it.kind === 'say' || it.kind === 'plan');
 
 /** The person said yes to something the agent proposed, somewhere in this talk. */

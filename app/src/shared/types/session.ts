@@ -351,6 +351,8 @@ export interface Project {
   cairvio: boolean;
   /** The agents that have none here while another one does. */
   without?: Agent[];
+  /** The project's session orchestrator, when one is configured (such as "orca"). */
+  orchestrator?: string;
 }
 /** A folder with git in it. `at`: when it last got a commit or another branch. */
 export interface Nearby { path: string; name: string; at: number; /** Which project online it is, when it has a place there. */ key?: string }

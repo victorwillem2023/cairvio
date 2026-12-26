@@ -150,6 +150,7 @@ import { handleDocs, markOf } from './docs';
 import { handlePhone } from './phone-ipc';
 import { handlePlugins } from './plugins';
 import { handleSettings } from './settings';
+import { handleSafetyActions } from './safety-actions';
 import { handleStarting, newIn } from './starting';
 import { handleStudio, type ReelFile } from './studio';
 import { handleAllow } from './allow';
@@ -698,6 +699,7 @@ async function openTerminal(id: string) {
 
 /** A terminal of the person's own, in the project, with a command running in it. */
 function terminalWith(cwd: string, command: string[]) {
+  if (/[\u0000-\u001f\u007f]/.test(cwd) || command.some((w) => /[\u0000-\u001f\u007f]/.test(w))) throw Error('This terminal command is not allowed.');
   // Windows would take a program of that name in the project before the person's own
   const at = { cwd, env: { ...cleanEnv(), ...(rules.offline ? OFFLINE_ENV : {}), NoDefaultCurrentDirectoryInExePath: '1' }, detached: true, stdio: 'ignore' as const };
   // "start" needs its title in quotes
@@ -1024,6 +1026,7 @@ const everywhere = handleEverywhere(handle, {
 handlePlaces(handle, { ask: ownProgram, data: app.getPath('userData'), demo, known, mayChange, saved: () => { invalidateCards(); clearAdvice(); } });
 const rolesFile = join(home, 'config.json');
 handleSettings(handle, { store: () => store, open, reviewers, locals, rolesFile, program, ownCairvio, demo, known, mayChange, agents, modelsOf, learnCodex });
+handleSafetyActions(handle, { program, demo, known, mayChange, terminal: terminalWith, practiceRaw: practiceAnswers.raw });
 handle('sessions', () => store.sessions);
 handleGlance(handle, { sessions: () => store.sessions, open: (id) => open.get(id), toolsFor, talks: join(app.getPath('userData'), 'talks') });
 handle('open', async (id: string) => { shownNow = id; await shutting.get(id); const s = sessionOf(id); unshut(id); delete s.info.unread; await s.load(); return s.view(); });

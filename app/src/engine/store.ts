@@ -277,9 +277,22 @@ export function heldIn(agent: Agent, path: string, there = onComputer(path)): bo
 /** Stop points for the whole computer say nothing about one project, so a project of only the newer agents is known by its own files. */
 const ofCairvio = (path: string) => existsSync(join(path, 'cairvio.json')) && ['.opencode/plugins/stop-points.js', '.agents/hooks.json', '.pi/extensions/stop-points.js'].some((f) => { try { return readFileSync(join(path, f), 'utf8').includes('stop-points'); } catch { return false; } });
 
+/** Reads the configured session orchestrator (such as "orca") from cairvio.json or legacy workflow/config/sessions.json. */
+export function orchestratorOf(path: string): string | undefined {
+  for (const rel of ['cairvio.json', join('workflow', 'config', 'sessions.json')]) {
+    try {
+      const cfg = JSON.parse(readFileSync(join(path, rel), 'utf8')) as { orchestrator?: unknown; session?: { orchestrator?: unknown } };
+      const raw = cfg.session?.orchestrator ?? cfg.orchestrator;
+      if (typeof raw === 'string' && raw.trim()) return raw.trim().toLowerCase();
+    } catch { /* missing or unreadable config */ }
+  }
+  return undefined;
+}
+
 export function projectAt(path: string): Project {
   const there = onComputer(path);
   const without = AGENTS.filter((a) => !heldIn(a, path, there));
   const cairvio = !without.includes('claude') || !without.includes('codex') || (['opencode', 'antigravity'] as const).some((a) => there.includes(a) && !without.includes(a)) || ofCairvio(path);
-  return { path, name: basename(path), cairvio, ...(cairvio && without.length ? { without } : {}) };
+  const orchestrator = orchestratorOf(path);
+  return { path, name: basename(path), cairvio, ...(cairvio && without.length ? { without } : {}), ...(orchestrator ? { orchestrator } : {}) };
 }

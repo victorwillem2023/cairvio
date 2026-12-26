@@ -3,6 +3,7 @@ import type { Answer, Asking, Block, Project } from '../shared/types';
 import { ask as skill } from '../shared/skills';
 import { Icon, type IconName } from './Icon';
 import { Learned } from './Learned';
+import { SafetyActions } from './SafetyActions';
 import { SwitchOn } from './SwitchOn';
 
 const { cairvio } = window;
@@ -11,7 +12,7 @@ type Tab = (typeof TABS)[number][0];
 /** What the agent can do with it, one press away. */
 const NEXT = { week: ['retro', 'Look back at the week'], safety: ['secops', 'Go through the security report'] } as const;
 
-/** What Cairvio measured about the project, and what it learned. It only tells: nothing here changes anything. */
+/** What Cairvio measured about the project, what it learned, and owner-only safety actions. */
 export function Goes({ project, onSession, onSwitched, onBack }: { project: Project; onSession: (id: string) => void; onBack: () => void; onSwitched: () => void }) {
   const [tab, setTab] = useState<Tab>('week');
   const next = tab !== 'learned' && project.cairvio ? NEXT[tab] : null;
@@ -74,6 +75,7 @@ function Told({ project, tab, next }: { project: Project; tab: Asking['tab']; ne
               {answer.blocks.map((b, i) => <Drawn key={i} block={b} />)}
               <details className="own-words" open={!answer.blocks.length}><summary>The whole answer</summary><pre>{answer.raw || 'It had nothing to say.'}</pre></details>
             </>}
+          {tab === 'safety' && <SafetyActions project={project} id={id} answer={typeof answer === 'object' ? answer : null} checking={answer === 'busy'} onRefresh={() => ask(id)} />}
         </article>
       )}
     </div>

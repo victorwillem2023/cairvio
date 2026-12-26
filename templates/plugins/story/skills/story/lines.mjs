@@ -136,7 +136,7 @@ export function readPo(text) {
   for (const raw of text.split(/\r?\n/)) {
     const gone = /^#~\s?/.test(raw), line = raw.replace(/^#~\s?/, '').trim();
     if (!line) { if (now.str !== null) done(); continue; }
-    if (line.startsWith('#')) {
+    if (line.startsWith('#') || (gone && line.startsWith('|'))) {
       if (now.str !== null) done();
       if (line.startsWith('#,')) now.flags.push(...line.slice(2).split(',').map((f) => f.trim()));
       else if (/^#(?:\s|$)/.test(line)) now.notes.push(line.slice(1).trim());

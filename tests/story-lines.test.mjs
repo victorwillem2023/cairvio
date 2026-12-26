@@ -113,7 +113,7 @@ test('a translation stays with its line, and says when the words changed or a va
 });
 
 test('reads a .po file as other programs write it, and stops at a damaged one before it changes anything', (t) => {
-  assert.deepEqual(readPo('# Ana\nmsgid ""\nmsgstr "Language: nl\\n"\n#. told\n#, fuzzy, c-format\n#| msgid "old"\nmsgctxt "a_1"\nmsgid ""\n"One "\n"\\"two\\""\nmsgstr "Een"\n\n#~ msgctxt "b"\n#~ msgid "B"\n#~ msgstr "Bee"\n').map((e) => [e.ctx, e.id, e.str, e.flags, e.old]),
+  assert.deepEqual(readPo('# Ana\nmsgid ""\nmsgstr "Language: nl\\n"\n#. told\n#, fuzzy, c-format\n#| msgid "old"\nmsgctxt "a_1"\nmsgid ""\n"One "\n"\\"two\\""\nmsgstr "Een"\n\n#~| msgid "older"\n#~ msgctxt "b"\n#~ msgid "B"\n#~ msgstr "Bee"\n').map((e) => [e.ctx, e.id, e.str, e.flags, e.old]),
     [['', '', 'Language: nl\n', [], false], ['a_1', 'One "two"', 'Een', ['fuzzy', 'c-format'], false], ['b', 'B', 'Bee', [], true]]);
   const { put, text, run } = game(t);
   put('story/lines/nl.po', 'msgid "a\n');

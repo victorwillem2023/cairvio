@@ -189,7 +189,7 @@ export const rawIn = (ink: string, key: string): string => piecesOf(ink, []).pie
 export const beginOf = (ink: string): string => piecesOf(ink, []).first;
 /** The files that a file takes in, as Ink reads them: seen from the folder of story.ink. One outside that folder is left alone. */
 export const includesOf = (ink: string): string[] => [...ink.matchAll(/^[ \t]*INCLUDE[ \t]+(.+?)[ \t]*$/gm)].map((m) => m[1]!.replaceAll('\\', '/')).filter(isChapter);
-export const isChapter = (file: string): boolean => /^[^/:]/.test(file) && !/(?:^|\/)\.{1,2}(?:\/|$)|[\x00-\x1f:]/.test(file) && file !== 'story.ink';
+export const isChapter = (file: string): boolean => /^[^/\\:]/.test(file) && !/(?:^|\/)\.{1,2}(?:\/|$)|[\x00-\x1f:\\]/.test(file) && file !== 'story.ink';
 /** story.ink with one more file in it. */
 export const withInclude = (ink: string, file: string): string => {
   const last = [...ink.matchAll(/^[ \t]*INCLUDE[ \t]+.+$/gm)].at(-1), at = last ? last.index + last[0].length : 0;

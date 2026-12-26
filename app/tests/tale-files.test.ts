@@ -295,7 +295,8 @@ test('a scene moves to another chapter, also a new one, and what was written by 
   expect([t.scenes[0]!.key, /^-> storm$/m.test(text('story/story.ink'))]).toEqual(['storm', true]);
   put('story/other.ink', 'Mine');
   expect(() => saveTale(dir, { ...t, scenes: t.scenes.map((s) => ({ ...s, file: 'other.ink' })) })).toThrow(/already that the story doesn’t use/);
-  for (const file of ['../x.ink', '/etc/x.ink', 'c:/x.ink', 'x.txt', 'a/./b.ink']) expect(() => saveTale(dir, { ...t, scenes: t.scenes.map((s) => ({ ...s, file })) })).toThrow(/A chapter can’t be in/);
+  for (const file of ['../x.ink', '..\\escape.ink', '\\escape.ink', '/etc/x.ink', 'c:/x.ink', 'x.txt', 'a/./b.ink']) expect(() => saveTale(dir, { ...t, scenes: t.scenes.map((s) => ({ ...s, file })) })).toThrow(/A chapter can’t be in/);
+  expect(existsSync(at('escape.ink'))).toBe(false);
 });
 
 test('one name in two files is said, and nothing is lost by it', () => {

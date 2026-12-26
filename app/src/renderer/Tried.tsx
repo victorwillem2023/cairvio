@@ -24,8 +24,8 @@ export function Tried({ session, which }: { session: string; which: string }) {
     void cairvio.app.cover(true);
     return () => { window.removeEventListener('keydown', close); void cairvio.app.cover(false); };
   }, [big]);
-  if (used === undefined) return <div className="tried"><i className="room" /></div>;
-  if (used === null) return <p className="tried soft">The pictures of this aren’t kept anymore.</p>;
+  if (used === undefined) return <div className="app-try"><i className="room" /></div>;
+  if (used === null) return <p className="app-try soft">The pictures of this aren’t kept anymore.</p>;
   const src = at === null ? used.now : used.pictures[at], look = used.kind === 'look';
   const show = async () => {
     if (showing) { void cairvio.usedShow(session, which); return; }
@@ -34,7 +34,7 @@ export function Tried({ session, which }: { session: string; which: string }) {
     setShowing(false);
   };
   return (
-    <div className="tried">
+    <div className="app-try">
       {src && <button className="shot" onClick={() => setBig(true)} aria-label="Show the picture large"><img src={src} alt={at === null ? (look ? 'What was on your screen' : 'How it was at the end') : `After: ${used.steps[at]!.say}`} /></button>}
       <div className="tried-text">
         <p className="soft">{look ? 'What was on your screen then' : used.near === 'same' ? 'In a copy that began as your screen was. Yours didn’t change.' : used.near === 'differs' ? 'In a copy that began almost as your screen was, but not exactly. Yours didn’t change.' : 'In a copy that began at the start of the page. Yours didn’t change.'}</p>

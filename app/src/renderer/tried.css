@@ -1,11 +1,11 @@
-.tried { display: flex; flex-wrap: wrap; gap: 14px; padding: 8px 14px 14px; }
-p.tried { margin: 0; }
-.tried .shot { flex: 0 1 auto; max-width: min(420px, 100%); align-self: flex-start; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
-.tried .shot img { display: block; max-width: 100%; max-height: 260px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
-.tried .room { display: block; width: min(420px, 100%); aspect-ratio: 1280 / 800; border: 1px solid var(--line); border-radius: 8px; }
-.tried .tried-text { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.tried .tried-text p { margin: 0; }
-.work .tried ol { margin: 0; padding: 0 0 0 20px; border: 0; list-style: decimal; }
-.tried ol li { padding: 2px 0; overflow-wrap: anywhere; }
-.tried ol .link { margin: 0; padding: 0; text-align: left; color: var(--soft); }
-.tried ol .link[aria-pressed='true'] { color: var(--text); }
+.app-try { display: flex; flex-wrap: wrap; gap: 14px; padding: 8px 14px 14px; }
+p.app-try { margin: 0; }
+.app-try .shot { flex: 0 1 auto; max-width: min(420px, 100%); align-self: flex-start; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
+.app-try .shot img { display: block; max-width: 100%; max-height: 260px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.app-try .room { display: block; width: min(420px, 100%); aspect-ratio: 1280 / 800; border: 1px solid var(--line); border-radius: 8px; }
+.app-try .tried-text { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.app-try .tried-text p { margin: 0; }
+.work .app-try ol { margin: 0; padding: 0 0 0 20px; border: 0; list-style: decimal; }
+.app-try ol li { padding: 2px 0; overflow-wrap: anywhere; }
+.app-try ol .link { margin: 0; padding: 0; text-align: left; color: var(--soft); }
+.app-try ol .link[aria-pressed='true'] { color: var(--text); }

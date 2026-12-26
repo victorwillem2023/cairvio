@@ -66,7 +66,7 @@ export function goesAround(command: string, held: string[]): string | null {
   if (!TALKS.test(does)) return null;
   const all = held.map((h) => /(\S*?)(:\d+)?(\/\S*)$/.exec(h)).filter((m) => m !== null);
   const same = all.some(([, , , path]) => path!.length > 1 && does.includes(path!)), writes = WRITES.test(does) && all.some(([, host, port]) => does.includes(port ?? host!));
-  return same || writes ? 'It asks your real app for something that was held back in the copy. That can save, send or delete for real.' : null;
+  return same || writes ? 'This asks for something that was held back in the copy. In your real app it can save, send or delete for real.' : null;
 }
 /** What a page has on it, for an agent that sees no pictures, and to find the names of things. */
 export interface Outline { text: string; parts: { kind: string; name: string; value?: string; state?: string[] }[]; more: number; below: number; drawn: number }

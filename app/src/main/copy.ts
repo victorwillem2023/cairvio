@@ -8,8 +8,8 @@ import { useSays, type Near, type UsedStep, type UseStep } from '../shared/using
 import { BARS } from './bars';
 import { OVERLAY } from './live';
 import { LOADING, differs, hidden, soon } from './shoot';
-import { pointer, ready, spot, type Spot } from './spot';
-import { replay } from './replay';
+import { meant, pointer, ready, spot, type Spot } from './spot';
+import { fitted, replay, settled } from './replay';
 import type { Trail } from './trail';
 
 const WORLD = 1207;
@@ -206,12 +206,12 @@ export class Copy {
         // what it keeps wasn't enough: the angle of a 3D view, a panel that is open. So the person's own moves are done again
         if (copy.near === 'differs' && trail && !trail.over && trail.did.some((d) => d.is !== 'size') && !signal.aborted) {
           const first = await ask<string>(page!, 'performance.getEntriesByType("navigation")[0]?.name ?? location.href') ?? from.page;
-          copy.fit(...trail.size, zoom);
+          const fit = fitted(win, size, zoom);
+          await fit(...trail.size);
           await start(URL.canParse(first) && new URL(first).origin === home ? first : from.page, trail);
-          await replay(trail.did, zoom, signal, { page: copy.page, gone: () => copy.gone, shot: () => copy.shot(), key: (way, key, text) => copy.key(way, key, text), fit: (w, h) => copy.fit(w, h, zoom) });
-          copy.win.setContentSize(size.width, size.height);
-          await rest(300);
-          const again = await off();
+          await replay(trail.did, zoom, signal, { page: copy.page, gone: () => copy.gone, shot: () => copy.shot(), key: (way, key, text) => copy.key(way, key, text), fit });
+          await fit();
+          const again = await settled(off, ALIKE, signal);
           if (again < ALIKE) copy.near = 'same';
           else if (again > plain) { await start(from.page, null); if (kept) await ask(c, `scrollTo(${kept.scroll.map(Number).join(', ')})`); }
         }
@@ -291,8 +291,6 @@ export class Copy {
     const after = await this.shot();
     return Boolean(before && after && differs(before, after) >= 24);
   }
-
-  private fit(w: number, h: number, zoom: number) { this.win.setContentSize(Math.max(200, Math.round(w * zoom)), Math.max(200, Math.round(h * zoom))); }
 
   private key(way: 'down' | 'up', key: string, text?: string) { sendKey(this.page, way, key, text); }
 
@@ -402,8 +400,7 @@ export async function act(page: WebContents, step: UseStep, how: { hand: { x: nu
   switch (step.do) {
     case 'press': case 'fill': {
       const found = step.on ? await find(step.do) : null;
-      // words can also stand in a help text: when a place was given as well, that is where the thing itself is
-      const at = step.at && (!found || found.words) ? spotAt(step.at) : found;
+      const at = step.at && !meant(found, step.on, spotAt(step.at)) ? spotAt(step.at) : found;
       if (!at) return `“${step.on}” isn’t on the screen, more than one thing is called that, or something lies over it. Use a longer name, scroll to it, or give "at".`;
       if (how.may && !how.may('names' in at ? (at as Spot).names : (await call<string[]>(page, namesAt, at.x, at.y)) ?? ['delete'])) return OWN;
       if (step.do === 'fill' && await call<boolean>(page, secretAt, at.x, at.y)) step.secret = true;

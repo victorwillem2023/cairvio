@@ -1,0 +1,50 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "wwise",
+  "version": "1.0.0",
+  "description": "Your agent works in the Wwise you have open: it takes in sounds, makes events and builds the banks. It also checks that every sound the game asks for by name is there. Cairvio passes on only the tools for sound, and none that run code or commit.",
+  "license": "MIT",
+  "extensions": {
+    "com.cairvio": {
+      "title": "Wwise",
+      "use": "Sound for larger games",
+      "by": "wwise-waapi-mcp 1.0.3, free (MIT)",
+      "web": "https://github.com/Li-Major/wwise-waapi-mcp",
+      "needs": [
+        {
+          "name": "Wwise",
+          "least": "2024.1",
+          "web": "https://www.audiokinetic.com/download/",
+          "programs": [],
+          "places": [
+            "%ProgramFiles(x86)%/Audiokinetic",
+            "%ProgramFiles%/Audiokinetic",
+            "C:/Audiokinetic",
+            "/Applications/Audiokinetic"
+          ]
+        },
+        {
+          "name": "Node.js",
+          "web": "https://nodejs.org/",
+          "programs": [
+            "node"
+          ]
+        }
+      ],
+      "untried": "Working in the real Wwise. The check of names was tried on two Wwise projects of others, without built banks.",
+      "first": "In Wwise you switch on “Enable Wwise Authoring API” once. While Wwise is open, other programs on your computer can reach it.",
+      "also": "Wwise is free for small games once you register the game with its maker. Above a budget that they set, it needs a paid licence.",
+      "when": {
+        "says": "The sound of a game is made in Wwise, or will be.",
+        "words": [
+          "wwise",
+          "audiokinetic"
+        ],
+        "files": [
+          "*.wproj"
+        ],
+        "game": true
+      }
+    }
+  }
+}

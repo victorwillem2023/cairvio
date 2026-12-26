@@ -151,7 +151,7 @@ These things cost little on the first day and much when a game is almost done. W
 | --- | --- |
 | Saves | Keeps a save of each version, opens all of them in the game of today, and says what a player would lose. It also tries a damaged save. |
 | Other languages | Finds text a translator can't reach and mistakes in the table. Then it opens the screens in each language, and says what is cut off or runs off the screen. |
-| Controller and own keys | Names what has no button on a controller, keys no player can change, and buttons a controller can't get to. |
+| Controller and own keys | Names what has no button on a controller, keys no player can change, and buttons a controller can't get to. The AI players can play whole games with a controller, and it says what they couldn't do with it. |
 | Colour-blind players | Shows a picture of your game as they see it, and measures whether two things in it look alike. |
 | Speed over time | Plays the same route in your earlier versions and in the game of today, and says which version got slower. |
 | Rough 3D levels | Walks and jumps from the start to the exit through a level of grey blocks. It names what can't be reached and where a player gets stuck, and draws that in two pictures. |
@@ -196,6 +196,8 @@ For levels, models and animation you use the real program, and your agent works 
 | `flstudio` | Music in FL Studio, with [fLMCP](https://github.com/geezoria/FLStudioMCP) | Not yet with a real FL Studio |
 | `synkopa` | Music in the free [Synkopa](https://github.com/miskibin/synkopa), with its own server | Yes, on Linux |
 | `reaper` | Music and sound effects in REAPER, with [REAPER MCP](https://github.com/TwelveTake-Studios/reaper-mcp) | Yes, on Linux |
+| `fmod` | Sound for larger games, in [FMOD Studio](https://www.fmod.com/studio), with [fmod-studio-mcp](https://github.com/EYamanS/fmod-studio-mcp) | Its check of names, not FMOD Studio itself |
+| `wwise` | Sound for larger games, in [Wwise](https://www.audiokinetic.com/wwise/), with [wwise-waapi-mcp](https://github.com/Li-Major/wwise-waapi-mcp) | Its check of names, not Wwise itself |
 | `characters` | How everyone in the game looks, from every side | On Linux, with a 3D model in a small Godot game |
 | `steam` | Your game ready for Steam or itch.io | Its checks, without an account |
 | `story` | The story of a game on a storyboard, for [Ink](https://www.inklestudios.com/ink/) | On Linux, with the dialogue in a small Godot game |
@@ -208,8 +210,9 @@ For a video of a web app or a game in the browser, there is also [`shorts`](CONT
 >
 > **Godot, Unity and Unreal can run code from the agent too.** That code doesn't pass Cairvio's stop points. Unreal also has tools that run Windows commands and Python, and fetch from Fab with your account. Your agent switches those off before the first use. Python helps your agent to measure a game, but it can start any program on your computer, so only you can switch it on. While Unreal is open, other programs on your computer can reach its server.
 
-- **Godot:** your agent can make a Windows version of your game. On Windows, Cairvio can install Godot for you.
+- **Godot:** your agent can make a Windows version of your game, and one for Linux, the Steam Deck or a Mac. The one for Linux has been made on Windows, but nobody has started it on a Linux computer or a Steam Deck yet. The one for a Mac hasn't been tried. A Mac blocks a game without Apple's paid signature until its owner allows it. On Windows, Cairvio can install Godot for you.
 - **Unity:** on Windows, Cairvio can install Unity's CLI for you. Unity itself you get from Unity. Before work is finished, Unity compiles your code and runs its EditMode tests. Without Unity, or while the game is open there, Cairvio says "not checked".
 - **Models, pictures and sound:** the check names what is far too big before it ends up in the game, and files with a note that says you may not sell them. The page "What your app is built on" shows in which folders nobody has looked at that yet. How many triangles an `.fbx` has, Cairvio can't read, so it says "not measured".
+- **FMOD and Wwise:** your agent works in the sound project you have open there, and checks that the game and the sound project use the same names. The two free servers behind it can also start programs, run code or commit. Cairvio passes on only their tools for sound. While FMOD's console or Wwise is open, other programs on your computer can reach it. Both programs have a licence of their own, free for small games.
 - **A game you already have:** Cairvio sees that it is a Godot, Unity or Unreal game and gives it quick checks for missing and broken files. Only the engine can say whether the code works, and so far Cairvio only asks Unity. It also reads the scripts of Godot and Unity games for names, long files, long methods and copies. Every computer that works on such a game needs a Cairvio that knows this, so update it there first.
 - **Your own 3D models:** put a `.glb` of at most 30 MB in `~/.cairvio/models`. Use only letters, digits, hyphens and underscores in its name. Export it without compression. The Studio finds it by name, and shows it without its animation.

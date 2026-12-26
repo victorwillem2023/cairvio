@@ -33,6 +33,8 @@ export const EXAMPLES: Example[] = [
   // Music and sounds
   { name: 'a game that is still silent', moment: 'card', text: 'Add music and sound effects', about: 'A jumping game', game: true, must: 'music' },
   { name: 'Dutch sounds', moment: 'card', text: 'Geluiden bij het springen', about: 'Een springspel', game: true, must: 'music' },
+  { name: 'sound made in FMOD', moment: 'card', text: 'Put the footsteps in FMOD', about: 'A 3D game', game: true, must: 'fmod', not: ['wwise'] },
+  { name: 'sound made in Wwise', moment: 'card', text: 'Hook up the Wwise events for the engine', about: 'A racing game', game: true, must: 'wwise', not: ['fmod'] },
   { name: 'an app that plays music of others', moment: 'start', text: 'An app to keep my music collection in order', not: 'all' },
   { name: 'a button that is too loud', moment: 'work', text: 'A setting to turn the sound off', about: 'A jumping game', game: true, not: ['music'], reads: true },
   // Levels

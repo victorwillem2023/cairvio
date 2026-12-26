@@ -15,7 +15,13 @@ These cost little on the first day, and much when a game is almost done.
 - Texts never name a key. Show the button of what the player holds: `event is InputEventJoypadButton` says when that changes. The free add-on [Controller Icons](https://github.com/rsubtil/controller_icons) (MIT) has the pictures.
 - Shaking the controller, quick pressing and holding a button long can be switched off.
 
-`node <folder>/controls.mjs <game> --at menu,shop` starts the game and says which action has no controller or key, which keys are fixed in the code, whether there is code to choose others, and where a controller gets stuck on a screen. Buttons only for fingers go in the group `touch`. A part that can't stand alone is left out with `--leave card.tscn`. It has no real controller: ask the person to play a minute with theirs, and say when nobody has.
+`node <folder>/controls.mjs <game> --at menu,shop` starts the game and says which action has no controller or key, which keys are fixed in the code, whether there is code to choose others, and where a controller gets stuck on a screen. Buttons only for fingers go in the group `touch`. A part that can't stand alone is left out with `--leave card.tscn`. 
+
+Then have the AI players play with a controller: `node <play.mjs of godot:godot> runs <game> --by careful,bold --pad`. Everything they do then goes over the button or stick the game has for it, and nothing over keys or the mouse. It names what they needed and no part of a controller does. Play the same without `--pad` too: a game that ends otherwise is harder with a controller, often because it doesn't look how far a stick is.
+
+By hand, also through the menus: `look <game> pad-down:0.1 pad-a:0.1 pad-stick-right=0.5+pad-rt:2`. The names are those of an Xbox controller: `pad-` with `a b x y`, `lb rb`, `l3 r3`, `up down left right` for the cross, `start back`; and with how far, from 0 to 1, `stick-left` and its kind, `look-left` and its kind for the right stick, `lt rt`. A player in `play.gd` can hold them as well, so one that steers half gives `["pad-stick-right=0.5"]` in `by`.
+
+No real controller is used here, and a game that asks which ones are connected finds none. So ask the person to play a minute with theirs, and say when nobody has.
 
 ## Colours
 - Never let colour alone say something. An enemy, a key or a warning also has its own shape, sign or brightness.

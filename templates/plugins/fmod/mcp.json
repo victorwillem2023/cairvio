@@ -1,0 +1,17 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "fmod": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/only.mjs",
+        "fmod",
+        "uvx",
+        "--exclude-newer",
+        "2026-12-22",
+        "fmod-studio-mcp==0.1.0"
+      ]
+    }
+  }
+}

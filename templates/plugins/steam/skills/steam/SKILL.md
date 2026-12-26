@@ -10,7 +10,7 @@ Prepare everything, and leave these to the person: making the account, papers an
 `steam.mjs` stands beside this file. It signs in nowhere and uploads nothing.
 
 1. `node <folder>/steam.mjs dates <project> 2027-05-01` gives the last day for each step. Do this first: from nothing to a release takes at least a month and a half, and a store page that is online for months gets more players. Put the steps of the person on the board, with their day.
-2. `node <folder>/steam.mjs start <project>` makes `steam/steam.json`. Fill in the finished game, as players get it: a release build, never a debug build, in a folder of its own. For Godot on Windows that is `windows.mjs` of `godot:godot`.
+2. `node <folder>/steam.mjs start <project>` makes `steam/steam.json`. Fill in the finished game, as players get it: a release build, never a debug build, in a folder of its own. For Godot on Windows that is `windows.mjs` of `godot:godot`, with `--for linux` or `--for mac` for those.
 3. Make the store page in `steam/store`:
    - Pictures: `header`, `small`, `main`, `vertical`, `library-capsule`, `library-header`, `library-hero`, `library-logo`, `icon`, `shortcut`, and five or more in `screenshots`. The check says the size of each. On the first six stands the name of the game and no other word; on the hero none at all.
    - Screenshots come from the game itself, while it is played. A sketch or a made picture is never one of them.

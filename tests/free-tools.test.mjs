@@ -1,7 +1,7 @@
 // The scripts in the free tools (templates/plugins): notes to sound, and looking at a map of Tiled.
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -303,6 +303,9 @@ test('what to do in a game is read from a few words', () => {
   assert.equal(stepOf('go:12:30').what, '12:30');
   assert.deepEqual([stepOf('click:0.5,1').y, stepOf('turn:engine=1.2').value], [1, 1.2]);
   for (const bad of ['Right', 'Right:fast', 'click:2,1', 'click:1', 'turn:engine', 'Right:1:2']) assert.throws(() => stepOf(bad), Error, bad);
+  assert.deepEqual(stepOf('pad-stick-right=0.5+pad-a:1').keys, ['pad-stick-right=0.5', 'pad-a']);
+  assert.equal(stepOf('pad-rt+pad-look-up=1+pad-l3:1').keys.length, 3);
+  for (const bad of ['pad-q:1', 'pad-a=0.5:1', 'pad-stick-right=2:1', 'pad-stick:1', 'pad-stick-right=:1']) assert.throws(() => stepOf(bad), /no part of a controller/, bad);
   assert.deepEqual(mixes(['a=1,2', 'b=3']), [[['a', 1], ['b', 3]], [['a', 2], ['b', 3]]]);
   assert.equal(sum([{ seconds: 3, end: 'crash', state: { metres: 10, end: 'crash', name: 'x' } }, { seconds: 5, end: '', state: { metres: 30, end: '', name: 'x' } }]), 'crash 1x, not over 1x | seconds 3 / 4 / 5 | metres 10 / 20 / 30');
 });
@@ -327,6 +330,7 @@ fs.appendFileSync(${JSON.stringify(join(dir, 'homes'))}, home + ' ' + fs.readdir
 fs.writeFileSync(home + '/saved', 'x');
 console.error('ERROR: no card\\n   at: x (drivers/vulkan/a.cpp:1)');
 if (job.by === 'odd') { console.error('SCRIPT ERROR: Oops\\n   at: _process (res://main.gd:3)'); }
+if (job.pad && job.by === 'keys') for (const what of ['dash', 'Shift']) console.log('@play ' + JSON.stringify({ kind: 'lacks', what }));
 if (job.by === 'stuck') { console.log('@play ' + JSON.stringify({ kind: 'wrong', what: 'There is no key.' })); process.exit(1); }
 console.log('@play ' + JSON.stringify({ kind: 'run', what: { seconds: 2, end: 'crash', state: { metres: job.seed * (job.turns[0]?.[1] ?? 1), end: 'crash' } } }));
 `, { mode: 0o755 });
@@ -346,6 +350,10 @@ console.log('@play ' + JSON.stringify({ kind: 'run', what: { seconds: 2, end: 'c
   assert.equal(odd.status, 1);
   assert.match(odd.stdout, /Oops \(_process \(res:\/\/main\.gd:3\)\)/);
   assert.match(runs('--by', 'stuck').stderr, /no key/);
+  const keys = runs('--by', 'keys', '--times', '3', '--pad'), pad = runs('--by', 'careful', '--times', '1', '--pad');
+  assert.deepEqual([keys.status, (keys.stdout.match(/no button or stick does "dash", "Shift"/g) ?? []).length, pad.status, /played over a controller/.test(pad.stdout), /controller/.test(good.stdout)], [1, 1, 0, true, false], 'told once for all games');
+  const clicks = spawnSync(process.execPath, [join(kit, 'templates/plugins/godot/skills/godot/play.mjs'), 'look', game, 'click:0.5,0.5', '--pad'], { env, encoding: 'utf8' });
+  assert.match(clicks.stderr, /there is no mouse/);
   const homes = readFileSync(join(dir, 'homes'), 'utf8').trim().split('\n');
   assert.equal(new Set(homes).size, homes.length, 'each game has its own place to save');
   assert.ok(homes.every(h => h.endsWith(' 0') && !existsSync(h.slice(0, -2))), 'which was empty, and is gone afterwards');
@@ -492,18 +500,33 @@ test('a Windows version keeps the exports of the project, and stands outside git
   assert.equal(withWindows('[preset.0]\nname="PC"\nplatform="Windows Desktop"\n[preset.0.options]\ncustom_template/release="x.exe"\n').chip, null);
   assert.deepEqual(['Bad: one?', ' .. ', 'CON', 'Ridge Runner.'].map(fileName), ['Bad one', 'Game', 'Game', 'Ridge Runner']);
 
+  const { withExport, withMacPictures } = await import('../templates/plugins/godot/skills/godot/windows.mjs');
+  const both = withExport(added.cfg, 'linux');
+  assert.ok(both.cfg.startsWith(added.cfg.trimEnd()) && /^\[preset\.2\]\n\nname="Linux"\nplatform="Linux"$/m.test(both.cfg) && both.chip === 'x86_64');
+  assert.deepEqual([withExport(both.cfg, 'linux').cfg === both.cfg, withExport('[preset.0]\nname="Old"\nplatform="Linux/X11"\n', 'linux').name], [true, 'Old']);
+  assert.equal(withExport('', 'mac').nameless, true);
+  const mac = withExport(both.cfg, 'mac', 'com.ana.boat');
+  assert.match(mac.cfg, /\[preset\.3\.options\][^[]*codesign\/codesign=1\n[^[]*application\/bundle_identifier="com\.ana\.boat"\n$/);
+  assert.deepEqual([withExport(mac.cfg, 'mac').cfg === mac.cfg, withExport(mac.cfg, 'mac').nameless, mac.chip], [true, undefined, 'universal']);
+  const empty = withExport('[preset.0]\nname="M"\nplatform="macOS"\n[preset.0.options]\na=1\napplication/bundle_identifier=""\n', 'mac', 'com.ana.boat');
+  assert.equal(empty.cfg, '[preset.0]\nname="M"\nplatform="macOS"\n[preset.0.options]\na=1\napplication/bundle_identifier="com.ana.boat"\n');
+  const wide = 'textures/vram_compression/import_etc2_astc=true';
+  assert.deepEqual([withMacPictures('a=1\n'), withMacPictures('[rendering]\nb=1\n'), withMacPictures(`[rendering]\n${wide}\n`)], [`a=1\n\n[rendering]\n\n${wide}\n`, `[rendering]\n\n${wide}\nb=1\n`, `[rendering]\n${wide}\n`]);
+
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'godot-windows-')));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   // stands in for Godot: makes a file, or says why not
   writeFileSync(join(dir, 'godot'), `#!${process.execPath}
 const fs = require('node:fs'), a = process.argv;
 if (a.includes('--version')) { console.log('4.7.stable.official.5b4e0cb0f'); process.exit(0); }
+if (!a.includes('--export-release')) process.exit(0);
 if (fs.existsSync(a[a.indexOf('--path') + 1] + '/broken')) { console.error('ERROR: Cannot export project.\\n   at: x (editor/a.cpp:1)\\nNo template found.'); process.exit(1); }
-fs.writeFileSync(a.at(-1), a[a.indexOf('--export-release') + 1]);
+if (a.at(-1).endsWith('.x86_64')) fs.writeFileSync(a.at(-1), '#!/bin/sh\\necho started', { mode: 0o755 });
+else fs.writeFileSync(a.at(-1), a[a.indexOf('--export-release') + 1]);
 `, { mode: 0o755 });
   const data = join(dir, 'data'), env = { ...process.env, GODOT: join(dir, 'godot'), XDG_DATA_HOME: data, HOME: data };
   const parts = join(data, process.platform === 'darwin' ? 'Library/Application Support/Godot' : 'godot', 'export_templates/4.7.stable');
-  mkdirSync(parts, { recursive: true }); writeFileSync(join(parts, 'windows_release_x86_64.exe'), '');
+  mkdirSync(parts, { recursive: true }); for (const f of ['windows_release_x86_64.exe', 'linux_release.x86_64', 'macos.zip']) writeFileSync(join(parts, f), '');
   const main = join(dir, 'main'), work = join(dir, 'work'), git = (...a) => assert.equal(spawnSync('git', ['-C', main, '-c', 'user.name=x', '-c', 'user.email=x@x', ...a]).status, 0);
   mkdirSync(join(main, 'game'), { recursive: true });
   writeFileSync(join(main, 'game', 'project.godot'), '[application]\nconfig/name="Moon: \\"One\\""\n');
@@ -515,6 +538,17 @@ fs.writeFileSync(a.at(-1), a[a.indexOf('--export-release') + 1]);
   assert.equal(readFileSync(join(main, 'dist/windows/Moon One.exe'), 'utf8'), 'Windows');
   assert.match(good.stdout, /not started here/);
   assert.equal(spawnSync('git', ['-C', main, 'status', '--porcelain'], { encoding: 'utf8' }).stdout, '');
+  const deck = run(join(work, 'game'), '--for', 'linux');
+  assert.equal(deck.status, 0, deck.stderr);
+  if (process.platform === 'linux' && process.arch === 'x64') assert.match(deck.stdout, /It was started once/);
+  assert.ok(statSync(join(main, 'dist/linux/Moon One.x86_64')).mode & 0o100, 'it stays a program');
+  assert.match(run(join(work, 'game'), '--for', 'mac').stderr, /--id com\.name\.game/);
+  assert.match(run(join(work, 'game'), '--for', 'mac', '--id', 'boat').stderr, /letters, digits/);
+  const apple = run(join(work, 'game'), '--for', 'mac', '--id', 'com.ana.boat');
+  assert.equal(apple.status, 0, apple.stderr);
+  assert.equal(readFileSync(join(main, 'dist/mac/Moon One.zip'), 'utf8'), 'macOS');
+  assert.match(readFileSync(join(work, 'game', 'project.godot'), 'utf8'), /import_etc2_astc=true/);
+  assert.match(run(join(work, 'game'), '--for', 'linux', '--people', 'v1').stderr, /for Windows only/);
   // a folder with things of the game is never one that Godot passes over
   mkdirSync(join(work, 'game', 'builds')); writeFileSync(join(work, 'game', 'builds', 'm.tscn'), '');
   assert.match(run(join(work, 'game'), '--out', join(work, 'game', 'builds')).stderr, /folder of the game itself/);

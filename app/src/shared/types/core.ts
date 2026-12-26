@@ -295,7 +295,7 @@ export interface Learned {
 /** Something a session made. `page`: in the project's docs, at `path`; `link`: on claude.ai. */
 export interface Made { id: string; kind: 'picture' | 'plan' | 'page' | 'link'; name: string; path?: string; url?: string }
 /** A game that is ready to give away: one program, made from the project. */
-export interface Exported { name: string; at: number; size: number }
+export interface Exported { name: string; on: 'Windows' | 'Linux' | 'Mac'; at: number; size: number }
 export interface MadeBy { session: string; title: string; at: number; things: Made[] }
 /** How hard a check is: it stops the work, it only says so, or it doesn't look. */
 export type Force = 'fail' | 'advise' | 'off';

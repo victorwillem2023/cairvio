@@ -17,7 +17,7 @@ export function Games({ project, turn = 0, but = '' }: { project: string; turn?:
       {rest.map((g) => (
         <div key={g.name} className="line-of">
           <Icon name="folder" />
-          <div className="grow"><strong>{g.name}</strong><p className="soft">A Windows game you start with a double click, from {day(g.at)}. {Math.max(1, Math.round(g.size / 1e6))} MB.</p></div>
+          <div className="grow"><strong>{g.name}</strong><p className="soft">{g.on === 'Windows' ? 'A Windows game you start with a double click' : g.on === 'Linux' ? 'A game for Linux and the Steam Deck' : 'A game for a Mac, packed in a zip'}, from {day(g.at)}. {Math.max(1, Math.round(g.size / 1e6))} MB.</p></div>
           <button className="button" onClick={() => { setWhy(''); cairvio.made.show(project, g.name).catch((e) => setWhy(said(e))); }}>Show it in its folder</button>
         </div>
       ))}

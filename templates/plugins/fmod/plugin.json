@@ -1,0 +1,56 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "fmod",
+  "version": "1.0.0",
+  "description": "Your agent works in the FMOD Studio you have open: it makes events, puts sounds in them and builds the banks. It also checks that every sound the game asks for by name is there. Cairvio passes on only the tools for sound, and none that start programs.",
+  "license": "MIT",
+  "extensions": {
+    "com.cairvio": {
+      "title": "FMOD",
+      "use": "Sound for larger games",
+      "by": "fmod-studio-mcp 0.1.0, free (MIT)",
+      "web": "https://github.com/EYamanS/fmod-studio-mcp",
+      "needs": [
+        {
+          "name": "FMOD Studio",
+          "least": "2.02",
+          "web": "https://www.fmod.com/download",
+          "programs": [],
+          "places": [
+            "%ProgramFiles%/FMOD SoundSystem/FMOD Studio*",
+            "%ProgramFiles(x86)%/FMOD SoundSystem/FMOD Studio*",
+            "/Applications/FMOD Studio.app"
+          ]
+        },
+        {
+          "name": "uv",
+          "web": "https://docs.astral.sh/uv/",
+          "programs": [
+            "uvx"
+          ]
+        },
+        {
+          "name": "Node.js",
+          "web": "https://nodejs.org/",
+          "programs": [
+            "node"
+          ]
+        }
+      ],
+      "untried": "Working in the real FMOD Studio. The check of names was tried on two FMOD projects of others.",
+      "first": "Your agent helps you open the console in FMOD Studio, which it works through. While that is open, other programs on your computer can reach it.",
+      "also": "FMOD is free for small games. Above a budget that its maker sets, it needs a paid licence.",
+      "when": {
+        "says": "The sound of a game is made in FMOD Studio, or will be.",
+        "words": [
+          "fmod",
+          "fmod studio"
+        ],
+        "files": [
+          "*.fspro"
+        ],
+        "game": true
+      }
+    }
+  }
+}

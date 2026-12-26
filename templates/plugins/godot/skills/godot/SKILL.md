@@ -24,7 +24,7 @@ The game is the folder with `project.godot` in it, often `game` inside the proje
 
 Agents share this computer, so put `cairvio turn --for "Playing <game>" --screen --` before each `play.mjs` command (without `--screen` for `runs`): it waits until no one else needs the screen.
 
-`node <folder>/play.mjs look <game> Right:2 Right+Space:0.5 go:300 by:careful:3` gives a picture and the numbers of the game after each step. Keys have Godot's names, or are actions of the game; `wait:1`, `click:0.5,0.4` (from the left and the top) and `turn:engine=1.2` work too. Do this after each change that can be seen, at more than one spot, read the pictures, and repair what you see before you show anything. Add `--web` when the game is meant for the browser or is shown beside the talk: light and shadow can differ there.
+`node <folder>/play.mjs look <game> Right:2 Right+Space:0.5 go:300 by:careful:3` gives a picture and the numbers of the game after each step. Keys have Godot's names, or are actions of the game; `wait:1`, `click:0.5,0.4` (from the left and the top) and `turn:engine=1.2` work too. So do the buttons and sticks of a controller, `pad-a:0.1` or `pad-stick-right=0.5+pad-rt:2`; `godot:controls` has them all. Do this after each change that can be seen, at more than one spot, read the pictures, and repair what you see before you show anything. Add `--web` when the game is meant for the browser or is shown beside the talk: light and shadow can differ there.
 
 `node <folder>/play.mjs runs <game> --by careful,bold --turn engine=0.8,1,1.2 --times 5` plays whole games without a picture, many in seconds, and says how each way ended. Use it to tune how hard a game is, before and after. A player that always holds one key shouldn't win, and a careful one shouldn't always lose. It says nothing about fun.
 
@@ -58,8 +58,13 @@ Cairvio shows a Godot game while you work on it, and its playtester, rewind and 
 2. It needs Godot's parts for the web, once: `node <folder>/windows.mjs parts web` fetches only those, about 20 MB. C# games can't be exported for the web.
 3. What the game shows of itself goes on the window from GDScript, only where `OS.has_feature("web") and OS.is_debug_build()`. Send plain values with `JavaScriptBridge.eval("window.__s = " + JSON.stringify(state), true)`, a few times a second, and let `state` return `window.__s`. For `feel.json`, read it from `res://`, put it on the window once with `JSON.stringify(feel, "", false)`, which keeps the sliders in their order, make a callback with `JavaScriptBridge.create_callback` and call it from `felt`, which gets only the key: `felt(k) { window.__felt(k, this.feel[k].value) }`. The function in GDScript gets one Array with both: `func(args): feel[args[0]]["value"] = float(args[1])`. Keep the callback in a variable of the node, or it stops working.
 
-## A Windows version
+## A finished version
 `node <folder>/windows.mjs <game>` makes one `.exe` that starts with a double click, without Godot. Offer it when the person wants to play outside the browser or give the game to someone, and for a 3D game that is slow there. It stands in `dist/windows` of the project, outside git; `--out` puts it elsewhere. Say where it is, and on their own Windows open that folder with `explorer`. The first time it fetches about 40 MB from Godot. It adds a "Windows" export to `export_presets.cfg`, which belongs in the commit.
+
+Other computers, also from Windows:
+- `--for linux` makes one for Linux, which also runs on a Steam Deck. A Deck first of all wants a game that a controller plays from start to end and words that can be read on 1280 by 800: skill `controls`. The Deck can run the Windows version as well, so make this one when it does better there.
+- `--for mac` makes a `.zip` with the game for every Mac. It wants a name for the program, such as `com.name.game`: ask the person, and give it once with `--id`. It has no paid signature, so a Mac blocks a downloaded one until its owner allows it in System Settings.
+- Say that nobody started it when the script says so, and ask someone with such a computer to play it before it is sold.
 
 With `--people <version>` it makes a test version for a real player: it says what is kept, asks why they stopped, and puts a file on their desktop that the maker adds under “Real players” in Cairvio. It sends nothing, and the game itself is not changed.
 

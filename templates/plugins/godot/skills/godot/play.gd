@@ -12,6 +12,11 @@ var job: Dictionary
 ## The game's own helper: state, go, turn and by. Null when it has none.
 var helper: Object
 var held := {}
+## The controller as it stands now: which buttons are down, and how far each stick or trigger is. The keys are [device, button] and [device, axis].
+var pad_buttons := {}
+var pad_axes := {}
+## What the player wanted to do and no button or stick does, told once.
+var lacking := {}
 ## The window lost the person's attention. Then Godot can let go of every key by itself; for a menu inside the game it doesn't.
 var let_go := false
 var guard_mouse := false
@@ -113,8 +118,108 @@ func _event(name: String, down: bool) -> bool:
 	Input.parse_input_event(k)
 	return true
 
-## Holds exactly these keys. One that was held and still is stays down.
-func _hold(names: Array) -> bool:
+const PAD := { "a": JOY_BUTTON_A, "b": JOY_BUTTON_B, "x": JOY_BUTTON_X, "y": JOY_BUTTON_Y, "lb": JOY_BUTTON_LEFT_SHOULDER, "rb": JOY_BUTTON_RIGHT_SHOULDER, "l3": JOY_BUTTON_LEFT_STICK, "r3": JOY_BUTTON_RIGHT_STICK,
+	"up": JOY_BUTTON_DPAD_UP, "down": JOY_BUTTON_DPAD_DOWN, "left": JOY_BUTTON_DPAD_LEFT, "right": JOY_BUTTON_DPAD_RIGHT, "start": JOY_BUTTON_START, "back": JOY_BUTTON_BACK }
+const STICKS := { "stick-left": [JOY_AXIS_LEFT_X, -1.0], "stick-right": [JOY_AXIS_LEFT_X, 1.0], "stick-up": [JOY_AXIS_LEFT_Y, -1.0], "stick-down": [JOY_AXIS_LEFT_Y, 1.0],
+	"look-left": [JOY_AXIS_RIGHT_X, -1.0], "look-right": [JOY_AXIS_RIGHT_X, 1.0], "look-up": [JOY_AXIS_RIGHT_Y, -1.0], "look-down": [JOY_AXIS_RIGHT_Y, 1.0], "lt": [JOY_AXIS_TRIGGER_LEFT, 1.0], "rt": [JOY_AXIS_TRIGGER_RIGHT, 1.0] }
+
+## What the game listens to on a controller for this action, or null.
+func _on_pad(action: String) -> InputEvent:
+	for e: InputEvent in InputMap.action_get_events(action):
+		if e is InputEventJoypadButton or e is InputEventJoypadMotion:
+			return e
+	return null
+
+## The actions a key does: those of the game itself, or else the ones Godot has for its buttons on a screen.
+func _done_by(key: Key) -> Array:
+	var own := []
+	var screen := []
+	for action: StringName in InputMap.get_actions():
+		for e: InputEvent in InputMap.action_get_events(action):
+			if e is InputEventKey and (e.physical_keycode == key or e.keycode == key):
+				if str(action).begins_with("ui_"):
+					screen.append(str(action))
+				else:
+					own.append(str(action))
+				break
+	return own if own else screen
+
+func _lacks(name: String) -> void:
+	if not lacking.has(name):
+		lacking[name] = true
+		_say("lacks", name)
+
+func _add(e: InputEvent, buttons: Dictionary, axes: Dictionary) -> void:
+	var device := maxi(e.device, 0)
+	if e is InputEventJoypadButton:
+		buttons[[device, e.button_index]] = true
+	else:
+		axes[[device, e.axis]] = clampf(axes.get([device, e.axis], 0.0) + signf(e.axis_value), -1.0, 1.0)
+
+## Takes what goes over the controller out of the names, and puts the controller so. What is left are keys and actions.
+func _pad(names: Array) -> Array:
+	var rest := []
+	var buttons := {}
+	var axes := {}
+	for n: String in names:
+		var known := InputMap.has_action(n)
+		if not known and n.begins_with("pad-"):
+			var part := n.trim_prefix("pad-").split("=")
+			if PAD.has(part[0]):
+				buttons[[0, PAD[part[0]]]] = true
+			elif STICKS.has(part[0]):
+				var to: Array = STICKS[part[0]]
+				axes[[0, to[0]]] = clampf(axes.get([0, to[0]], 0.0) + to[1] * (float(part[1]) if part.size() > 1 else 1.0), -1.0, 1.0)
+			else:
+				rest.append(n)
+			continue
+		if not job.get("pad"):
+			rest.append(n)
+			continue
+		var key := OS.find_keycode_from_string(n)
+		if not known and key == KEY_NONE:
+			rest.append(n)
+			continue
+		var found := false
+		for action: String in [n] if known else _done_by(key):
+			var e := _on_pad(action)
+			if e:
+				found = true
+				_add(e, buttons, axes)
+		if not found:
+			_lacks(n)
+	for at: Array in pad_buttons.keys() + buttons.keys():
+		if pad_buttons.has(at) != buttons.has(at):
+			var b := InputEventJoypadButton.new()
+			b.device = at[0]
+			b.button_index = at[1]
+			b.pressed = buttons.has(at)
+			b.pressure = 1.0 if b.pressed else 0.0
+			Input.parse_input_event(b)
+	# one that is let go of goes back to the middle
+	for at: Array in pad_axes:
+		if not axes.has(at):
+			axes[at] = 0.0
+	for at: Array in axes:
+		if pad_axes.get(at, 0.0) != axes[at]:
+			var m := InputEventJoypadMotion.new()
+			m.device = at[0]
+			m.axis = at[1]
+			m.axis_value = axes[at]
+			Input.parse_input_event(m)
+	pad_buttons = buttons
+	pad_axes = axes
+	return rest
+
+## Holds exactly these keys, and these buttons and sticks of a controller. One that was held and still is stays down.
+func _hold(all: Array) -> bool:
+	if let_go:
+		for at: Array in pad_buttons.keys():
+			if not Input.is_joy_button_pressed(at[0], at[1]):
+				pad_buttons.erase(at)
+		for at: Array in pad_axes.keys():
+			pad_axes[at] = Input.get_joy_axis(at[0], at[1])
+	var names := _pad(all)
 	if let_go:
 		let_go = false
 		for n: String in held.keys():
@@ -127,7 +232,7 @@ func _hold(names: Array) -> bool:
 	for n: String in names:
 		if not held.has(n):
 			if not _event(n, true):
-				_stop("There is no key or action \"%s\"." % n)
+				_stop("There is no key, action or part of a controller \"%s\"." % n)
 				return false
 			held[n] = true
 	return true

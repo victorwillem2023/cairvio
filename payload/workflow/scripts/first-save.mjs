@@ -50,10 +50,18 @@ export function crossProjectMessage(targetDir, chatDir, { unborn = false } = {})
   return `${head}\nNext step: open a chat in "${targetDir}" and ask the person to say "save it" (or "push") there, or let the person run it in their own terminal in "${targetDir}".`;
 }
 
+const stripEnv = (w) => { let i = 0; while (i < w.length && /^[A-Za-z_]\w*=/.test(w[i])) i++; return w.slice(i); };
+
 /** Returns the folder created by `cairvio new <dir>` in a shell command, or null when the command does not run it. */
-export function createdProjectIn(command, cwd) {
+export function createdProjectIn(command, cwd, depth = 0) {
   for (const raw of shellSegments(asRun(command)).flatMap((s) => [s, ...blocksOf(s)])) {
-    const words = bareWords(shellTokens(raw));
+    const rawToks = shellTokens(raw);
+    if (depth < 4) {
+      const inner = givenText(rawToks);
+      if (inner) { const found = createdProjectIn(inner, cwd, depth + 1); if (found) return found; }
+      for (const sub of insides(raw)) { const found = createdProjectIn(sub, cwd, depth + 1); if (found) return found; }
+    }
+    const words = stripEnv(bareWords(rawToks));
     const idx = words.findIndex(isCairvio);
     if (idx < 0) continue;
     let i = idx + 1;
@@ -85,10 +93,39 @@ function nearestRepo(dir) {
 
 function expandPath(raw, at, vars) {
   let s = String(raw ?? '').replace(/^["']|["']$/g, '');
-  s = s.replace(/^\$\{?([A-Za-z_]\w*)\}?/, (m, k) => (k === 'HOME' ? homedir() : vars.get(k) ?? m));
+  s = s.replace(/^\$\{?([A-Za-z_]\w*)\}?/, (m, k) => (k === 'HOME' ? homedir() : vars.get(k) ?? vars.get(k.toLowerCase()) ?? m));
   s = s.replace(/^~(?=[\\/]|$)/, () => homedir());
   s = windowsDrive(s);
   return resolve(at, s);
+}
+
+function gitFlagDirs(args, at, vars) {
+  const dirs = [];
+  for (let i = 0; i < args.length && args[i].startsWith('-'); i++) {
+    const [, flag, val] = /^([^=]*)(?:=(.*))?$/.exec(args[i]);
+    if (/^(?:-C|--git-dir|--work-tree)$/.test(flag)) {
+      const arg = val ?? args[++i];
+      if (arg) dirs.push(expandPath(arg, at, vars));
+    } else if (/^(?:-c|--namespace)$/.test(flag) && val === undefined) i++;
+  }
+  return dirs;
+}
+
+function gitInitDir(words, at, vars) {
+  if (!isGit(words[0] ?? '')) return null;
+  let i = 1, base = at;
+  while (i < words.length && words[i].startsWith('-')) {
+    const [, flag, val] = /^([^=]*)(?:=(.*))?$/.exec(words[i]);
+    if (flag === '-C') { const arg = val ?? words[++i]; if (arg) base = expandPath(arg, at, vars); }
+    else if (/^(?:-c|--git-dir|--work-tree|--namespace)$/.test(flag) && val === undefined) i++;
+    i++;
+  }
+  if (words[i]?.toLowerCase() !== 'init') return null;
+  for (let j = i + 1; j < words.length; j++) {
+    if (words[j].startsWith('-')) { if (/^(?:-b|--initial-branch|--template|--separate-git-dir|--object-format|--ref-format|--shared)$/.test(words[j])) j++; continue; }
+    return expandPath(words[j], base, vars);
+  }
+  return base;
 }
 
 function explicitTargets(seg, at, vars) {
@@ -98,29 +135,48 @@ function explicitTargets(seg, at, vars) {
     const m = /^GIT_(?:DIR|WORK_TREE)=(.+)$/.exec(tok);
     if (m) dirs.push(expandPath(m[1], at, vars));
   }
-  const words = bareWords(rawTokens).flatMap(braced);
+  const words = stripEnv(bareWords(rawTokens).flatMap(braced));
   const first = words[0] ?? '';
-  if (isGit(first)) {
-    for (let i = 1; i < words.length && words[i].startsWith('-'); i++) {
-      const [, flag, val] = /^([^=]*)(?:=(.*))?$/.exec(words[i]);
-      if (/^(?:-C|--git-dir|--work-tree)$/.test(flag)) {
-        const arg = val ?? words[++i];
-        if (arg) dirs.push(expandPath(arg, at, vars));
-      } else if (/^(?:-c|--namespace)$/.test(flag) && val === undefined) i++;
-    }
-  }
+  if (isGit(first)) dirs.push(...gitFlagDirs(words.slice(1), at, vars));
   const cIdx = words.findIndex(isCairvio);
   if (cIdx >= 0) {
     const flag = words[cIdx + 1] ?? '';
     if (flag === '--project' && words[cIdx + 2]) dirs.push(expandPath(words[cIdx + 2], at, vars));
     else if (flag.startsWith('--project=')) dirs.push(expandPath(flag.slice('--project='.length), at, vars));
   }
+  for (const tok of words) {
+    if (/(?:^|[\\/])workflow[\\/]scripts[\\/]session\.mjs$/i.test(tok)) dirs.push(resolve(expandPath(tok, at, vars), '../../..'));
+  }
   for (let i = 0; i < rawTokens.length; i++) {
-    if (/^(?:-C|--chdir)$/i.test(rawTokens[i]) && rawTokens[i + 1] && /^(?:env|start-process|saps)$/i.test(rawTokens[0] ?? '')) dirs.push(expandPath(rawTokens[++i], at, vars));
-    if (/^--chdir=(.+)$/i.test(rawTokens[i])) dirs.push(expandPath(rawTokens[i].slice(8), at, vars));
-    if (/^-WorkingDirectory$/i.test(rawTokens[i]) && rawTokens[i + 1]) dirs.push(expandPath(rawTokens[++i], at, vars));
+    const tok = rawTokens[i];
+    if (/^(?:-C|--chdir)$/i.test(tok) && rawTokens[i + 1] && /^(?:env|start-process|saps)$/i.test(first)) dirs.push(expandPath(rawTokens[++i], at, vars));
+    if (/^--chdir=(.+)$/i.test(tok)) dirs.push(expandPath(tok.slice(8), at, vars));
+    const wd = /^-WorkingDirectory(?:[:=](.+))?$/i.exec(tok);
+    if (wd) { const arg = wd[1] ?? rawTokens[++i]; if (arg) dirs.push(expandPath(arg, at, vars)); }
+  }
+  if (/^(?:start-process|saps|start)$/i.test(first) && words.some(isGit)) {
+    const al = seg.match(/-ArgumentList(?:\s+|:)([\s\S]+)$/i)?.[1];
+    if (al) dirs.push(...gitFlagDirs(shellTokens(al.replace(/[@(),]+/g, ' ')), at, vars));
   }
   return dirs;
+}
+
+function recordAssigns(raw, at, vars, exported) {
+  const trimmed = raw.trim();
+  const setItem = /^(?:set-item|si)\s+(?:-Path\s+)?env:([A-Za-z_]\w*)\s+(?:-Value\s+)?(.+)$/i.exec(trimmed);
+  if (setItem) {
+    const val = setItem[2].trim().replace(/^["']|["']$/g, '');
+    vars.set(setItem[1], val); vars.set(setItem[1].toLowerCase(), val);
+    if (/^GIT_(?:DIR|WORK_TREE)$/i.test(setItem[1])) exported.push(expandPath(val, at, vars));
+    return true;
+  }
+  if (!/^(?:export\s+)?(?:\$env:|\$)?[A-Za-z_]\w*\s*=/.test(trimmed) || needsWords(raw).length) return false;
+  for (const m of trimmed.matchAll(/(?:^|\s)(?:export\s+)?(?:\$env:|\$)?([A-Za-z_]\w*)\s*=\s*("[^"]*"|'[^']*'|[^\s;&|]+)/g)) {
+    const val = m[2].replace(/^["']|["']$/g, '');
+    vars.set(m[1], val); vars.set(m[1].toLowerCase(), val);
+    if (/^GIT_(?:DIR|WORK_TREE)$/i.test(m[1])) exported.push(expandPath(val, at, vars));
+  }
+  return true;
 }
 
 /**
@@ -141,21 +197,11 @@ export function otherProjectCommit(command, ctx, depth = 0) {
     if (common && mine && norm(common) === norm(mine)) return null;
     return crossProjectMessage(repo, ctx.cwd, { unborn: !hasFirstCommit(repo) });
   };
-  const vars = new Map();
-  const exported = [];
-  let created = null;
-  let refused = null;
-  const to = (at, folder) => expandPath(folder, at, vars);
-  const shell = standing(ctx.cwd, to);
+  const vars = new Map(), exported = [];
+  let created = null, refused = null;
+  const shell = standing(ctx.cwd, (at, folder) => expandPath(folder, at, vars));
   const inspect = (seg, raw) => {
-    if (refused || !seg.trim()) return;
-    const assign = /^(?:export\s+)?(?:\$env:|\$)?([A-Za-z_]\w*)\s*=\s*(.+)$/.exec(raw.trim());
-    if (assign && !needsWords(raw).length) {
-      const val = assign[2].trim().replace(/^["']|["']$/g, '');
-      vars.set(assign[1], val);
-      if (assign[1] === 'GIT_DIR' || assign[1] === 'GIT_WORK_TREE') exported.push(expandPath(val, shell.at, vars));
-      return;
-    }
+    if (refused || !seg.trim() || recordAssigns(raw, shell.at, vars, exported)) return;
     if (depth < 4) {
       const inner = givenText(shellTokens(seg));
       if (inner) { refused = otherProjectCommit(inner, { ...ctx, cwd: shell.at }, depth + 1); if (refused) return; }
@@ -163,8 +209,8 @@ export function otherProjectCommit(command, ctx, depth = 0) {
         if (needsWords(sub).length) { refused = otherProjectCommit(sub, { ...ctx, cwd: shell.at }, depth + 1); if (refused) return; }
       }
     }
-    const made = createdProjectIn(seg, shell.at);
-    if (made) created = made;
+    const made = createdProjectIn(seg, shell.at) ?? gitInitDir(stripEnv(bareWords(shellTokens(raw)).flatMap(braced)), shell.at, vars);
+    if (made && !known.has(norm(real(made)))) created = made;
     if (!needsWords(raw).length) return;
     const explicit = explicitTargets(raw, shell.at, vars);
     const dirs = explicit.length || exported.length ? [...explicit, ...exported] : [shell.at];

@@ -49,9 +49,9 @@ function withoutMessages(command) {
 const WORD = `(?!-)(?:"[^"]*"|'[^']*'|[^\\s"'])+`;
 // git with any options before its subcommand (git -C <dir> -c x=y commit), the subcommand in quotes too, and what Start-Process
 // hands to it (-ArgumentList "push")
-const GIT_TO = `git(?:\\.exe)?["']?(?:\\s+(?:-(?:[Cc]|WorkingDirectory|WindowStyle|Verb|RedirectStandard\\w+)\\s+${WORD}|--(?:git-dir|work-tree|namespace)\\s+${WORD}|--?[\\w-]+(?:=${WORD})?))*(?:\\s+|\\s+-\\w+:\\s*)[@("']*`;
+const GIT_TO = `git(?:\\.exe)?["']?(?:\\s+(?:-(?:[Cc]|WorkingDirectory|WindowStyle|Verb|RedirectStandard\\w+)(?:\\s+|:\\s*)${WORD}|--(?:git-dir|work-tree|namespace)\\s+${WORD}|--?[\\w-]+(?:=${WORD})?))*(?:\\s+|\\s+-\\w+:\\s*)[@("']*`;
 // where a command starts: also in a PowerShell block ({git push}), by its full path, and after Start-Process or cmd /c
-const START = `(?:^|[;&|({\\n])\\s*(?:(?:start-process|saps|start)\\s+(?:-FilePath\\s+)?|cmd(?:\\.exe)?\\s+/c\\s+)?(?:"[^"\\n]*[\\\\/]|'[^'\\n]*[\\\\/]|["']|[^\\s"';&|({]*[\\\\/])?`;
+const START = `(?:^|[;&|({\\n])\\s*(?:(?:start-process|saps|start)\\s+(?:-FilePath(?:\\s+|:\\s*))?|cmd(?:\\.exe)?\\s+/c\\s+)?(?:"[^"\\n]*[\\\\/]|'[^'\\n]*[\\\\/]|["']|[^\\s"';&|({]*[\\\\/])?`;
 
 /** Opening, readying or landing a pull request through gh, also by its API. The whole line is read: a word too many waits for the owner, one too few doesn't. */
 function pullWord(c) {

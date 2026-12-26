@@ -48,6 +48,8 @@ test('new project created from parent folder: stop-points refuses with clear pla
     'cd my-app && git add -A && git commit -m "First commit"',
     `git -C "${app}" commit -m "First commit"`,
     `cairvio --project "${app}" session --commit-notes "First commit"`,
+    "bash -c 'cd my-app && git commit -m \"First\"'",
+    'Start-Process git -WorkingDirectory my-app -ArgumentList "commit","-m","First"',
   ]) {
     const r = tool(parent, cmd);
     assert.equal(r.status, 2, cmd);
@@ -61,10 +63,15 @@ test('new project created from parent folder: stop-points refuses with clear pla
   assert.match(agy.reason, /no first commit yet/i);
   assert.match(agy.reason, /open a new chat/i);
 
-  // Single-command "cairvio new ... && cd ... && git commit" is also refused
-  const oneShot = tool(parent, 'cairvio new fresh-one && cd fresh-one && git add -A && git commit -m "First commit"');
-  assert.equal(oneShot.status, 2);
-  assert.match(oneShot.stderr, /from a session in that folder/i);
+  // Single-command "cairvio new ... && cd ... && git commit" is also refused (also inside bash -c)
+  for (const oneShotCmd of [
+    'cairvio new fresh-one && cd fresh-one && git add -A && git commit -m "First commit"',
+    "bash -c 'cairvio new fresh-one && cd fresh-one && git add -A && git commit -m \"First\"'",
+  ]) {
+    const oneShot = tool(parent, oneShotCmd);
+    assert.equal(oneShot.status, 2, oneShotCmd);
+    assert.match(oneShot.stderr, /from a session in that folder/i, oneShotCmd);
+  }
 
   // Check recovery works once a chat opens in my-app
   assert.equal(prompt(app, 'save it').status, 0);
@@ -149,6 +156,16 @@ test('a yes given for one project never counts for another project (existing, si
     `cd "${unbornSibling}" && git add -A && git commit -m "unborn"`,
     `cd "${nestedNew}" && git add -A && git commit -m "nested"`,
     'cairvio new one-shot-child && cd one-shot-child && git add -A && git commit -m "one-shot"',
+    `FOO=1 git -C "${projB}" commit -m "hijack"`,
+    `GIT_AUTHOR_NAME=x git -C "${projB}" commit -m "hijack"`,
+    `FOO=1 git -C "${projB}" push`,
+    `export FOO=1 GIT_DIR="${join(projB, '.git')}" && git commit -m "hijack"`,
+    `Set-Item Env:GIT_DIR "${join(projB, '.git')}"; git commit -m "hijack"`,
+    `Start-Process git -ArgumentList @("-C", "${projB}", "commit", "-m", "hijack")`,
+    `Start-Process git -WorkingDirectory:"${projB}" -ArgumentList "commit","-m","hijack"`,
+    `node "${join(projB, 'workflow/scripts/session.mjs')}" --finish feat`,
+    'mkdir sub && cd sub && git init -b main && git add -A && git commit -m "First"',
+    `$d = "${projB}"; cd $D; git commit -m "hijack"`,
   ];
   for (const flags of [['--everywhere'], []]) {
     for (const cmd of crossCommands) {

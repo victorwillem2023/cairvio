@@ -95,15 +95,24 @@ test('without Unity the game is not checked, and never called good', t => {
   assert.match(gate.stdout, /^off  typecheck \(not checked\) - Unity's command line isn't on this computer/m);
 });
 
-test('a new session starts from what Unity prepared in the main folder', t => {
-  const { dir, put, run } = place(t);
+test('the first check in a new folder starts from what Unity prepared in the main folder', t => {
+  const { dir, root, put, git, run } = place(t);
   put({ 'Library/ArtifactDB': 'made', 'Library/Artifacts/00/a': 'made', 'Library/PackageCache/x/package.json': 'made', 'Library/EditorInstance.json': 'left out' });
   const made = run(['session', 'jump']);
   assert.equal(made.status, 0, made.all);
-  const folder = join(dir, /folder: (.+)/.exec(made.stdout)[1].trim().split(/[\\/]/).pop());
-  assert.equal(readFileSync(join(folder, 'Library/Artifacts/00/a'), 'utf8'), 'made');
-  assert.ok(existsSync(join(folder, 'Library/PackageCache/x/package.json')));
-  assert.ok(!existsSync(join(folder, 'Library/EditorInstance.json')));
+  git('worktree', 'add', '-q', '-b', 'short', join(dir, 'short'));
+  const session = join(dir, /folder: (.+)/.exec(made.stdout)[1].trim().split(/[\\/]/).pop());
+  assert.ok(!existsSync(join(session, 'Library')));
+  for (const folder of [session, join(dir, 'short')]) {
+    assert.match(run(['gate', '--all', '--fresh'], { cwd: folder, unity: false }).stdout, /^off  typecheck/m);
+    assert.ok(!existsSync(join(folder, 'Library')), 'nothing is copied for a Unity that is not here');
+    put({ 'Assets/Ball.cs': `class Ball { int in${folder === session ? 'Session' : 'Short'}; }\n` }, folder);
+    assert.match(run(['gate', '--all'], { cwd: folder }).stdout, /^ok   typecheck .*started from a copy of what Unity prepared/m);
+    assert.equal(readFileSync(join(folder, 'Library/Artifacts/00/a'), 'utf8'), 'made');
+    assert.ok(existsSync(join(folder, 'Library/PackageCache/x/package.json')));
+    assert.ok(!existsSync(join(folder, 'Library/EditorInstance.json')));
+  }
+  assert.ok(existsSync(join(root, 'Library/EditorInstance.json')));
 });
 
 test('what Unity says is read as it is meant', () => {
@@ -151,4 +160,35 @@ test('the methods of a C# file are found, however they are written', () => {
     }
 }`;
   assert.deepEqual(functionsIn('Player.cs', text).map((f) => f.name), ['Player', 'Update', 'LoadAll', 'Run', 'Sorted']);
+});
+
+test('a Unity game that an older Cairvio took for TypeScript is checked by Unity after an update', t => {
+  const { root, put, git, run } = place(t);
+  const doc = JSON.parse(readFileSync(join(root, 'cairvio.json'), 'utf8'));
+  const old = { ...doc, language: 'typescript', commands: { test: 'npm test' }, roots: ['src', 'tests', 'scripts'], tests: '**/*.test.ts' };
+  put({ 'cairvio.json': JSON.stringify(old, null, 2) });
+  rmSync(join(root, 'tests/unity.test.mjs'));
+  git('add', '-A'); git('commit', '-qm', 'as before');
+  const sync = run(['sync']);
+  assert.equal(sync.status, 0, sync.all);
+  assert.match(sync.stdout, /a game made in Unity/);
+  const now = JSON.parse(readFileSync(join(root, 'cairvio.json'), 'utf8'));
+  assert.equal(now.language, 'unity');
+  assert.equal(now.commands.test, doc.commands.test);
+  // other rules come with it, and only the owner says yes to that
+  const first = run(['gate', '--all']);
+  assert.match(first.all, /^FAIL loosened[\s\S]*--ok-loosened/m);
+  git('add', '-A'); git('commit', '-qm', 'a Unity game');
+  const gate = run(['gate', '--all']);
+  assert.equal(gate.status, 0, gate.all);
+  assert.match(gate.stdout, /^ok   typecheck .*Unity compiled the code/m);
+  assert.doesNotMatch(run(['sync']).stdout, /a game made in/);
+
+  // an app that has a game beside it, and a test command of the owner's own, stay what they are
+  put({ 'cairvio.json': JSON.stringify(old, null, 2), 'tsconfig.json': '{}\n' });
+  assert.doesNotMatch(run(['sync']).stdout, /a game made in/);
+  rmSync(join(root, 'tsconfig.json'));
+  put({ 'cairvio.json': JSON.stringify({ ...old, commands: { test: 'node check.mjs' } }, null, 2) });
+  run(['sync']);
+  assert.equal(JSON.parse(readFileSync(join(root, 'cairvio.json'), 'utf8')).commands.test, 'node check.mjs');
 });

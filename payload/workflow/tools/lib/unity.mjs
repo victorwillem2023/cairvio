@@ -6,6 +6,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { closeSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { bringLibrary } from './unity-library.mjs';
 import { programOf, windowsCommand } from './wincmd.mjs';
 
 /** The folders of a game that Unity reads. What it makes itself (Library, Temp) is not among them. */
@@ -53,6 +54,9 @@ export function unityProgram(env = process.env, cwd = process.cwd()) {
   try { stores = readdirSync(packages).filter((f) => /^UnityTechnologies\.UnityHub_/i.test(f)); } catch { /* none */ }
   return [join(local, ...tail), ...stores.map((f) => join(packages, f, 'LocalCache', 'Local', ...tail))].find((f) => existsSync(f)) ?? null;
 }
+
+/** Whether there is a Unity to ask: nothing is copied for one that isn't. */
+const unityHere = (cwd, env) => (process.platform === 'win32' ? unityProgram(env, cwd) !== null : (env.PATH ?? '').split(':').some((d) => d && existsSync(join(d, 'unity'))));
 
 /** Unity's command line, run once: `{ missing }` when it isn't on this computer, else `{ code, out, late }`. */
 function ask(args, { cwd, env = process.env }) {
@@ -120,13 +124,15 @@ export function checkUnity({ root, folder = '.', treeOf, env = process.env }) {
       if (existsSync(log)) run.out = `${run.out ?? ''}\n${readFileSync(log, 'utf8')}`; // where the compiler's own lines stand
       return verdict(run, existsSync(file) ? readReport(readFileSync(file, 'utf8')) : null);
     };
+    const brought = unityHere(root, env) ? bringLibrary(top, inside) : '';
     let said = once();
     // Unity can stop on files it prepared itself and repair them on the way. An answer about the code or the tests is never asked twice.
     if (said.stopped) said = once();
     if (!said.ok) return said;
+    const shown = { ...said, note: said.note + brought };
     const after = treeOf(top), all = [content, ...(after !== before && onlyMetas(top, before, after) ? [contentOf(top, after, inside)] : [])];
     try { writeFileSync(kept, JSON.stringify([...all.map((c) => ({ content: c, note: said.note })), ...passed].slice(0, KEEP))); } catch { /* it only costs another run */ }
-    return said;
+    return shown;
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 

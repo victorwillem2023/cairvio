@@ -126,7 +126,7 @@ export const ENGINE_NAMES = Object.keys(ENGINES);
 
 const folders = root => { try { return readdirSync(root, { withFileTypes: true }).filter(f => f.isDirectory() && !f.name.startsWith('.') && !/^(?:examples?|demos?|samples?|fixtures?|templates?|vendor|tests?|node_modules)$/i.test(f.name)).map(f => f.name).sort(); } catch { return []; } };
 /** Nothing here is an app of its own: a package.json that brings no packages and holds no others is only there for its commands. */
-const onlyCommands = root => {
+export const onlyCommands = root => {
   if (['pyproject.toml', 'requirements.txt', 'go.mod', 'Cargo.toml', 'tsconfig.json', 'pnpm-workspace.yaml'].some(f => existsSync(join(root, f)))) return false;
   try { const p = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')); return !p.workspaces && !Object.keys({ ...p.dependencies, ...p.devDependencies }).length; } catch { return !existsSync(join(root, 'package.json')); }
 };

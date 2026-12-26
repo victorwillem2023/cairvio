@@ -246,8 +246,8 @@ export interface SessionApi {
     can(project: string): Promise<{ open: boolean }>;
     /** Opens the app with an empty talk beside it. */
     begin(project: string): Promise<string>;
-    /** The other work that isn't in the project yet, so the app beside this talk doesn't show it. */
-    newer(session: string): Promise<Newer[]>;
+    /** The other work that isn't in the project's last commit, so the app beside this talk doesn't show it. Null: something in its folder that no talk changed. */
+    newer(session: string): Promise<(Newer | null)[]>;
   };
   /** Whether the firewall of this computer lets the person's phone in. */
   letin: {

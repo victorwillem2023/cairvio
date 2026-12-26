@@ -2,7 +2,7 @@ import { partQuestion } from '../shared/think';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Look } from '../shared/cast';
 import { BLOCKS, blocksOf, kindName, STEP_NAMES, stepName, type Block, type BlockKey, type PartNow } from '../shared/partmap';
-import { changedBelow, codeMoved, leaning, names, PART_STEPS, type Piece } from '../shared/rounds';
+import { changedBelow, codeMoved, dreamWithCode, leaning, names, PART_STEPS, type Piece } from '../shared/rounds';
 import { withPart, without } from '../shared/nextversion';
 import type { SessionInfo } from '../shared/types';
 import { Icon } from './Icon';
@@ -27,8 +27,10 @@ export function PartPage({ map, id, sessions, look, onOpen, onGone, onCode, onSe
     <div className="scroll"><div className="column partpage">
       <Top map={map} p={p} sessions={sessions} look={look} onOpen={onOpen} onSession={onSession} />
       <Work project={map.project!} p={p} busy={Boolean(workOn(p.key, map.kept, sessions).waits ?? workOn(p.key, map.kept, sessions).runs)} now={now} game={map.game} onStarted={(s) => { void map.keep({ work: { key: p.key, session: s } }).then(() => onStarted(s)); }} />
+      {/* above the blocks: under them it moves away each time one of them gets higher */}
+      <p className="part-think"><button className="button small" onClick={() => onThink(partQuestion(p.name))}><Icon name="light" size={14} />Brainstorm about this part</button></p>
       <Blocks key={id} map={map} now={now} onOpen={onOpen} onCode={onCode} />
-      <p className="away-with"><button className="button small" onClick={() => onThink(partQuestion(p.name))}><Icon name="light" size={14} />Brainstorm about this part</button><button className="button quiet small" onClick={() => void map.remove(p).then((ok) => { if (ok) onGone(); })}><Icon name="bin" size={14} />Throw this part away</button></p>
+      <p className="away-with"><button className="button quiet small" onClick={() => void map.remove(p).then((ok) => { if (ok) onGone(); })}><Icon name="bin" size={14} />Throw this part away</button></p>
     </div></div>
   );
 }
@@ -45,6 +47,7 @@ function Top({ map, p, sessions, look, onOpen, onSession }: { map: PartMapNow; p
         <h2>{p.name}</h2>
         {busy && <p className={`pm-busy ${work.waits ? 'amber' : ''}`}>{work.waits ? 'An agent waits for you: ' : 'An agent works on it: '}<button className="link" onClick={() => onSession(busy.id)}>{busy.title}</button></p>}
         {(old.length > 0 || codeMoved(p)) && <div className="pm-again"><p className="amber">{old.length ? `${names(old)}${codeMoved(p) ? ' and its own code' : ''} changed after this was tried.` : 'Its code changed after somebody last looked at it.'} Does it still work?</p><button className="button small" onClick={() => void map.edit(p.key, { still: true }, `“${p.name}” still works.`)}>It still works</button></div>}
+        {dreamWithCode(p) && <p className="amber">There is code for this part already. Try it, and say here how far it is.</p>}
         <div className="pm-feels" role="group" aria-label="How far it is">
           {PART_STEPS.map((s) => <button key={s} aria-pressed={p.step === s} onClick={() => move(s)}><StepDot p={{ ...p, step: s }} />{STEP_NAMES[s]}</button>)}
           <form className={known ? '' : 'here'} onSubmit={(e) => { e.preventDefault(); move(own.trim()); }}><input value={own || (known ? '' : p.step)} maxLength={40} placeholder="Or your own words" aria-label="How far it is, in your own words" onFocus={() => { if (!known) setOwn(p.step!); }} onChange={(e) => setOwn(e.target.value.replace(/[:#"'\n]/g, ''))} onBlur={() => setOwn('')} /></form>
@@ -72,7 +75,7 @@ function WhyNow({ far, onKeep }: { far: number; onKeep: (why: string) => void })
 /** Gives the part to an agent: with the words of the person, or for a dream a first version to try. */
 function Work({ project, p, now, game, busy: taken, onStarted }: { project: string; p: Piece; /** An agent works on it already. */ busy: boolean; now: PartNow; game: boolean; onStarted: (session: string) => void }) {
   const [text, setText] = useState(''), [busy, setBusy] = useState(false), [why, setWhy] = useState('');
-  const words = text.trim(), first = !taken && (!p.step || p.step === 'dream'), file = `${p.kind === 'character' ? 'characters' : 'world'}/${p.key}.md`;
+  const words = text.trim(), first = !taken && (!p.step || p.step === 'dream') && !p.real?.files.length, file = `${p.kind === 'character' ? 'characters' : 'world'}/${p.key}.md`;
   const about = [`This is about one part of the project: “${p.name}”. Its page is ${file}. Read that page first, also what it must not become.`, `Say on top of that page, in the yaml behind "code:", which files or folders make this part, with commas between them, so Cairvio can follow them.`, 'Leave the step on that page as it is, because I choose that myself. When you made or learned something about this part, add it there under “Made of”, “Needs”, “Versions” or “Open questions”.'].join(' ');
   const start = async (ask: string, title: string) => {
     setBusy(true); setWhy('');

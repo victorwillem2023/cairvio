@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { firstRules } from '../engine/quick';
 import { bringIn, Settling } from '../engine/fresh';
-import { freshen } from '../engine/freshen';
+import { freshen, unsavedIn } from '../engine/freshen';
 import { newerThan } from '../engine/newer';
 import { houseRules, isCairvio, linkPackages, makeFolder, standsStill, wayOf, type Workshop } from '../engine/workshop';
 import { runsIn } from '../engine/whose';
@@ -68,7 +68,7 @@ export function handleBeside(handle: Handle, w: With) {
   };
   handle('live-can', (project: string) => ({ open: wayOf(w.known(project)) !== null }));
   handle('live-begin', begin);
-  handle('live-newer', (id: string) => newerThan(w.info(id), w.sessions(), w.onMain));
+  handle('live-newer', (id: string) => newerThan(w.info(id), w.sessions(), { onMain: w.onMain, unsaved: unsavedIn }));
 
   const wayIn = (id: string) => { const { beside } = w.info(id); const way = beside && wayOf(beside.folder); return beside && way ? { ...beside, way } : null; };
   const fresh = new Settling(async (id, from) => {

@@ -71,6 +71,8 @@ export function leaning(all: readonly Piece[], key: string): Piece[] {
 /** What it uses that was worked on after somebody last tried it. It is worked out each time, so it can't be out of date itself. */
 export const changedBelow = (all: readonly Piece[], p: Piece): Piece[] => (rank(p) < 3 || !p.tested ? [] : usesOf(p).flatMap((k) => { const u = k === p.key ? undefined : lookIn(all).of.get(k); return u && (u.rounds.at(-1)?.at ?? '') > p.tested! ? [u] : []; }));
 
+/** Its page still calls it a dream, and there is code for it. How far that is, only the person says. */
+export const dreamWithCode = (p: Piece) => p.step === 'dream' && Boolean(p.real?.files.length);
 /** Somebody found it good or ready to try, and its own code is different now. */
 export const codeMoved = (p: Piece) => rank(p) >= 3 && isMoved(p.seen, p.real);
 
@@ -88,6 +90,7 @@ export function adviceOf(all: readonly Piece[], game: boolean, next: NextVersion
     if (old.length) return [{ part: p.key, id: 'again', score: 2000 + far, print: `${print} ${old.map((o) => o.rounds.at(-1)!.at).join(' ')}`, title: `Try “${p.name}” again`, why: `${names(old)} changed after somebody last tried it.` }];
     if (codeMoved(p)) return [{ part: p.key, id: 'again', score: 1900 + far, print: `${print} ${p.real!.print}`, title: `Try “${p.name}” again`, why: 'Its code changed after somebody last looked at it.' }];
     if (p.step === 'test') return [{ part: p.key, id: 'test', score: 1000 + far, print, title: `Let somebody ${play} “${p.name}”`, why: far ? `${far} ${far === 1 ? 'part leans' : 'parts lean'} on it. It needs somebody who didn’t make it.` : 'It is made, and it needs somebody who didn’t make it.' }];
+    if (dreamWithCode(p)) return [{ part: p.key, id: 'dream', score: 1500 + far, print: `${print} code`, title: `Say how far “${p.name}” is`, why: `It still says “Dream”, and there is code for it already.` }];
     if (p.step === 'dream') return [{ part: p.key, id: 'dream', score: 10 + far, print, title: `Make a rough version of “${p.name}”`, why: `You know more after ${game ? 'playing' : 'using'} it for a minute than after thinking about it for a day.` }];
     return [];
   }).map((a) => (counts.has(a.part) ? { ...a, score: a.score + 9000 } : a)).sort((a, b) => b.score - a.score).map(({ score: _, ...a }) => a);

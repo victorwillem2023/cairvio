@@ -8,7 +8,7 @@ import { withRuns } from '../src/engine/behave';
 import { MISSED } from '../src/engine/intent';
 import { withMissed, withoutPointed } from '../src/engine/pointed';
 import { practice, practiceProject, practicePromiser, practiceReader, practiceSignIn } from '../src/engine/practice';
-import { asWritten, inForce, inSpec, perPromise, promised, promiser, promisesPrompt, sourceOf, specIn, toPromises, unseen, whenSaved, type Known } from '../src/engine/promises';
+import { asWritten, inForce, inSpec, perPromise, promised, promiser, promisesPrompt, sourceOf, specIn, toPromises, unseen, whenSaved, withFound, type Known } from '../src/engine/promises';
 import { comparePrompt, isTest, reader, realProof, toPoints, type OneShot } from '../src/engine/reader';
 import { Session, type Tools } from '../src/engine/session';
 import { empty } from '../src/engine/timeline';
@@ -393,4 +393,12 @@ describe('reading the code while the rest is being looked up', () => {
     reached();
     await vi.waitFor(() => expect(s.info.reading).toBeUndefined());
   });
+});
+
+it('believes that a wish stands in the plan only by words that are really there', () => {
+  const plan = 'Maren gets nothing. The water comes in, she pushes her bowl away, gets up and walks out into the dark.';
+  const wishes = [{ id: 'p1', say: 'The lamp burns oil', point: 'x' }, { id: 'p2', say: 'They push the bowl away and walk out', asked: true as const }, { id: 'p3', say: 'It snows', asked: true as const }, { id: 'p4', say: 'A dog barks', asked: true as const }];
+  const out = { points: [{ wish: 1, words: '“she pushes her bowl away, gets up and  walks out”' }, { wish: 2, words: 'Snow falls all evening' }, { wish: 3, words: 'dark' }, { wish: 9, words: 'The water comes in' }] };
+  expect(withFound(wishes, out, plan).map((p) => [p.id, p.asked])).toEqual([['p1', undefined], ['p2', undefined], ['p3', true], ['p4', true]]);
+  expect(withFound(wishes, null, plan)).toEqual(wishes);
 });

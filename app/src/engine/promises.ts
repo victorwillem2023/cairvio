@@ -82,8 +82,31 @@ export function toPromises(out: unknown, plan: string): Promised[] {
   }).slice(0, plan ? MOST : 3).map((p, i) => ({ id: `p${i + 1}`, ...p }));
 }
 
-export const promiser = (query: OneShot, env?: Record<string, string | undefined>): Promiser => async (folder, plan, asked) =>
-  toPromises(await readOnce(query, folder, promisesPrompt(plan, asked), PROMISES, { model: 'sonnet', maxTurns: 6, ...(env ? { env } : {}) }, 3), plan);
+const FOUND = list({ wish: { type: 'integer' }, words: text }, ['wish', 'words']);
+export const foundPrompt = (plan: string, wishes: Promised[]) => `Someone asked for a few things, and got a plan. Somebody else says that the plan leaves out the wishes below. Check that, because it is often wrong: a plan says a wish in other words, as an example with names filled in, as steps one after the other, or as a scene. Everything you need stands below: open no files.
+${DATA}
+Give only the wishes that somebody gets when exactly this plan is built.
+- "wish": the number of the wish.
+- "words": the words of the plan that say it, copied letter by letter, one line at most.
+Leave a wish out when the plan has only a part of it, or says that it comes later or not at all.
+
+${numbered(wishes)}
+
+${fence('plan', plan.slice(0, 20_000))}`;
+const flatly = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** A wish that turns out to stand in the plan is no gap. Only words that are really there count. */
+export function withFound(all: Promised[], out: unknown, plan: string): Promised[] {
+  const gaps = all.filter((p) => p.asked), there = flatly(plan);
+  const found = new Set(rows(out).flatMap((r) => { const said = flatly(words(r.words, 400)), p = typeof r.wish === 'number' ? gaps[r.wish - 1] : undefined; return p && said.length > 11 && there.includes(said) ? [p.id] : []; }));
+  return all.map(({ asked, ...p }) => (asked && !found.has(p.id) ? { ...p, asked } : p));
+}
+
+export const promiser = (query: OneShot, env?: Record<string, string | undefined>): Promiser => async (folder, plan, asked) => {
+  const read = (prompt: string, form: typeof PROMISES) => readOnce(query, folder, prompt, form, { model: 'sonnet', maxTurns: 6, ...(env ? { env } : {}) }, 3);
+  const all = toPromises(await read(promisesPrompt(plan, asked), PROMISES), plan), gaps = all.filter((p) => p.asked);
+  // "your plan misses this" holds the person up, so it is looked at twice
+  return gaps.length ? withFound(all, await read(foundPrompt(plan, gaps), FOUND).catch(() => null), plan) : all;
+};
 
 /** The promises of a spec are written down already, each with the name of its test. */
 export function inSpec(spec: string): Promised[] {

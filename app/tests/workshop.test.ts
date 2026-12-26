@@ -7,7 +7,7 @@ import { folderOf, readChanges } from '../src/engine/changes';
 import { answers } from '../src/engine/live';
 import { withBeside, withoutPointed, withPointed } from '../src/engine/pointed';
 import { Session, type AgentQuery, type Tools } from '../src/engine/session';
-import { freshen } from '../src/engine/freshen';
+import { freshen, unsavedIn } from '../src/engine/freshen';
 import { houseRules, isCairvio, linkPackages, makeFolder, saidAddresses, wayOf, Workshop } from '../src/engine/workshop';
 import { pack, unpack } from '../src/shared/pack';
 
@@ -74,12 +74,14 @@ describe('a talk beside the open app', () => {
     for (const [f, t] of [['a b/bowl.png.import', 'by Godot'], ['a b/é.gd.uid', 'uid://1'], ['export_presets.cfg', 'Web']] as const) writeFileSync(join(folder, f), t);
     // the project has some of those itself by now
     writeFileSync(join(dir, 'a b', 'é.gd.uid'), 'uid://2'); writeFileSync(join(dir, 'supper.gd'), 'push the bowl'); git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'c');
+    expect(await unsavedIn(folder)).toBe(false);
     expect(await freshen(dir, folder)).toBe(true);
     expect([existsSync(join(folder, 'supper.gd')), readFileSync(join(folder, 'a b', 'é.gd.uid'), 'utf8'), readFileSync(join(folder, 'a b', 'bowl.png.import'), 'utf8')]).toEqual([true, 'uid://2', 'old']);
     // what the project says itself isn't thrown away
     writeFileSync(join(dir, 'export_presets.cfg'), 'mine'); git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'd');
     expect(await freshen(dir, folder)).toBe(true);
     writeFileSync(join(folder, 'export_presets.cfg'), 'changed by hand');
+    expect(await unsavedIn(folder)).toBe(true);
     expect(await freshen(dir, folder)).toBe(false);
     expect(readFileSync(join(folder, 'export_presets.cfg'), 'utf8')).toBe('changed by hand');
   });

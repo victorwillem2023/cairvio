@@ -28,7 +28,7 @@ import { pastStart } from '../shared/starting';
 import { isLoose } from '../shared/storm';
 import { isPlaying, isSettled } from '../shared/quick';
 import { silent } from './twice';
-import { Architecture, Balance, Brand, Cast, Docs, Goes, Ideas, Settings, Sounds, Start, Storm, Studio, Tale } from './lazy';
+import { Architecture, Balance, Brand, Cast, Docs, Goes, Ideas, Paint, Settings, Sounds, Start, Storm, Studio, Tale } from './lazy';
 import { SignInOver } from './SignIn';
 import { Voice } from './Voice';
 
@@ -297,6 +297,7 @@ export function App() {
           : place === 'brand' ? <Brand key={`${project.path} ${visit}`} project={project} onBack={toProject} onSession={setOpenId} />
           : place === 'characters' ? <Cast key={project.path} project={project} onBack={toProject} onBoard={() => visitPlace('board')} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} />
           : place === 'story' ? <Tale key={project.path} project={project} sounds={pages.includes('sounds')} onBack={toProject} onBoard={() => visitPlace('board')} />
+          : place === 'paint' ? <Paint key={project.path} project={project} onBack={toProject} />
           : place === 'sounds' ? <Sounds key={project.path} project={project} onBack={toProject} story={pages.includes('story')} />
           : place === 'balance' ? <Balance key={project.path} project={project} onBack={toProject} onSession={setOpenId} />
           : place === 'ideas' ? <Ideas key={`${project.path} ${visit}`} project={project} {...(spot ? { from: spot } : {})} onBack={toProject} onSession={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} />

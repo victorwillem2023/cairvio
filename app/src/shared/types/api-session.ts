@@ -3,6 +3,7 @@ import type { LetIn, LetInTo } from '../letin';
 import type { PhoneOpened, PhoneState } from '../phone';
 import type { Play } from '../played';
 import type { WorkWay } from '../pull-types';
+import type { SafetyAction, SafetyResult, SafetyStatus } from '../safety';
 import type { ShareLook } from '../share';
 import type { Agent, Also, Card, CodeAt, Effort, Job, Learned, Phase, Pickable, Plans, ReadyLists, Rules, Settings, Story, UsedNow, Way, Who } from './core';
 import type { Agents, Begin, Example, Fit, FitChoice, FreeTool, HowOpened, LastWords, NotIn, OpenQuestion, Peek, PlanNote, Plugin, PluginWhere, SessionInfo, SessionView, SpikeRow, TurnNow } from './session';
@@ -70,6 +71,11 @@ export interface SessionApi {
     learned(project: string): Promise<Learned>;
     /** Brings up again what the person said to leave for later. */
     lookNow(project: string, id: string): Promise<void>;
+  };
+  /** Owner-only actions offered on the Safety tab of How it goes. */
+  safety: {
+    status(project: string): Promise<SafetyStatus>;
+    run(project: string, action: SafetyAction): Promise<SafetyResult>;
   };
   sessions(): Promise<SessionInfo[]>;
   open(id: string): Promise<SessionView>;

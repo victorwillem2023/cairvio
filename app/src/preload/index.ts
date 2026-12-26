@@ -400,6 +400,7 @@ const api: Api = {
     extraSwitch: (project, id, on) => ipcRenderer.invoke('extra-switch', project, id, on),
     extras: (project) => ipcRenderer.invoke('extras', project),
   },
+  safety: calls<Api['safety']>('safety', ['status', 'run']),
   sessions: () => ipcRenderer.invoke('sessions'),
   open: (id) => ipcRenderer.invoke('open', id),
   left: (id) => ipcRenderer.invoke('left', id), shut: (id, sure) => ipcRenderer.invoke('shut', id, sure), unshut: (id) => ipcRenderer.invoke('unshut', id),

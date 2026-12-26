@@ -1,4 +1,5 @@
 import { kitSaid, skillName } from '../shared/plain';
+import { DOCTOR_DRIFT, pendingSignoffFiles } from '../shared/safety';
 import type { Answer, Asking, Block, Extra, Phase, Tone, Who } from '../shared/types';
 import { modelName as model } from '../shared/agents';
 import { GROUPS } from './roles';
@@ -123,6 +124,7 @@ const DRAW: Record<string, (out: string) => Block[]> = {
   },
   access: (out) => {
     const section = (head: string) => [...(out.split(/^## /m).find((s) => s.startsWith(head)) ?? '').matchAll(/^- (?:\[ \] )?(.+)$/gm)].map((m) => m[1]!.replaceAll('**', '').split(': ')[0]!);
+    if (/ACCESS\.md is missing/.test(out)) return list([{ text: 'No access list yet', note: 'Create one to record who can reach this project', tone: 'warn' }]);
     if (/refused the list|could not be reached|gh is not/.test(out)) return list([{ text: 'GitHub didn’t give the list of people', note: 'Only the owner can ask for it', tone: 'plain' }]);
     return [...list(section('On GitHub but not').map((text) => ({ text, tone: 'warn' })), 'Can get in, and nobody wrote down why'), ...list(section('Check by hand').map((text) => ({ text, tone: 'plain' })), 'Look at these yourself')];
   },
@@ -135,7 +137,21 @@ const DRAW: Record<string, (out: string) => Block[]> = {
     const row = (text: string, line?: string) => (line === undefined ? [] : [{ text, tone: /^(?:the guard is in place|main is protected\b)/.test(line) ? 'good' as const : 'warn' as const }]);
     return list([...row('On this computer', /^this computer: (.+)$/m.exec(out)?.[1]), ...row('On GitHub', /^GitHub: (.+)$/m.exec(out)?.[1])]);
   },
-  signoff: (out) => (/nothing needs a sign-off/.test(out) ? list([{ text: 'Nothing here needs your signature', tone: 'plain' }]) : []),
+  signoff: (out) => {
+    if (/nothing needs a sign-off/.test(out)) return list([{ text: 'Nothing here needs your signature', tone: 'plain' }]);
+    if (/This change touches no sensitive file\./.test(out)) return list([{ text: 'This change touches no sensitive files', tone: 'good' }]);
+    if (/This version is signed/.test(out)) return list([{ text: 'This sensitive change is signed', tone: 'good' }]);
+    if (/This version is not signed/.test(out)) {
+      const files = pendingSignoffFiles(out);
+      return list([{ text: 'This sensitive change still needs your signature', ...(files.length ? { note: files.join(', ') } : {}), tone: 'warn' }]);
+    }
+    return [];
+  },
+  doctor: (out) => {
+    if (/Doctor checks passed\./.test(out)) return list([{ text: 'Everything is set up right', tone: 'good' }]);
+    if (DOCTOR_DRIFT.test(out)) return list([{ text: 'Some Cairvio files are out of sync', note: 'Refresh them below', tone: 'warn' }]);
+    return [];
+  },
 };
 
 const STEPS: Record<Who['step'], string[]> = Object.fromEntries(Object.entries(GROUPS).map(([step, g]) => [step, g.tasks])) as Record<Who['step'], string[]>;

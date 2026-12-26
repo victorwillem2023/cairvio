@@ -132,7 +132,9 @@ test('answering Not sure on the kind question keeps it marked as unsure and keep
   await all.heard.soon(fox);
   const fid = all.begin(fox);
   all.answer(fid, 'kind', UNSURE);
+  all.answer(fid, 'who', UNSURE);
   expect(startsAsGame(all.get(fid))).toBe(true);
+  expect(productPage(all.get(fid))).toContain('Not sure yet. Never say that they said or chose this, it is only our guess for now:');
 });
 
 test('an idea that gets longer is read again, and what was asked stays', async () => {

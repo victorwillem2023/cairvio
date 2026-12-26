@@ -2,12 +2,12 @@
 
 What changed in each version of the kit, newest first. Build on the latest tag (the README says which).
 
-- **6.11.0**: **Drawing on your ideas wall and project map, team and studio tools, starting in any engine plugin, sound programs, a safer Save button, and talking to Cairvio (try-out).**
-  1. *Draw on the wall and the map (`app/`)*: sketch circles, lines and notes straight onto the ideas board and the project part map, and talk to your team roles right on the map and in the Godot bar. Follow your project's history on the Journey page.
+- **6.11.0**: **Drawing on your ideas wall and project map, player journey planning, team and studio tools, starting in any engine plugin, sound programs, a safer Save button, and talking to Cairvio (try-out).**
+  1. *Draw on the wall and the map (`app/`)*: sketch circles, lines and notes straight onto the ideas board and the project part map, and talk to your team roles right on the map and in the Godot bar. On the Journey page, plan the player's path through your game, spot what comes too early, and compare the plan against real player runs.
   2. *Voice (try-out)*: talk to Cairvio from your computer or your phone, with local speech recognition. Nothing listens until you press Talk. Voice is marked as a try-out in 6.11 while the full voice flow is built for 6.12.
   3. *Better idea reading and any engine plugin*: Cairvio reads your new-project idea more accurately before building, asks before adding Godot, and lets plugins start a project in other engines — starting with the free LÖVE plugin.
-  4. *Teams and studios*: GitLab merge requests (with pipeline checks and team approvals), shared team decisions and project rules, story line IDs with translations and voice-recording tracking, asset size and licence checks, Unity/Godot/Unreal game checks, and read-only Jira and Linear plugins.
-  5. *Music and sound programs*: Sound Lab with recorded instruments and AI listening, plus plugins for FL Studio, Synkopa, REAPER, FMOD and Wwise, and smoother syncing across computers.
+  4. *Teams and studios*: GitLab merge requests (with pipeline checks and team approvals), team file locks, shared team decisions and studio parts folders, a release branch beside main, story line IDs with translations and voice-recording tracking, asset size and licence checks, Unity/Godot/Unreal game checks, and read-only Jira and Linear plugins.
+  5. *Music, sound programs, and more platforms*: Sound Lab with recorded instruments and AI listening, plugins for FL Studio, Synkopa, REAPER, FMOD and Wwise, exporting Godot games for Linux, Steam Deck and Mac (besides Windows), itch.io beside Steam, and AI players using a controller in Godot.
   6. *Safer Save button and first save*: pressing "Save it" only allows saving the exact work shown on screen (plus its normal doc and note updates), waits until the second reviewer finishes before showing "Save it" or "Needs you", gives clear first-save steps on a brand-new project, and keeps a yes in one project from counting in another.
   **What may stop you after updating to 6.11.0 (and why):**
   - **Games in Unity, Godot or Unreal**: `cairvio sync` now recognises a Unity, Godot or Unreal game automatically, and then needs `cairvio gate --ok-loosened` once in your own terminal.

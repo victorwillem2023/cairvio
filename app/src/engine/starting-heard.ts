@@ -39,7 +39,7 @@ export function decidedPart(s: Start): string {
     if (q.id === 'first') return [q.ask, `${cell(firstOf(s) ?? '')}${unsure ? ' (not sure yet)' : ''}`];
     if (q.id !== 'who' && q.id !== 'where' && q.id !== 'offline') return [q.ask, cell(said(s, q.id)) || 'Not answered yet'];
     const now = said({ ...s, answers: { ...s.answers, [q.id]: answerOf(s, q.id) } }, q.id);
-    return [q.ask, unsure ? `Not sure yet; for now: ${now}` : isSkipped(s, q.id) ? `Not asked; for now: ${now}` : `${now}${isTold(s, q.id) ? ' (read in the idea)' : ''}`];
+    return [q.ask, unsure ? `Not sure yet. Never say that they said or chose this, it is only our guess for now: ${now}` : isSkipped(s, q.id) ? `Not asked; for now: ${now}` : `${now}${isTold(s, q.id) ? ' (read in the idea)' : ''}`];
   });
   return [whatIsItLine(s), ...lines.map(([ask, a]) => `- **${cell(ask!)}** ${a}`)].join('\n');
 }

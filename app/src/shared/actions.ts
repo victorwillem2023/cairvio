@@ -1,3 +1,4 @@
+import { WINDOW_DOES } from './hear';
 import { isHue } from './colours';
 import type { Named } from './sounds-like';
 import { SIGNS, type Do, type Scene } from './spoken';
@@ -47,6 +48,7 @@ export const ACTIONS: Record<Do['do'], Action | null> = {
   fill: { does: 'write in a field on the page, or set a slider to a number. It takes the place of what stands there', takes: { on: 'field', text: 'text' } },
   undo: { does: 'take back the last thing that was done', takes: {} },
   off: { does: 'stop listening', takes: {} },
+  window: { does: 'what the window of Cairvio itself does, like the three buttons in its top corner: as big as the screen, small again, put away, the whole screen, or close Cairvio', takes: { to: WINDOW_DOES } },
   help: { does: 'show what can be said', takes: {} },
   // answers to a question of the script itself, which never go past a model
   yes: null, no: null,

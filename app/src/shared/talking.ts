@@ -29,7 +29,7 @@ const withRest = <T extends object>(x: T, rest?: string): T => (rest ? { ...x, r
 /** So few that all of them can be shown. */
 const FEW = 5;
 function weigh(h: Heard, s: Scene, text = ''): Next {
-  if (h.is === 'do') { const asks = h.all.filter((d) => (FIRST.includes(d.do) && !isDrawn(d, s, h.all)) || (d.do === 'press' && careFor(d, s) !== 'free') || (d.do === 'set' && s.settings?.some((x) => x.id === d.what && x.first))); return asks.length ? { then: 'ask', asks: withRest({ ask: 'sure' as const, all: h.all, hard: asks.some((d) => isHard(d, s)) }, h.rest) } : withRest({ then: 'do' as const, all: h.all }, h.rest); }
+  if (h.is === 'do') { const asks = h.all.filter((d) => (FIRST.includes(d.do) && !isDrawn(d, s, h.all)) || (d.do === 'window' && d.to === 'close') || (d.do === 'press' && careFor(d, s) !== 'free') || (d.do === 'set' && s.settings?.some((x) => x.id === d.what && x.first))); return asks.length ? { then: 'ask', asks: withRest({ ask: 'sure' as const, all: h.all, hard: asks.some((d) => isHard(d, s)) }, h.rest) } : withRest({ then: 'do' as const, all: h.all }, h.rest); }
   if (h.is === 'guess') return { then: 'ask', asks: withRest({ ask: 'sure' as const, all: h.all, hard: h.all.some((d) => isHard(d, s)), ...(h.say ? { say: h.say } : {}) }, h.rest) };
   if (h.is === 'which') return { then: 'ask', asks: withRest({ ask: 'which' as const, name: h.name, of: h.of, again: h.again, ...(h.unsure ? { unsure: true as const } : {}) }, h.rest) };
   if (h.is === 'more') return { then: 'ask', asks: withRest({ ask: 'more' as const, say: h.ask, again: h.again }, h.rest) };

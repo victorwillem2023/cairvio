@@ -1,3 +1,4 @@
+import type { WindowDoes } from './hear';
 import { wantsSet, type Setting } from './spoken-set';
 import { asksClear } from './clear';
 import { teamOrder } from './spoken-team';
@@ -15,6 +16,7 @@ export type Do =
   | { do: 'go'; to: string } | { do: 'idea' | 'card' | 'type'; text: string } | { do: 'note'; on: string; text: string } | { do: 'part'; kind: string; text: string }
   | { do: 'ring' | 'pick' | 'think'; on: string[] } | { do: 'tie'; a: string; b: string } | { do: 'sign'; sign: Sign; on: string } | { do: 'draw'; text: string; /** What it is, without its colours. */ name?: string; on?: string; /** Beside it, on a free spot. */ by?: string }
   | { do: 'keep' | 'drop' | 'open' | 'enter' | 'mine'; on: string } | { do: 'size'; on: string; to: 'bigger' | 'smaller' } | { do: 'into'; on: string; to: string } | { do: 'uses'; a: string; b: string } | { do: 'move'; on: string; to: { way: Way } | { by: string } }
+  | /** The window itself: bigger, away, the whole screen. */ { do: 'window'; to: WindowDoes }
   | /** Draws a drawing again, better or different. */ { do: 'again'; on: string; text?: string }
   | { do: 'colour'; on: string; hue: string; name: string; /** Only this part of the drawing. */ part?: string }
   | /** An agent with tools works it out in the background. */ { do: 'try'; text: string } | /** What they think of Cairvio itself, or miss in it. */ { do: 'remark'; text: string }

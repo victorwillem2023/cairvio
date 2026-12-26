@@ -5,7 +5,8 @@ import { fetchModel, hasModel, hints } from '../engine/hear';
 import type { Ears } from '../engine/talkdesk';
 import type { Draws } from '../engine/spoken-draw';
 import type { Quick } from '../engine/warm';
-import type { Hearing, Took } from '../shared/hear';
+import type { Hearing, Took, WindowDoes } from '../shared/hear';
+import { windowDoes } from './window-does';
 import { keepTimes, keepWish } from './talk-notes';
 import type { FromHearing, ToHearing } from './hearing';
 
@@ -68,6 +69,7 @@ export function handleHear(handle: Handle, { win, names, draws, reader, times, w
   handle('hear-close', () => { const was = open; open = false; return was && ears && !far ? answer({ do: 'end' }) : ''; });
   handle('hear-draw', (what: string, n: number, anew?: boolean) => { const words = String(what).trim().slice(0, 600); if (!words) throw Error('Say what to draw.'); return draws(words, (now) => win()?.webContents.send('drawn', { ...now, n }), anew === true); });
   handle('hear-take', (n: number) => { if (ears && (far || open)) send({ do: 'take', n: Number(n) }); });
+  handle('hear-window', (to: WindowDoes) => windowDoes(win(), to));
   handle('hear-took', (t: Took) => { const heard = t.spoken ? last : null; last = null; return keepTimes(times, t, heard); });
   handle('hear-keep', (text: string) => keepWish(wishes, text));
   handle('hear-reads', () => reader !== null);

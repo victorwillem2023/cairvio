@@ -93,7 +93,7 @@ export function Voice({ sessions, onSession, ...own }: Omit<Orders, 'off' | 'set
     {near.why && <p className="red">{near.why}</p>}
     {talk.says && <p className="soft">{talk.says}</p>}
     {faint && <p className="amber">You’re hard to hear. Come closer to the microphone, or use your phone as one.{!far.phone && <button className="link" onClick={() => { if (ready()) setCode(true); }}>Use my phone</button>}</p>}
-    {live ? <p className="voiceheard now">{live}</p> : shown ? <Understood shown={shown} orders={orders} /> : still && <p className="soft">{mic === 'phone' ? 'Your phone is listening. Pause, and it’s done.' : 'I’m listening. Pause, and it’s done.'}</p>}
+    {live ? <p className="voiceheard now"><span className="soft">I hear</span>“{live}”</p> : shown ? <Understood shown={shown} orders={orders} /> : still && <p className="soft">{mic === 'phone' ? 'Your phone is listening. Pause, and it’s done.' : 'I’m listening. Pause, and it’s done.'}</p>}
   </>;
   return (
     <aside className="voice" aria-label="Talk to Cairvio">

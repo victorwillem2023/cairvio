@@ -37,12 +37,18 @@ export function useListening(onSentence: (text: string) => void, names: () => st
   const [on, setOn] = useState(false), [words, setWords] = useState(''), [loud, setLoud] = useState(0), [why, setWhy] = useState(''), [faint, setFaint] = useState(false), heard = useRef<number[]>([]);
   const now = useRef<(() => void) | null>(null), sentence = useRef(onSentence), named = useRef(names);
   sentence.current = onSentence; named.current = names;
-  const stop = () => now.current?.();
+  const stop = () => now.current?.(), again = useRef<number[]>([]), starts = useRef<() => Promise<void>>(async () => undefined);
   const start = async () => {
     if (now.current) return;
     setWhy(''); setFaint(false); heard.current = []; setOn(true);
     let off: (() => void) | undefined, over = false, were = '';
-    const all = [cairvio.hear.onWords(setWords), cairvio.hear.onSentence((t) => { setFaint(isFaint(heard.current)); heard.current = []; setWords(''); sentence.current(t); }), cairvio.hear.onShut((phone) => { if (!phone) setWhy('Listening stopped. Press Talk to start it again.'); now.current?.(); })];
+    const all = [cairvio.hear.onWords(setWords), cairvio.hear.onSentence((t) => { setFaint(isFaint(heard.current)); heard.current = []; setWords(''); sentence.current(t); }), cairvio.hear.onShut((phone) => {
+      now.current?.();
+      if (phone) return;
+      // only the person turns it off: when it stopped by itself it starts again, a few times
+      const at = Date.now(); again.current = [...again.current.filter((t) => at - t < 60_000), at];
+      if (again.current.length <= 3) setTimeout(() => void starts.current(), 400); else setWhy('Listening stopped. Press Talk to start it again.');
+    })];
     // another page or a new card has other names
     const tell = setInterval(() => { const n = named.current(); if (n.join('\n') !== were) { were = n.join('\n'); void cairvio.hear.names(n); } }, 1500);
     now.current = () => { over = true; now.current = null; clearInterval(tell); all.forEach((f) => f()); off?.(); setOn(false); setWords(''); setLoud(0); void cairvio.hear.close().then((t) => { if (t) sentence.current(t); }, () => undefined); };
@@ -54,6 +60,7 @@ export function useListening(onSentence: (text: string) => void, names: () => st
       if (over) off();
     } catch (e) { stop(); setWhy(said(e)); }
   };
+  starts.current = start;
   useEffect(() => stop, []);
   return { on, words, loud, why, /** The last sentence could hardly be heard. */ faint, start, stop };
 }

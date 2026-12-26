@@ -55,6 +55,7 @@ export function useOrders(own: Orders) {
   const one = async (d: Do): Promise<Done | null> => {
     if (d.do === 'undo') { const done = back.current.pop(); if (!done) throw Error('There is nothing to take back.'); await done.undo!(); return { say: 'Took it back' }; }
     if (d.do === 'off') { off(); return null; }
+    if (d.do === 'window') { const was = d.to === 'maximize' ? 'restore' as const : d.to === 'restore' ? 'maximize' as const : d.to === 'full screen' ? 'leave full screen' as const : d.to === 'leave full screen' ? 'full screen' as const : null; return { say: await cairvio.hear.window(d.to), ...(was ? { undo: async () => { await cairvio.hear.window(was); } } : {}) }; }
     if (d.do === 'help') { setHelps(true); return null; }
     if (d.do === 'yes' || d.do === 'no') return null;
     if (d.do === 'go') { const { goes: all, onPlace: open } = latest.current, to = all.find((g) => g.id === d.to); if (to) to.go(); else open(d.to as Where); await settled(); return { say: `This is ${nameOf(d.to)}` }; }

@@ -29,9 +29,14 @@ export interface HearApi {
   take(n: number): Promise<void>;
   /** How long an order took. It is kept without the words. */
   took(how: Took): Promise<void>;
+  /** What the window itself can do. Gives what it did, in words. */
+  window(to: WindowDoes): Promise<string>;
   /** A remark or a wish about Cairvio itself. It stays on this computer. */
   keep(text: string): Promise<void>;
   onSentence(cb: (text: string) => void): () => void;
   /** It stopped by itself, or because the phone took over. */
   onShut(cb: (phone: boolean) => void): () => void;
 }
+/** What the bar of the window does, which no button on the page has. */
+export const WINDOW_DOES = ['maximize', 'restore', 'minimize', 'full screen', 'leave full screen', 'close'] as const;
+export type WindowDoes = (typeof WINDOW_DOES)[number];

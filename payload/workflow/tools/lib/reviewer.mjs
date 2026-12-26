@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { secretsIn } from './secrets.mjs';
 import { addedLines } from './securityscan.mjs';
 import { spawnSync } from 'node:child_process';
+import { ownReviewer } from './ownreviewer.mjs';
 import { readModels, resolve, effectiveConfig, hostModelRef } from '../models.mjs';
 import { FINDINGS } from './shipped.mjs';
 import { dimensions, parseVerdict } from './reviewanswer.mjs';
@@ -299,7 +300,9 @@ function onlySmall(cfg, profile, role) {
 }
 /** Who else can review when `pick` gives no answer, best guess first: one that wrote nothing, and a model for small jobs last. */
 function otherReviewers(dir, pick, options) {
-  const cfg = readModels(dir), writers = options.writers?.length ? options.writers : writerIdentities(cfg, options.profile);
+  const cfg = readModels(dir);
+  if (!cfg) return [];
+  const writers = options.writers?.length ? options.writers : writerIdentities(cfg, options.profile);
   return Object.entries(effectiveConfig(cfg, options.profile).models)
     .filter(([role, m]) => role !== pick.role && m.available !== false)
     .flatMap(([role]) => { try { const t = reviewTarget(dir, undefined, { ...options, by: role }); return t.agent !== pick.agent && t.role === role && !cantReview(t.agent, reviewerCommand(t).bin) ? [{ ...t, small: onlySmall(cfg, options.profile, role) }] : []; } catch { return []; } })
@@ -325,6 +328,8 @@ export function reviewTarget(dir, builder, options = {}) {
   const read = readModels(dir), cfg = read && options.by ? withReviewer(read, options.by, options.profile) : read;
   if (options.by) options = { ...options, profile: undefined };
   if (!cfg) {
+    const own = standalone && !options.by && ownReviewer();
+    if (own) return own;
     throw Error(standalone
       ? 'No models configured in ~/.cairvio/config.json, so nobody can review. Tell the owner to pick who reviews: under Agents in the settings of Cairvio, or with /models.'
       : inMode`Missing workflow/config/models.json. Add a review model or run npm run models -- review.`);
@@ -346,12 +351,12 @@ export function reviewTarget(dir, builder, options = {}) {
 }
 /** CLI binary and fixed arguments for a resolved review target (no prompt yet). */
 export function reviewerCommand(pick) {
-  const model = pick.model ? ['--model', pick.model] : [];
+  const model = pick.model && !pick.own ? ['--model', pick.model] : [];
   const effort = pick.effort === 'providerDefault' ? undefined : pick.effort;
   if (pick.agent === 'codex')
     return { bin: 'codex', args: ['exec', '--ephemeral', '--sandbox', 'read-only', ...model, ...(effort ? ['-c', 'model_reasoning_effort="' + effort + '"'] : []), '-'] };
   if (pick.agent === 'claude')
-    return { bin: 'claude', args: ['-p', '--no-session-persistence', '--output-format', 'json', '--tools', 'Read,Grep,Glob,Bash',
+    return { bin: pick.bin ?? 'claude', args: ['-p', '--no-session-persistence', '--output-format', 'json', '--tools', 'Read,Grep,Glob,Bash',
       '--allowedTools', 'Read,Grep,Glob,Bash(git diff:*),Bash(git show:*),Bash(git ls-files:*),Bash(git grep:*)', '--permission-mode', 'dontAsk', ...model, ...(effort ? ['--effort', effort] : [])] };
   if (pick.agent === 'antigravity')
     return { bin: 'agy', args: ['--sandbox', '--disable-slash-commands', ...model, ...(effort ? ['--effort', effort] : [])], promptFile: true };
@@ -378,7 +383,7 @@ export function launchReview(dir, ctx, previous, builder, options = {}) {
   let pick, cmd;
   try { pick = reviewTarget(dir, builder, options); cmd = reviewerCommand(pick); }
   catch (e) { throw cannotStart(dir, options, e); }
-  if (pick.sameAsBuilder) console.error('Reviewer: a fresh ' + pick.model + ', the model that also builds. Another model may notice more.');
+  if (pick.sameAsBuilder) console.error('Reviewer: a fresh ' + pick.model + ', ' + (pick.own ? 'because nobody was picked under Agents in the settings of Cairvio.' : 'the model that also builds.') + ' Another model may notice more.');
   const input = reviewInput(dir, ctx, previous, { inlineFullDiff: pick.agent === 'pi' });
   const timeout = Number.isFinite(pick.timeoutSeconds) && pick.timeoutSeconds > 0 ? pick.timeoutSeconds * 1000 : 600000;
   // an answer that can't be used is asked for once more, with what was wrong with it; the owner hears of it only after that

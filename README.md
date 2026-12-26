@@ -4,7 +4,7 @@
 
 A window and terminal command around your coding agent (Claude Code, Codex, OpenCode, Antigravity or Pi). You see the plan, live result and proof, and you decide.
 
-**Version:** `6.11.0` · **Needs:** [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 24+ (mostly tested on Windows).
+**Version:** `6.12.0` · **Needs:** [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 24+ (mostly tested on Windows).
 
 ## Install
 
@@ -21,15 +21,15 @@ npm run demo
 
 Download the latest release from [GitHub Releases](https://github.com/victorwillem2023/cairvio/releases):
 
-- **Windows:** download and run `Cairvio-Setup-6.11.0.exe` (installs the window and the `cairvio` command; see [Windows](docs/WINDOW.md#install-it-on-windows)).
+- **Windows:** download and run `Cairvio-Setup-6.12.0.exe` (installs the window and the `cairvio` command; see [Windows](docs/WINDOW.md#install-it-on-windows)).
 - **Mac:** download `Cairvio-mac-arm64.dmg` (Apple chip) or `Cairvio-mac-x64.dmg` (Intel) (see [Mac](docs/WINDOW.md#install-it-on-a-mac)).
-- **CLI only (Windows, Mac or Linux):** download `cairvio-6.11.0.tgz`, then run `npm install --global ./cairvio-6.11.0.tgz` and `cairvio setup`.
+- **CLI only (Windows, Mac or Linux):** download `cairvio-6.12.0.tgz`, then run `npm install --global ./cairvio-6.12.0.tgz` and `cairvio setup`.
 
 Or build from source in `cairvio`:
 
 ```sh
 npm run pack:cairvio
-npm install --global ./dist-cairvio/cairvio-6.11.0.tgz
+npm install --global ./dist-cairvio/cairvio-6.12.0.tgz
 cairvio setup
 ```
 
@@ -50,7 +50,7 @@ Open `app/Cairvio.cmd` on Windows, or run `npm install` and `npm start` in `app`
   ▗██████▓▓▓▓▓▓▓▓▓▖   Scripts check. The AI judges. You decide.
    ▝▀▀▀▀▀▀▀▀▀▀▀▀▀▘
 
-  Cairvio v6.11.0
+  Cairvio v6.12.0
   ✓ Installation complete
 
   Where to next?

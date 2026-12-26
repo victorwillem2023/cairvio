@@ -14,7 +14,7 @@ The first start takes a few minutes. Cairvio uses the sign-in that Claude Code o
 
 ### Install it on Windows
 
-1. Download `Cairvio-Setup-6.11.0.exe` from [GitHub Releases](https://github.com/victorwillem2023/cairvio/releases).
+1. Download `Cairvio-Setup-6.12.0.exe` from [GitHub Releases](https://github.com/victorwillem2023/cairvio/releases).
 2. Double-click it. Windows may warn you, because the file has no paid signature.
 
 To build the installer from source instead, run `npm install` and `npm run exe` in the `app` folder, then double-click `dist/Cairvio-Setup.exe`.

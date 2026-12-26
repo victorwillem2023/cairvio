@@ -2,6 +2,30 @@
 
 What changed in each Cairvio release, newest first. Downloads and installers are published on [GitHub Releases](https://github.com/victorwillem2023/cairvio/releases). Earlier releases (1.1.0 to 5.6.0) are kept in [docs/CHANGELOG-ARCHIVE.md](docs/CHANGELOG-ARCHIVE.md).
 
+## [6.12.0] - 2026-12-26
+
+Voice wired to connected programs, 3D material painting and 2D-to-3D raising, plain-English stack advice and setup summary, who is working along on every page and in external apps, automatic branch protection, safe session discard, and faster releases.
+
+### Highlights
+
+- **Voice with connected programs (`app/`)**: speak to Cairvio to use tools offered by active plugins and connected MCP programs, start a new project in code, Godot or any starter plugin by voice, return to where you were after sending a prompt, and try deleting safely in practice mode.
+- **Paint 3D materials and make drawings 3D**: paint rust, moss and wetness directly onto 3D models on the new Paint page, bake 2048px material textures with Blender unwrapping, and turn 2D map drawings into flat or built 3D `.glb` models.
+- **Plain-English Stack Advisor and calmer setup**: new projects now pick a sensible stack automatically (TypeScript web, Expo, Python, Godot or starter plugin), explain why in plain English inside one collapsible "Your setup so far" card, write `docs/STACK.md`, and ask clearly for version 1.
+- **Working together everywhere**: see who is working along in a collapsible overlay on every project page (outside the chat/prompt window) and in a floating overlay over external apps such as Blender, Unity, Unreal, REAPER or FL Studio.
+- **Safer Git and cleaner sessions**: automatic local `pre-push` branch protection (with Settings UI and `cairvio protect --check`), one-click Safety buttons under *How it goes -> Safety*, safe session `--discard` and UI Discard with QuickVersion cleanup and isolated `package-lock.json` / data copies, and inline clickable GitHub, GitLab and file pills (`cairvio#6`).
+- **Map groups, own-words choices, and auto-discovered free tools**: see when whole groups of parts meet on the project map, answer agent questions in your own words cleanly, and drop any valid free tool folder into `templates/plugins` without editing a hardcoded list.
+- **Standalone fixes, release automation, and faster CI**: automated GitHub Releases workflow with extracted release notes, standalone `workflow/` path fixes, archived older changelog history (`docs/CHANGELOG-ARCHIVE.md`), and parallel sharded CI.
+
+### What may stop you after updating
+
+- **Pushing straight to `main` by force or deleting it**: `cairvio protect` now installs a local `pre-push` hook automatically when a project is set up or synced (without overwriting your own hook). Manage it in Settings -> Code and cards or with `cairvio protect --check`.
+- **Projects upgraded from an earlier version**: run `cairvio sync` (or `cairvio update --to 6.12.0`) once in each project after updating `cairvio`.
+- **Voice with plugins and external tools**: plugin tools only start after you press Talk and only for plugins you switched on; destructive actions still wait for your explicit yes.
+
+### Updating
+
+First update the `cairvio` command itself, with the Windows installer, Mac disk image, or `npm install --global <tarball>`. Then run `cairvio update --to 6.12.0` (or `cairvio sync`) in each project you want to upgrade.
+
 ## [6.11.0] - 2026-12-26
 
 Drawing on your ideas wall and project map, player journey planning, team and studio tools, starting in any engine plugin, sound programs, a safer Save button, and talking to Cairvio (try-out).

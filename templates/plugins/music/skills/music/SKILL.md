@@ -57,8 +57,9 @@ A song with recorded instruments is written the same way, with a few more things
 ## Listen before you say it is done
 
 - `tune.mjs` measures music of recorded instruments and says it: who covers the melody and in which bars, who is hardly heard, whether it grows, and whether it jumps where it repeats. Repair what isn't meant.
-- `node <folder>/listen.mjs sounds/theme.wav "calm, a little sad, night at sea"` lets Gemini hear it, with the person's own key, and says what it heard and what it would change. It costs them about a cent, so do it once you think it is good and at most twice for a sound. The sound goes to Google. Without a key it says so: then go on without it, and never ask for a key in a talk.
-- Gemini is good at mood, instruments and balance, and poor at exact notes and chords: trust your own notes there. When it and the measurements differ, say both. The person's ears decide.
+- **Judge the music from its notes.** Read them in the `.json` bar by bar: does the melody breathe and come back changed, do the chords carry it, does the bass clash, does the end lead back to the beginning? You know every note, and AIs judge music much better from written notes than from the sound.
+- `node <folder>/listen.mjs sounds/theme.wav "calm, a little sad, night at sea"` lets another AI hear the sound itself: instruments, balance, space, mood, clicks. It uses the listener the person chose on the Sounds page (Gemini or GPT), with their own key; `--with gemini` or `--with openai` takes another one. It costs them one to a few cents, so do it once you think it is good and at most twice for a sound. The sound leaves the computer. Without a key it says so: then go on without it, and never ask for a key in a talk.
+- Say where each opinion comes from: measured, read from the notes, or heard. A listening AI can make things up. When it and the measurements differ, say both, and trust the measurements. The person's ears decide.
 
 ## One name for each sound
 

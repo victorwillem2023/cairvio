@@ -124,7 +124,8 @@ const api: Api = {
     leave: (project) => ipcRenderer.invoke('tale-leave', project),
   },
   sounds: {
-    canListen: () => ipcRenderer.invoke('sounds-ear'), listenKey: (key) => ipcRenderer.invoke('sounds-ear-key', key), listen: (project, name, wish) => ipcRenderer.invoke('sounds-listen', project, name, wish),
+    listeners: () => ipcRenderer.invoke('sounds-ears'), listener: (id) => ipcRenderer.invoke('sounds-ear', id), listenKey: (id, key) => ipcRenderer.invoke('sounds-ear-key', id, key), listen: (project, name, wish, id) => ipcRenderer.invoke('sounds-listen', project, name, wish, id),
+    judge: (project, name, wish) => ipcRenderer.invoke('sounds-judge', project, name, wish), measured: (project, name) => ipcRenderer.invoke('sounds-measured', project, name),
     band: () => ipcRenderer.invoke('sounds-band'), getBand: () => ipcRenderer.invoke('sounds-band-get'),
     get: (project) => ipcRenderer.invoke('sounds', project), hear: (project, name) => ipcRenderer.invoke('sounds-hear', project, name),
     three: (project, words, loop) => ipcRenderer.invoke('sounds-three', project, words, loop),

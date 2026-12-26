@@ -170,7 +170,7 @@ export async function make(song, most = MOST) {
   const loop = song?.loop === true, beat = 60 / (song?.bpm ?? 120);
   if (Array.isArray(song?.tracks)) tooLong(Math.max(...song.tracks.map((t, i) => notesOf(t, `track ${i + 1}`).beats)) * beat);
   const { sound, beats } = play(song);
-  const says = loop && new Set(beats).size > 1 ? ['They differ, so a shorter track is silent at the end before it repeats.'] : [];
+  const says = loop && new Set(beats).size > 1 ? ['The tracks aren’t equally long, so a shorter one is silent at the end before it repeats.'] : [];
   return { wav: new Uint8Array(wav(sound, loop)), seconds: Math.max(...beats) * beat, beats, silent: !sound.some(v => v), says, recorded: false };
 }
 

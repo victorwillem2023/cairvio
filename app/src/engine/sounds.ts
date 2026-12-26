@@ -3,7 +3,7 @@ import { lstatSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
-import { listed, type Offer, type Shelf, type Song, type Sound, type Used } from '../shared/sounds';
+import { listed, type Judged, type Offer, type Shelf, type Song, type Sound, type Used } from '../shared/sounds';
 import type { Tale } from '../shared/tale';
 import { git } from './changes';
 import { godotIn } from './engine';
@@ -21,13 +21,13 @@ const placeOf = (project: string) => { const game = godotIn(project); return gam
 const FILE = /^([a-z][a-z0-9_]{0,59})\.(wav|ogg|mp3)$/, NAME = /^[a-z][a-z0-9_]{0,59}$/;
 const LARGEST = 60 << 20, LONGEST = 60;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-/** What a song sounds like. `silent`: there is nothing to hear in it. `recorded`: real instruments play it. */
-export interface Rendered { wav: Uint8Array; seconds: number; silent: boolean; recorded?: boolean }
+/** What a song sounds like. `silent`: there is nothing to hear in it. `recorded`: real instruments play it. `says`: what a script measures in it. */
+export interface Rendered { wav: Uint8Array; seconds: number; silent: boolean; recorded?: boolean; says?: string[] }
 /** Turns notes into sound. With `most` a song of more seconds is refused, before it costs time. */
 export type Render = (song: Song, most?: number) => Promise<Rendered>;
 /** Runs beside the window: a tune of a few minutes takes many seconds, and everything would stand still. */
 const BESIDE = `const { parentPort, workerData: { script, song, most } } = require('node:worker_threads');
-import(script).then(({ make }) => make(song, most)).then(({ wav, seconds, silent, recorded }) => parentPort.postMessage({ wav, seconds, silent, recorded }))
+import(script).then(({ make }) => make(song, most)).then(({ wav, seconds, silent, recorded, says }) => parentPort.postMessage({ wav, seconds, silent, recorded, says }))
   .catch((e) => parentPort.postMessage({ why: e.message }));`;
 /** `script`: the one of the Music plugin, so a sound is the same here and when an agent makes it. */
 export const renderer = (script: string): Render => (song, most = 600) => new Promise((done, fail) => {
@@ -49,7 +49,7 @@ function songOf(v: unknown): Song | null {
     tracks: tracks.map((t) => ({ sound: t.sound, ...(num(t.volume) ? { volume: t.volume! } : {}), ...(num(t.slide) ? { slide: t.slide! } : {}), ...(typeof t.role === 'string' ? { role: t.role } : {}), ...(num(t.pan) ? { pan: t.pan! } : {}), ...(typeof t.name === 'string' ? { name: t.name } : {}), notes: t.notes })),
   };
 }
-const notesOf = (project: string, name: string): Song | undefined => songOf(noted(project, name)) ?? undefined;
+export const notesOf = (project: string, name: string): Song | undefined => songOf(noted(project, name)) ?? undefined;
 /** Everything in the folder, also what isn't a sound. */
 const inPlace = (project: string): string[] => { try { return readdirSync(at(project, placeOf(project))).sort(); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; } };
 const isFile = (project: string, name: string) => lstatSync(join(project, placeOf(project), name), { throwIfNoEntry: false })?.isFile() === true;
@@ -163,8 +163,8 @@ export async function keepSounds(project: string, render: Render): Promise<void>
 
 // What the agent does for it
 
-/** Its answer is only used after `toOffers`. */
-export interface SoundMaker { three(project: string, words: string, loop: boolean): Promise<unknown> }
+/** Its answers are only used after `toOffers` and `toJudged`. */
+export interface SoundMaker { three(project: string, words: string, loop: boolean): Promise<unknown>; judge(project: string, song: Song, wish: string, measured: string[]): Promise<unknown> }
 const text = { type: 'string' } as const, number = { type: 'number' } as const;
 const all = (properties: Record<string, unknown>) => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
 const track = all({ sound: text, volume: number, slide: number, notes: text });
@@ -177,6 +177,19 @@ Exactly three points. "title" says what you hear, in 2 to 5 plain words in the l
 ${fence('rules', rules)}
 
 ${fence('moment', what)}`;
+const JUDGED = all({ says: text, good: text, change: { type: 'array', items: all({ at: text, what: text }) } });
+export const judgePrompt = (song: Song, wish: string, measured: string[]) => `Judge this music for a game from its notes. You can't hear it, so say nothing about how it sounds: only the melody, the harmony, the rhythm and the form. Think it through bar by bar before you answer: write out which chord sounds in each bar and how the melody stands on it, where notes clash, whether a tune comes back and changes, and whether the end leads back to the beginning when it repeats. Be honest, also when it is dull.
+${DATA}
+In the notes, A4:1.5 is a key and its length in beats, C4+E4 sound together, and - is silence. A bar has ${song.bar ?? 4} beats. "says": what kind of music it is and how it is built, in 1 to 3 plain sentences. "good": what works best. "change": at most 4 points that would help most, each with the bar in "at", like “bar 5”, or empty for all of it. Name only what you can point at in these notes. ${wish ? 'Write in the language of the wish, and judge whether it is what they want.' : 'Write in plain English.'}
+
+${fence('notes', JSON.stringify(song))}
+${measured.length ? `\nA script measured this in the sound:\n${fence('measured', measured.join('\n'))}\n` : ''}${wish ? `\n${fence('wish', wish)}` : ''}`;
+/** The answer, held to its shape. */
+export function toJudged(out: unknown): Judged {
+  const o = isObject(out) ? out : {}, says = words(o.says, 800);
+  if (!says) throw Error('Claude’s answer couldn’t be read. Try it once more.');
+  return { from: 'Claude', says, good: words(o.good), change: (Array.isArray(o.change) ? o.change : []).filter(isObject).slice(0, 4).map((c) => ({ at: words(c.at, 20), what: words(c.what, 300) })).filter((c) => c.what) };
+}
 /** What the skill of the plugin says about notes, without what is only for an agent that works in the project. `band`: the recorded instruments are on this computer. */
 export const rulesFrom = (skill: string, band = false) => [
   skill.slice(skill.indexOf('2. Write the song'), skill.indexOf('6. You can')).replace(/^3\. .*$/m, '').trim(),
@@ -195,11 +208,19 @@ export async function toOffers(out: unknown, loop: boolean, render: Render): Pro
   return offers.flat();
 }
 export function soundMaker(query: OneShot, rules: () => string, env?: Record<string, string | undefined>): SoundMaker {
-  return { three: (project, what, loop) => readOnce(query, project, soundPrompt(what, loop, rules()), SONGS, { model: 'opus', fallbackModel: 'sonnet', maxTurns: 6, ...(env ? { env } : {}) }) };
+  const how = { model: 'opus', fallbackModel: 'sonnet', maxTurns: 6, ...(env ? { env } : {}) };
+  return {
+    three: (project, what, loop) => readOnce(query, project, soundPrompt(what, loop, rules()), SONGS, how),
+    judge: (project, song, wish, measured) => readOnce(query, project, judgePrompt(song, wish, measured), JUDGED, how),
+  };
 }
 const once = (title: string, ...tracks: Song['tracks']) => ({ title, bpm: 60, tracks });
 /** Stands in for the agent in the practice window. */
 export const practiceSounds = (rest = 1200): SoundMaker => ({
+  judge: async () => {
+    await new Promise((done) => { setTimeout(done, rest); });
+    return { says: 'A calm tune over four chords that come back twice.', good: 'The melody leaves room to breathe.', change: [{ at: 'bar 4', what: 'Let the last note fall, so that the beginning feels like an answer.' }] };
+  },
   three: async (_project, _words, loop) => {
     await new Promise((done) => { setTimeout(done, rest); });
     return { points: loop

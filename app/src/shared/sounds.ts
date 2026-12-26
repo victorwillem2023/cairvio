@@ -33,15 +33,30 @@ export const withInstruments = (song: Song): Song | null => (song.tracks.every((
 /** Whether real instruments play it: it names at least one that is no tone or sound of nature. */
 export const isRecorded = (song: Song, all: Player[]) => song.tracks.some((t) => !REAL[t.sound] && t.sound !== 'square' && all.some((p) => p.id === t.sound));
 
-/** What another AI heard in a sound. `at`: the moment, or empty for all of it. */
-export interface Listened { hears: string; mood: string; good: string; fits: string; change: { at: string; what: string }[] }
+/** An AI that can listen. The list comes from `listen.mjs` of the Music plugin. `has`: there is a key on this computer. `tried`: somebody got a real answer from it. */
+export interface Listener { id: string; title: string; by: string; page: string; cost: string; note: string; tried: boolean; has: boolean }
+export interface Listeners { on: string; all: Listener[] }
+/** What an AI thinks of a sound. `from`: which one. `at`: the moment, or empty for all of it. */
+export interface Opinion { from: string; good: string; change: { at: string; what: string }[] }
+/** What another AI heard in a sound. */
+export interface Listened extends Opinion { hears: string; mood: string; fits: string }
+/** What Claude reads in the notes of music, without hearing it. */
+export interface Judged extends Opinion { says: string }
+/** Whether there is a piece of music to judge from its notes: a knock or a splash has too few. */
+export const isMusic = (song: Song) => song.tracks.reduce((n, t) => n + t.notes.split(/\s+/).filter((x) => x && !x.startsWith('-')).length, 0) >= 8;
 
 export interface SoundsApi {
-  /** Whether there is a key for Gemini on this computer. The key itself never comes back to the window. */
-  canListen(): Promise<boolean>;
-  listenKey(key: string): Promise<boolean>;
-  /** Sends the sound to Google, and gives what Gemini heard. `wish`: what the person wants it to be. */
-  listen(project: string, name: string, wish: string): Promise<Listened>;
+  listeners(): Promise<Listeners>;
+  /** Who listens from now on. */
+  listener(id: string): Promise<Listeners>;
+  /** An empty key takes it away. The key itself never comes back to the window. */
+  listenKey(id: string, key: string): Promise<Listeners>;
+  /** Sends the sound to the maker of that AI, and gives what it heard. `wish`: what the person wants it to be. */
+  listen(project: string, name: string, wish: string, id: string): Promise<Listened>;
+  /** Claude judges the music from its notes. */
+  judge(project: string, name: string, wish: string): Promise<Judged>;
+  /** What a script measures in a sound that has its notes beside it. */
+  measured(project: string, name: string): Promise<string[]>;
   band(): Promise<Band>;
   /** Fetches the instruments. It is done when they are here. */
   getBand(): Promise<Band>;

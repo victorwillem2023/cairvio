@@ -1,30 +1,58 @@
 #!/usr/bin/env node
-// Lets Gemini listen to a sound, with the person's own key, and says what it heard. Only the sound and the words you give go to Google.
+// Lets another AI listen to a sound, with the person's own key, and says what it heard. Only the sound and the words you give leave this computer.
 //   node listen.mjs sounds/theme.wav "What it should feel like"
+//   node listen.mjs --with openai sounds/theme.wav "What it should feel like"
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const MODEL = 'gemini-3.8-flash', WHERE = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 /** What fits in one question, before it is written as text. */
 const MOST = 14 << 20;
-const KINDS = { wav: 'audio/wav', mp3: 'audio/mp3', ogg: 'audio/ogg' };
+const KINDS = { wav: 'audio/wav', mp3: 'audio/mpeg', ogg: 'audio/ogg' };
 
-const keyFile = () => join(resolve(process.env.CAIRVIO_HOME || join(homedir(), '.cairvio')), 'keys', 'gemini');
-const readKey = () => { if (process.env.GEMINI_API_KEY) return process.env.GEMINI_API_KEY.trim(); try { return readFileSync(keyFile(), 'utf8').trim(); } catch { return ''; } };
-export const canListen = () => readKey() !== '';
+/** The AIs that can listen. The window reads this list, so another one is only added here. `ask` gives the address and the question, `said` takes the words out of an answer.
+ *  `tried`: somebody heard a real answer from it with a real key. Until then the window says that nobody did. */
+const EARS = [
+  {
+    id: 'gemini', title: 'Gemini', by: 'Google', page: 'https://aistudio.google.com/apikey', env: 'GEMINI_API_KEY', cost: 'About a cent for a sound.', tried: false,
+    note: 'With a free key, Google may learn from what you send.',
+    ask: ({ key, kind, sound, words }) => ({ url: 'https://generativelanguage.googleapis.com/v1beta/interactions', headers: { 'x-goog-api-key': key },
+      body: { model: 'gemini-3.8-flash', store: false, input: [{ type: 'text', text: words }, { type: 'audio', mime_type: kind === 'audio/mpeg' ? 'audio/mp3' : kind, data: sound }], response_format: { type: 'text', mime_type: 'application/json', schema: ANSWER } } }),
+    said: a => (a?.steps ?? []).filter(s => s?.type === 'model_output').flatMap(s => s.content ?? []).filter(c => c?.type === 'text').map(c => c.text).join(''),
+  },
+  {
+    id: 'openai', title: 'GPT', by: 'OpenAI', page: 'https://platform.openai.com/api-keys', env: 'OPENAI_API_KEY', cost: 'A few cents for a sound.', tried: false,
+    note: 'A ChatGPT subscription doesn’t pay for this. It needs a key with credit of its own.',
+    ask: ({ key, kind, sound, words }) => ({ url: 'https://api.openai.com/v1/responses', headers: { authorization: `Bearer ${key}` },
+      body: { model: 'gpt-6.3-astra', store: false, reasoning: { effort: 'low' }, max_output_tokens: 6000, input: [{ role: 'user', content: [{ type: 'input_audio', audio_url: `data:${kind};base64,${sound}` }, { type: 'input_text', text: words }] }], text: { format: { type: 'json_schema', name: 'heard', strict: true, schema: ANSWER } } } }),
+    said: a => (a?.output ?? []).filter(o => o?.type === 'message').flatMap(o => o.content ?? []).filter(c => c?.type === 'output_text').map(c => c.text).join(''),
+  },
+];
+const home = () => resolve(process.env.CAIRVIO_HOME || join(homedir(), '.cairvio'));
+const earOf = id => { const e = EARS.find(x => x.id === id); if (!e) throw Error(`There is no listener “${id}”. There are ${EARS.map(x => x.id).join(' and ')}.`); return e; };
+const keyFile = e => join(home(), 'keys', e.id), choiceFile = () => join(home(), 'listener');
+const keyOf = e => { if (process.env[e.env]) return process.env[e.env].trim(); try { return readFileSync(keyFile(e), 'utf8').trim(); } catch { return ''; } };
+const save = (file, text) => { mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); writeFileSync(`${file}.next`, text, { mode: 0o600 }); renameSync(`${file}.next`, file); };
+/** The one the person chose, or else one that has a key. */
+function chosen() {
+  let was = '';
+  try { was = readFileSync(choiceFile(), 'utf8').trim(); } catch { /* nobody chose yet */ }
+  return EARS.find(e => e.id === was) ?? EARS.find(e => keyOf(e)) ?? EARS[0];
+}
+/** Everything the window shows. Never a key. */
+export const listeners = () => ({ on: chosen().id, all: EARS.map(e => ({ id: e.id, title: e.title, by: e.by, page: e.page, cost: e.cost, note: e.note, tried: e.tried, has: keyOf(e) !== '' })) });
+export function choose(id) { save(choiceFile(), earOf(id).id); return listeners(); }
 /** Keeps the key for this person on this computer, outside every project. An empty one takes it away. */
-export function keepKey(key) {
-  const is = String(key ?? '').trim();
-  if (!is) { rmSync(keyFile(), { force: true }); return; }
-  if (!/^[\w.-]{20,200}$/.test(is)) throw Error('This doesn’t look like a key of Gemini. Copy all of it, without spaces.');
-  mkdirSync(dirname(keyFile()), { recursive: true, mode: 0o700 });
-  writeFileSync(`${keyFile()}.next`, is, { mode: 0o600 });
-  renameSync(`${keyFile()}.next`, keyFile());
+export function keepKey(id, key) {
+  const e = earOf(id), is = String(key ?? '').trim();
+  if (!is) { rmSync(keyFile(e), { force: true }); return listeners(); }
+  if (!/^[\w.-]{20,300}$/.test(is)) throw Error(`This doesn’t look like a key of ${e.by}. Copy all of it, without spaces.`);
+  save(keyFile(e), is);
+  return listeners();
 }
 
-/** Gemini hears one channel, so a WAV goes there as one, at half the rate. That is a quarter of the size. */
+/** These AIs hear one channel, so a WAV goes there as one, at half the rate. That is a quarter of the size. */
 export function smaller(file) {
   if (file.toString('latin1', 0, 4) !== 'RIFF') return file;
   let fmt = -1, data = -1, size = 0;
@@ -50,47 +78,45 @@ export function smaller(file) {
 }
 
 const text = { type: 'string' };
-const ANSWER = { type: 'object', required: ['hears', 'mood', 'good', 'change', 'fits'], properties: {
+const ANSWER = { type: 'object', additionalProperties: false, required: ['hears', 'mood', 'good', 'change', 'fits'], properties: {
   hears: text, mood: text, good: text, fits: { type: 'string', enum: ['yes', 'partly', 'no', 'not asked'] },
-  change: { type: 'array', items: { type: 'object', required: ['at', 'what'], properties: { at: { type: 'string', description: 'mm:ss, or empty for all of it' }, what: text } } },
+  change: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['at', 'what'], properties: { at: { type: 'string', description: 'mm:ss, or empty for all of it' }, what: text } } },
 } };
 const question = wish => `Listen to this sound for a game. It was made with code by somebody who can't hear it, so say honestly what you hear, also when it is not good. It can repeat without an end.
-"hears": which instruments or things sound, and how it goes from start to end, in 1 to 3 sentences. "mood": in a few words. "good": what works best. "change": at most 4 points that would help most, each with its moment. Don't name exact notes or chords, unless something clearly clashes. ${wish ? `"fits": whether it is what the person wants. They want: ${JSON.stringify(wish)}. Answer in the language of that wish.` : '"fits": "not asked".'}`;
+"hears": which instruments or things sound, and how it goes from start to end, in 1 to 3 sentences. "mood": in a few words. "good": what works best. "change": at most 4 points that would help most, each with its moment. Judge the sound itself: the instruments, the balance, the space, the mood, and whether something clicks, distorts or is hardly heard. Leave the melody and the chords out, because those are judged from the notes. ${wish ? `"fits": whether it is what the person wants. They want: ${JSON.stringify(wish)}. Answer in the language of that wish.` : '"fits": "not asked".'}`;
 
-/** Gives what Gemini heard. `where` is only another one in a test. */
-export async function listenTo(path, wish = '', where = WHERE) {
-  const key = readKey(), kind = KINDS[/\.(\w+)$/.exec(path)?.[1]?.toLowerCase()];
-  if (!key) throw Error('There is no key for Gemini on this computer yet. The person can give it on the Sounds page of Cairvio. Never ask for it in a talk.');
+/** Gives what it heard. `where` is only another address in a test. */
+export async function listenTo(path, wish = '', id = chosen().id, where = '') {
+  const e = earOf(id), key = keyOf(e), kind = KINDS[/\.(\w+)$/.exec(path)?.[1]?.toLowerCase()];
+  if (!key) throw Error(`There is no key for ${e.title} on this computer yet. The person can give it on the Sounds page of Cairvio. Never ask for it in a talk.`);
   if (!kind) throw Error('It can listen to a .wav, .mp3 or .ogg file.');
   const sound = smaller(readFileSync(path));
   if (sound.length > MOST) throw Error('This sound is too long to listen to in one go.');
+  const { url, headers, body } = e.ask({ key, kind, sound: sound.toString('base64'), words: question(String(wish).slice(0, 1000)) });
   let answer;
-  try {
-    answer = await fetch(where, { method: 'POST', signal: AbortSignal.timeout(120_000), headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-      // it isn't kept at Google for a next question
-      body: JSON.stringify({ model: process.env.CAIRVIO_EAR_MODEL || MODEL, store: false, input: [{ type: 'text', text: question(String(wish).slice(0, 1000)) }, { type: 'audio', mime_type: kind, data: sound.toString('base64') }], response_format: { type: 'text', mime_type: 'application/json', schema: ANSWER } }) });
-  } catch (e) { throw Error(e.name === 'TimeoutError' ? 'Gemini gave no answer in two minutes.' : 'Gemini couldn’t be reached. Is this computer online?'); }
-  // a refusal comes in a list
+  try { answer = await fetch(where || url, { method: 'POST', signal: AbortSignal.timeout(180_000), headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) }); }
+  catch (w) { throw Error(w.name === 'TimeoutError' ? `${e.title} gave no answer in three minutes.` : `${e.title} couldn’t be reached. Is this computer online?`); }
+  // a refusal can come in a list
   const said = [await answer.json().catch(() => null)].flat()[0];
   if (!answer.ok) {
     const why = String(said?.error?.message ?? '').replaceAll(key, '…').slice(0, 200);
-    if (answer.status === 429) throw Error('Your key has reached its limit for now. Try again later, or look at your plan with Google.');
-    if (answer.status === 401 || answer.status === 403 || /api key/i.test(why)) throw Error('Google doesn’t accept this key. Look at it on aistudio.google.com, and give it again.');
-    throw Error(`Gemini couldn’t listen (${answer.status}). ${why}`.trim());
+    if (said?.error?.code === 'insufficient_quota') throw Error(`There is no credit left on this key. ${e.note}`);
+    if (answer.status === 429) throw Error(`Your key has reached its limit for now. Try again later, or look at your plan with ${e.by}.`);
+    if (answer.status === 401 || answer.status === 403 || /api key/i.test(why)) throw Error(`${e.by} doesn’t accept this key. Look at it on ${new URL(e.page).host}, and give it again.`);
+    throw Error(`${e.title} couldn’t listen (${answer.status}). ${why}`.trim());
   }
-  const words = (said?.steps ?? []).filter(s => s?.type === 'model_output').flatMap(s => s.content ?? []).filter(c => c?.type === 'text').map(c => c.text).join('');
   let is;
-  try { is = JSON.parse(words); } catch { throw Error('Gemini’s answer couldn’t be read. Try it once more.'); }
+  try { is = JSON.parse(e.said(said)); } catch { throw Error(`The answer of ${e.title} couldn’t be read. Try it once more.`); }
   const say = (v, most) => (typeof v === 'string' ? v.trim().slice(0, most) : '');
-  return { hears: say(is.hears, 800), mood: say(is.mood, 200), good: say(is.good, 400), fits: ['yes', 'partly', 'no'].includes(is.fits) ? is.fits : '',
-    change: (Array.isArray(is.change) ? is.change : []).slice(0, 4).map(c => ({ at: say(c?.at, 12), what: say(c?.what, 300) })).filter(c => c.what) };
+  return { from: e.title, hears: say(is?.hears, 800), mood: say(is?.mood, 200), good: say(is?.good, 400), fits: ['yes', 'partly', 'no'].includes(is?.fits) ? is.fits : '',
+    change: (Array.isArray(is?.change) ? is.change : []).slice(0, 4).map(c => ({ at: say(c?.at, 12), what: say(c?.what, 300) })).filter(c => c.what) };
 }
 
 if (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
-  const [path, ...wish] = process.argv.slice(2);
+  const args = process.argv.slice(2), by = args[0] === '--with' ? args.splice(0, 2)[1] : undefined, [path, ...wish] = args;
   try {
-    if (!path) throw Error('Use it like this: node listen.mjs sounds/theme.wav "What it should feel like"');
-    const h = await listenTo(path, wish.join(' '));
-    console.log([`Gemini heard: ${h.hears}`, `Mood: ${h.mood}`, h.good && `Works: ${h.good}`, h.fits && `What was wanted: ${h.fits}`, ...h.change.map(c => `Change${c.at ? ` at ${c.at}` : ''}: ${c.what}`)].filter(Boolean).join('\n'));
+    if (!path) throw Error('Use it like this: node listen.mjs [--with openai] sounds/theme.wav "What it should feel like"');
+    const h = await listenTo(path, wish.join(' '), by);
+    console.log([`${h.from} heard: ${h.hears}`, `Mood: ${h.mood}`, h.good && `Works: ${h.good}`, h.fits && `What was wanted: ${h.fits}`, ...h.change.map(c => `Change${c.at ? ` at ${c.at}` : ''}: ${c.what}`)].filter(Boolean).join('\n'));
   } catch (e) { console.error(e.message); process.exitCode = 1; }
 }

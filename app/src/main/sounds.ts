@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { bandOf } from '../engine/band';
 import { earOf } from '../engine/ear';
-import { bytesOf, fileOf, keepSounds, putSound, renderer, rulesFrom, soundsIn, toOffers, type SoundMaker } from '../engine/sounds';
+import { bytesOf, fileOf, keepSounds, notesOf, putSound, renderer, rulesFrom, soundsIn, toJudged, toOffers, type SoundMaker } from '../engine/sounds';
 import type { Offer, Song } from '../shared/sounds';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
@@ -22,9 +22,20 @@ export function handleSounds(handle: Handle, { folder, maker, known, mayChange }
   const last = new Map<string, Promise<unknown>>();
   const inTurn = <T>(project: string, run: () => Promise<T>): Promise<T> => { const now = (last.get(project) ?? Promise.resolve()).then(run, run); last.set(project, now); return now; };
 
-  handle('sounds-ear', () => ear.can());
-  handle('sounds-ear-key', (key: string) => ear.key(String(key ?? '')));
-  handle('sounds-listen', (project: string, name: string, wish: string) => ear.listen(fileOf(known(project), String(name)), String(wish ?? '').slice(0, 1000)));
+  const wished = (wish: unknown) => String(wish ?? '').trim().slice(0, 1000);
+  /** Measuring makes the sound once more, so it is only done once for the same notes. */
+  const measured = new Map<string, Promise<string[]>>();
+  const measure = (song: Song) => { const key = JSON.stringify(song), had = measured.get(key); if (had) return had; if (measured.size > 40) measured.clear(); const now = render(song).then((m) => m.says ?? []); measured.set(key, now); now.catch(() => measured.delete(key)); return now; };
+  handle('sounds-ears', () => ear.all());
+  handle('sounds-ear', (id: string) => ear.choose(String(id)));
+  handle('sounds-ear-key', (id: string, key: string) => ear.key(String(id), String(key ?? '')));
+  handle('sounds-listen', (project: string, name: string, wish: string, id: string) => ear.listen(fileOf(known(project), String(name)), wished(wish), String(id)));
+  handle('sounds-measured', async (project: string, name: string) => { const song = notesOf(known(project), String(name)); return song ? measure(song) : []; });
+  handle('sounds-judge', async (project: string, name: string, wish: string) => {
+    const song = notesOf(known(project), String(name));
+    if (!song) throw Error('There are no notes beside this sound to read.');
+    return toJudged(await makes.judge(project, song, wished(wish), await measure(song).catch(() => [])));
+  });
   handle('sounds-band', () => band.look());
   handle('sounds-band-get', () => band.get());
   handle('sounds', (project: string) => soundsIn(known(project)));

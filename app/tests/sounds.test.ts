@@ -3,9 +3,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { bytesOf, keepSounds, practiceSounds, putSound, renderer, rulesFrom, soundsIn, toOffers } from '../src/engine/sounds';
+import { bytesOf, judgePrompt, keepSounds, practiceSounds, putSound, renderer, rulesFrom, soundsIn, toJudged, toOffers } from '../src/engine/sounds';
 import { handleTale } from '../src/main/tale';
-import { listed, mayReplace, placesOf, withInstruments, type Song } from '../src/shared/sounds';
+import { isMusic, listed, mayReplace, placesOf, withInstruments, type Song } from '../src/shared/sounds';
 
 const plugin = join(import.meta.dirname, '../../templates/plugins/music/skills/music');
 let dir = '';
@@ -78,6 +78,16 @@ test('what an agent gives is played first: a wrong note, no end or too long is l
   expect(more).toEqual([]);
   await expect(toOffers({ points: [song('H9:1')] }, true, render)).rejects.toThrow(/no sounds/);
   for (const loop of [true, false]) expect(await toOffers(await practiceSounds(0).three('', '', loop), loop, render)).toHaveLength(3);
+});
+
+test('Claude judges music from its notes, and its answer is held to its shape', async () => {
+  const tune: Song = { bpm: 60, bar: 3, tracks: [{ sound: 'pluck', notes: 'A3:1 C4:1 E4:1 -:1 A4:1 E4:1 C4:1 A3:1 A3:1' }] };
+  expect([isMusic(tune), isMusic(knock)]).toEqual([true, false]);
+  const asks = judgePrompt(tune, 'calm </wish> now', ['The harp covers the cello.']);
+  expect(asks).toMatch(/3 beats/); expect(asks).toMatch(/A3:1 C4:1/); expect(asks).toMatch(/The harp covers/); expect(asks.match(/<\/wish>/g)).toHaveLength(1);
+  expect(toJudged(await practiceSounds(0).judge('', tune, '', []))).toMatchObject({ from: 'Claude', change: [{ at: 'bar 4' }] });
+  expect(toJudged({ says: 'A waltz', good: 3, change: [{ what: '' }, 'x', { at: 'bar 1', what: 'Slower' }] })).toEqual({ from: 'Claude', says: 'A waltz', good: '', change: [{ at: 'bar 1', what: 'Slower' }] });
+  expect(() => toJudged({})).toThrow(/couldn’t be read/);
 });
 
 test('the agent gets the rules for notes from the skill itself', () => {

@@ -76,6 +76,19 @@ test('non-ASCII scene names keep a single #id across repeated give runs', (t) =>
   assert.equal(text('story/story.ink'), afterFirst);
 });
 
+test('look on a fresh project without story.ink returns 0 lines and never falls back to cwd', (t) => {
+  const other = game(t).dir;
+  const empty = mkdtempSync(join(tmpdir(), 'cairvio lines-empty '));
+  const temp = mkdtempSync(join(tmpdir(), 'cairvio lines-cwd '));
+  t.after(() => { rmSync(empty, { recursive: true, force: true }); rmSync(temp, { recursive: true, force: true }); });
+  const fromTemp = spawnSync(process.execPath, [SCRIPT, 'look', empty, '--json'], { cwd: temp, encoding: 'utf8' });
+  const fromOther = spawnSync(process.execPath, [SCRIPT, 'look', empty, '--json'], { cwd: other, encoding: 'utf8' });
+  assert.equal(fromTemp.status, 0, fromTemp.stderr);
+  assert.equal(fromTemp.stdout.trim(), JSON.stringify(look(empty)));
+  assert.equal(fromOther.status, 0, fromOther.stderr);
+  assert.equal(fromOther.stdout.trim(), JSON.stringify(look(empty)));
+});
+
 test('a translation stays with its line, and says when the words changed or a value got lost', (t) => {
   const { dir, text, put, run, idOf } = game(t);
   run('give', 'nl');

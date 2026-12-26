@@ -7,7 +7,7 @@
 //   node lines.mjs voices [game] [--in voices]         a list for each voice in story/lines/voices/, and which recordings are there
 //   node lines.mjs table  [game] lines.csv --from en   every language in one table, for the game itself (Godot, or Unity's Localization). give keeps it up to date
 import { createHash, randomInt } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -283,12 +283,14 @@ function say(s) {
   if (s.strange.length) console.log(`Recordings that belong to no line: ${s.strange.slice(0, 5).join(', ')}${s.strange.length > 5 ? ` and ${s.strange.length - 5} more` : ''}`);
   if (s.loose.length) console.log(`Not in the lists, because these lines are put together from pieces and nobody can translate or speak them as a whole:\n${s.loose.slice(0, 10).map((l) => `  ${l.file}:${l.row} ${l.text}`).join('\n')}${s.loose.length > 10 ? `\n  and ${s.loose.length - 10} more` : ''}`);
 }
+const isDir = (p) => { try { return statSync(p).isDirectory(); } catch { return false; } };
 function main([what, ...rest]) {
   const o = {}, list = [];
   for (let i = 0; i < rest.length; i++) if (rest[i] === '--json') o.json = true; else if (/^--(?:in|from)$/.test(rest[i])) o[rest[i].slice(2)] = rest[++i]; else list.push(rest[i]);
   if (!['look', 'give', 'voices', 'table'].includes(what)) throw Error('Use: node lines.mjs look|give|voices|table [folder of the game] ...');
-  const game = resolve(list[0] && existsSync(join(list[0], INK)) ? list.shift() : '.');
-  if (!existsSync(join(game, INK))) throw Error(`There is no ${INK} in ${game}.`);
+  const hasDir = list[0] && (what === 'look' || what === 'voices' || (what === 'table' ? list.length > 1 : existsSync(join(list[0], INK)) || (!LANG.test(list[0]) && isDir(list[0]))));
+  const game = resolve(hasDir ? list.shift() : '.');
+  if (what !== 'look' && !existsSync(join(game, INK))) throw Error(`There is no ${INK} in ${game}.`);
   if (what === 'give') give(game, list);
   if (what === 'voices') giveVoices(game, o.in);
   if (what === 'table') table(game, list[0], o.from);

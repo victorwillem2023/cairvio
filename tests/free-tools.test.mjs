@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import test from 'node:test';
@@ -11,7 +12,9 @@ import { fileURLToPath } from 'node:url';
 import { check, draw, readLevel, readPng, writePng } from '../templates/plugins/levels/skills/levels/level.mjs';
 import { mixes, stepOf, sum } from '../templates/plugins/godot/skills/godot/play.mjs';
 import { filesOf, noted, score, triangles } from '../templates/plugins/scans/skills/scans/scans.mjs';
-import { notesOf, play, wav } from '../templates/plugins/music/skills/music/tune.mjs';
+import { check as checkBand, instruments, playBand } from '../templates/plugins/music/skills/music/band.mjs';
+import { getInstruments, instrumentsFile, instrumentsThere } from '../templates/plugins/music/skills/music/instruments.mjs';
+import { make, notesOf, play, wav } from '../templates/plugins/music/skills/music/tune.mjs';
 
 const kit = dirname(dirname(fileURLToPath(import.meta.url)));
 const song = (more = {}, track = {}) => ({ bpm: 120, tracks: [{ sound: 'pluck', notes: 'A4:1 -:1 C5+E5:2', ...track }], ...more });
@@ -84,6 +87,42 @@ test('a song can be softer, and a file that repeats says so itself', () => {
 
 test('a song that is wrong says where', () => {
   for (const [bad, why] of [[song({}, { notes: 'H4:1' }), /track 1: "H4" is no note/], [song({}, { notes: 'A4:0' }), /length above 0/], [song({}, { sound: 'flute' }), /no sound "flute"/], [song({ bpm: 0 }), /bpm/], [song({}, { sound: 'drums', notes: 'boom' }), /no drum/], [song({}, { notes: '' }), /should have notes/], [song({}, { notes: 'A4:9999' }), /10 minutes/]]) assert.throws(() => play(bad), why);
+});
+
+test('a song with only the old sounds is made exactly as before', async () => {
+  const old = song({ loop: true }), made = await make(old);
+  assert.deepEqual([Buffer.from(made.wav).equals(wav(play(old).sound, true)), made.seconds, made.recorded], [true, 2, false]);
+  await assert.rejects(make(old, 1), /too long/);
+});
+
+test('recorded instruments play in time, repeat without a tick, and are the same every time', async () => {
+  // one instrument of MuseScore General, so nothing has to be fetched
+  const b = readFileSync(join(import.meta.dirname, 'fixtures/tubular-bells.sf3')), bells = () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+  const tune = { bpm: 120, loop: true, room: 'church', tracks: [{ sound: 'tubular_bells', notes: 'C5:1 E5:1 -:1 C5:1' }] };
+  const one = await playBand(tune, bells()), two = await playBand(tune, bells());
+  assert.deepEqual([one.seconds, one.beats, one.silent, one.says], [2, [4], false, []]);
+  assert.equal(one.wav.length, 44 + 2 * 44100 * 4 + 68);
+  assert.ok(Buffer.from(one.wav).equals(Buffer.from(two.wav)));
+});
+
+test('a song for recorded instruments that is wrong says where, before it costs time', () => {
+  const band = (more, track = {}) => checkBand({ tracks: [{ sound: 'cello', notes: 'D3:1', ...track }], ...more });
+  for (const [bad, why] of [[() => band({}, { sound: 'theremin' }), /no instrument "theremin"/], [() => band({ room: 'moon' }), /no room "moon"/], [() => band({ feel: 2 }), /"feel"/], [() => band({}, { role: 'boss' }), /"role"/], [() => band({}, { notes: 'H4:1' }), /track 1: "H4"/], [() => band({}, { notes: 'D3:9999' }), /10 minutes/]]) assert.throws(bad, why);
+  const skill = readFileSync(join(kit, 'templates/plugins/music/skills/music/SKILL.md'), 'utf8'), rules = skill.slice(skill.indexOf('<!-- rules -->'), skill.indexOf('<!-- end of rules -->'));
+  checkBand(JSON.parse(/```json\n([\s\S]*?)```/.exec(rules)[1]));
+  const named = [...rules.slice(rules.indexOf('- Bowed'), rules.indexOf('- `role`')).matchAll(/`([a-z_]+)`/g)].map(m => m[1]), known = new Set(instruments.map(i => i.id));
+  assert.deepEqual(named.filter(n => !known.has(n) && !/^(kick|snare|hat|open|tom|low|cymbal|ride|shaker|tambourine|clap|rim)$/.test(n)), []);
+});
+
+test('another file than the instruments is never kept, and without them a song says how to get them', async t => {
+  const home = mkdtempSync(join(tmpdir(), 'cairvio-band-')), was = process.env.CAIRVIO_HOME;
+  process.env.CAIRVIO_HOME = home;
+  const server = createServer((_, answer) => answer.end('!<arch>\nnot this one')).listen(0, '127.0.0.1');
+  t.after(() => { server.close(); if (was === undefined) delete process.env.CAIRVIO_HOME; else process.env.CAIRVIO_HOME = was; rmSync(home, { recursive: true, force: true }); });
+  await new Promise(done => server.once('listening', done));
+  await assert.rejects(getInstruments(() => {}, [`http://127.0.0.1:${server.address().port}/a.deb`]), /couldn’t be fetched\. 127\.0\.0\.1/);
+  assert.deepEqual([instrumentsThere(), existsSync(instrumentsFile())], [false, false]);
+  await assert.rejects(make({ tracks: [{ sound: 'cello', notes: 'D3:1' }] }), /aren’t on this computer yet/);
 });
 
 /** A map of 4 by 3 with a wall down the middle; `gap`: a hole in that wall. */

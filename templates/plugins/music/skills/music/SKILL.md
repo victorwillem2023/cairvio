@@ -5,7 +5,7 @@ description: Writes music and sound effects for games with code, as WAV files. U
 
 # Music and sounds
 
-`tune.mjs` stands beside this file. It turns notes into sound; nothing is downloaded.
+`tune.mjs` stands beside this file. It turns notes into sound. For music it can use recorded instruments, which are fetched once.
 
 1. Ask, or take from the game: the mood, how fast, and whether it repeats.
 2. Write the song as JSON:
@@ -31,6 +31,28 @@ A note is its name and octave, then how many beats it takes. `+` plays notes tog
 ```
 
 6. You can't hear it. Say so, and ask the person to listen. Keep the JSON beside the WAV, so one word from them ("calmer", "less bass") changes it.
+
+## Recorded instruments
+
+Use these for music: a melody on a real cello says more than a computer tone. They need a file of 76 MB on this computer, for all projects together. `node <folder>/instruments.mjs` says whether it is there and names all the instruments with their keys. If it isn't there, ask the person before `node <folder>/instruments.mjs get`, or let them press "Get the instruments" on the Sounds page. Songs with only the sounds above keep sounding as they did.
+
+<!-- rules -->
+A song with recorded instruments is written the same way, with a few more things that may be left out:
+
+```json
+{ "bpm": 76, "loop": true, "bar": 4, "feel": 0.6, "room": "hall", "tracks": [
+  { "sound": "cello", "role": "melody", "volume": 0.7, "notes": "D3:3 F3:1 A3:2 G3:2 F3:3 E3:1 D3:4" },
+  { "sound": "violins", "role": "chords", "volume": 0.6, "notes": "D4+F4+A4:8 D4+F4+A4:4 C#4+E4+A4:4" },
+  { "sound": "harp", "role": "colour", "volume": 0.5, "notes": "D4:1 A4:1 D5:1 F5:1 D4:1 A4:1 D5:1 F5:1 D4:1 A4:1 D5:1 F5:1 C#4:1 A4:1 C#5:1 E5:1" },
+  { "sound": "basses", "role": "bass", "volume": 0.6, "notes": "D2:8 Bb1:4 A1:4" } ] }
+```
+
+- Bowed: `violins`, `quick_violins`, `celli`, `quick_celli`, `basses`, `violin`, `viola`, `cello`, `fiddle`. Blown: `flute`, `piccolo`, `recorder`, `pan_flute`, `ocarina`, `oboe`, `english_horn`, `clarinet`, `bassoon`, `trumpet`, `horns`, `trombone`, `tuba`, `brass`, `accordion`. Plucked: `harp`, `guitar`, `steel_guitar`, `electric_guitar`, `mandolin`, `banjo`, `dulcimer`, `upright_bass`, `bass_guitar`, `pizzicato`. Keys: `piano`, `electric_piano`, `celesta`, `music_box`, `church_organ`. Struck: `glockenspiel`, `vibraphone`, `marimba`, `kalimba`, `tubular_bells`, `church_bell`, `timpani`, `taiko`, `big_drum`. Voices: `choir`, `ooh`. Still: `bowed_glass`, `space_voice`, `halo`.
+- `kit`, `brushes` and `orchestra_drums` play `kick`, `snare`, `hat`, `open`, `tom`, `low`, `cymbal`, `ride`, `shaker`, `tambourine`, `clap` and `rim`.
+- `role` is `melody`, `chords`, `bass`, `beat` or `colour`. The balance is measured from it, so `volume` 0.7 is good to begin with. `room` is `none`, `room`, `hall`, `church`, `cave` or `sea`. `feel` goes from 0, exactly on the beat, to 1, very loose.
+- Good music has one clear melody that breathes, with rests in it and a shape that comes back a little changed. Give each track its own height, move the chords by small steps, and use 3 to 6 tracks.
+- Don't put `wind`, `water`, `rain` and the others above in the same song. They are a sound of their own.
+<!-- end of rules -->
 
 ## One name for each sound
 

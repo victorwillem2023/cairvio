@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { bytesOf, keepSounds, practiceSounds, putSound, renderer, rulesFrom, soundsIn, toOffers } from '../src/engine/sounds';
 import { handleTale } from '../src/main/tale';
-import { listed, mayReplace, placesOf, type Song } from '../src/shared/sounds';
+import { listed, mayReplace, placesOf, withInstruments, type Song } from '../src/shared/sounds';
 
 const plugin = join(import.meta.dirname, '../../templates/plugins/music/skills/music');
 let dir = '';
@@ -84,6 +84,36 @@ test('the agent gets the rules for notes from the skill itself', () => {
   const rules = rulesFrom(readFileSync(join(plugin, 'SKILL.md'), 'utf8'));
   expect(rules).toMatch(/"tracks"/); expect(rules).toMatch(/`creak`/); expect(rules).toMatch(/slide/);
   expect(rules).not.toMatch(/node <folder>|You can't hear/);
+});
+
+test('the rules name recorded instruments only when they are on this computer', () => {
+  const skill = readFileSync(join(plugin, 'SKILL.md'), 'utf8');
+  expect(rulesFrom(skill)).not.toMatch(/`cello`/); expect(rulesFrom(skill, true)).toMatch(/`creak`[^]*`cello`/);
+  expect(rulesFrom(skill, true)).not.toMatch(/instruments\.mjs|<!--/);
+});
+
+test('a sound of recorded instruments stays ours without playing it again, until somebody changes the file or its notes', async () => {
+  const tune: Song = { bpm: 90, loop: true, bar: 3, feel: .5, room: 'hall', tracks: [{ sound: 'cello', role: 'melody', pan: .2, name: 'Low voice', notes: 'D3:3' }] };
+  let times = 0;
+  // plays it a little differently each time, as after a repair of the player
+  const band = () => Promise.resolve({ wav: new Uint8Array(200).fill(++times), seconds: 2, silent: false, recorded: true });
+  await putSound(dir, 'theme', tune, band);
+  expect((await soundsIn(dir)).sounds[0]!.song).toEqual(tune);
+  await putSound(dir, 'theme', .5, band); await putSound(dir, 'theme', { ...tune, room: 'cave' }, band);
+  expect(times).toBe(3);
+  await keepSounds(dir, () => Promise.reject(Error('The instruments aren’t here.')));
+  expect(git('show', '--name-only', '--format=%s')).toMatch(/Sounds: theme/);
+  const notes = JSON.parse(readFileSync(join(dir, 'sounds/theme.json'), 'utf8')) as Song;
+  put('sounds/theme.json', JSON.stringify({ ...notes, bpm: 60 }));
+  await expect(putSound(dir, 'theme', tune, band)).rejects.toThrow(/somebody changed it/);
+  put('sounds/theme.json', JSON.stringify(notes)); put('sounds/theme.wav', 'from a composer');
+  await expect(putSound(dir, 'theme', tune, band)).rejects.toThrow(/somebody changed it/);
+});
+
+test('an old tune can go to recorded instruments, and nature stays as it is', () => {
+  const tune = (...sounds: string[]): Song => ({ tracks: sounds.map((sound) => ({ sound, notes: 'A4:1' })) });
+  expect(withInstruments(tune('pluck', 'bass', 'square'))?.tracks.map((t) => t.sound)).toEqual(['harp', 'upright_bass', 'square']);
+  expect([withInstruments(tune('pluck', 'rain')), withInstruments(tune('square')), withInstruments(tune('cello'))]).toEqual([null, null, null]);
 });
 
 test('a file with capitals, foreign notes and links are never written over', async () => {

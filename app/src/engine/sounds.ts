@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -18,27 +19,25 @@ import { readTale } from './tale';
 /** Beside `project.godot` when there is one, because that is where `res://sounds/` looks. */
 const placeOf = (project: string) => { const game = godotIn(project); return game && game !== join(project, '.') ? `${relative(project, game)}/sounds` : 'sounds'; };
 const FILE = /^([a-z][a-z0-9_]{0,59})\.(wav|ogg|mp3)$/, NAME = /^[a-z][a-z0-9_]{0,59}$/;
-const LARGEST = 60 << 20, LONGEST = 30;
+const LARGEST = 60 << 20, LONGEST = 60;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-/** What a song sounds like. `silent`: there is nothing to hear in it. */
-export interface Rendered { wav: Uint8Array; seconds: number; silent: boolean }
+/** What a song sounds like. `silent`: there is nothing to hear in it. `recorded`: real instruments play it. */
+export interface Rendered { wav: Uint8Array; seconds: number; silent: boolean; recorded?: boolean }
 /** Turns notes into sound. With `most` a song of more seconds is refused, before it costs time. */
 export type Render = (song: Song, most?: number) => Promise<Rendered>;
 /** Runs beside the window: a tune of a few minutes takes many seconds, and everything would stand still. */
 const BESIDE = `const { parentPort, workerData: { script, song, most } } = require('node:worker_threads');
-import(script).then(({ notesOf, play, wav }) => {
-  if (Array.isArray(song.tracks) && Math.max(...song.tracks.map((t, i) => notesOf(t, 'track ' + (i + 1)).beats)) * 60 / (song.bpm ?? 120) > most) throw Error('This sound is too long.');
-  const { sound, beats } = play(song);
-  parentPort.postMessage({ wav: new Uint8Array(wav(sound, song.loop === true)), seconds: Math.max(...beats) * 60 / (song.bpm ?? 120), silent: !sound.some((v) => v) });
-}).catch((e) => parentPort.postMessage({ why: e.message }));`;
+import(script).then(({ make }) => make(song, most)).then(({ wav, seconds, silent, recorded }) => parentPort.postMessage({ wav, seconds, silent, recorded }))
+  .catch((e) => parentPort.postMessage({ why: e.message }));`;
 /** `script`: the one of the Music plugin, so a sound is the same here and when an agent makes it. */
 export const renderer = (script: string): Render => (song, most = 600) => new Promise((done, fail) => {
-  const w = new Worker(BESIDE, { eval: true, workerData: { script: pathToFileURL(script).href, song, most } }), late = setTimeout(() => { fail(Error('This sound takes too long to make.')); void w.terminate(); }, 60_000);
+  const w = new Worker(BESIDE, { eval: true, workerData: { script: pathToFileURL(script).href, song, most } }), late = setTimeout(() => { fail(Error('This sound takes too long to make.')); void w.terminate(); }, 120_000);
   w.once('message', (m: Rendered & { why?: string }) => { if (m.why) fail(Error(m.why)); else done(m); void w.terminate(); });
   w.once('error', fail);
   w.once('exit', () => { clearTimeout(late); fail(Error('This sound couldn’t be made.')); });
 });
 
+const PARTS = ['bpm', 'loop', 'loud', 'bar', 'feel', 'room', 'tracks'];
 /** Only what a song is made of. */
 function songOf(v: unknown): Song | null {
   if (!isObject(v) || !Array.isArray(v.tracks) || !v.tracks.length) return null;
@@ -46,7 +45,8 @@ function songOf(v: unknown): Song | null {
   if (tracks.length !== v.tracks.length) return null;
   return {
     ...(num(v.bpm) ? { bpm: v.bpm as number } : {}), ...(v.loop === true ? { loop: true } : {}), ...(num(v.loud) ? { loud: v.loud as number } : {}),
-    tracks: tracks.map((t) => ({ sound: t.sound, ...(num(t.volume) ? { volume: t.volume! } : {}), ...(num(t.slide) ? { slide: t.slide! } : {}), notes: t.notes })),
+    ...(num(v.bar) ? { bar: v.bar as number } : {}), ...(num(v.feel) ? { feel: v.feel as number } : {}), ...(typeof v.room === 'string' ? { room: v.room } : {}),
+    tracks: tracks.map((t) => ({ sound: t.sound, ...(num(t.volume) ? { volume: t.volume! } : {}), ...(num(t.slide) ? { slide: t.slide! } : {}), ...(typeof t.role === 'string' ? { role: t.role } : {}), ...(num(t.pan) ? { pan: t.pan! } : {}), ...(typeof t.name === 'string' ? { name: t.name } : {}), notes: t.notes })),
   };
 }
 const notesOf = (project: string, name: string): Song | undefined => songOf(noted(project, name)) ?? undefined;
@@ -110,8 +110,11 @@ export function bytesOf(project: string, name: string): Uint8Array {
 }
 
 const same = (a: Uint8Array, b: Uint8Array) => Buffer.from(a).equals(Buffer.from(b));
-/** Whether this file is what its notes sound like. One from before a file said that it repeats, is the same up to there. */
-async function madeHere(there: Buffer, song: Song | undefined, render: Render): Promise<boolean> {
+/** Belongs to these notes and this file together. Real instruments sound a little different after a repair of the player, so for those the notes say which file was made of them. */
+const markOf = (song: Song, wav: Uint8Array) => createHash('sha256').update(JSON.stringify(song)).update(wav).digest('hex');
+/** Whether this file is what its notes sound like. One from before a file said that it repeats, is the same up to there. `made`: what the notes say about it. */
+async function madeHere(there: Buffer, song: Song | undefined, render: Render, made?: unknown): Promise<boolean> {
+  if (song && typeof made === 'string' && made === markOf(song, there)) return true;
   const here = song && (await render(song)).wav;
   return here !== undefined && (same(here, there) || (song!.loop === true && same(here.subarray(8, here.length - 68), there.subarray(8))));
 }
@@ -129,15 +132,16 @@ export async function putSound(project: string, name: string, given: Song | numb
   const had = near(), was = had.includes(wav) ? readFileSync(at(project, `${place}/${wav}`)) : null;
   if (had.includes(json) && !own) throw stays(json);
   if (own && !was && JSON.stringify(own.tracks) !== JSON.stringify(song.tracks)) throw Error(`${place}/${json} has notes that nobody made a sound of yet. So they stay. Give the new sound a name of its own.`);
-  if (was && !await madeHere(was, own, render)) throw stays(wav);
+  if (was && !await madeHere(was, own, render, old?.made)) throw stays(wav);
   const next = await render(song), kept = had.includes(json) ? readFileSync(at(project, `${place}/${json}`)) : null;
   // somebody can have worked on it while the sounds were made
   if (near().join() !== had.join() || (was && !same(readFileSync(at(project, `${place}/${wav}`)), was)) || JSON.stringify(noted(project, name)) !== JSON.stringify(old)) throw stays(wav);
   for (const f of [wav, json]) unlink(project, `${place}/${f}.next`);
   // what somebody wrote beside the same notes stays there
-  const beside = own && JSON.stringify(own.tracks) === JSON.stringify(song.tracks) ? Object.fromEntries(Object.entries(old ?? {}).filter(([k]) => !['bpm', 'loop', 'loud', 'tracks'].includes(k))) : {};
+  const beside = own && JSON.stringify(own.tracks) === JSON.stringify(song.tracks) ? Object.fromEntries(Object.entries(old ?? {}).filter(([k]) => ![...PARTS, 'made'].includes(k))) : {};
   const notes = at(project, `${place}/${json}`);
-  saveFile(notes, `${JSON.stringify(only ? { ...old, loud: given } : { ...beside, ...song }, null, 2)}\n`);
+  const made = next.recorded ? { made: markOf(song, next.wav) } : {};
+  saveFile(notes, `${JSON.stringify(only ? { ...old, loud: given, ...made } : { ...beside, ...song, ...made }, null, 2)}\n`);
   // with new notes beside the old sound, it would look like somebody changed it
   try { saveFile(at(project, `${place}/${wav}`), next.wav); } catch (e) { if (kept) saveFile(notes, kept); else rmSync(notes, { force: true }); throw e; }
 }
@@ -149,7 +153,7 @@ export async function keepSounds(project: string, render: Render): Promise<void>
   const changed = (await git(project, ['status', '--porcelain', '--no-renames', '-z', '--untracked-files=all', '--', ...names.flatMap((n) => [`:(literal)${place}/${n}.wav`, `:(literal)${place}/${n}.json`])])).split('\0').filter(Boolean).map((l) => l.slice(l.lastIndexOf('/') + 1)); // git counts from the top of the repository, which can be higher
   const mine: string[] = [];
   // one that somebody is working on in another program stays out, until they commit it
-  for (const n of names) if (changed.some((f) => f === `${n}.wav` || f === `${n}.json`) && await madeHere(readFileSync(at(project, `${place}/${n}.wav`)), notesOf(project, n), render).catch(() => false)) mine.push(n);
+  for (const n of names) if (changed.some((f) => f === `${n}.wav` || f === `${n}.json`) && await madeHere(readFileSync(at(project, `${place}/${n}.wav`)), notesOf(project, n), render, noted(project, n)?.made).catch(() => false)) mine.push(n);
   if (mine.length) await commit(project, changed.filter((f) => mine.includes(f.replace(/\.\w+$/, ''))).map((f) => `${place}/${f}`), `Sounds: ${listed(mine, 3, 'more')}`);
 }
 
@@ -159,17 +163,21 @@ export async function keepSounds(project: string, render: Render): Promise<void>
 export interface SoundMaker { three(project: string, words: string, loop: boolean): Promise<unknown> }
 const text = { type: 'string' } as const, number = { type: 'number' } as const;
 const all = (properties: Record<string, unknown>) => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
-const SONGS = list({ title: text, bpm: number, tracks: { type: 'array', items: all({ sound: text, volume: number, slide: number, notes: text }) } }, ['title', 'bpm', 'tracks']);
+const track = all({ sound: text, volume: number, slide: number, notes: text });
+const SONGS = list({ title: text, bpm: number, bar: number, feel: number, room: text, tracks: { type: 'array', items: { ...track, properties: { ...track.properties, role: text } } } }, ['title', 'bpm', 'tracks']);
 
-export const soundPrompt = (what: string, loop: boolean, rules: string) => `Make three clearly different sounds for one moment in a game, as notes for a small program that turns them into sound. ${loop ? 'It goes on below a whole scene and repeats without a gap: 8 to 20 seconds, calm, with nothing in it that you notice coming back. All tracks are equally long.' : 'It sounds once: at most 3 seconds, and what matters is in the first tenth of a second.'}
+export const soundPrompt = (what: string, loop: boolean, rules: string) => `Make three clearly different sounds for one moment in a game, as notes for a small program that turns them into sound. ${loop ? 'It goes on below a whole scene and repeats without a gap: 8 to 20 seconds, calm, with nothing in it that you notice coming back. Music may be 16 to 45 seconds, with a melody that comes back. All tracks are equally long.' : 'It sounds once: at most 3 seconds, and what matters is in the first tenth of a second.'}
 ${DATA}
-Exactly three points. "title" says what you hear, in 2 to 5 plain words in the language of the person, such as “Wood cracks on stone”. The three differ in what makes the sound, not only in how high it is. "slide" is 0 when it isn't needed. You can't hear it, so keep each simple: 1 to 4 tracks. Use nothing outside these rules of the program:
+Exactly three points. "title" says what you hear, in 2 to 5 plain words in the language of the person, such as “Wood cracks on stone”. The three differ in what makes the sound, not only in how high it is. "slide" is 0 when it isn't needed. You can't hear it, so keep each simple: 1 to 4 tracks, or up to 6 for music. Use nothing outside these rules of the program:
 
 ${fence('rules', rules)}
 
 ${fence('moment', what)}`;
-/** What the skill of the plugin says about notes, without what is only for an agent that works in the project. */
-export const rulesFrom = (skill: string) => skill.slice(skill.indexOf('2. Write the song'), skill.indexOf('6. You can')).replace(/^3\. .*$/m, '').trim();
+/** What the skill of the plugin says about notes, without what is only for an agent that works in the project. `band`: the recorded instruments are on this computer. */
+export const rulesFrom = (skill: string, band = false) => [
+  skill.slice(skill.indexOf('2. Write the song'), skill.indexOf('6. You can')).replace(/^3\. .*$/m, '').trim(),
+  band ? skill.slice(skill.indexOf('<!-- rules -->') + 14, skill.indexOf('<!-- end of rules -->')).trim() : '',
+].filter(Boolean).join('\n\nUse recorded instruments for music.\n\n');
 
 /** The answer as sounds. */
 export async function toOffers(out: unknown, loop: boolean, render: Render): Promise<Offer[]> {

@@ -124,6 +124,7 @@ const api: Api = {
     leave: (project) => ipcRenderer.invoke('tale-leave', project),
   },
   sounds: {
+    band: () => ipcRenderer.invoke('sounds-band'), getBand: () => ipcRenderer.invoke('sounds-band-get'),
     get: (project) => ipcRenderer.invoke('sounds', project), hear: (project, name) => ipcRenderer.invoke('sounds-hear', project, name),
     three: (project, words, loop) => ipcRenderer.invoke('sounds-three', project, words, loop),
     keep: (project, name, song) => ipcRenderer.invoke('sounds-keep', project, name, song),

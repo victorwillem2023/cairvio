@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { listed, mayReplace, placesOf, readable, type Offer, type Shelf, type Song, type Sound, type Used } from '../shared/sounds';
 import { MANY, placeKey } from '../shared/soundparts';
 import { fixed, type Placed } from '../shared/tale';
+import { Fetch } from './SoundBand';
 import { goOn, hear, hush, useNow } from './hear';
 import { Icon } from './Icon';
 import { said } from './Studio';
@@ -76,6 +77,7 @@ export function Three({ project, of, words, loop, uses, onClose, onWhy }: { proj
       <label>What do you hear?<textarea rows={2} maxLength={1000} value={what} placeholder={loop ? 'Calm waves against a wooden boat' : 'Wood that cracks on stone'} onChange={(e) => setWhat(e.target.value)} /></label>
       {three && <div className="s-takes" onPointerLeave={hush}>{three.map((o, i) => <button key={`${o.title} ${i}`} type="button" className="s-take" aria-pressed={on === i} onPointerEnter={(e) => { if (e.pointerType === 'mouse') play(i); }} onClick={() => { setOn(i); play(i); }}><Wave id={`offer ${i}`} mark={`${batch} ${i}`} get={get(o)} /><span><kbd>{i + 1}</kbd>{o.title}</span></button>)}</div>}
       {three && <p className="soft">Hover over one to hear it, and press the one you like. Your agent can’t hear, so your ears decide.</p>}
+      {loop && <Fetch onWhy={onWhy} />}
       {!three && <p className="soft">Your agent makes three to choose from. That takes a minute or two and some of your plan.</p>}
       <div className="btnrow">
         {three && on >= 0 && uses.map((u, i) => <button key={u.say} type="button" className={`button small ${i ? '' : 'main'}`} onClick={() => { hush(); waiting.delete(id); u.use(three[on]!); }}>{u.say}</button>)}

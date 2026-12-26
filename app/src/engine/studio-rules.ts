@@ -21,14 +21,18 @@ export const heldToRules = (query: typeof askClaude, offline: () => boolean): ty
 
 const WORD = /^[a-z0-9][a-z0-9.-]{0,63}$/;
 export class StudioRules {
+  private seen: string;
   /** `changed`: the rules are others now, so agents that are open start again with them. */
-  constructor(private home: string, private ask: Ask, private changed: () => void) {}
+  constructor(private home: string, private ask: Ask, private changed: () => void) { this.seen = JSON.stringify(studioRules(this.home)); }
   get offline() { return studioRules(this.home).offline; }
+  private notice() {
+    const now = JSON.stringify(studioRules(this.home));
+    if (now !== this.seen) { this.seen = now; this.changed(); }
+  }
   /** Looks in the folder of the studio, and says whether it was there. A drive that is slow or gone holds nobody up. */
   async follow(limit = 2500): Promise<boolean> {
-    const before = JSON.stringify(studioRules(this.home));
     let slow: NodeJS.Timeout | undefined;
-    const looking = followRules(this.home).then((there) => { if (JSON.stringify(studioRules(this.home)) !== before) this.changed(); return there; });
+    const looking = followRules(this.home).then((there) => { this.notice(); return there; });
     const there = await Promise.race([looking, new Promise<boolean>((r) => { slow = setTimeout(() => r(false), limit); })]).catch(() => false);
     clearTimeout(slow);
     return there !== false;
@@ -41,6 +45,7 @@ export class StudioRules {
     const args = 'offline' in rule ? ['offline', rule.offline === true ? 'on' : 'off'] : 'only' in rule ? ['plugins', rule.only === true ? 'chosen' : 'all'] : [rule.on === true ? 'allow' : 'refuse', String(rule.plugin)];
     if ('plugin' in rule && !WORD.test(args[1]!)) throw Error('There is no plugin with that name.');
     const now = JSON.parse(await this.ask(project, ['studio', ...args, '--json'])) as StudioNow;
+    this.seen = JSON.stringify(studioRules(this.home));
     this.changed();
     return now;
   }

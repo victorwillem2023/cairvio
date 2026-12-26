@@ -62,4 +62,19 @@ describe('the rules of a studio in the window', () => {
     expect(JSON.parse(readFileSync(join(folder, 'cairvio-studio.json'), 'utf8')).rules).toEqual({ offline: false, plugins: { jira: 'cairvio' } });
     expect((await rules.set(at, { only: false })).only).toBe(false);
   });
+  it('calls changed() when joining a studio that already has rules', async () => {
+    const folder = fresh(), admin = fresh(), member = fresh();
+    await setStudio(admin, folder);
+    setRules(admin, (r) => ({ ...r, offline: true }));
+    let changed = 0;
+    const rules = new StudioRules(member, askPlugins(PROGRAM), () => { changed++; });
+    expect(rules.offline).toBe(false);
+    await setStudio(member, folder);
+    await rules.follow();
+    expect({ offline: rules.offline, changed }).toEqual({ offline: true, changed: 1 });
+    // leaving the studio also notifies open sessions
+    await setStudio(member, null);
+    await rules.follow();
+    expect({ offline: rules.offline, changed }).toEqual({ offline: false, changed: 2 });
+  });
 });

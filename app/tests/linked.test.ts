@@ -139,10 +139,12 @@ describe('work that crosses repos', () => {
   });
 
   it('reads where a commit went from what git and Cairvio print', () => {
-    const after = (command: string, out: string) => {
+    const after = (command: string, out: string, failed = false) => {
       const running: Running = new Map();
       const t = applyLine(empty(), { type: 'assistant', message: { content: [{ type: 'tool_use', id: '1', name: 'Bash', input: { command } }] } } as never, running);
-      return applyLine(t, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: '1', content: out }] } } as never, running).landed;
+      const now = applyLine(t, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: '1', content: out, is_error: failed }] } } as never, running);
+      if (failed) expect(now.stages.includes('commit')).toBe(Boolean(now.landed));
+      return now.landed;
     };
     expect(after('git commit -m x', '[work 1a2b3c4] x\n 1 file changed')).toBe('1a2b3c4');
     expect(after('git commit -m x', '[main (root-commit) 1a2b3c4] x')).toBe('1a2b3c4');
@@ -153,6 +155,10 @@ describe('work that crosses repos', () => {
     expect(after('cairvio session --finish loops --pr', 'Pull request: https://github.com/o/engine/pull/1')).toBe('?');
     expect(after('cairvio session --merge loops', 'Merged "loops" into main.')).toBe('main');
     expect(after('npm run gate', 'ok   tests')).toBeUndefined();
+    // its folder couldn't go, or a command behind it failed: the work is saved all the same
+    expect(after('cairvio session --finish loops', 'Exit code 1\nCommitted as: x\nOn local main: x\nnpm install failed', true)).toBe('main');
+    expect(after('cairvio session --finish loops', 'Exit code 1\nCommitted as: x\nFAIL tests (1.0s)', true)).toBeUndefined();
+    expect(after('git commit -m x', 'Exit code 1\nnothing to commit', true)).toBeUndefined();
   });
 
   it('goes on without waiting longer when the person says so, and doesn’t say it is ready', () => {

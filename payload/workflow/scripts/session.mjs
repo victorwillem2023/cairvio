@@ -253,7 +253,7 @@ async function finish(topic, o) {
     verifyMainAdvanced: true,
     origin: 'session:finish',
   });
-  landed(main, topic, o.partial !== undefined);
+  console.log(`On local main: ${subject}`); landed(main, topic, o.partial !== undefined); // said at once: what is tidied up after this can still fail
   dropSpecs(topic, [main, dir]); // on main now: the commit says what was built
   // the sessions built on this one leave its old commits behind and sit on main now (or say what is in the way)
   for (const s of stackedOn(topic)) restack(s, original);

@@ -14,6 +14,7 @@ import { isAtBar, isPlanFirst, isPointed, withoutPointed } from './pointed';
 import { notSignedIn } from './signed-out';
 import { isLook, judgedIt, lookedIn } from './seen';
 import { counted, type Fails } from './fails';
+import { landedAt, onMain, stopped } from './landing';
 import { doingNow } from './midway';
 import { isSpike } from './spike';
 import { onlyLooks, onlySaves, pathsIn, readCommand, UNSURE, wentTo, stepFor, type Command } from './steps';
@@ -289,24 +290,11 @@ function said(t: Timeline, text: string): Timeline {
 interface Call { command: Command | null; path: string; ran: string; edits?: boolean; /** Its command changes files, such as `sed -i`. */ byCommand?: boolean; /** It can have changed files. */ acts?: boolean; /** The paths an unknown tool was given. */ paths: string[]; /** All words of a call that changes nothing by itself. */ words: string; /** The folder it surely ran in. */ cwd?: string; /** It moves the agent to a folder of its own, or back. */ moves?: 'in' | 'out'; /** Something ran before it that wasn't committed. */ after: boolean; /** When it began. */ at: number }
 export type Running = Map<string, Call>;
 
-/** Cairvio's own commit first brings main in and runs the checks, and one of those can still stop it. Behind a pipe, or in the background, it ends well all the same, so then its own words decide. */
-const IN = /^(?:On local main\b|Merged "[^"]+" into |"[^"]+" was already on |Pull request: https:|GitHub runs the checks on it; |After checks and required reviews pass, |Proof page: on the pull request|The proof page stays on this computer|No proof page for this change)/m;
-const stopped = (ran: string, output: string) => FINISH.test(ran) && !IN.test(output) && (/[|;&\n]/.test(ran.replace(/"[^"]*"|'[^']*'|\d?>&\d|&&/g, '').trim()) || /\brunning in (?:the )?background\b/i.test(output));
-const FINISH = /\bsession(?:\.mjs)?\b[^&|;]*?\s--finish\b/;
-
 /** What a finished command proves. A gate piped through another command ends well even when a check failed, so its own last line decides. */
 function proved(command: Command, ran: string, output: string, failed: boolean): Stage | null {
   if (command.stage === 'check') return gatePassed(output) ? 'check' : null;
-  if (failed || (command.stage === 'push' && /Nothing to push|^Merge not confirmed/m.test(output))) return null;
+  if ((failed && !onMain(command, ran, output)) || (command.stage === 'push' && /Nothing to push|^Merge not confirmed/m.test(output))) return null;
   return command.stage === 'commit' && stopped(ran, output) ? null : command.stage;
-}
-
-/** Where a commit went. Cairvio makes one new commit of all the work, on its main, or first on a pull request that still has to be merged. */
-function landedAt(command: Command, output: string): string | null {
-  if (/^(?:On local main\b|Merged "[^"]+" into |"[^"]+" was already on )/m.test(output)) return 'main';
-  if (command.stage !== 'commit' && command.stage !== 'push') return null;
-  // one command can commit and push; a push alone says nothing about a new commit
-  return [...output.matchAll(/^\[[^\]\n]*\b([0-9a-f]{7,40})\] /gm)].at(-1)?.[1] ?? (command.stage === 'commit' ? '?' : null);
 }
 
 const at = (t: Timeline, places: string[]): Timeline => (places.every((p) => t.places?.includes(p)) ? t : { ...t, places: [...new Set([...(t.places ?? []), ...places])] });
@@ -385,7 +373,7 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean, ru
   if (round) t = { ...withRound(t, round), reviewed: true };
   if (!failed && command.topic && !t.topics.includes(command.topic)) t = { ...t, topics: [...t.topics, command.topic], ...(isSpike(command.topic) ? { before } : {}) };
   if (!failed && command.touches) t = { ...t, touches: [...new Set([...t.touches, ...command.touches])] };
-  const landed = failed || (command.stage === 'commit' && !stage) ? null : landedAt(command, output);
+  const landed = (failed && !stage) || (command.stage === 'commit' && !stage) ? null : landedAt(command, output);
   if (landed) t = { ...t, landed };
   const opened = stage !== 'commit' ? undefined : /^Pull request: (https:\/\/\S+)$/m.exec(output)?.[1];
   if (opened) t = { ...t, pull: { url: opened, turn: (t.pull?.turn ?? 0) + 1 } };

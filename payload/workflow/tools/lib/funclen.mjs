@@ -19,7 +19,7 @@ const NOT = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'functio
 // what is inside quotes or after // does not count as a brace
 const bare = (line) => line.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '').replace(/\/\/.*$/, '');
 /** Blank out block comments while keeping line numbers intact, ignoring comment markers inside strings or // comments. */
-const noBlockComments = (text) => text.replace(/("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|\/\/[^\n]*)|\/\*[\s\S]*?\*\//g, (m, keep) => keep ?? m.replace(/[^\n]/g, ' '));
+const noBlockComments = (text) => text.replace(/(@"(?:""|[^"])*"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|\/\/[^\n]*)|\/\*[\s\S]*?\*\//g, (m, keep) => keep ?? m.replace(/[^\n]/g, ' '));
 
 /** The line a function that starts on line `i` ends on, or -1 when it has no body in braces (a declaration, a one-line arrow). */
 function endOf(lines, i, inParens = false) {
@@ -31,7 +31,7 @@ function endOf(lines, i, inParens = false) {
       else if (ch === '(') parens++;
       else if (ch === ')') parens--;
       // a statement ends before any body opened: a declaration or a one-line arrow
-      else if (ch === ';' && !opened && parens <= 0) return -1;
+      else if (ch === ';' && !opened && (inParens || parens <= 0)) return -1;
     }
     if (opened && depth <= 0) return j;
     if (!opened && j >= i + 8) return -1;

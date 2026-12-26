@@ -47,7 +47,7 @@ export function pipelineIn(mr, versions = []) {
   if (!run) return null;
   if (run.sha === mr.sha) return run;
   if (!String(run.ref).endsWith(`/${mr.iid}/merge`)) return null;
-  if ((run.status === 'success' && CI_WAITING.has(mr.detailed_merge_status)) || (run.status in BUCKETS && mr.detailed_merge_status === 'ci_still_running')) return null;
+  if ((run.status === 'success' && CI_WAITING.has(mr.detailed_merge_status)) || (run.status in BUCKETS && CI_WAITING.has(mr.detailed_merge_status) && mr.detailed_merge_status !== 'ci_must_pass')) return null;
   const now = versions.find((v) => v.head_commit_sha === mr.sha);
   if (run.created_at && now?.created_at && Date.parse(run.created_at) < Date.parse(now.created_at)) return null;
   return run;

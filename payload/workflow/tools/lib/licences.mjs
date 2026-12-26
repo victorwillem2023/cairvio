@@ -31,6 +31,7 @@ export const ANSWERS = ['yes', 'no', 'unchecked'];
 /** A note beside an asset that says whose it is, by its name; one named after the asset itself (hero.txt beside hero.fbx) counts too. */
 const NOTE = /(?:^|\/)[^/]*(?:licen[cs]e|terms|sources?|credits?|copyright|eula|author|origin)[^/]*\.(?:txt|md|rtf|html?|url|json)$|\.licen[cs]e$/i;
 const NOTICE = /(?:^|\/)(?:licen[cs]e|notice|copying|attribution|readme)[^/]*$/i;
+const NON_NOTICE = /\.(?:meta|import|uid|tscn|tres|scn|prefab|mat|dds|mtl|asset|unity|anim|controller|shader|uxml|uss|gd|cs|cpp|c|h|hpp|[mc]?[jt]sx?|py|go|rs|java|kt|rb|php|sh|ps1|bat|cmd|zip|tar|gz|7z|rar|exe|dll|so|dylib|wasm|bin|dat|pak)$/i;
 // the kit's own folders (its tools call GitHub) and the tests with their fixtures: none of it ships with the app
 const KIT = /^(?:workflow|\.github|\.claude)\//;
 const TESTS = /(?:^|\/)(?:tests?|__tests__|fixtures|testdata|spec)\/|\.(?:test|spec)\.|_test\./;
@@ -56,7 +57,7 @@ export function licenceInputs({ paths, read, isCode, isTest, insideOf = () => ''
   const folders = new Set([...data, ...assets].map(folderOf).filter(Boolean));
   // a notice in the folder of a data file or an asset, or a folder above it, never the project's own at the top
   const near = (f) => { const d = folderOf(f); return d && [...folders].some((x) => x === d || x.startsWith(`${d}/`)); };
-  const notices = new Map(mine.filter((f) => NOTICE.test(f) && !isCode(f) && !ASSET_FILE.test(f) && !DATA_FILE.test(f) && near(f)).map((f) => [f, read(f) ?? '']));
+  const notices = new Map(mine.filter((f) => NOTICE.test(f) && !isCode(f) && !ASSET_FILE.test(f) && !DATA_FILE.test(f) && !NON_NOTICE.test(f) && near(f)).map((f) => [f, read(f) ?? '']));
   // what stands beside an asset under another name: read for the assets only
   const within = new Set(assets.map(folderOf)), stems = new Set(assets.map(stemOf));
   const notes = new Map(mine.filter((f) => folderOf(f) && within.has(folderOf(f)) && !notices.has(f) && !isCode(f) && (NOTE.test(f) || (/\.(?:txt|md|rtf)$/i.test(f) && stems.has(stemOf(f))))).map((f) => [f, read(f) ?? '']));

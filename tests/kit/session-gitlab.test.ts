@@ -110,6 +110,16 @@ describe('merge requests on GitLab', () => {
       '"glab" api -X PUT projects/1/merge_requests/7/merge',
       'glab api -X PUT projects/1/merge_requests/7/%6derge',
       'glab api -fsha=1 projects/1/merge_requests/7/merge',
+      'glab api -fX=GET projects/1/merge_requests/7/merge',
+      'glab api -p -X PUT projects/1/merge_requests/7/merge',
+      'glab api graphql --input q.json',
+      'glab api graphql -F query=@q.gql',
+      '"C:\\tools\\glab.exe" api -X PUT projects/1/merge_requests/7/merge',
+      'glab api -X PUT projects/1/merge_requests/7/merge 2>&1',
+      'glab api -X PUT projects/1/merge_requests/7/merge &>/dev/null',
+      'gl""ab api -X PUT projects/1/merge_requests/7/merge',
+      'cmd /c "glab api -X PUT projects/1/merge_requests/7/merge"',
+      'Start-Process glab -ArgumentList "api -X PUT projects/1/merge_requests/7/merge"',
       'glab api -X "P""UT" projects/1/merge_requests/7/merge',
       'glab api -X PUT "$P/."',
     ]) assert.equal(needsWord(c), 'merge', c);
@@ -144,6 +154,8 @@ describe('merge requests on GitLab', () => {
       'glab api -X POST projects/1/%6derge_requests -f title=x',
       'glab api -X POST projects/1/repository/branches/x/.. -f branch=b -f ref=main',
       'glab api -ftitle=x projects/1/merge_requests',
+      'glab api -fX=GET projects/1/merge_requests',
+      'glab api -X POST projects/1/issues/$P/..',
     ]) assert.equal(needsWord(c), 'push', c);
     for (const c of [
       'glab mr view 7', 'glab mr list', 'glab api projects/1/merge_requests/7',
@@ -159,6 +171,8 @@ describe('merge requests on GitLab', () => {
       'glab api -f "body=a & b" projects/1/merge_requests/7/notes',
       'glab api -f "body=line1\nline2" projects/1/merge_requests/7/notes',
       'glab api -X PUT "projects/1/merge_requests/7/notes/$NOTE_ID" -f body=edit',
+      'glab api -X POST projects/1/merge_requests/7/notes -f body="do not call mergeRequestAccept or mergeRequestCreate"',
+      'glab api -X GET -p projects/1/merge_requests',
       'echo "about glab mr things"',
     ]) assert.equal(needsWord(c), null, c);
     for (const c of [
@@ -204,6 +218,16 @@ describe('merge requests on GitLab', () => {
       'glab api -X POST projects/1/merge_requests/7/%61pprove',
       'glab api -X POST "$P/."',
       'glab api -fsha=1 "$URL"',
+      'glab api -fX=GET projects/1/merge_requests/7/approve',
+      '"C:\\tools\\glab.exe" api -X POST projects/1/merge_requests/7/approve',
+      'gl""ab api -X POST projects/1/merge_requests/7/approve',
+      'gl\\ab api -X POST projects/1/merge_requests/7/approve',
+      '>/dev/null glab api -X POST projects/1/merge_requests/7/approve',
+      'glab api -X POST projects/1/merge_requests/7/approve 2>&1',
+      'glab api graphql --input q.json',
+      'glab api graphql -F query=@q.gql',
+      'glab api -X POST projects/1/issues/$P/..',
+      'Start-Process glab -ArgumentList "api -X POST projects/1/merge_requests/7/approve"',
       'glab api -X "P""OST" "$URL"',
       'glab api -X $M "$URL"',
     ]) assert.match(String(deniedShell(c)), /for a person/, c);
@@ -216,6 +240,8 @@ describe('merge requests on GitLab', () => {
       'glab api -f "body=a & b" projects/1/merge_requests/7/notes',
       'glab api -f "body=line1\nline2" projects/1/merge_requests/7/notes',
       'glab api -X PUT "projects/1/merge_requests/7/notes/$NOTE_ID" -f body=edit',
+      'glab api -X POST projects/1/merge_requests/7/notes -f body="do not call mergeRequestApprove"',
+      'glab api -X POST projects/1/merge_requests/7/notes -F body="cc @alice"',
       'glab mr list --search "approve"',
     ]) assert.equal(deniedShell(c), null, c);
   });
@@ -223,8 +249,11 @@ describe('merge requests on GitLab', () => {
   it('does not accept a stale passing merged-results pipeline from before the newest push', () => {
     const old = { sha: 'old-synthetic', ref: 'refs/merge-requests/7/merge', status: 'success', created_at: '2026-12-26T09:00:00Z' };
     assert.equal(pipelineIn({ iid: 7, sha: 'new-sha', detailed_merge_status: 'ci_still_running', head_pipeline: old }), null);
-    assert.equal(pipelineIn({ iid: 7, sha: 'new-sha', detailed_merge_status: 'ci_still_running', head_pipeline: { ...old, status: 'failed', created_at: undefined } }), null);
+    for (const st of ['ci_still_running', 'checking', 'unchecked', 'preparing']) {
+      assert.equal(pipelineIn({ iid: 7, sha: 'new-sha', detailed_merge_status: st, head_pipeline: { ...old, status: 'failed', created_at: undefined } }), null, st);
+    }
     assert.equal(pipelineIn({ iid: 7, sha: 'new-sha', detailed_merge_status: 'ci_must_pass', head_pipeline: old }), null);
+    assert.equal(pipelineIn({ iid: 7, sha: 'new-sha', detailed_merge_status: 'ci_must_pass', head_pipeline: { ...old, status: 'failed' } })?.status, 'failed');
     assert.equal(pipelineIn({ iid: 7, sha: 'new-sha', detailed_merge_status: 'mergeable', head_pipeline: old }, [{ head_commit_sha: 'new-sha', created_at: '2026-12-26T10:00:00Z' }]), null);
     const fresh = { sha: 'new-synthetic', ref: 'refs/merge-requests/7/merge', status: 'success', created_at: '2026-12-26T10:05:00Z' };
     assert.deepEqual(pipelineIn({ iid: 7, sha: 'new-sha', detailed_merge_status: 'mergeable', head_pipeline: fresh }, [{ head_commit_sha: 'new-sha', created_at: '2026-12-26T10:00:00Z' }]), fresh);

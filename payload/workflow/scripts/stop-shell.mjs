@@ -54,37 +54,44 @@ const GIT_TO = `git(?:\\.exe)?["']?(?:\\s+(?:-(?:[Cc]|WorkingDirectory|WindowSty
 const START = `(?:^|[;&|({\\n])\\s*(?:(?:start-process|saps|start)\\s+(?:-FilePath\\s+)?|cmd(?:\\.exe)?\\s+/c\\s+)?(?:"[^"\\n]*[\\\\/]|'[^'\\n]*[\\\\/]|["']|[^\\s"';&|({]*[\\\\/])?`;
 
 const unesc = (s) => s.replace(/\\([^\s])/g, '$1');
-const stripRedirs = (s) => s.replace(/("(?:\\.|[^"\\])*"|'[^']*')|(?:(?<=^|\s)\d+)?(?:>>?\|?|<<?)(?:&\d+|\s*(?:"[^"]*"|'[^']*'|[^\s"'<>|;&()]+))?/g, (m, q) => q ?? ' ');
+const binName = (s) => (/^[A-Za-z]:\\|^\.\.?\\|\.exe$/i.test(s) ? s.replace(/\\/g, '/') : unesc(s)).split('/').at(-1).replace(/\.exe$/i, '').toLowerCase();
+const stripRedirs = (s) => s.replace(/("(?:\\.|[^"\\])*"|'[^']*')|(?:(?<=^|\s)\d+)?(?:&?>>?\|?|<<?)(?:&\d+|\s*(?:"[^"]*"|'[^']*'|[^\s"'<>|;&()]+))?/g, (m, q) => q ?? ' ');
 const normPath = (raw) => {
-  const s = unesc(raw).replace(/%([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/(?<!:)\/{2,}/g, '/');
-  const [, head = '', q = ''] = /^([^?#]*)(.*)$/.exec(s), parts = [];
-  for (const seg of head.split('/')) { if (seg !== '.') { if (seg === '..' && parts.length && parts.at(-1) !== '..') parts.pop(); else parts.push(seg); } }
-  return `${parts.join('/')}${q}`;
+  const [, head = '', q = ''] = /^([^?#]*)(.*)$/.exec(unesc(raw).replace(/%([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/(?<!:)\/{2,}/g, '/')), p = [];
+  for (const seg of head.split('/')) if (seg !== '.') { if (seg === '..' && p.length && p.at(-1) !== '..' && !/[$`]/.test(p.at(-1))) p.pop(); else p.push(seg); }
+  return `${p.join('/')}${q}`;
 };
-const SAFE_PARENT = /^(?:notes|comments|discussions|award_emoji|labels|issues|reactions)$/i;
-const API_SKIP = /^(?:-[a-zA-Z]*[HqtRp]|--(?:header|jq|template|repo|hostname|cache|preview|output))$/;
+const wrapped = (s) => givenText(shellTokens(s.replace(ENV_PRE, ''))) || (/^\s*(?:start-process|saps|start)\s+/i.test(s) ? s.replace(/^\s*(?:start-process|saps|start)\s+/i, '').replace(/(?:^|\s)-(?:WorkingDirectory|WindowStyle|Verb|RedirectStandard\w+)(?:\s+|:\s*)(?:"[^"]*"|'[^']*'|\S+)/gi, '').replace(/(?:^|\s)-(?:NoNewWindow|Wait|PassThru|UseNewEnvironment)\b/gi, '').replace(/(?:^|\s)-FilePath(?:\s+|:\s*)/i, ' ').replace(/(?:^|\s)-ArgumentList(?:\s+|:\s*)(.*)$/i, (_, a) => ` ${a.replace(/[@()"',]+/g, ' ')}`).trim() : '');
+const SAFE_PARENT = /^(?:notes|comments|discussions|award_emoji|labels|issues|reactions)$/i, IS_GQL = /(?:^|\/)graphql(?:[/?#]|$)/i;
 /** Parses one `gh api` / `glab api` shell segment with pflag semantics and normalized endpoint paths. */
 function parseApiSeg(seg, tool) {
-  const w = bareWords(shellTokens(stripRedirs(seg.replace(/^[\x28\x7b\s]+/, '').replace(ENV_PRE, ''))));
-  if (basename(unesc(w[0] ?? '').replace(/\\/g, '/')).replace(/\.exe$/i, '').toLowerCase() !== tool) return null;
+  const w = bareWords(shellTokens(stripRedirs(seg).replace(/^(?:[\x28\x7b\s]+|(?:if|then|elif|else|do)\s+)+/, '').replace(/[)\x7d\s]+$/, '').replace(ENV_PRE, '')));
+  if (binName(w[0] ?? '') !== tool) return null;
   let i = 1, method = '', hasField = false, hasInput = false;
   while (w[i]?.startsWith('-')) { const f = unesc(w[i++]); if (/^(?:-R|--repo|--hostname)$/.test(f) && i < w.length) i++; }
   if (unesc(w[i] ?? '').toLowerCase() !== 'api') return null;
-  const fields = [], pos = [];
+  const fields = [], pos = [], bools = tool === 'glab' ? /^-[ispv]+(?=[a-zA-Z])/ : /^-[isv]+(?=[a-zA-Z])/, skip = tool === 'glab' ? /^(?:-[HqtR]|--(?:header|jq|template|repo|hostname|cache|preview|output))$/ : /^(?:-[HqtRp]|--(?:header|jq|template|repo|hostname|cache|preview|output))$/;
   for (let j = i + 1; j < w.length; j++) {
-    const t = unesc(w[j]), mX = /^(?:-[a-zA-Z]*X(?:=(.*)|(.+))?|--method(?:=(.*))?)$/.exec(t);
+    const t = unesc(w[j]), s = t.startsWith('--') ? t : t.replace(bools, '-');
+    const mX = /^(?:-X(?:=(.*)|(.+))?|--method(?:=(.*))?)$/.exec(s);
     if (mX) { method = (mX[1] ?? mX[2] ?? mX[3] ?? unesc(w[++j] ?? '')).toUpperCase(); continue; }
-    const mF = /^(?:-[a-zA-Z]*([fF])(?:=(.*)|(.+))?|--(?:field|raw-field|form)(?:=(.*))?)$/.exec(t);
-    if (mF) { hasField = true; const v = mF[2] ?? mF[3] ?? mF[4] ?? unesc(w[++j] ?? ''); fields.push(v); if (mF[1] === 'F' && v.includes('@')) hasInput = true; continue; }
-    if (/^--input(?:=|$)/.test(t)) { hasInput = true; if (!t.includes('=')) j++; continue; }
-    if (t.startsWith('-')) { if (API_SKIP.test(t) && !t.includes('=')) j++; continue; }
+    const mF = /^(?:-([fF])(?:=(.*)|(.+))?|--(field|raw-field|form)(?:=(.*))?)$/.exec(s);
+    if (mF) { hasField = true; const v = mF[2] ?? mF[3] ?? mF[5] ?? unesc(w[++j] ?? ''); fields.push(v); if ((mF[1] === 'F' || mF[4] === 'field') && /(?:^|=)@/.test(v)) hasInput = true; continue; }
+    if (/^--input(?:=|$)/.test(s)) { hasInput = true; if (!s.includes('=')) j++; continue; }
+    if (s.startsWith('-')) { if (skip.test(s) && !s.includes('=')) j++; continue; }
     pos.push(normPath(t));
   }
-  const isGet = method === 'GET' || (!method && !hasField && !hasInput), eps = pos.length ? pos : [''];
-  const unclear = eps.some((ep) => { const s = ep.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/'), tail = s.at(-1) ?? '', prev = s.at(-2) ?? ''; return !tail || (/[$`]/.test(tail) && !SAFE_PARENT.test(prev)); });
-  return { eps, fields, method, isWrite: !isGet, hasInput, unclear };
+  const eps = pos.length ? pos : [''], unclear = eps.some((ep) => { const p = ep.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/'), tail = p.at(-1) ?? '', prev = p.at(-2) ?? ''; return !tail || p.includes('..') || (/[$`]/.test(tail) && !SAFE_PARENT.test(prev)); });
+  return { eps, fields, method, isWrite: method !== 'GET' && !(!method && !hasField && !hasInput), hasInput, unclear, gql: eps.some((e) => IS_GQL.test(e)) };
 }
-const apiCalls = (c, tool) => [...new Set([...shellSegments(c), ...shellSegments(c).flatMap(blocksOf), ...insides(c)])].map((s) => parseApiSeg(s, tool)).filter(Boolean);
+function apiCalls(c, tool, depth = 0) {
+  const flat = stripRedirs(c), out = [];
+  for (const s of new Set([...shellSegments(flat), ...shellSegments(flat).flatMap(blocksOf), ...insides(flat).flatMap(shellSegments)])) {
+    const p = parseApiSeg(s, tool), inner = !p && depth < 3 ? wrapped(s) : '';
+    if (p) out.push(p); else if (inner) out.push(...apiCalls(inner, tool, depth + 1));
+  }
+  return out;
+}
 const API_LIST = '(?:\\/(?![\\w$])|(?!\\/[\\w$]|[\\w-]))';
 
 /** The same for a merge request through glab, GitLab's command line. */
@@ -92,10 +99,10 @@ function labWord(c) {
   const glab = (rest) => new RegExp(`(?:\\b|${START})glab(?:\\.exe)?["']?(?:\\s+(?:-R|--repo|--hostname)[\\s=]+\\S+)*\\s+["']?${rest}`, 'i').test(c);
   const mr = (verbs) => glab(`mr["']?(?:\\s+(?:-R|--repo)[\\s=]+\\S+)*\\s+["']?(?:${verbs})(?![\\w-])`);
   const calls = apiCalls(c, 'glab');
-  if (mr('merge|accept') || calls.some(({ eps, fields, method, isWrite, unclear }) => (isWrite && ((method === 'PUT' && unclear) || eps.some((e) => /(?:^|\/)merge_requests\/[^/]+\/merge(?![\w-])/i.test(e)))) || fields.some((f) => /\bmergeRequestAccept\b/.test(f)))) return 'merge';
+  if (mr('merge|accept') || calls.some(({ eps, fields, method, isWrite, hasInput, unclear, gql }) => (isWrite && ((method === 'PUT' && unclear) || (gql && hasInput) || eps.some((e) => /(?:^|\/)merge_requests\/[^/]+\/merge(?![\w-])/i.test(e)))) || ((gql || unclear) && fields.some((f) => /\bmergeRequestAccept\b/.test(f))))) return 'merge';
   const labPush = new RegExp(`(?:^|\\/)(?:merge_requests|repository\\/(?:commits|branches|files\\/[^\\s?#]+))${API_LIST}`, 'i');
   if (mr('create|new|for|reopen|rebase') || (mr('update') && /\s(?:--ready|-r)\b/.test(c))
-    || calls.some(({ eps, fields, isWrite, unclear }) => (isWrite && (unclear || eps.some((e) => labPush.test(e)))) || fields.some((f) => /\bmergeRequestCreate\b/.test(f)))) return 'push';
+    || calls.some(({ eps, fields, isWrite, unclear, gql }) => (isWrite && (unclear || eps.some((e) => labPush.test(e)))) || ((gql || unclear) && fields.some((f) => /\bmergeRequestCreate\b/.test(f))))) return 'push';
   return null;
 }
 
@@ -108,10 +115,10 @@ function pullWord(c) {
   const pr = (verbs) => gh(`pr["']?(?:\\s+(?:-R|--repo)[\\s=]+\\S+)*\\s+["']?(?:${verbs})(?![\\w-])`);
   const calls = apiCalls(c, 'gh');
   const ghMerge = new RegExp(`(?:^|\\/)repos\\/[^\\s]+\\/merges${API_LIST}`, 'i'), ghPulls = new RegExp(`(?:^|\\/)repos\\/[^\\s]+\\/pulls${API_LIST}`, 'i');
-  if (pr('merge') || calls.some(({ eps, fields, method, isWrite, hasInput, unclear }) => (method === 'PUT' && (unclear || eps.some((e) => /(?:^|\/)pulls\/[^/]+\/merge(?![\w-])/i.test(e)))) || (isWrite && eps.some((e) => ghMerge.test(e))) || (eps.includes('graphql') && hasInput) || fields.some((f) => /\b(?:merge|enqueue)PullRequest\b|\benablePullRequestAutoMerge\b/.test(f)))) return 'merge';
+  if (pr('merge') || calls.some(({ eps, fields, method, isWrite, hasInput, unclear, gql }) => (method === 'PUT' && unclear) || (isWrite && eps.some((e) => /(?:^|\/)pulls\/[^/]+\/merge(?![\w-])/i.test(e) || ghMerge.test(e))) || (gql && hasInput) || ((gql || unclear) && fields.some((f) => /\b(?:merge|enqueue)PullRequest\b|\benablePullRequestAutoMerge\b/.test(f))))) return 'merge';
   // a branch or file changed straight on GitHub is a push
-  if (calls.some(({ eps, isWrite }) => isWrite && eps.some((e) => /(?:^|\/)git\/refs(?:\/|$)|(?:^|\/)repos\/[^/]+\/[^/]+\/contents\//i.test(e)))) return 'push';
-  if (pr('create|new|ready|reopen|revert') || calls.some(({ eps, fields, isWrite, unclear }) => (isWrite && (unclear || eps.some((e) => ghPulls.test(e)))) || fields.some((f) => /\b(?:createPullRequest|markPullRequestReadyForReview)\b/.test(f)))) return 'push';
+  if (calls.some(({ eps, isWrite }) => isWrite && eps.some((e) => /(?:^|\/)git\/refs(?:[/?#]|$)|(?:^|\/)repos\/[^/]+\/[^/]+\/contents\//i.test(e)))) return 'push';
+  if (pr('create|new|ready|reopen|revert') || calls.some(({ eps, fields, isWrite, unclear, gql }) => (isWrite && (unclear || eps.some((e) => ghPulls.test(e)))) || ((gql || unclear) && fields.some((f) => /\b(?:createPullRequest|markPullRequestReadyForReview)\b/.test(f))))) return 'push';
   return null;
 }
 
@@ -144,14 +151,13 @@ export function needsWords(command) {
 }
 
 /** Whether a gh command (its words, from its first own one) approves a pull request. */
-function approves(toks, from, seg) {
-  const api = parseApiSeg(seg, 'gh');
+function approves(toks, from, seg, api = parseApiSeg(seg, 'gh')) {
   if (api) {
     if (!api.isWrite) return false;
     const review = api.eps.some((e) => /(?:^|\/)pulls\/[^/]+\/reviews(?![\w-])/i.test(e));
-    const gql = api.eps.includes('graphql') || api.fields.some((f) => /PullRequestReview\b/.test(f));
-    const approvesField = api.fields.some((f) => /^event\s*=\s*(?:APPROVE\b|[^-\s]*[$`])/i.test(f) || (review && !f.includes('=') && /[$`]/.test(f)) || (gql && /\bAPPROVE\b/i.test(f)));
-    return ((review || gql || api.unclear) && (api.hasInput || approvesField));
+    const gql = api.gql || (api.unclear && api.fields.some((f) => /PullRequestReview\b/.test(f)));
+    const approvesField = api.fields.some((f) => /^(?:event|[^=\s]*[$`][^=\s]*)\s*=\s*(?:APPROVE\b|[^-\s]*[$`])/i.test(f) || ((review || api.unclear) && !f.includes('=') && /[$`]/.test(f)) || (gql && /\bAPPROVE\b/i.test(f)));
+    return (review || gql || api.unclear) && (api.hasInput || approvesField);
   }
   const group = toks[from]?.toLowerCase();
   let i = from + 1;
@@ -188,14 +194,11 @@ export function deniedShell(command, { standalone = false, pulls = false } = {},
   // read both ways: a backslash at a line end goes on in Bash, and is the end of a folder's name in PowerShell
   const asWritten = withoutHeredocs(command);
   command = joined(asWritten);
-  const inside = insides(command).map((s) => s.trim()).filter((s) => /^\S*(?:cairvio|(?:gh|glab)(?:\.exe)?\s)/i.test(s)).map((s) => s.replace(/[)`][\s\S]*$/, ''));
-  for (const raw of [...new Set([...shellSegments(command), ...shellSegments(asWritten)])].flatMap((s) => [s, ...blocksOf(s)]).concat(inside)) {
-    // a command given to another shell as text: bash -c "...", eval "..."
-    const words = shellTokens(raw.replace(ENV_PRE, ''));
-    if (/^(?:eval|iex|invoke-expression)$/i.test(words[0] ?? '') && depth < 4) { const why = deniedShell(words.slice(1).join(' '), { standalone, pulls }, depth + 1); if (why) return why; }
-    const shell = words.findIndex((t) => /(?:^|[\\/])(?:ba|z|da|k)?sh(?:\.exe)?$|(?:^|[\\/])(?:cmd|pwsh|powershell)(?:\.exe)?$/i.test(t));
-    const given = shell < 0 ? -1 : words.findIndex((t, i) => i > shell && /^(?:-\w*c|-Command|\/[ck])$/i.test(t));
-    if (given > 0 && depth < 4) { const why = deniedShell(words.slice(given + 1).join(' '), { standalone, pulls }, depth + 1); if (why) return why; }
+  const flat = stripRedirs(command), inside = insides(flat).flatMap(shellSegments);
+  for (const raw of [...new Set([...shellSegments(flat), ...shellSegments(asWritten)])].flatMap((s) => [s, ...blocksOf(s)]).concat(inside)) {
+    // a command given to another shell as text: bash -c "...", eval "...", Start-Process ...
+    const inner = depth < 4 ? wrapped(raw) : '';
+    if (inner) { const why = deniedShell(inner, { standalone, pulls }, depth + 1); if (why) return why; }
     const seg = raw.replace(/^[({\s]+/, '').replace(/^(?:(?:sudo|command|builtin|env|nohup|time|timeout\s+[\d.]+[smhd]?|!)\s+(?:-\S+\s+)*)+/i, '').replace(ENV_PRE, '').replace(/^xargs\s+(?:-\S+\s+(?:(?:\{\}|%|\d+)\s+)?)*/, '');
     if (!seg) continue;
     if (GIT_CMD.test(seg)) {
@@ -212,26 +215,17 @@ export function deniedShell(command, { standalone = false, pulls = false } = {},
       }
       continue;
     }
-    if (GLAB_CMD.test(seg)) {
-      const api = parseApiSeg(seg, 'glab');
-      if (/\smr["']?(?:\s+(?:-R|--repo)[\s=]+\S+)*\s+["']?approve(?![\w-])/i.test(seg) || (api && (api.eps.some((e) => /(?:^|\/)approve(?![\w-])/i.test(e)) || api.fields.some((f) => /\bmergeRequestApprove\b/.test(f)) || (api.unclear && api.isWrite)))) return 'approving a merge request is for a person, never for an agent';
-      continue;
-    }
+    const gApi = parseApiSeg(seg, 'glab');
+    if ((gApi && (gApi.eps.some((e) => /(?:^|\/)approve(?![\w-])/i.test(e)) || (gApi.isWrite && (gApi.unclear || (gApi.gql && gApi.hasInput))) || ((gApi.gql || gApi.unclear) && gApi.fields.some((f) => /\bmergeRequestApprove\b/.test(f))))) || (GLAB_CMD.test(seg) && /\smr["']?(?:\s+(?:-R|--repo)[\s=]+\S+)*\s+["']?approve(?![\w-])/i.test(seg))) return 'approving a merge request is for a person, never for an agent';
+    if (approves([], 0, seg)) return 'approving a pull request is for a person, never for an agent';
     if (GH_CMD.test(seg)) {
       const toks = shellTokens(seg.replace(GH_CMD, '').trim());
       let i = 0;
       while (i < toks.length && toks[i].startsWith('-')) i += /^(?:-R|--repo|--hostname)$/.test(toks[i]) ? 2 : 1;
-      if (approves(toks, i, seg)) return 'approving a pull request is for a person, never for an agent';
+      if (approves(toks, i, seg, null)) return 'approving a pull request is for a person, never for an agent';
       if (/^pr$/i.test(toks[i])) while (toks[i + 1]?.startsWith('-')) i += /^(?:-R|--repo)$/.test(toks[i + 1]) ? 2 : 1;
-      const verb = `${toks[i]} ${toks[i + 1]}`.toLowerCase();
-      if (verb === 'pr edit') {
-        const labels = [];
-        for (let j = i + 2; j < toks.length; j++) {
-          const t = toks[j];
-          if (t === '--add-label' || t === '-l') { if (j + 1 < toks.length) labels.push(...toks[++j].split(',')); }
-          else if (/^(?:--add-label|-l)=/.test(t)) labels.push(...t.slice(t.indexOf('=') + 1).split(','));
-        }
-        const bad = labels.find((l) => WAIVER_LABEL.test(l.trim()));
+      if (`${toks[i]} ${toks[i + 1]}`.toLowerCase() === 'pr edit') {
+        const bad = toks.slice(i + 2).flatMap((t, k, a) => /^(?:--add-label|-l)=/.test(t) ? t.slice(t.indexOf('=') + 1).split(',') : (t === '--add-label' || t === '-l') && a[k + 1] ? a[k + 1].split(',') : []).find((l) => WAIVER_LABEL.test(l.trim()));
         if (bad) return `adding a bypass or waiver PR label (${bad.trim()}) runs only in the owner's own terminal`;
       }
       continue;

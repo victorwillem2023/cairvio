@@ -100,6 +100,11 @@ describe('licences', () => {
     assert.deepEqual(draftEntries({ licences: [], ...plate, matches: matchesAny }), []);
     const dotted = project({ 'assets/pack/hero.glb': 'glTF', 'assets/pack/LICENSE-CC-BY-NC-4.0': 'CC-BY-NC', 'assets/pack/LICENSE-2.0': 'Apache', 'assets/pack/COPYING.LESSER': 'LGPL' });
     assert.deepEqual([...dotted.notices.keys()].sort(), ['assets/pack/COPYING.LESSER', 'assets/pack/LICENSE-2.0', 'assets/pack/LICENSE-CC-BY-NC-4.0']);
+    const sidecars = licenceInputs({
+      paths: ['Assets/Art/hero.fbx', 'Assets/Art/LICENSE.txt.meta', 'Assets/Art/license.import', 'Assets/Art/license.uid', 'Assets/Art/credits.tscn', 'Assets/Art/license.prefab', 'Assets/Art/license.mat', 'Assets/Art/notice.dds', 'Assets/Art/license.mtl', 'scripts/license.cs'],
+      read: () => 'Non-commercial use only', isCode: () => false, isTest: () => false,
+    });
+    assert.deepEqual([...sidecars.notices.keys()], []);
   });
   it('drafts the folder of a readme only when it says non-commercial', () => {
     const drafted = (text: string) => draftEntries({ licences: [], ...project({ 'art/a.png': '', 'art/README.md': text }), matches: matchesAny }).length;

@@ -92,8 +92,9 @@ ${Array.from({ length: 65 }, (_, i) => `        x += ${i};`).join('\n')}
     assert.ok('Assets/Pool.cs:badName' in longFunctions(files({ 'Assets/Pool.cs': cs }), 60));
     assert.equal(badCsharpNames('Assets/Pool.cs', cs).length, 1);
   });
-  it('JS/TS multi-line destructured params, parenthesized arrow objects, and regexes with /* are still tracked', () => {
+  it('JS/TS multi-line destructured params, parenthesized arrow objects, and regexes with /* or ( are still tracked', () => {
     const js = `export function one(t) { return t.replace(/[/*]/g, ''); }
+export const hasOpen = (t) => /\\(/.test(t);
 export function multiParam({
   a,
   b,
@@ -114,5 +115,19 @@ export const makeObj = (x) => ({
 });
 `;
     assert.deepEqual(functionsIn('src/app.ts', js).map((f) => f.name), ['one', 'multiParam', 'makeObj']);
+  });
+  it('C# verbatim strings ending in backslash do not swallow the next string into a fake block comment', () => {
+    const cs = `public class Paths
+{
+    string a = @"C:\\";
+    string b = "/*";
+    public void badAfterVerbatim()
+    {
+        var c = "ok";
+    }
+}
+`;
+    assert.deepEqual(functionsIn('Assets/Paths.cs', cs).map((f) => f.name), ['badAfterVerbatim']);
+    assert.equal(badCsharpNames('Assets/Paths.cs', cs).length, 1);
   });
 });

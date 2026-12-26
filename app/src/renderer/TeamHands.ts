@@ -19,6 +19,7 @@ export function teamCan(map: TeamHere, onAdded?: (id: Helper) => void): Pick<Han
     },
     staff: async (d): Promise<Done> => {
       const of = d.role as Helper, name = helperName(of, map.game, map.team).replace(/^t/, 'T');
+      if (d.to === 'rename') { const to = d.name?.trim().replace(/[.!?]+$/, '').slice(0, 40); if (!to) throw Error(`What should ${name} be called?`); sure(await map.changeTeam({ set: of, name: to })); return { say: `${name} is called “${to}” now`, ...way() }; }
       if (d.to === 'out') { sure(await map.changeTeam({ out: of })); return { say: `${name} is out of your team`, ...way() }; }
       sure(await map.changeTeam({ pause: of, on: d.to === 'pause' }));
       return { say: d.to === 'pause' ? `${name} is paused` : `${name} is back at work`, ...way() };

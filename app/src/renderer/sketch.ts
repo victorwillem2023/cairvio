@@ -23,11 +23,11 @@ export const finishDrawing = () => { hurry++; };
 export const gone = (n: number) => put(all.filter((s) => s.n !== n));
 
 /** Lets something be drawn. `at`: where the line comes to lie. */
-export async function sketched(words: string, at: (line: number[]) => number[]): Promise<Drawing & { keep: (as: number[]) => void; drop: () => void }> {
+export async function sketched(words: string, at: (line: number[]) => number[], anew = false): Promise<Drawing & { keep: (as: number[]) => void; drop: () => void }> {
   const { hear } = window.cairvio, n = ++count, show = (d: Drawing) => { changed(); put([...all.filter((s) => s.n !== n), { ...d, n, line: at(d.line) }]); };
   const off = hear.onDrawn((now) => { if (now.n === n) show(now); });
   try {
-    const d = await hear.draw(words, n);
+    const d = await hear.draw(words, n, anew);
     show(d);
     return { ...d, keep: (as) => put(all.map((s) => (s.n === n ? { ...s, as: as.join() } : s))), drop: () => gone(n) };
   } catch (e) { gone(n); throw e; } finally { off(); }

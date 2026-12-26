@@ -125,6 +125,19 @@ export function useMapHands({ map, here, spots, layer, picked, camera, onPick, o
         show({ left: x, top: y, right: x + b.right - b.left, bottom: y + high });
         return done;
       },
+      again: async (d) => {
+        const m = markAt(d.on), what = m.name ?? words.get(m.id), called = name(d.on);
+        if (!m.line || !what) throw Error(`${called.replace(/^./, (c) => c.toUpperCase())} wasn’t drawn from words, so say what it should be: “draw a …”.`);
+        const lies = m.on.length ? now.current.spots[m.on[0]!] ?? [0, 0] : [0, 0], b = pointsBox(m.line), big = Math.max(b.right - b.left, b.bottom - b.top), there = (l: number[]) => fitted(l, b.left, b.top, big), seen = (l: number[]) => shifted(there(l), lies[0]!, lies[1]!);
+        const hues = [...(m.hue ? [`all of it ${m.hue}`] : []), ...(m.parts ?? []).flatMap((p) => (p.hue ? [`${p.name} ${p.hue}`] : []))];
+        const ask = `A ${what}.${hues.length ? ` Its colours: ${hues.join(', ')}.` : ''} They weren’t happy with the earlier drawing${d.text ? ` and said: ${JSON.stringify(d.text.slice(0, 240))}` : ''}.`;
+        await ink.change({ drop: m.id });
+        try {
+          const s = await sketched(ask, seen, true), line = there(s.line), { parts: _p, hue: _h, ...rest } = m;
+          try { s.keep(seen(s.line)); sure(await ink.change({ lay: { ...rest, line, ...(s.parts ? { parts: s.parts } : m.hue ? { hue: m.hue } : {}), ...(m.on.length ? {} : { at: middleOf(pointsBox(line)).map(Math.round) as unknown as Spot }) } })); } catch (e) { s.drop(); throw e; }
+        } catch (e) { await ink.change({ lay: m }); throw e; }
+        return { say: `Drew ${called} again`, made: d.on, undo: () => ink.change({ lay: m }) };
+      },
       colour: async (d) => { const m = markAt(d.on), { mark, says } = colouredMark(m, d, name(d.on)); sure(await ink.change({ lay: mark })); return { say: says, made: d.on, undo: () => ink.change({ lay: m }) }; },
       drop: async (d) => {
         if (d.on.startsWith(MARK)) { const m = markAt(d.on), says = `Took ${name(d.on)} away`; await ink.change({ drop: m.id }); return { say: says, undo: () => ink.change({ lay: m }) }; }

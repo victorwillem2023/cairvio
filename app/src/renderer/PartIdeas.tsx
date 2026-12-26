@@ -29,7 +29,7 @@ export function PartIdeas({ map, ideas, busy }: { map: PartMapNow; ideas: Idea[]
   // it steps aside for what was drawn or put under it, until the person opens it again
   useEffect(() => {
     if (anyway) return;
-    const look = () => { const b = box.current?.getBoundingClientRect(); if (b && [...document.querySelectorAll('.inklines > path, .pcard, .inkpin')].some((e) => { const r = e.getBoundingClientRect(); return r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top; })) setCovers(true); };
+    const look = () => { const b = box.current?.getBoundingClientRect(); if (b && [...document.querySelectorAll('.inklines path, .pcard, .inkpin')].some((e) => { const r = e.getBoundingClientRect(); return r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top; })) setCovers(true); };
     const t = setTimeout(look, 350);
     return () => clearTimeout(t);
   }, [marks, drawing, anyway, ideas.length]);

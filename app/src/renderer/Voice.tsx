@@ -43,6 +43,7 @@ function useMic(orders: ReturnType<typeof useOrders>, near: ReturnType<typeof us
 const calledIn = (text: string, roles: Named[]) => roles.filter((r) => text.toLowerCase().startsWith(`@${r.name.toLowerCase()}`)).sort((a, b) => b.name.length - a.name.length)[0];
 
 /** Talking to Cairvio itself, with one button for all of it: it understands by a script, shows what it understood, and one word takes it back. */
+const SOME = 4;
 export function Voice({ sessions, onSession, ...own }: Omit<Orders, 'off' | 'settings'> & { sessions: readonly SessionInfo[]; onSession: (id: string) => void }) {
   const [quiet, setQuiet] = useState(() => localStorage.getItem(NO_TIPS) === '1'), tipsOn = (on: boolean) => { if (on) localStorage.removeItem(NO_TIPS); else localStorage.setItem(NO_TIPS, '1'); setQuiet(!on); };
   const settings = useSettings(own.project, { id: 'tips', name: 'Tips', also: ['hints', 'advice'], options: ON_OFF, now: quiet ? 'off' : 'on', set: (to) => { tipsOn(to === 'on'); return to; } }, { id: 'drawing', name: 'Show me the drawing', also: ['drawing speed', 'the pencil', 'drawing'], options: PACES, now: pacePicked(), set: (to) => { setPace(to as Pace); return pacePicked(); } });
@@ -71,18 +72,23 @@ export function Voice({ sessions, onSession, ...own }: Omit<Orders, 'off' | 'set
   useCalled((id) => { const r = roles.find((x) => x.id === id); if (!r) return; setTo('board'); setText((was) => { const old = calledIn(was, roles); return `@${r.name} ${(old ? was.slice(old.name.length + 1) : was).trimStart()}`; }); setTimeout(() => field.current?.focus(), 0); });
   const called = calledIn(text, roles), prompt = to === 'prompt';
   const where = called ? `To the ${called.name.toLowerCase()}` : prompt ? 'To your prompt' : 'To the board';
-  const send = () => { const t = text.trim(); if (!t) return; setText(''); hear(called ? `${called.name}, ${t.slice(called.name.length + 1).trim()}` : t); };
+  const send = () => { const t = text.trim(); if (!t) return; setText(''); setHelps(false); hear(called ? `${called.name}, ${t.slice(called.name.length + 1).trim()}` : t); };
   const now = scene(), tip = quiet || prompt || shown?.asks ? '' : tipsNow(now, can)[0];
+  const [from, setFrom] = useState(0);
   const tryIt = (t: string) => { if (!t.endsWith('…')) { hear(t); return; } setText(t.slice(0, -1)); field.current?.focus(); };
 
   const button = <span className="talkone">
     <button type="button" className="talkbutton" aria-pressed={on} style={{ '--loud': mic === 'pc' ? near.loud : on ? .4 : 0 } as CSSProperties} onClick={turn} title={`${on ? 'Stop listening' : 'Talk to Cairvio'} (Ctrl Space)`}><Icon name={mic === 'phone' ? 'phone' : 'mic'} size={18} />{on ? 'Listening' : 'Talk'}</button>
     <Menu label="Which microphone" className="mics" value={mic} items={[{ value: 'pc', label: 'This computer', mark: <Icon name="mic" size={16} /> }, far.phone ? { value: 'phone', label: `Your ${far.phone}`, mark: <Icon name="phone" size={16} /> } : { value: 'code', label: 'Your phone', hint: 'Scan a code, and talk into your phone', mark: <Icon name="phone" size={16} />, act: true }, ...(far.phone ? [{ value: 'code', label: 'Another phone, or disconnect', act: true, apart: true }] : [])]} onPick={(v) => { if (v === 'code') { if (ready()) setCode(true); } else talk.pick(v as Mic); }}><Icon name="down" size={14} /></Menu>
   </span>;
-  const live = talk.words, still = on && !live && !shown, /** When it was understood, it was loud enough. */ faint = near.faint && mic === 'pc' && !live && (!shown || shown.tone === 'no' || shown.asks?.ask === 'free' || shown.asks?.ask === 'open');
+  const live = talk.words, still = on && !live && !shown, /** When it was understood, it was loud enough. */ faint = near.faint && mic === 'pc' && !live && (!shown || shown.tone === 'no');
+  /** A few ideas at a time, so the page stays in sight. */
+  const tips = helps ? allTips(now, can) : [], some = tips.slice(from, from + SOME);
+  // the two boxes of ideas never lie over the page together
+  useEffect(() => { document.documentElement.classList.toggle('voice-helps', helps); return () => document.documentElement.classList.remove('voice-helps'); }, [helps]);
   /** Everything Cairvio says back. It stands above the bar, where it covers nothing. */
   const says = (live || shown || near.why || asksModel || helps || talk.says || still || faint) && <>
-    {helps && <div className="voicehelp"><header><strong>You can say</strong><button className="tool" aria-label="Close" onClick={() => setHelps(false)}><Icon name="close" size={14} /></button></header>{orders.claude && <p className="soft">Say it in your own words. These are only examples.</p>}<ul>{allTips(now, can).map((s) => <li key={s}>{s}</li>)}</ul>{quiet && <button className="link" onClick={() => tipsOn(true)}>Show tips again</button>}</div>}
+    {helps && <div className="voicehelp"><strong>You could say</strong>{some.map((t) => <button key={t} className="button small quiet" title={t.endsWith('…') ? 'Puts it in the field, so you can finish it' : 'Does it now'} onClick={() => tryIt(t)}>{t}</button>)}{tips.length > SOME && <button className="link" onClick={() => setFrom(from + SOME >= tips.length ? 0 : from + SOME)}>Other ideas</button>}{quiet && <button className="link" onClick={() => tipsOn(true)}>Show tips again</button>}<button className="tool" aria-label="Close" onClick={() => setHelps(false)}><Icon name="close" size={14} /></button></div>}
     {asksModel && <NeedsModel onReady={() => setAsksModel(false)} />}
     {near.why && <p className="red">{near.why}</p>}
     {talk.says && <p className="soft">{talk.says}</p>}

@@ -7,27 +7,30 @@ import type { Do, Scene } from './spoken';
 
 /** One turn of the talk: what was said, and what came of it in the words of the script. */
 export interface Turn { said: string; came: string }
-export interface Meant { do: Do[]; /** Steps that can't be done, with why. */ not: string[]; ask?: string; /** What the question is between. */ of?: string[]; /** Words for what comes on a page they go to first: it is read again there. */ later?: string }
+export interface Meant { do: Do[]; /** Steps that can't be done, with why. */ not: string[]; /** What already is as they want it, in a sentence. */ say?: string; ask?: string; /** What the question is between. */ of?: string[]; /** Words for what comes on a page they go to first: it is read again there. */ later?: string }
 
 const takes = (t: Record<string, unknown>) => Object.entries(t).map(([k, v]) => `${k}: ${Array.isArray(v) ? (v as string[]).map((x) => `"${x}"`).join('|') : v}`).join(', ');
 export const LIST = Object.entries(ACTIONS).flatMap(([name, a]) => (a ? [`- ${name} {${takes(a.takes)}}: ${a.does}`] : [])).join('\n');
 
 export const RULES = `You turn what a person says out loud to the app Cairvio into actions from a fixed list. A speech model wrote the words down, so some are wrong: read what they most likely meant, with what is on the screen. A name on the screen that sounds like a word wins over a word that fits nothing. Leave out small words that mean nothing, such as "uh", "no," or "now" in front of an order.
 
-Answer with one JSON object and nothing else: {"do":[...],"later":"...","not":[...],"ask":"...","of":[...]}. Leave out what is empty.
+Answer with one JSON object and nothing else: {"do":[...],"later":"...","not":[...],"say":"...","ask":"...","of":[...]}. Leave out what is empty.
 - "do": the actions, in the order they were asked, each like {"do":"ring","on":["p1"]}. Use only ids that stand on the screen list. "$1" is the thing that your first action makes, "$2" the second, and so on, for "it" or "the new one" in the same sentence.
-- "later": when they first go to another page, and then want something that is on that page, this holds the rest of their words, from there on. You can't see that page yet, so it is read again there. Going to more pages one after the other needs no "later": give each its own "go".
-- "not": what they want from Cairvio itself that no action does, each as a few plain words that finish the sentence "Cairvio can't ... yet", such as "play music". Work on their project that no action does is never "not": use "try". Still give the other steps. When an action does only a part of what they asked, put the part it leaves out here too.
-- "ask": one short question, only when you really can't tell what they mean and a wrong guess would matter. "of": the ids it is between. Don't ask whether to remove or send something: the app does that itself.
+- "later": when they first go to another page or press something that opens, and then want something that only stands there, this holds the rest of their words, from there on. You can't see it yet, so it is read again there. Going to more pages one after the other needs no "later": give each its own "go". Never repeat in "later" what your own actions do already.
+- "not": what they want from Cairvio itself that no action does, each as one plain sentence of your own that says what Cairvio can't do yet, such as "Cairvio can't play music yet." Work on their project that no action does is never "not": use "try". Still give the other steps. When an action does only a part of what they asked, say here which part it leaves out.
+- "say": your own answer in one or two plain sentences, with no action beside it, in two cases. When they ask a question that the screen, the text of the page or the talk so far answers, such as why something asks for a yes: answer it from what stands there, and say so when it isn't there. And when what they ask is already so: tell them, such as "The businessman is already out of your team." Neither is a fault, so it never goes in "not". A question never presses, removes or changes anything, and needs no agent when the answer stands on the screen.
+- "ask": one short question, only when you really can't tell what they mean and a wrong guess would matter. "of": the ids it is between. Never ask whether to remove, send or change something, also not when it is about many things or you doubt a little which: give the actions. The app shows on the page what goes and asks for one yes itself, and one undo brings it all back.
 - When words are only meant for the prompt, use "type" with those words. When somebody only talks and asks nothing, give {"ask":"Is that for your prompt?"}.
 
 How to read it:
+- When they spell a word letter by letter, the letters together are the word, and it wins over a word beside it that sounds alike: "an agent called Heart, A, R, T" is called Art.
 - Kinds count as names: "the notes" are all notes, "the drawings" all drawings, "the last one" the newest, "mine" what "you" made. "All" and a plural mean every one of them, so give one action for each.
+- Tidying or cleaning up a board or map is about everything that was put on it, whoever made it: notes, circles, arrows and drawings, each with its own action. The parts of the project stay.
 - "It", "that" and "this" are what was selected or what the last turn was about.
 - "Another one" makes one more of what was made last; "again" does the last action once more.
 - After "go to", "take me to" and "back to", a name is a page when a page has it, also when a part has the same name.
 - When a question stands open, what they say is most likely the answer to it.
-- When they name something that isn't there, take the closest that fits the action, and never offer parts of the project when they mean loose notes or drawings. When nothing of that kind is there, use "not" with "find any notes: there are 2 drawings and a circle", with what is really there.
+- When they name something that isn't there, take the closest that fits the action, and never offer parts of the project when they mean loose notes or drawings. When nothing of that kind is there, say so in "not", with what is really there, such as "There are no notes here, only 2 drawings and a circle."
 - Two things that already belong together, such as a part and its own group, are not connected: ask what else it should be connected with.
 - Never use an action for something they didn't ask.
 
@@ -44,8 +47,8 @@ export function screenOf(s: Scene): { text: string; scene: Scene } {
   if (scene.fields?.length) rest.push(`Fields: ${scene.fields.slice(0, 40).map((x) => `${x.id} "${x.name.slice(0, 60)}" (${x.between ? `${x.between}, ` : ''}${x.now ? `now ${JSON.stringify(x.now)}` : 'empty'})`).join(', ')}`);
   // a card, a mark and an agent can be pressed too, but they stand on the list already
   const listed = (n: string) => scene.things.some((t) => t.name === n) || scene.roles.some((r) => n === r.name || n.startsWith(`${r.name}: `)) || / mark$/.test(n), buttons = scene.buttons?.filter((b) => !listed(b.show ?? b.name) && !listed(b.name)) ?? [];
-  if (buttons.length) rest.push(`Buttons: ${buttons.slice(0, 90).map((b) => `${b.id} "${(b.show ?? b.name).slice(0, 60)}"`).join(', ')}`);
-  return { scene, text: [`Things on the screen, oldest first:`, ...(out.length ? out : ['nothing']), ...(scene.picked.length ? [`Selected: ${scene.picked.join(', ')}`] : []), ...(scene.last.length ? [`The last turn was about: ${scene.last.join(', ')}`] : []), ...rest].join('\n') };
+  if (buttons.length) rest.push(`Buttons: ${buttons.slice(0, 90).map((b) => `${b.id} "${(b.show ?? b.name).slice(0, 60)}"${b.keys ? ` (moves ${b.keys.join('/')})` : ''}`).join(', ')}`);
+  return { scene, text: [`Things on the screen, oldest first:`, ...(out.length ? out : ['nothing']), ...(scene.picked.length ? [`Selected: ${scene.picked.join(', ')}`] : []), ...(scene.last.length ? [`The last turn was about: ${scene.last.join(', ')}`] : []), ...rest, ...(scene.reads ? [`What the page says, as text:\n${scene.reads}`] : [])].join('\n') };
 }
 export function promptOf(text: string, s: Scene, turns: Turn[]): string {
   const talk = turns.slice(-5).map((t) => `They said: "${t.said.slice(0, 400)}"\nCairvio: ${t.came.slice(0, 300)}`);
@@ -67,7 +70,7 @@ export function meantBy(answer: string, s: Scene): Meant {
   const from = answer.indexOf('{'), to = answer.lastIndexOf('}'), { scene, back } = sameName(s);
   let r: Record<string, unknown>;
   try { r = JSON.parse(answer.slice(from, to + 1)) as Record<string, unknown>; } catch { throw Error('I couldn’t make out what that means.'); }
-  const all = Array.isArray(r.do) ? r.do.slice(0, 40).flatMap(eachOf) : [], not = (Array.isArray(r.not) ? r.not : []).filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => `Cairvio can’t ${x.trim().replace(/[.!]+$/, '').slice(0, 200)} yet`);
+  const all = Array.isArray(r.do) ? r.do.slice(0, 40).flatMap(eachOf) : [], not = (Array.isArray(r.not) ? r.not : []).filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim().replace(/[.!]+$/, '').slice(0, 240));
   const did: Do[] = [];
   // a step that falls away would shift what “$2” is, so its place is kept
   const place = new Map<number, number>();
@@ -80,6 +83,6 @@ export function meantBy(answer: string, s: Scene): Meant {
     place.set(i + 1, did.length);
   }
   const ask = typeof r.ask === 'string' ? r.ask.trim().slice(0, 200) : '', of = (Array.isArray(r.of) ? r.of : []).flatMap((id) => { const x = typeof id === 'string' && scene.things.some((t) => t.id === id) ? back({ do: 'keep', on: id }) as { on: string } : null; return x ? [x.on] : []; });
-  const later = typeof r.later === 'string' ? r.later.trim().slice(0, 1500) : '';
-  return { do: did, ...(later ? { later } : {}), not: [...new Set(not)], ...(ask ? { ask } : {}), ...(ask && of.length ? { of } : {}) };
+  const later = typeof r.later === 'string' ? r.later.trim().slice(0, 1500) : '', say = typeof r.say === 'string' ? r.say.trim().slice(0, 500) : '';
+  return { do: did, ...(later ? { later } : {}), not: [...new Set(not)], ...(say ? { say } : {}), ...(ask ? { ask } : {}), ...(ask && of.length ? { of } : {}) };
 }

@@ -15,7 +15,7 @@ export interface HearApi {
   /** Gives back what was said last, when no silence came after it. */
   close(): Promise<string>;
   /** An agent draws it in one line, in a box of 100 by 100. It uses a little of the person's plan. `n`: what came so far is told with this number. */
-  draw(what: string, n: number): Promise<Drawing>;
+  draw(what: string, n: number, /** Not the same one as before. */ anew?: boolean): Promise<Drawing>;
   onDrawn(cb: (now: { n: number } & Drawing) => void): () => void;
   /** Whether Claude reads what is said. Not in practice, where a script only knows short orders. */
   reads(): Promise<boolean>;

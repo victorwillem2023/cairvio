@@ -1,5 +1,6 @@
 import { careOf, type Button } from '../shared/pressing';
 import { plainWords } from '../shared/sounds-like';
+import type { Way } from '../shared/spoken';
 import type { Setting } from '../shared/spoken-set';
 import type { Done } from './hands';
 import { ON_OFF } from './useSettings';
@@ -7,7 +8,7 @@ import { ON_OFF } from './useSettings';
 // What can be pressed is read from the window itself. Two marks in the page change how a voice may use what is inside:
 // `data-by-hand`: it guards the work or gives something free, so only a hand presses it. `data-then`: what still has to happen before a change counts.
 
-const PRESS = 'button, a[href], summary, [role="button"], [role="tab"], input[type="checkbox"], input[type="radio"]';
+const PRESS = 'button, a[href], summary, [role="button"], [role="tab"], input[type="checkbox"], input[type="radio"], [aria-keyshortcuts]';
 /** The voice's own buttons have their own words. */
 const OWN = '.voice, .talkone, .voicesays, .trysay';
 const ids = new WeakMap<Element, string>(), byId = new Map<string, WeakRef<HTMLElement>>();
@@ -42,14 +43,38 @@ const shows = (at: HTMLElement) => at.matches('summary, [role="tab"], [aria-curr
 const isOff = (at: HTMLElement) => at.matches(':disabled, [aria-disabled="true"]');
 
 /** Every button in sight, with the name somebody would say. */
+/** What stands on the page to read, so a question about it can be answered. The talk itself isn't in it. */
+export function textNow(): string {
+  const page = document.querySelector<HTMLElement>('.pagehere');
+  return (page?.innerText ?? '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n').slice(0, 2400);
+}
 export function buttonsNow(): Button[] {
   const all = seen().flatMap((at) => { const name = nameOf(at); return plainWords(name).length ? [{ at, name }] : []; });
   return all.map(({ at, name }) => {
     const twice = all.some((x) => x.at !== at && x.name === name), by = twice ? besides(at, name) : '';
     // “Thinking of Claude: High” is also just “Thinking of Claude”
     const also = [...(by ? [`${name} ${by}`, `${name} of ${by}`] : []), ...(at.matches('[aria-haspopup]') && name.includes(': ') ? [name.split(': ')[0]!] : [])];
-    return { id: idOf(at), name, care: careOf(name, { hand: at.closest('[data-by-hand]') !== null, shows: shows(at) }), ...(also.length ? { also } : {}), ...(by ? { show: `${name} · ${by}` } : {}), ...(isOff(at) ? { off: true as const } : {}) };
+    return { id: idOf(at), name, care: careOf(name, { hand: at.closest('[data-by-hand]') !== null, shows: shows(at) }), ...(also.length ? { also } : {}), ...(by ? { show: `${name} · ${by}` } : {}), ...(isOff(at) ? { off: true as const } : {}), ...(keysOf(at).length ? { keys: keysOf(at) } : {}) };
   });
+}
+const ARROWS = { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown' } as const, BACK = { left: 'right', right: 'left', up: 'down', down: 'up' } as const;
+/** The arrow keys it says itself that it takes, in the page: `aria-keyshortcuts`. */
+const keysOf = (at: HTMLElement) => (Object.keys(ARROWS) as Way[]).filter((w) => at.getAttribute('aria-keyshortcuts')?.split(' ').includes(ARROWS[w]));
+/** Where it stands and what it says, to see whether a key did something. `data-at`: for what moves without changing place, such as a figure that turns. */
+const stateOf = (at: HTMLElement) => { const r = at.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join() + (at.dataset.at ?? '') + (at.ariaLabel ?? '') + (at.ariaValueNow ?? ''); };
+/** Moves something a few steps with the arrow keys, the way a hand on the keyboard does, and looks whether it moved. */
+export async function nudge(id: string, name: string, way: Way, times = 1): Promise<Done> {
+  const at = byId.get(id)?.deref();
+  if (!at?.isConnected || !inSight(at) || nameOf(at) !== name) throw Error(`“${name}” isn’t there any more.`);
+  if (at.closest('[data-by-hand]')) throw Error(`“${name}” is for your own hand.`);
+  if (!keysOf(at).includes(way)) throw Error(keysOf(at).length ? `“${name}” only moves ${keysOf(at).join(' or ')}.` : `“${name}” can’t be moved with the keys.`);
+  const n = Math.max(1, Math.min(60, Math.round(times) || 1)), was = stateOf(at);
+  const keys = async (to: Way) => { const now = byId.get(id)?.deref(); if (!now?.isConnected) throw Error(`“${name}” isn’t there any more.`); now.focus(); for (let i = 0; i < n; i++) { now.dispatchEvent(new KeyboardEvent('keydown', { key: ARROWS[to], code: ARROWS[to], bubbles: true, cancelable: true })); await new Promise((d) => setTimeout(d, 45)); } };
+  await keys(way);
+  await new Promise((d) => setTimeout(d, 80));
+  const now = byId.get(id)?.deref();
+  if (now?.isConnected && stateOf(now) === was) throw Error(`“${name}” didn’t move. It may be at its end.`);
+  return { say: `Moved “${name}” ${way}${n > 1 ? `, ${n} steps` : ''}`, undo: () => keys(BACK[way]) };
 }
 /** Presses it, when it still is the same one. */
 export function press(id: string, name: string): Done {

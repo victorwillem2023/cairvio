@@ -2,7 +2,7 @@
 .voicesays { position: fixed; right: 18px; top: 64px; display: grid; max-width: min(520px, calc(100vw - 36px)); gap: 8px; min-width: 260px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); box-shadow: 0 18px 50px rgb(0 0 0 / 50%); } .voicesays p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; overflow-wrap: anywhere; }
 .voiceheard { color: var(--soft); font-size: 13px; } .voiceheard.now { color: var(--text); font-size: 15px; }
 .voicepicks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .voicepicks b { margin-right: 8px; color: var(--teal); }
-.voicehelp header { display: flex; align-items: center; justify-content: space-between; } .voicehelp ul { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; color: var(--soft); font-size: 13px; }
+.voicehelp { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 8px; font-size: 13px; } .voice-helps .ideas-now, .voice-helps .ideas-off { display: none; }
 .phonemic .ends { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .phonemic .at { justify-content: flex-start; } .phonemic ul { display: grid; gap: 4px; margin: 0 0 14px; padding-left: 18px; color: var(--soft); list-style: disc; }
 /* the bar at the bottom: one button to talk, one field to type, and where the words go */
 .talkone { display: inline-flex; flex: none; align-items: center; border: 2px solid transparent; border-radius: 99px; background: linear-gradient(#202024, #202024) padding-box, linear-gradient(90deg, var(--teal), #d9964a) border-box; box-shadow: 0 0 0 0 transparent; }

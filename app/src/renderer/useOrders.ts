@@ -18,7 +18,7 @@ import { useAhead } from './useAhead';
 import { begun, changed, ready, understood } from './times';
 import { fieldsNow, fill } from './fields';
 import { lightUp } from './lights';
-import { buttonsNow, press, setHere, settingsNow } from './on-screen';
+import { buttonsNow, nudge, press, textNow, setHere, settingsNow } from './on-screen';
 import { clear, EMPTY, send, type } from './prompt-box';
 import { namedIn, settled, THERE } from './settled';
 import { MENUS, type Where } from './Sidebar';
@@ -36,7 +36,7 @@ const MAPS: Do['do'][] = ['draw', 'part', 'idea', 'look'];
 export interface GoesTo extends Named { go: () => void }
 export interface Orders { project: Project; places: Where[]; onPlace: (to: Where) => void; goes: GoesTo[]; settings: ReturnType<typeof useSettings>; /** Stops listening. */ off: () => void }
 /** What the model found besides what can be done. */
-interface Also { not?: string[]; asks?: Asks | undefined; alone?: string; /** What was done on the page before this one. */ so?: SoFar | undefined }
+interface Also { not?: string[]; /** What already is so. */ say?: string; asks?: Asks | undefined; alone?: string; /** What was done on the page before this one. */ so?: SoFar | undefined }
 interface SoFar { says: string[]; undos: Done[]; missed: Missed[]; pages: number }
 /** So many pages one sentence can go through. */
 const PAGES = 5;
@@ -44,10 +44,10 @@ const PAGES = 5;
 export function useOrders(own: Orders) {
   const { project, places, onPlace, goes, settings: { all: settings, set: setIt }, off } = own, latest = useRef(own);
   latest.current = own;
-  const [shown, setShown] = useState<Shown | null>(null), [helps, setHelps] = useState(false);
+  const [shown, setShown] = useState<Shown | null>(null), [helps, setHelps] = useState(false), same = useRef({ text: '', at: 0 });
   const waits = useRef<Asks | null>(null), last = useRef<string[]>([]), before = useRef<Do | undefined>(undefined), madeBy = useRef<Do | undefined>(undefined), back = useRef<Done[]>([]), turns = useRef<Turn[]>([]), queue = useRef(Promise.resolve()), waiting = useRef(0), reads = useRef(false);
   const pages: Named[] = places.flatMap((id) => { const m = MENUS.find((x) => x[0] === id); return m ? [{ id, name: m[2], ...(ALSO[id] ? { also: ALSO[id] } : {}) }] : []; }), names = [...pages, ...goes.filter((g) => !pages.some((x) => x.name === g.name && g.id.startsWith('settings ')))];
-  const scene = (): Scene => { const h = handsNow(); return { things: h?.things ?? [], places: names, settings: settingsNow(settings), buttons: buttonsNow(), fields: fieldsNow(), roles: h?.roles ?? [], ...(h?.staff ? { staff: h.staff } : {}), ...(h?.kinds ? { kinds: h.kinds } : {}), picked: h?.picked ?? [], last: last.current.filter((id) => h?.things.some((t) => t.id === id)), ...(before.current ? { before: before.current } : {}), ...(madeBy.current ? { made: madeBy.current } : {}) }; };
+  const scene = (): Scene => { const h = handsNow(); return { things: h?.things ?? [], places: names, settings: settingsNow(settings), buttons: buttonsNow(), fields: fieldsNow(), reads: textNow(), roles: h?.roles ?? [], ...(h?.staff ? { staff: h.staff } : {}), ...(h?.kinds ? { kinds: h.kinds } : {}), picked: h?.picked ?? [], last: last.current.filter((id) => h?.things.some((t) => t.id === id)), ...(before.current ? { before: before.current } : {}), ...(madeBy.current ? { made: madeBy.current } : {}) }; };
   const nameOf = (id: string) => { const t = handsNow()?.things.find((x) => x.id === id); return t?.sort === 'mark' ? t.show ?? t.name : `“${t?.name ?? names.find((n) => n.id === id)?.name ?? buttonsNow().find((b) => b.id === id)?.name ?? id}”`; };
 
   const kindOf = (id: string) => { const t = handsNow()?.things.find((x) => x.id === id); return t?.kind ?? (t?.sort === 'mark' ? 'drawing' : 'part'); };
@@ -60,6 +60,7 @@ export function useOrders(own: Orders) {
     if (d.do === 'go') { const { goes: all, onPlace: open } = latest.current, to = all.find((g) => g.id === d.to); if (to) to.go(); else open(d.to as Where); await settled(); return { say: `This is ${nameOf(d.to)}` }; }
     if (d.do === 'set') return await setHere(d.what, d.to) ?? setIt(d.what, d.to);
     if (d.do === 'press') { const b = buttonsNow().find((x) => x.id === d.on); if (!b) throw Error('That button isn’t there any more.'); return press(b.id, b.name); }
+    if (d.do === 'nudge') { const b = buttonsNow().find((x) => x.id === d.on); if (!b) throw Error('That isn’t there any more.'); return nudge(b.id, b.name, d.way, Number(/\d+/.exec(d.times ?? '')?.[0] ?? 1)); }
     if (d.do === 'fill') return fill(d.on, d.text);
     if (d.do === 'type') return type(d.text);
     if (d.do === 'clear') return clear();
@@ -86,6 +87,7 @@ export function useOrders(own: Orders) {
     const { says, undos, missed, pages }: SoFar = also.so ?? { says: [], undos: [], missed: [], pages: 0 }, made: string[] = [];
     let n = first, typed = false, lost = false, steps = 0, what = '';
     missed.push(...(also.not ?? []).map((why) => ({ step: '', why })));
+    if (also.say) says.push(also.say);
     const show = (more: Omit<Shown, 'heard'>) => {
       const undo = undos.length > 0, all = [...new Set([...says, ...(more.says ? [more.says] : [])])], notDone = [...new Set(missedSays(missed))];
       if (undo) back.current = [...back.current, { say: '', undo: async () => { for (const u of undos.toReversed()) await u.undo!(); } }].slice(-30);
@@ -140,7 +142,7 @@ export function useOrders(own: Orders) {
       // what is about a step that wasn’t done can’t be done either
       if (rest && reads.current) {
         // what comes next is about what stands there now, so it is read again
-        if (!lost && pages < PAGES) return mean(rest, heard, { says, undos, missed, pages: pages + 1 });
+        if (!lost && pages < PAGES) { await settled(); return mean(rest, heard, { says, undos, missed, pages: pages + 1 }); }
         missed.push({ step: '', why: `“${bareStep(rest)}” is still to do` });
         return end();
       }
@@ -174,7 +176,7 @@ export function useOrders(own: Orders) {
     understood(known ? 'ahead' : 'claude');
     const asks: Asks | undefined = m.ask ? { ask: 'open', say: m.ask, of: (m.of ?? []).flatMap((id) => s.things.find((t) => t.id === id) ?? []) } : undefined;
     const now: Next = m.do.length ? weighed(m.do, s) : { then: 'do', all: [] }, later = m.later;
-    return go(!later ? now : now.then === 'ask' ? { then: 'ask', asks: { ...now.asks, rest: later } } : { ...now, rest: later } as Next, heard, { not: m.not, asks, so });
+    return go(!later ? now : now.then === 'ask' ? { then: 'ask', asks: { ...now.asks, rest: later } } : { ...now, rest: later } as Next, heard, { not: m.not, ...(m.say ? { say: m.say } : {}), asks, so });
   };
   const read = async (text: string, spoken: boolean): Promise<void> => {
     if (spoken && !waits.current && isFiller(text)) return;
@@ -193,6 +195,11 @@ export function useOrders(own: Orders) {
   const hear = (text: string, spoken = false) => {
     if (isNothing(text)) return;
     const from = performance.now();
+    // the same sentence twice in a few seconds is one sentence that came in twice
+    if (spoken && same.current.text === text && from - same.current.at < 4000) return;
+    if (spoken) same.current = { text, at: from };
+    // what an earlier order opened steps aside for the next one
+    if (spoken) setHelps(false);
     waiting.current++; finishDrawing();
     queue.current = queue.current.then(() => { begun(spoken, from); return read(text, spoken); }).catch((e) => setShown({ heard: text, says: said(e), tone: 'no' })).finally(() => { waiting.current--; });
   };

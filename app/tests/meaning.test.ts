@@ -31,7 +31,8 @@ test('only what is on the list and on the screen comes through', () => {
   expect(read({ do: [{ do: 'ring', on: ['t1'] }, { do: 'drop', on: ['t3', 't4'] }] }).do).toEqual([{ do: 'ring', on: ['map'] }, { do: 'drop', on: 'mark 1' }, { do: 'drop', on: 'mark 2' }]);
   expect(read({ do: [{ do: 'format disk' }, { do: 'drop', on: 't99' }, { do: 'constructor' }, { do: 'yes' }] })).toMatchObject({ do: [], not: [expect.any(String), expect.any(String)] });
   expect(read({ do: [{ do: 'call', role: 'Maker', text: 'look', on: ['t1'] }, { do: 'set', what: 's1', to: 'off' }] }).do).toEqual([{ do: 'call', role: 'maker', text: 'look', on: ['map'] }, { do: 'set', what: 'tips', to: 'off' }]);
-  expect(read({ do: [{ do: 'set', what: 's1', to: 'purple' }], not: ['change colours.'] }).not[0]).toBe('Cairvio can’t change colours yet');
+  expect(read({ do: [{ do: 'set', what: 's1', to: 'purple' }], not: ['Cairvio can’t change colours yet.'] }).not[0]).toBe('Cairvio can’t change colours yet');
+  expect(read({ say: 'The businessman is already out of your team.' }).say).toBe('The businessman is already out of your team.');
   expect(read({ ask: 'Which one?', of: ['t1', 't77'] })).toEqual({ do: [], not: [], ask: 'Which one?', of: ['map'] });
   expect(() => meantBy('Sure, I did it!', scene)).toThrow('make out');
 });

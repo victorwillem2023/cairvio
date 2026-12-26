@@ -65,7 +65,7 @@ const RUNS = { now: Infinity, fast: 1.5, calm: .4 };
 const pathIn = (all: { x: number; y: number }[]) => all.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join('');
 const pointsIn = (line: number[]) => Array.from({ length: line.length / 2 }, (_, i) => ({ x: line[i * 2]!, y: line[i * 2 + 1]! }));
 /** A line with its colours: each part has its own. */
-export const Stretches = ({ points, own, look, ...colours }: Coloured & { points: Point[]; own: string; look?: string | undefined }) => <>{stretches(points, colours, own).map((s, i) => <path key={i} className={look} style={{ stroke: s.hue }} d={pathIn(s.points)} />)}</>;
+export const Stretches = ({ points, own, look, ...colours }: Coloured & { points: Point[]; own: string; look?: string | undefined }) => <>{stretches(points, colours, own).map((s, i) => <path key={i} className={look} style={{ stroke: s.hue, ...(s.full ? { fill: s.hue, fillOpacity: .28 } : {}) }} d={pathIn(s.points)} />)}</>;
 
 /** A line of which the rest still comes: the pencil runs along what is there, and slows down where it has to wait. */
 export function GrowingLine({ sketch, hue, zoom = 1, onDone }: Held & { sketch: Sketch; onDone: () => void }) {

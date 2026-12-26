@@ -4,7 +4,7 @@ import { likeness, namedBy, nearest, plainWords, type Named } from './sounds-lik
 
 /** `free`: it only shows something. `ask`: it is asked first. `hard`: a bare yes isn't enough. `hand`: a voice alone never does it. */
 export type Care = 'free' | 'ask' | 'hard' | 'hand';
-export interface Button extends Named { care: Care; /** It is there, but can't be pressed now. */ off?: true }
+export interface Button extends Named { care: Care; /** It is there, but can't be pressed now. */ off?: true; /** The arrow keys that move it. */ keys?: ('left' | 'right' | 'up' | 'down')[] }
 
 const HARD = /\b(?:delete|remove|throw|drop|erase|clear|wipe|empty|forget|for good|release|publish|deploy|launch|online|push|merge|send|share|invite|pay|buy|order|subscribe|uninstall|reset|overwrite|replace|sign out|log out|take (?:it|this|them) (?:away|out|off))\b/;
 const FREE = /^(?:open|show|see|back|next|previous|hide|zoom|play|pause|fold|unfold)\b|^(?:close|cancel|not now|no thanks|more|all|settings|search|done)$/;

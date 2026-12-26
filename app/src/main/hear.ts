@@ -66,7 +66,7 @@ export function handleHear(handle: Handle, { win, names, draws, reader, times, w
   handle('hear-names', (names: string[]) => { if (open) send({ do: 'names', hints: hints(Array.isArray(names) ? names.map(String) : []) }); });
   /** Gives back what was said last, when no silence came after it. */
   handle('hear-close', () => { const was = open; open = false; return was && ears && !far ? answer({ do: 'end' }) : ''; });
-  handle('hear-draw', (what: string, n: number) => { const words = String(what).trim().slice(0, 300); if (!words) throw Error('Say what to draw.'); return draws(words, (now) => win()?.webContents.send('drawn', { ...now, n })); });
+  handle('hear-draw', (what: string, n: number, anew?: boolean) => { const words = String(what).trim().slice(0, 600); if (!words) throw Error('Say what to draw.'); return draws(words, (now) => win()?.webContents.send('drawn', { ...now, n }), anew === true); });
   handle('hear-take', (n: number) => { if (ears && (far || open)) send({ do: 'take', n: Number(n) }); });
   handle('hear-took', (t: Took) => { const heard = t.spoken ? last : null; last = null; return keepTimes(times, t, heard); });
   handle('hear-keep', (text: string) => keepWish(wishes, text));

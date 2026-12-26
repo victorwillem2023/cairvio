@@ -34,5 +34,7 @@ export function decidedPart(s: Start): string {
     const now = said({ ...s, answers: { ...s.answers, [q.id]: answerOf(s, q.id) } }, q.id);
     return [q.ask, unsure ? `Not sure yet; for now: ${now}` : isSkipped(s, q.id) ? `Not asked; for now: ${now}` : `${now}${isTold(s, q.id) ? ' (read in the idea)' : ''}`];
   });
-  return [...(s.heard || s.answers.kind ? [`- **What is it?** ${gameOf(s) ? 'A game' : s.heard?.mixed ? 'An app with parts of a game in it' : 'An app, not a game'}`] : []), ...lines.map(([ask, a]) => `- **${cell(ask!)}** ${a}`)].join('\n');
+  const what = gameOf(s) ? 'A game' : s.heard?.mixed ? 'An app with parts of a game in it' : 'An app, not a game';
+  const unsureKind = s.answers.kind === UNSURE || (s.heard?.kind === 'unsure' && s.answers.kind !== 'game' && s.answers.kind !== 'app');
+  return [...(s.heard || s.answers.kind ? [`- **What is it?** ${unsureKind ? `Not sure yet; for now: ${what}` : what}`] : []), ...lines.map(([ask, a]) => `- **${cell(ask!)}** ${a}`)].join('\n');
 }

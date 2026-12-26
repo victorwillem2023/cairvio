@@ -19,8 +19,9 @@ const MOST = 3;
 const GAME = /\b(?:rpg|metroidvania|dungeon crawler|visual novel|tower defen[cs]e|(?:platform|race|schiet|puzzel|avonturen|3d[ -]?|2d[ -]?)(?:spel(?:letje)?|game))\b/i;
 /** A game, by what they say about it. Before there is code nothing else can tell. */
 export const soundsLikeGame = (words: string) => isGameIdea(words) || GAME.test(words);
+const knownKind = (s: IdeaNow) => s.answers?.kind === 'game' || s.answers?.kind === 'app' || (Boolean(s.heard) && s.heard!.kind !== 'unsure');
 /** The same for a project that began here: what was read in its idea goes before a guess by the words. An app with parts of a game in it can use what helps a game too. */
-export const startsAsGame = (s: IdeaNow | undefined) => !!s && (s.heard || s.answers?.kind ? gameOf(s) || Boolean(s.heard?.mixed) : soundsLikeGame(s.words));
+export const startsAsGame = (s: IdeaNow | undefined) => !!s && (knownKind(s) ? gameOf(s) || Boolean(s.heard?.mixed) : soundsLikeGame(s.words));
 
 const titled = (name: string) => { const s = name.replace(/[-.]+/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
 

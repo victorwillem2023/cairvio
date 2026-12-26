@@ -1,15 +1,18 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test, vi } from 'vitest';
 import { drawWords } from '../src/engine/draw-words';
-import { startsAsGame } from '../src/engine/fitting';
+import { soundsLikeGame, startsAsGame } from '../src/engine/fitting';
 import { hearing, Hearings, IDEA, ideaPrompt, toHeard, type Hearing } from '../src/engine/idea';
 import { practiceMaker, practiceThinker } from '../src/engine/practice-start';
 import { small } from '../src/engine/small';
 import { productPage, Starts } from '../src/engine/starting';
+import { GivenAnswers } from '../src/renderer/GivenAnswers';
 import { feelsFor } from '../src/shared/feel';
-import { atQuestion, gameOf, isGameIdea, isTold, nextQuestion, piecesOf, questionsOf } from '../src/shared/starting';
+import { atQuestion, gameOf, isGameIdea, isTold, nextQuestion, piecesOf, questionsOf, UNSURE } from '../src/shared/starting';
 import { canCompare, engineOf, madeWith, notStarted } from '../src/shared/ways';
 import type { Heard } from '../src/shared/types';
 import { IDEAS } from './idea-set';
@@ -108,6 +111,27 @@ test('a doubt is one short question', async () => {
   expect(nextQuestion(all.get(id))!.id).toBe('kind');
   all.answer(id, 'kind', 'game');
   expect([nextQuestion(all.get(id))!.id, gameOf(all.get(id))]).toEqual(['who', true]);
+});
+
+test('answering Not sure on the kind question keeps it marked as unsure and keeps soundsLikeGame fallback', async () => {
+  const { all } = desk(async () => heard({ kind: 'unsure' }));
+  await all.heard.soon('something with birds');
+  const id = all.begin('something with birds');
+  all.answer(id, 'kind', UNSURE);
+  all.answer(id, 'who', 'me');
+  all.answer(id, 'where', 'computer');
+  all.answer(id, 'offline', 'no');
+  all.answer(id, 'first', 'Watch birds');
+  const s = all.get(id);
+  expect(renderToStaticMarkup(createElement(GivenAnswers, { s, onAnswer: () => undefined }))).toContain('Not sure yet, so: An app, not a game');
+  expect(productPage(s)).toContain('- **What is it?** Not sure yet; for now: An app, not a game');
+
+  const fox = 'A metroidvania about a fox';
+  expect(soundsLikeGame(fox)).toBe(true);
+  await all.heard.soon(fox);
+  const fid = all.begin(fox);
+  all.answer(fid, 'kind', UNSURE);
+  expect(startsAsGame(all.get(fid))).toBe(true);
 });
 
 test('an idea that gets longer is read again, and what was asked stays', async () => {

@@ -1,8 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { madeForStack, recommendStack, type StackAdvice } from '../shared/stack-advice';
+import { piecesOf } from '../shared/starting';
 import type { MadeHow, StackPick, Start, StartTool } from '../shared/types';
 import { Icon } from './Icon';
 import { MayStart } from './StartsIn';
+import type { SummaryExtra } from './StartSummary';
 import { Stack } from './Told';
 
 const { cairvio } = window;
@@ -73,8 +75,7 @@ export function StackAdviceCard({ advice, canChange, busy = false, note, onChoos
   );
 }
 
-/** Timeline step on the Start page showing what Cairvio picked from the owner's answers, with one-click switching before creation. */
-export function StackMoment({ s, onStack }: { s: Start; onStack: (made: MadeHow | null) => void }) {
+function useStackChoice(s: Start, onStack: (made: MadeHow | null) => void) {
   const [starts, setStarts] = useState<StartTool[]>([]);
   const [asking, setAsking] = useState<StartTool | null>(null);
   useEffect(() => { let here = true; void cairvio.starting.starts().then((l) => { if (here) setStarts(l); }, () => undefined); return () => { here = false; }; }, []);
@@ -86,14 +87,36 @@ export function StackMoment({ s, onStack }: { s: Start; onStack: (made: MadeHow 
     setAsking(null);
     onStack(madeForStack(p));
   };
+  const body = asking
+    ? <MayStart tool={asking} busy={!!s.doing} onBack={() => setAsking(null)} onNo={() => { setAsking(null); onStack(null); }} onYes={async (m) => { setAsking(null); onStack(m); }} />
+    : <StackAdviceCard advice={advice} canChange={!s.path && !s.doing} busy={!!s.doing} onChoose={choose} />;
+  return { advice, body };
+}
+
+/** Unified setup summary row for what Cairvio picked to build the project with. */
+export function useStackRow(s: Start, onStack: (made: MadeHow | null) => void): SummaryExtra | null {
+  const { advice, body } = useStackChoice(s, onStack);
+  if (!piecesOf(s).length) return null;
+  return {
+    id: 'stack',
+    icon: 'shape',
+    label: 'Built with',
+    summary: advice.title,
+    hint: s.path ? 'Kept in docs/STACK.md' : 'Updates with your answers',
+    defaultOpen: false,
+    body,
+  };
+}
+
+/** Timeline step on the Start page showing what Cairvio picked from the owner's answers, with one-click switching before creation. */
+export function StackMoment({ s, onStack }: { s: Start; onStack: (made: MadeHow | null) => void }) {
+  const { body } = useStackChoice(s, onStack);
   return (
     <li>
       <span className="sign"><Icon name="shape" size={15} /></span>
       <section>
         <h2>What Cairvio picked for you<span>{s.path ? 'Kept in docs/STACK.md' : 'Updates with your answers'}</span></h2>
-        {asking
-          ? <MayStart tool={asking} busy={!!s.doing} onBack={() => setAsking(null)} onNo={() => { setAsking(null); onStack(null); }} onYes={async (m) => { setAsking(null); onStack(m); }} />
-          : <StackAdviceCard advice={advice} canChange={!s.path && !s.doing} busy={!!s.doing} onChoose={choose} />}
+        {body}
       </section>
     </li>
   );

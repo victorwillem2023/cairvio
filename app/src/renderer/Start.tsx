@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CodePlace as Where, Drawing, Feel, Goal, MadeHow, Project, Start as Started, Taste, Version } from '../shared/types';
 import { madeWith } from '../shared/ways';
 import { HOW_TO_SIGN_IN, needsYou } from '../shared/account';
-import { chosen, firstsSaid, folderFor, nextQuestion, piecesOf, UNSURE, type Question } from '../shared/starting';
+import { chosen, firstsSaid, folderFor, nextQuestion, UNSURE, type Question } from '../shared/starting';
 import { isWeighing, nextBig } from '../shared/choices';
 import { storyOf, wordsOf } from '../shared/story';
 import { complete, placeFrom, START } from '../shared/places';
@@ -25,7 +25,7 @@ import { SignInButton, SignInFirst, Trouble, useAccount } from './SignIn';
 import { StartSummary } from './StartSummary';
 import { Easel, said, Sheet } from './Studio';
 import { MayAdd } from './Ways';
-import { StackMoment } from './StackAdvice';
+import { useStackRow } from './StackAdvice';
 
 export { Fits } from './StartSummary';
 
@@ -77,6 +77,7 @@ export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /*
   useEffect(() => { if (worth && scouted) { localStorage.setItem(`scouted:${s.id}`, String(scouted)); setSaw(scouted); } }, [worth, scouted, s.id]);
   const [why, setWhy] = useState('');
   const run = (what: Promise<unknown>) => { setWhy(''); what.catch((e) => setWhy(said(e))); return what; };
+  const stackRow = useStackRow(s, (m) => { run(cairvio.starting.stack(s.id, m)); });
 
   const asked = nextQuestion(s), builds = toChoose(s).length > 0;
   /** What fits from other projects, and they left out. */
@@ -130,6 +131,7 @@ export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /*
           <ScoutLine s={s} onGoal={onGoal} onStop={onStop} onOpen={weigh} />
           <StartSummary
             s={s} off={off} onSession={onSession}
+            extra={stackRow ? [stackRow] : undefined}
             onAnswer={(q, a) => run(cairvio.starting.answer(s.id, q, a))}
             onBrief={(to) => cairvio.starting.brief(s.id, to)}
             onOff={(k) => setOff((l) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]))}
@@ -138,7 +140,6 @@ export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /*
             onFeelChange={() => run(cairvio.starting.feel(s.id, null))}
           />
           {!s.path && !s.doing && <LookBack s={s} onLook={() => run(cairvio.starting.lookBack(s.id))} />}
-          {piecesOf(s).length > 0 && <StackMoment s={s} onStack={(m) => { run(cairvio.starting.stack(s.id, m)); }} />}
           {s.path && story.map((b) => {
             if (b.kind === 'said') return <li key={b.id} className="asked-for"><div className="you"><p>{b.text}</p></div>{b.lost && <span className="soft">{b.lost}</span>}</li>;
             if (b.kind === 'question') return <Answered key={b.id} b={b} waits={!!s.why} below={!!trouble} />;

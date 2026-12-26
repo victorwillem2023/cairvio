@@ -57,3 +57,14 @@ test('the pretend radio is careful in the same way as a real program', async () 
   r.put({ owner: radio!.owner, list: () => radio!.offers, run: () => ({ say: 'ok' }) }, { from: 'program', trusted: true });
   expect(r.all().map((o) => [o.name, careOf(o)])).toEqual([['forget', 'hard'], ['now', 'free'], ['tune', 'free']]);
 });
+
+test('startMadeFor maps code, Godot, and starter plugins for voice-started projects', async () => {
+  (globalThis as { window?: unknown }).window = { cairvio: { starting: { starts: async () => [], begin: async () => 's1' } } };
+  const { startMadeFor } = await import('../src/renderer/useStartOffer');
+  const love = { name: 'love', title: 'LÖVE', use: '2D games', does: 'LÖVE', by: 'Cairvio', kind: 'game' as const, folder: 'game', shown: true, print: 'p1', words: ['love2d'], ours: true, needs: [], reach: [] };
+  expect(startMadeFor(null, [love])).toBeUndefined();
+  expect(startMadeFor({ name: 'code' }, [love])).toEqual({ with: 'code', add: [] });
+  expect(startMadeFor({ name: 'godot' }, [love])).toEqual({ with: 'godot', add: [] });
+  expect(startMadeFor({ name: 'love' }, [love])).toMatchObject({ with: 'plugin', start: { plugin: 'love', title: 'LÖVE' } });
+  expect(startMadeFor({ name: 'unknown' }, [love])).toBeUndefined();
+});

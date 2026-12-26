@@ -5,8 +5,9 @@ import { productPage } from '../src/engine/starting';
 import { QUESTIONS } from '../src/shared/starting';
 import type { Again, BigChoice, Start } from '../src/shared/types';
 
-(globalThis as { window?: unknown }).window = { cairvio: {} };
+(globalThis as { window?: unknown }).window = { cairvio: { starting: { starts: async () => [] } } };
 const { StartSummary, summaryItems } = await import('../src/renderer/StartSummary');
+const { useStackRow } = await import('../src/renderer/StackAdvice');
 
 const base = (over: Partial<Start> = {}): Start => ({
   id: 's1',
@@ -129,4 +130,22 @@ test('StartSummary switches to Project setup with all rows folded once created, 
   expect(html).toContain('Tech stack');
   expect(html).toContain('React + SQLite');
   expect(html).not.toContain('aria-expanded="true"');
+});
+
+test('useStackRow slots stack-advisor into StartSummary without rendering an empty row', () => {
+  function Harness({ s }: { s: Start }) {
+    const row = useStackRow(s, noop);
+    return createElement(StartSummary, {
+      s, off: [], extra: row ? [row] : undefined,
+      onAnswer: noop, onBrief: async () => undefined, onOff: noop, onAgainOpen: noop, onChoice: noop, onFeelChange: noop, onSession: noop,
+    });
+  }
+  const empty = base({ heard: { kind: 'unsure', says: 'Something with birds', told: {}, skip: [], asks: [] }, answers: {} });
+  expect(renderToStaticMarkup(createElement(Harness, { s: empty }))).toBe('');
+
+  const answered = base({ answers: ALL });
+  const html = renderToStaticMarkup(createElement(Harness, { s: answered }));
+  expect(html).toContain('Your setup so far');
+  expect(html).toContain('Built with');
+  expect(html).toContain('pin to your phone');
 });

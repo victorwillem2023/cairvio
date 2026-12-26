@@ -8,7 +8,8 @@ import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } fro
 import { fileURLToPath } from 'node:url';
 import { getSessionMessages, query as askClaude, startup as startClaude } from '@anthropic-ai/claude-agent-sdk';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, shell, type IpcMainInvokeEvent } from 'electron';
-import { askNeeded, inItsPlace } from './mac';
+import { inItsPlace } from './mac';
+import { settleIn } from './settle';
 import { terminalPath, widerPath } from '../engine/mac';
 import { acceptLoosened, holdsProposal } from '../engine/arch';
 import { who } from '../engine/asking';
@@ -19,7 +20,7 @@ import { buttonSaid } from '../shared/plain';
 import { addressOf, answers, listens, localAddress, serve } from '../engine/live';
 import { codex, codexFull, codexHistory, codexModels, codexOnce, codexSignIn, findCodex } from '../engine/codex';
 import { clashing } from '../engine/beside';
-import { addToPath, fetchNeeded, keepOnPath, keepVersion, leave, missing, npmKit, ownNode, putCommand, putModels, putStopPoints, runNode, staysOff, takenOff } from '../engine/computer';
+import { addToPath, fetchNeeded, keepVersion, leave, missing, ownNode, putCommand, putModels, putStopPoints, runNode, staysOff } from '../engine/computer';
 import { wayTools } from '../engine/pulls';
 import { handlePulls } from './pulls';
 import { handlePlaces } from './places';
@@ -125,7 +126,7 @@ import { handleExported } from './exported';
 import { choicesHint } from '../engine/choices';
 import { handleDecisions } from './decisions';
 import { shortName } from '../shared/short';
-import { onComputer, projectAt, Store } from '../engine/store';
+import { projectAt, Store } from '../engine/store';
 import { Stills } from '../engine/stills';
 import { barCard } from '../engine/barcards';
 import { planner } from '../engine/atop';
@@ -135,7 +136,6 @@ import { handleExternalOverlay } from './ext-overlay';
 import { readTeam } from '../engine/team';
 import { handlePrograms } from './programs';
 import { godotEngine, hasGodot } from '../engine/engine';
-import { nameGodot } from '../engine/getting';
 import { Studio } from '../engine/studio';
 import { Keep } from '../engine/keep';
 import { Models } from '../engine/models';
@@ -1763,38 +1763,6 @@ function createWindow() {
   else void win.loadFile(join(here, '../renderer/index.html'));
 }
 
-/** The exe is all a person installs: it asks for Git and Node.js when they are missing, and keeps the stop points on the computer. */
-async function settleIn() {
-  if (process.platform === 'win32') try { nameGodot(); } catch { /* then it is offered again */ }
-  if (bin) void keepOnPath(bin, true);
-  const kit = dirname(dirname(program)), npm = npmKit();
-  void keepVersion(kit, String(statSync(process.execPath).mtimeMs)).then(() => (npm ? keepVersion(npm) : undefined)).catch(() => undefined);
-  if (mac && win) await askNeeded(win, store.without, (names) => store.goWithout(names));
-  const without = missing().filter((n) => !store.without.includes(n.name));
-  if (without.length && process.platform === 'win32' && win) {
-    const names = without.map((n) => n.name).join(' and ');
-    const { response } = await dialog.showMessageBox(win, {
-      type: 'question', title: 'Cairvio', message: `Shall I install ${names} too?`, buttons: [`Install ${names}`, 'Not now'], defaultId: 0, cancelId: 1, noLink: true,
-      detail: `${without.map((n) => `${n.name} ${n.why}.`).join(' ')} ${without.length > 1 ? 'Both are' : 'It is'} free. Windows can ask for your permission.`,
-    });
-    if (response) store.goWithout(without.filter((n) => n.program !== 'git').map((n) => n.name));
-    else {
-      win?.setProgressBar(2);
-      const failed: typeof without = [];
-      for (const n of without) if (!await fetchNeeded(n)) failed.push(n);
-      win?.setProgressBar(-1);
-      for (const n of failed) {
-        const { response: no } = await dialog.showMessageBox({ type: 'warning', title: 'Cairvio', message: `${n.name} didn’t install.`, detail: 'You can get it from its own page. Start Cairvio again after that.', buttons: ['Open the page', 'Close'], defaultId: 0, cancelId: 1, noLink: true });
-        if (!no) void shell.openExternal(n.page);
-      }
-      // what is running already doesn't see the new ones
-      if (failed.length < without.length && !underWay()) { app.relaunch(); app.quit(); return; }
-    }
-  }
-  const off = takenOff(), counting = [...new Set(store.projects.flatMap((p) => onComputer(p.path)))].filter((a) => !off.includes(a));
-  if (counting.length) { await putStopPoints(ownCairvio, counting); store.invalidateProject(); }
-}
-
 if (leaving) void leave(program).finally(() => app.exit());
 else void (demo ? Promise.resolve(true) : mac ? inItsPlace().then((stays) => stays && alone()) : alone()).then((mine) => (mine ? run() : app.quit())).catch(cantStart);
 
@@ -1847,7 +1815,7 @@ function run(): Promise<void> {
     const stills = new Stills((id, version) => studio.file(id, version), stillOf, (scene) => models.has(readScene(scene)));
     serveDrawings({ piece: (path) => working.answer(path), pane: (path) => panes!.answer(path), concept: conceptAt, still: (id, version, dark) => stills.of(id, version, dark), shape: (id) => (id === SHELF ? 'scene' : studio.get(id).shape), model: (from, name, path) => models.file(from, name, path), html: async (id, version) => (id === SHELF ? kept.text(version) : studio.html(id, version)), kept: (id, name) => studio.kept(id, name), fonts: (id) => lettersOf(studio.get(id).project) });
     createWindow();
-    if (bin && !apart) win!.once('show', () => void settleIn().catch(() => undefined));
+    if (bin && !apart) win!.once('show', () => void settleIn({ win, bin, mac, program, store, ownCairvio, underWay }).catch(() => undefined));
     if (demo) practiceTurns();
     turns.watch();
     everywhere.begin(); extOverlay.start();

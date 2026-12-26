@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useState, useRef } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState, useRef, type ReactNode } from 'react';
 import type { CodeFile } from '../shared/partcode';
 import type { Linked, Project, SessionInfo, SessionView, Start as Started, Binned } from '../shared/types';
 import logo from './brand/logo.svg';
@@ -33,6 +33,7 @@ import { SignInOver } from './SignIn';
 import { Voice } from './Voice';
 import { placeNow as whoPlaceNow } from './who-where';
 import { useExtOverlay } from './useExtOverlay';
+import { useStartOffer } from './useStartOffer';
 
 const { cairvio } = window;
 
@@ -238,24 +239,13 @@ export function App() {
   const top = linked.find((l) => l.root)?.path;
   const all = whole && path === top;
   const here = useMemo(() => sessions.filter((s) => s.project === path), [sessions, path]);
+  useStartOffer((id) => { setOpenId(null); setUnmade(id); setPlace('start'); });
 
   if (!projects) return null;
   const begun = starts.find((s) => s.id === unmade);
   const project = unmade ? { path: '', name: begun?.name || 'New project', cairvio: false } : projects.find((p) => p.path === path);
   const waiting = starts.filter((s) => !s.path);
-  if (!project) {
-    return (
-      <main className="welcome">
-        <img src={logo} alt="" width="86" height="96" />
-        <span className="wordmark">CAIRVIO</span>
-        <h1>What do you want to work on?</h1>
-        <p>Pick a project you have, or start one with a few questions.</p>
-        <Nearby onOpen={addProject} />
-        <div className="choices"><button className="button" onClick={() => void addProject()}>Choose a folder</button><button className="button" onClick={() => setUnmade(waiting[0]?.id ?? 'new')}>{waiting[0] ? 'Go on with the one you started' : 'Start a new one'}</button>{bin.length > 0 && <button className="button quiet" onClick={() => setAsking('bin')}><Icon name="bin" />Bin</button>}</div>
-        {bins}<Opened ready={false} />
-      </main>
-    );
-  }
+  if (!project) return <Welcome addProject={addProject} waiting={waiting[0]?.id} hasBin={bin.length > 0} onStart={(id) => setUnmade(id)} onBin={() => setAsking('bin')} bins={bins} />;
   const start = begun ?? starts.find((s) => s.path === project.path && project.path !== '');
   /** A project started here keeps the name it got; its folder only has a simple one. */
   const named = (p: Project): Project => ({ ...p, name: starts.find((s) => s.path && s.path === p.path)?.name || p.name });
@@ -324,5 +314,19 @@ export function App() {
       {says && <footer className="dock"><div className="column">{open && !isSettled(open) ? <Along key={open.id} s={open} onSaid={() => visitPlace('start')} /> : <Say key={project.path} project={project} onOpen={setOpenId} onAgents={toAgents} />}<Slot name="bar" /></div></footer>}
       </div>
     </div>
+  );
+}
+
+function Welcome({ addProject, waiting, hasBin, onStart, onBin, bins }: { addProject: (path?: string) => Promise<void>; waiting?: string | undefined; hasBin: boolean; onStart: (id: string) => void; onBin: () => void; bins: ReactNode }) {
+  return (
+    <main className="welcome">
+      <img src={logo} alt="" width="86" height="96" />
+      <span className="wordmark">CAIRVIO</span>
+      <h1>What do you want to work on?</h1>
+      <p>Pick a project you have, or start one with a few questions.</p>
+      <Nearby onOpen={addProject} />
+      <div className="choices"><button className="button" onClick={() => void addProject()}>Choose a folder</button><button className="button" onClick={() => onStart(waiting ?? 'new')}>{waiting ? 'Go on with the one you started' : 'Start a new one'}</button>{hasBin && <button className="button quiet" onClick={onBin}><Icon name="bin" />Bin</button>}</div>
+      {bins}<Opened ready={false} />
+    </main>
   );
 }

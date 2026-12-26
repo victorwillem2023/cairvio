@@ -14,5 +14,6 @@
 .setup-body .given li:last-child { border-bottom: 0; }
 .setup-body .brief { padding: 0; }
 .birth .setup-body .frame { margin-top: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.birth .setup-body section.stack-card, .setup-body .stack-card { margin-top: 4px; padding: 8px 0 0; border: 0; border-radius: 0; background: transparent; }
 .setup-body .big-nothing { margin-top: 4px; }
 @media (max-width: 640px) { .setup-label { flex: 0 0 auto; } }

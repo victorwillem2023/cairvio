@@ -5,13 +5,13 @@ import { SIGNS, type Do, type Scene } from './spoken';
 // The one list of what can be asked of Cairvio. Whoever reads a sentence picks from it, a script checks what was picked, and nothing else can come out.
 // Every order has to stand here, or say why it doesn't: TypeScript refuses a new one that is left out.
 
-type Takes = 'things' | 'thing' | 'text' | 'place' | 'role' | 'member' | 'button' | 'setting' | 'value' | 'kind' | 'colour' | readonly string[];
+type Takes = 'things' | 'thing' | 'text' | 'place' | 'role' | 'member' | 'button' | 'field' | 'setting' | 'value' | 'kind' | 'colour' | readonly string[];
 export interface Action { does: string; /** A question mark at the end: it can be left out. */ takes: Record<string, Takes> }
 export const ACTIONS: Record<Do['do'], Action | null> = {
   ring: { does: 'draw a circle around things', takes: { on: 'things' } },
   tie: { does: 'draw an arrow from a to b (connect, link)', takes: { a: 'thing', b: 'thing' } },
   sign: { does: 'draw a sign on a thing (cross = cross out, line under = underline)', takes: { sign: SIGNS, on: 'thing' } },
-  draw: { does: 'draw a picture of something that is not in the sign list, on a free spot. "text" is all they said about it, with its colours, "name" one or two words for what it is, without the colours. "on" only when it must be on top of a thing, "by" when it must be beside one', takes: { text: 'text', 'name?': 'text', 'on?': 'thing', 'by?': 'thing' } },
+  draw: { does: 'draw a picture of something that is not in the sign list, on a free spot. "text" is all they said about it, with its colours: it becomes a drawing of coloured lines, so a material, paint or shading they ask for goes in "not" too. "name" one or two words for what it is, without the colours. "on" only when it must be on top of a thing, "by" when it must be beside one', takes: { text: 'text', 'name?': 'text', 'on?': 'thing', 'by?': 'thing' } },
   size: { does: 'make a drawing bigger or smaller (not parts)', takes: { on: 'thing', to: ['bigger', 'smaller'] } },
   colour: { does: 'give a drawing another colour, or only one part of it, such as the roof. "hue" is the colour as #rrggbb, "name" the word for it', takes: { on: 'thing', hue: 'colour', name: 'text', 'part?': 'text' } },
   move: { does: 'move a thing: one way, or beside another thing', takes: { on: 'thing', 'way?': ['left', 'right', 'up', 'down'], 'by?': 'thing' } },
@@ -42,6 +42,7 @@ export const ACTIONS: Record<Do['do'], Action | null> = {
   press: { does: 'press a button that is on the screen, when no other action does it', takes: { on: 'button' } },
   try: { does: 'let the maker, an agent with tools, work something out in this project when no other action here does it: make a 3D model, change the app or the game, find something out. "text" is the whole wish in one clear sentence, with what "it" is', takes: { text: 'text' } },
   remark: { does: 'keep what they think of Cairvio itself, such as "it is a bit slow". Only for a remark, never for an order', takes: { text: 'text' } },
+  fill: { does: 'write in a field on the page, or set a slider to a number. It takes the place of what stands there', takes: { on: 'field', text: 'text' } },
   undo: { does: 'take back the last thing that was done', takes: {} },
   off: { does: 'stop listening', takes: {} },
   help: { does: 'show what can be said', takes: {} },
@@ -59,12 +60,14 @@ export function taken(raw: unknown, s: Scene, step: number): Do | { why: string 
   const has = (all: Named[] | undefined, id: unknown) => typeof id === 'string' && Boolean(all?.some((x) => x.id === id));
   const thing = (id: unknown) => has(s.things, id) || (typeof id === 'string' && Number(MADE.exec(id)?.[1] ?? 99) < step);
   const out: Raw = { do: name };
+  // most actions say “on” for what they are about, so a model writes that where it is called otherwise too
+  const about = 'on' in action.takes || 'on?' in action.takes ? undefined : Object.keys(action.takes)[0];
   for (const [key, takes] of Object.entries(action.takes)) {
-    const field = key.replace('?', ''), maybe = key.endsWith('?'), given = r[field], one = takes !== 'things' && Array.isArray(given) && given.length === 1 ? given[0] as unknown : given;
+    const field = key.replace('?', ''), maybe = key.endsWith('?'), given = r[field] ?? (field === about ? r.on : undefined), one = takes !== 'things' && Array.isArray(given) && given.length === 1 ? given[0] as unknown : given;
     // an agent is as often given by its name
     const all = takes === 'member' ? s.staff : takes === 'role' ? s.roles : undefined, v = all?.find((x) => x.id === one || x.name.toLowerCase() === String(one).toLowerCase())?.id ?? one;
     if (v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)) { if (maybe) { if (takes === 'things') out[field] = []; continue; } return { why: `It isn’t clear ${takes === 'text' ? 'which words' : 'what'} that is about` }; }
-    const ok = takes === 'things' ? (Array.isArray(v) ? v : [v]).every(thing) : takes === 'thing' ? thing(v) : takes === 'text' ? typeof v === 'string' && v.trim().length > 0 : takes === 'place' ? has(s.places, v) : takes === 'role' || takes === 'member' ? has(all, v) : takes === 'button' ? has(s.buttons, v) : takes === 'setting' ? has(s.settings, v) : takes === 'colour' ? isHue(v) : takes === 'kind' ? has(s.kinds, v) : takes === 'value' ? has(s.settings?.find((x) => x.id === r.what)?.options, v) : takes.includes(v as string);
+    const ok = takes === 'things' ? (Array.isArray(v) ? v : [v]).every(thing) : takes === 'thing' ? thing(v) : takes === 'text' ? typeof v === 'string' && v.trim().length > 0 : takes === 'place' ? has(s.places, v) : takes === 'role' || takes === 'member' ? has(all, v) : takes === 'button' ? has(s.buttons, v) : takes === 'field' ? has(s.fields, v) : takes === 'setting' ? has(s.settings, v) : takes === 'colour' ? isHue(v) : takes === 'kind' ? has(s.kinds, v) : takes === 'value' ? has(s.settings?.find((x) => x.id === out.what)?.options, v) : takes.includes(v as string);
     if (!ok) { if (maybe) { if (takes === 'things') out[field] = []; continue; } return { why: 'I couldn’t find what that is about' }; }
     out[field] = takes === 'things' ? [...new Set(Array.isArray(v) ? v : [v])] : takes === 'text' ? (v as string).trim().slice(0, 2000) : v;
   }

@@ -12,12 +12,12 @@ const PRESS = 'button, a[href], summary, [role="button"], [role="tab"], input[ty
 const OWN = '.voice, .talkone, .voicesays, .trysay';
 const ids = new WeakMap<Element, string>(), byId = new Map<string, WeakRef<HTMLElement>>();
 let count = 0;
-function idOf(at: HTMLElement): string {
+export function idOf(at: HTMLElement): string {
   let id = ids.get(at);
   if (!id) { id = `press ${++count}`; ids.set(at, id); byId.set(id, new WeakRef(at)); }
   return id;
 }
-const inSight = (at: Element) => at.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !at.closest('[inert], [aria-hidden="true"]');
+export const inSight = (at: Element) => at.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !at.closest('[inert], [aria-hidden="true"]');
 const flat = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim();
 /** Its name without the line under it. */
 function wordsIn(at: Element): string {
@@ -25,7 +25,7 @@ function wordsIn(at: Element): string {
   for (const x of copy.querySelectorAll('small, svg, kbd, .after, .tag, .soft, .dim')) x.remove();
   return flat(copy.textContent) || flat(at.textContent);
 }
-const nameOf = (at: HTMLElement) => flat(at.getAttribute('aria-label')) || flat(at.getAttribute('aria-labelledby')?.split(' ').map((x) => document.getElementById(x)?.textContent).join(' ')) || (at instanceof HTMLInputElement ? flat(at.labels?.[0]?.textContent) : wordsIn(at)) || flat(at.title);
+export const nameOf = (at: HTMLElement) => flat(at.getAttribute('aria-label')) || flat(at.getAttribute('aria-labelledby')?.split(' ').map((x) => document.getElementById(x)?.textContent).join(' ')) || (at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement || at instanceof HTMLSelectElement ? flat(at.labels?.[0]?.textContent) : wordsIn(at)) || flat(at.title);
 /** What it stands with, for when more than one has the same name. */
 function besides(at: Element, name: string): string {
   for (let up = at.parentElement; up && up !== document.body; up = up.parentElement) {
@@ -36,7 +36,8 @@ function besides(at: Element, name: string): string {
 }
 /** A window on top hides what is under it. */
 const top = (): ParentNode => [...document.querySelectorAll('dialog:modal')].at(-1) ?? document;
-const seen = () => [...top().querySelectorAll<HTMLElement>(PRESS)].filter((at) => !at.closest(OWN) && inSight(at));
+export const seenIn = <T extends HTMLElement>(what: string) => [...top().querySelectorAll<T>(what)].filter((at) => !at.closest(OWN) && inSight(at));
+const seen = () => seenIn(PRESS);
 const shows = (at: HTMLElement) => at.matches('summary, [role="tab"], [aria-current], [aria-expanded], [aria-haspopup], [popovertarget]') || Boolean(at.closest('nav, header.top .switch'));
 const isOff = (at: HTMLElement) => at.matches(':disabled, [aria-disabled="true"]');
 
@@ -63,8 +64,12 @@ export function press(id: string, name: string): Done {
 
 interface OnPage extends Setting { at: HTMLElement; read: () => string; put: (to: string) => void }
 /** The switches and menus in sight, as settings: “set How it talks to you to every detail”. */
+const picks = () => seenIn<HTMLSelectElement>('select').filter((at) => !at.disabled && nameOf(at)).map((at): OnPage => {
+  const options = [...at.options].filter((o) => !o.disabled).map((o) => ({ id: o.value, name: flat(o.textContent) }));
+  return { id: idOf(at), name: nameOf(at), options, now: at.value, at, read: () => at.value, put: (to) => { at.value = to; at.dispatchEvent(new Event('change', { bubbles: true })); }, ...(at.closest('[data-by-hand]') ? { byHand: options.map((x) => x.id) } : {}) };
+});
 function settingsHere(): OnPage[] {
-  return seen().flatMap((at): OnPage[] => {
+  return [...picks(), ...seen().flatMap((at): OnPage[] => {
     const hand = at.closest('[data-by-hand]') !== null;
     if (isOff(at)) return [];
     if (at.matches('[role="switch"], input[type="checkbox"]')) {
@@ -77,7 +82,7 @@ function settingsHere(): OnPage[] {
     const row = (r: Element) => flat(r.querySelector('.name')?.firstChild?.textContent) || flat(r.textContent), read = () => { const on = rows().find((r) => r.ariaChecked === 'true'); return on ? row(on) : ''; };
     const options = rows().map((r) => ({ id: row(r), name: row(r) }));
     return [{ id: idOf(at), name: flat(list.ariaLabel), options, now: read(), at, read, put: (to) => rows().find((r) => row(r) === to)?.click(), ...(hand ? { byHand: options.map((o) => o.id) } : {}) }];
-  }).filter((s) => plainWords(s.name).length);
+  })].filter((s) => plainWords(s.name).length);
 }
 /** `known`: those that work on every page. They go first, except the ones that are saved with more than one on a page that is open. */
 export function settingsNow(known: Setting[]): Setting[] {

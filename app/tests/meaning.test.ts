@@ -111,3 +111,15 @@ test('a voice that hardly stands above the room is too faint', () => {
   expect(isUnheard(Array<number>(60).fill(.003))).toBe(false);
   expect(isUnheard([...Array<number>(40).fill(.0004), ...Array<number>(12).fill(.05)])).toBe(false);
 });
+test('what an action is about is found, also when the model calls it “on”', () => {
+  const s: Scene = { things: [], places: [], roles: [], picked: [], last: [], staff: [{ id: 'doubter', name: 'Doubter' }], settings: [{ id: 'tips', name: 'Tips', options: [{ id: 'on', name: 'On' }, { id: 'off', name: 'Off' }], now: 'on' }], fields: [{ id: 'press 4', name: 'Find a card', now: '' }] };
+  expect(meantBy('{"do":[{"do":"staff","on":["m1"],"to":"pause"},{"do":"set","on":"s1","to":"off"},{"do":"fill","on":"f1","text":"dark"}]}', s)).toEqual({ do: [{ do: 'staff', role: 'doubter', to: 'pause' }, { do: 'set', what: 'tips', to: 'off' }, { do: 'fill', on: 'press 4', text: 'dark' }], not: [] });
+  expect(meantBy('{"do":[{"do":"go","to":"g1"}],"later":"circle the map"}', { ...s, places: [{ id: 'studio', name: 'Studio' }] })).toMatchObject({ do: [{ do: 'go', to: 'studio' }], later: 'circle the map' });
+});
+test('when an answer is slow to begin, a second one is asked, and the first to begin counts', async () => {
+  let n = 0;
+  const q = quick(async () => { const mine = ++n; return { close: () => undefined, async *query() { await new Promise((d) => setTimeout(d, mine === 1 ? 400 : 10)); yield { type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: `from ${mine}` } } } as never; yield { type: 'result', subtype: 'success', is_error: false, result: `from ${mine}` } as never; } }; }, { rules: '', model: 'x', cwd: '.', slowAt: 60 }), heard: string[] = [];
+  expect(await q.ask('hello', (t) => heard.push(t))).toBe('from 2');
+  expect(heard).toEqual(['from 2']);
+  q.close();
+});

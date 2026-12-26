@@ -16,6 +16,7 @@ import { said } from './Notes';
 import { finishDrawing } from './sketch';
 import { useAhead } from './useAhead';
 import { begun, changed, ready, understood } from './times';
+import { fieldsNow, fill } from './fields';
 import { lightUp } from './lights';
 import { buttonsNow, press, setHere, settingsNow } from './on-screen';
 import { clear, EMPTY, send, type } from './prompt-box';
@@ -27,6 +28,9 @@ import type { useSettings } from './useSettings';
 const { cairvio } = window;
 const ALSO: Partial<Record<Where, string[]>> = { project: ['map', 'the project'], board: ['the board', 'my cards', 'cards', 'whats next'], storm: ['ideas board', 'brainstorm'], ideas: ['how it works'] };
 const WHAT: Partial<Record<Do['do'], string>> = { ring: 'Circling', keep: 'Keeping', think: 'Thinking along', sign: 'Drawing signs', draw: 'Drawing', tie: 'Connecting', note: 'Notes', colour: 'Colouring', part: 'Making a part', call: 'Calling an agent', agent: 'Adding an agent', staff: 'Changing your team', idea: 'Ideas', move: 'Moving', zoom: 'Zooming', drop: 'Deleting' };
+
+/** They make something new on the map. */
+const MAPS: Do['do'][] = ['draw', 'part', 'idea', 'look'];
 
 /** Somewhere to go that is no page of this project: a session, another project, a page of the settings. */
 export interface GoesTo extends Named { go: () => void }
@@ -43,7 +47,7 @@ export function useOrders(own: Orders) {
   const [shown, setShown] = useState<Shown | null>(null), [helps, setHelps] = useState(false);
   const waits = useRef<Asks | null>(null), last = useRef<string[]>([]), before = useRef<Do | undefined>(undefined), madeBy = useRef<Do | undefined>(undefined), back = useRef<Done[]>([]), turns = useRef<Turn[]>([]), queue = useRef(Promise.resolve()), waiting = useRef(0), reads = useRef(false);
   const pages: Named[] = places.flatMap((id) => { const m = MENUS.find((x) => x[0] === id); return m ? [{ id, name: m[2], ...(ALSO[id] ? { also: ALSO[id] } : {}) }] : []; }), names = [...pages, ...goes.filter((g) => !pages.some((x) => x.name === g.name && g.id.startsWith('settings ')))];
-  const scene = (): Scene => { const h = handsNow(); return { things: h?.things ?? [], places: names, settings: settingsNow(settings), buttons: buttonsNow(), roles: h?.roles ?? [], ...(h?.staff ? { staff: h.staff } : {}), ...(h?.kinds ? { kinds: h.kinds } : {}), picked: h?.picked ?? [], last: last.current.filter((id) => h?.things.some((t) => t.id === id)), ...(before.current ? { before: before.current } : {}), ...(madeBy.current ? { made: madeBy.current } : {}) }; };
+  const scene = (): Scene => { const h = handsNow(); return { things: h?.things ?? [], places: names, settings: settingsNow(settings), buttons: buttonsNow(), fields: fieldsNow(), roles: h?.roles ?? [], ...(h?.staff ? { staff: h.staff } : {}), ...(h?.kinds ? { kinds: h.kinds } : {}), picked: h?.picked ?? [], last: last.current.filter((id) => h?.things.some((t) => t.id === id)), ...(before.current ? { before: before.current } : {}), ...(madeBy.current ? { made: madeBy.current } : {}) }; };
   const nameOf = (id: string) => { const t = handsNow()?.things.find((x) => x.id === id); return t?.sort === 'mark' ? t.show ?? t.name : `“${t?.name ?? names.find((n) => n.id === id)?.name ?? buttonsNow().find((b) => b.id === id)?.name ?? id}”`; };
 
   const kindOf = (id: string) => { const t = handsNow()?.things.find((x) => x.id === id); return t?.kind ?? (t?.sort === 'mark' ? 'drawing' : 'part'); };
@@ -56,6 +60,7 @@ export function useOrders(own: Orders) {
     if (d.do === 'go') { const { goes: all, onPlace: open } = latest.current, to = all.find((g) => g.id === d.to); if (to) to.go(); else open(d.to as Where); await settled(); return { say: `This is ${nameOf(d.to)}` }; }
     if (d.do === 'set') return await setHere(d.what, d.to) ?? setIt(d.what, d.to);
     if (d.do === 'press') { const b = buttonsNow().find((x) => x.id === d.on); if (!b) throw Error('That button isn’t there any more.'); return press(b.id, b.name); }
+    if (d.do === 'fill') return fill(d.on, d.text);
     if (d.do === 'type') return type(d.text);
     if (d.do === 'clear') return clear();
     if (d.do === 'send') return send();
@@ -64,6 +69,11 @@ export function useOrders(own: Orders) {
     if (d.do === 'try') { await cairvio.begin({ project: latest.current.project.path, text: d.text }); return { say: 'The maker is working on it. You find it with your sessions' }; }
     const all = handsNow()?.can, can = all?.[d.do] as ((d: Do) => Promise<Done> | Done) | undefined;
     if (can) return can(d);
+    // what lies on the map can be asked for everywhere: it goes there first
+    if (MAPS.includes(d.do) && !('on' in d) && !('by' in d) && latest.current.places.includes('project') && !all?.ring) {
+      latest.current.onPlace('project'); await settled();
+      for (const end = Date.now() + THERE; Date.now() < end; await new Promise((r) => setTimeout(r, 60))) { const now = handsNow()?.can[d.do] as ((d: Do) => Promise<Done> | Done) | undefined; if (now) return now(d); }
+    }
     // where nothing opens, it is shown
     if (d.do === 'open' && all?.pick) return all.pick({ do: 'pick', on: [d.on] });
     throw Error(`${WHAT[d.do] ?? 'That'} doesn’t work on this page yet.`);

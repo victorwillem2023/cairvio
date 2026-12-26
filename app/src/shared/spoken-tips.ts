@@ -14,7 +14,7 @@ export const TIPS: Record<Do['do'], ((a: About) => string) | null> = {
   // answers to a question, and the list itself
   help: null, yes: null, no: null,
   // only Claude reads these, so they are no tip that always works
-  colour: null, try: null, remark: null,
+  colour: null, fill: null, try: null, remark: null,
 };
 /** Works on every page. */
 const ALWAYS: Do['do'][] = ['go', 'press', 'card', 'type', 'set', 'undo', 'off'];

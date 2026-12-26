@@ -25,7 +25,7 @@
     "app/src/renderer/Studio.tsx": 336,
     "app/src/renderer/Tale.tsx": 250,
     "app/src/shared/reel.ts": 331,
-    "app/src/shared/spoken.ts": 311,
+    "app/src/shared/spoken.ts": 313,
     "modules/ui/payload/workflow/scripts/ui-loop-overlay.mjs": 352,
     "modules/ui/payload/workflow/scripts/ui-loop-queue.mjs": 276,
     "modules/ui/payload/workflow/scripts/ui-loop.mjs": 491,
@@ -98,7 +98,7 @@
     "app/src/main/seen.ts:handleSeen": 185,
     "app/src/main/sketch.ts:sketch": 148,
     "app/src/main/spot.ts:spot": 116,
-    "app/src/main/storm-wall.ts:handleWall": 72,
+    "app/src/main/storm-wall.ts:handleWall": 73,
     "app/src/main/storm.ts:handleStorm": 69,
     "app/src/main/touch.ts:each": 77,
     "app/src/main/using.ts:handleUsing": 164,
@@ -138,7 +138,7 @@
     "app/src/renderer/settings/Agents.tsx:Agents": 69,
     "app/src/renderer/useKept.ts:useKept": 84,
     "app/src/renderer/useOrders.ts:go": 67,
-    "app/src/renderer/useOrders.ts:useOrders": 161,
+    "app/src/renderer/useOrders.ts:useOrders": 167,
     "app/src/scene/make.ts:makeScene": 129,
     "app/src/scene/page.ts:start": 226,
     "app/src/shared/reel.ts:changeReel": 86,
@@ -272,6 +272,7 @@
     "spoken-press only takes the types of a sentence, like spoken-more",
     "Understanding goes through one list of actions now; the map's own actions and the talk stay together in one place each",
     "The team's orders take the type of an order from the list they belong to, like spoken-more and spoken-press do",
-    "A chain now goes on over other pages and colours a drawing; the order loop stays in one place so nothing of a chain is dropped"
+    "A chain now goes on over other pages and colours a drawing; the order loop stays in one place so nothing of a chain is dropped",
+    "Making something for the map works from every page"
   ]
 }

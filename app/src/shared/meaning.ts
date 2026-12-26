@@ -41,6 +41,7 @@ export function screenOf(s: Scene): { text: string; scene: Scene } {
   const lists: [string, Named[] | undefined][] = [['Pages, sessions and projects', scene.places], ['Agents', scene.roles], ['Team, also who is paused', scene.staff], ['Kinds of parts', scene.kinds]];
   const rest = lists.filter(([, l]) => l?.length).map(([h, l]) => `${h}: ${l!.map((x) => `${x.id} "${x.name.slice(0, 60)}"${x.also?.length ? ` (or ${x.also.slice(0, 3).join(', ')})` : ''}`).join(', ')}`);
   if (scene.settings?.length) rest.push(`Settings: ${scene.settings.map((x) => `${x.id} "${x.name}" (${x.options.slice(0, 12).map((o) => `${o.id || '""'}${o.name.toLowerCase() === o.id ? '' : ` = ${o.name}`}`).join(', ')}; now ${x.now || 'the first'})`).join(', ')}`);
+  if (scene.fields?.length) rest.push(`Fields: ${scene.fields.slice(0, 40).map((x) => `${x.id} "${x.name.slice(0, 60)}" (${x.between ? `${x.between}, ` : ''}${x.now ? `now ${JSON.stringify(x.now)}` : 'empty'})`).join(', ')}`);
   // a card, a mark and an agent can be pressed too, but they stand on the list already
   const listed = (n: string) => scene.things.some((t) => t.name === n) || scene.roles.some((r) => n === r.name || n.startsWith(`${r.name}: `)) || / mark$/.test(n), buttons = scene.buttons?.filter((b) => !listed(b.show ?? b.name) && !listed(b.name)) ?? [];
   if (buttons.length) rest.push(`Buttons: ${buttons.slice(0, 90).map((b) => `${b.id} "${(b.show ?? b.name).slice(0, 60)}"`).join(', ')}`);

@@ -72,4 +72,5 @@ import './team.css';
 import './whoishere.css';
 import './whopanel.css';
 import './voice.css';
+import './start-summary.css';
 import './styles.css';

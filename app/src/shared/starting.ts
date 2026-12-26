@@ -11,7 +11,7 @@ export const QUESTIONS: (Question & { id: 'who' | 'where' | 'offline' | 'first' 
   { id: 'who', ask: 'Who uses it?', why: 'This decides where things are kept.', choices: [['me', 'Only me'], ['house', 'Our house'], ['anyone', 'Anyone who signs up']] },
   { id: 'where', ask: 'Where do you use it most?', why: 'This decides the first screen we draw.', choices: [['phone', 'On a phone'], ['computer', 'At a computer'], ['both', 'Both']] },
   { id: 'offline', ask: 'Must it work without internet?', why: 'Easy to build in now, hard to add later.', choices: [['yes', 'Yes, and catch up later'], ['no', 'Not needed']] },
-  { id: 'first', ask: 'What do you want to try first?', why: 'Pick as many as you like. The rest is kept as ideas for later.', choices: [] },
+  { id: 'first', ask: 'What’s the smallest first version you want to build?', why: 'Pick what belongs in version 1. Everything else stays as ideas for later.', choices: [] },
 ];
 export const UNSURE = 'unsure';
 

@@ -123,3 +123,9 @@ export function checkUnity({ root, folder = '.', treeOf, env = process.env }) {
     return said;
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
+
+/** The type check of a Unity game. `files`: what this change touches, or null to ask Unity whatever changed. `heavy` waits for other heavy work. */
+export function unityStep({ projectRoot, engineFolder }, files, { heavy, treeOf }) {
+  if (files && !files.some((f) => readByUnity(f, engineFolder))) return { ok: true, note: 'nothing changed that Unity reads' };
+  return heavy('Unity', () => checkUnity({ root: projectRoot, folder: engineFolder, treeOf }));
+}

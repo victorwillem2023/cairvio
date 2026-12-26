@@ -5,6 +5,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { cdTo, joined } from '../payload/workflow/scripts/shell-words.mjs';
+import { createdProjectIn, crossProjectMessage, hasFirstCommit } from '../payload/workflow/scripts/first-save.mjs';
 import { needsWord } from '../payload/workflow/scripts/stop-shell.mjs';
 import { createContext } from './project.mjs';
 
@@ -37,12 +38,13 @@ const opened = (from = process.env.CLAUDE_PROJECT_DIR) => {
   return folder && existsSync(folder) ? projectOf(folder) : null;
 };
 
-/** Folders a shell command goes to: cd and pushd (by their PowerShell names too), git -C, --git-dir and --work-tree. As far as they are written out. */
+/** Folders a shell command goes to: cd and pushd (by their PowerShell names too), git -C, --git-dir, --work-tree, --project and GIT_DIR/GIT_WORK_TREE. As far as they are written out. */
 function foldersIn(command, cwd) {
   const out = [];
-  for (const m of joined(command).matchAll(/(?:(?:^|[\s;&|({])(?:cd|chdir|pushd|sl|(?:Set|Push)-Location)(?:\s+(?:--|\/d|-StackName\s+\S+|-\w+(?![\w:])))*(?:\s+-\w+:\s*|\s+)|\s-C\s*|\s--(?:git-dir|work-tree)[=\s]\s*)("[^"]+"|'[^']+'|[^\s;&|)]+)/gi)) {
+  for (const m of joined(command).matchAll(/(?:(?:^|[\s;&|({])(?:cd|chdir|pushd|sl|(?:Set|Push)-Location)(?:\s+(?:--|\/d|-StackName\s+\S+|-\w+(?![\w:])))*(?:\s+-\w+:\s*|\s+)|\s-C\s*|\s--(?:git-dir|work-tree|project)[=\s]\s*|(?:^|[\s;&|({])GIT_(?:DIR|WORK_TREE)=)("[^"]+"|'[^']+'|[^\s;&|)]+)/gi)) {
     let to = m[1].replace(/^(["'])(.*)\1$/, '$2').replace(/^(?:~|\$HOME|\$\{HOME\})(?=[\\/]|$)/, () => homedir());
     if (process.platform === 'win32') to = to.replace(/^\/([a-z])(?=\/|$)/i, '$1:/'); // Git Bash writes C:\ as /c/
+    to = to.replace(/[\\/]\.git[\\/]?$/, '');
     out.push(resolve(out.at(-1) ?? cwd, to), resolve(cwd, to));
   }
   return out;
@@ -76,9 +78,13 @@ export function everywhereEvent(start, text = readFileSync(0, 'utf8')) {
   for (const folder of reaches) root ??= projectOf(folder);
   // the owner's words count for the project the agent program was opened in, also while its shell stands elsewhere
   if (!root && typeof input.prompt === 'string') root = opened();
+  if (!root && !here && command && !patched.length && needsWord(command)) {
+    const made = createdProjectIn(command, cwd);
+    if (made) throw Error(crossProjectMessage(made, cwd, { unborn: true }));
+  }
   if (!root) return null;
   if (!here && command && !patched.length && needsWord(command)) {
-    throw Error(`Stop point: a commit or push in ${root} is made from a session in that folder, where the owner's own words are heard. This session stands in ${cwd}.`);
+    throw Error(crossProjectMessage(root, cwd, { unborn: !hasFirstCommit(root) }));
   }
   const moved = { ...tool, ...(command ? { [commandKey]: command } : {}) };
   if (typeof target === 'string' && target) moved[agy ? pathKey : 'file_path'] = resolve(cwd, target);

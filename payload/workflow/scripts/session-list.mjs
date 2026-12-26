@@ -9,6 +9,7 @@ import { removeEmptyStrangers } from './session-stop.mjs';
 import { MAIN } from '../tools/lib/branch.mjs';
 import { standalone, inMode } from '../tools/lib/standalone.mjs';
 import { captureWorkingSpec } from '../tools/lib/history-session.mjs';
+import { unbornMainMessage } from './first-save.mjs';
 
 /**
  * What a session's folder holds: 'uncommitted' (loose files), 'merged' (its branch is on main, the very thing --remove accepts)
@@ -147,6 +148,7 @@ export function list({ onOf, claimLines }) {
   if (all.some((s) => !s.isMain && s.state === 'merged')) console.log(inMode`\nFinished sessions can be taken away: node workflow/scripts/session.mjs --clean`);
   console.log(`\nPorts in use by sessions: ${[...ports].sort().join(', ') || 'none'} (main uses ${MAIN_PORT}, see ${basename(main)}/.env)`);
   const s = mainState(false);
+  if (s.unborn) { console.log(unbornMainMessage(main, MAIN)); return; }
   if (FLOW === 'pr') { console.log('Pull request flow: review and merge each PR separately.'); return; }
   if (!s.online) { console.log('This project is on this computer only, so there is nothing to push.'); return; }
   console.log(s.ahead.length ? inMode`${waiting(s.ahead.length)} not pushed yet: node workflow/scripts/session.mjs --push` : 'No finished feature is waiting to be pushed.');

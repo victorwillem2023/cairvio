@@ -26,6 +26,7 @@ import { basename, dirname, isAbsolute, join, parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NOTE } from './notes.mjs';
 import { pushesMain, whereOf } from './push-target.mjs';
+import { otherProjectCommit } from './first-save.mjs';
 import { verifySaveScope } from './save-scope.mjs';
 
 /** How long the owner's word holds: a "done" said this morning does not commit tonight's next feature. */
@@ -51,6 +52,8 @@ function looked(command, noted, now, ctx) {
   const ontoMain = ctx.pulls && asked.includes('push') && !asked.includes('merge') && pushesMain(command, ctx.where);
   const words = ontoMain ? ['merge', ...asked] : asked;
   if (!words.length) return { ok: true };
+  const otherProj = otherProjectCommit(command, ctx);
+  if (otherProj) return { ok: false, why: `${otherProj} (${by})` };
   // with pull requests a finish also puts the work on GitHub, so it waits for both words
   const word = [...words, ...(ctx.pulls && finishes(command) ? ['push'] : [])].find((w) => !(noted?.[w] && now - noted[w] <= HOLDS_MS));
   if (!word) {

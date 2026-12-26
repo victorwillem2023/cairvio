@@ -321,6 +321,7 @@ export async function runNewCli(args, context) {
   if (!opts.json) {
     const installCmd = godot ? 'npm run dev' : language === 'python' ? 'uv sync' : 'npm install';
     console.log(`Next: cd ${targetArg} && ${installCmd}`);
+    console.log(`First save: open your chat in ${dest} and say "save it", or run in your terminal: cd ${targetArg} && git add -A && git commit -m "First commit"`);
   }
 }
 

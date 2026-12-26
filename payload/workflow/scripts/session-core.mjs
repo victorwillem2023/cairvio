@@ -11,6 +11,7 @@ import { checkPackages, checkShortcuts, describeMissing } from './packages.mjs';
 import { apartFileOf, dataCopyOf, restSessionServer, stopMessage, stopSessionServer } from './session-stop.mjs'; import { SIGNOFFS } from '../tools/lib/signoff.mjs'; import { folderEnv } from '../tools/lib/folderenv.mjs'; import { MAIN, ORIGIN_MAIN } from '../tools/lib/branch.mjs';
 import { replayOwn } from './session-replay.mjs'; import { ghRun } from '../tools/lib/gh.mjs'; import { changedSince, gatePassed, mapScript, shipPassOf, treeOf, writtenPages } from '../tools/lib/shippass.mjs'; export { mapScript };
 import { readConfig } from '../tools/lib/config.mjs'; import { standalone, inMode } from '../tools/lib/standalone.mjs';
+import { unbornMainMessage } from './first-save.mjs';
 
 export const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
@@ -94,14 +95,17 @@ export function mainState(strict, ctx = getSessionContext()) {
   }
   const log = (range) => git(m, 'log', '--format=%h %s', range).split('\n').filter(Boolean);
   const onMain = git(m, 'branch', '--show-current') === MAIN;
+  const hasMain = Boolean(gitQuiet(m, 'rev-parse', '--verify', '--quiet', `refs/heads/${MAIN}`));
+  if (strict && !hasMain) throw new Error(unbornMainMessage(m, MAIN));
   const pushed = online && gitQuiet(m, 'rev-parse', '--verify', '--quiet', `refs/remotes/${ORIGIN_MAIN}`);
   // an online project that began with files of its own (a README made on the site): nothing of it can be brought in or replayed on
-  const apart = Boolean(pushed) && !gitQuiet(m, 'merge-base', MAIN, ORIGIN_MAIN);
+  const apart = Boolean(pushed && hasMain) && !gitQuiet(m, 'merge-base', MAIN, ORIGIN_MAIN);
   return {
     online,
     apart,
-    ahead: apart ? log(MAIN) : pushed ? log(`${ORIGIN_MAIN}..${MAIN}`) : online ? log(MAIN) : [],
-    behind: pushed && !apart ? Number(git(m, 'rev-list', '--count', `${MAIN}..${ORIGIN_MAIN}`)) : 0,
+    unborn: !hasMain,
+    ahead: !hasMain ? [] : apart ? log(MAIN) : pushed ? log(`${ORIGIN_MAIN}..${MAIN}`) : online ? log(MAIN) : [],
+    behind: !pushed || apart ? 0 : Number(git(m, 'rev-list', '--count', hasMain ? `${MAIN}..${ORIGIN_MAIN}` : ORIGIN_MAIN)),
     loose: !onMain ? [] : git(m, 'status', '--porcelain').split('\n').filter((l) => l && !/^\?\? node_modules\/?$/.test(l)),
   };
 }
@@ -113,6 +117,7 @@ export const looseMessage = (loose) => `The main folder has uncommitted files:\n
 /** A main that is only behind origin is moved forward; one with unpushed features of its own AND new origin commits needs --push (which replays them). */
 export function catchUp(s, ctx = getSessionContext(), taken = null) {
   const m = ctx.main;
+  if (s.unborn) throw new Error(unbornMainMessage(m, MAIN));
   if (s.behind && s.ahead.length) {
     if (ctx.FLOW === 'pr') return replayOwn(ctx, taken, { git, gitQuiet });
     const cmd = ctx.runtimeRoot ? 'cairvio session --push' : 'node workflow/scripts/session.mjs --push';

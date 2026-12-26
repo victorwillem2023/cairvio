@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { markOf as lineOf } from '../engine/ink';
 import { readKept, saveFile } from '../engine/save';
 import { isHue, partsIn } from '../shared/colours';
-import { DRAWINGS, MOST_STEPS, lookOf, stepped, svgOf, type Look, type Drawn, type DrawnFiles, type DrawnStep } from '../shared/drawn';
+import { DRAWINGS, MOST_STEPS, lookOf, stepped, svgOf, type Look, type Drawn, type DrawnFiles, type DrawnModel, type DrawnStep } from '../shared/drawn';
 import type { MapMark } from '../shared/mapink';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
@@ -19,13 +19,15 @@ function lookIn(v: unknown): Look | null {
   return line ? lookOf({ line, hue: isHue(v.hue) ? v.hue : undefined, parts: partsIn(v.parts, line.length / 2) }) : null;
 }
 const FILE = new RegExp(`^${DRAWINGS}/[^/\\\\:]+\\.(?:svg|png)$`);
+const GLB = new RegExp(`^${DRAWINGS}/[^/\\\\:.][^/\\\\:]*\\.glb$`), MOST_MODELS = 40;
 const filesIn = (v: unknown): DrawnFiles | null => (isObject(v) && typeof v.svg === 'string' && FILE.test(v.svg) && typeof v.png === 'string' && FILE.test(v.png) && Number.isInteger(v.step) ? { svg: v.svg, png: v.png, step: v.step as number } : null);
+const modelsIn = (v: unknown, count: number): DrawnModel[] => (Array.isArray(v) ? v : []).slice(0, MOST_MODELS).flatMap((x: unknown): DrawnModel[] => (isObject(x) && typeof x.file === 'string' && GLB.test(x.file) && !x.file.includes('..') && Number.isInteger(x.step) && (x.step as number) >= -1 && (x.step as number) < count && (x.how === 'raised' || x.how === 'built') ? [{ file: x.file, step: x.step as number, how: x.how }] : []));
 /** Only what has the right shape comes through, so a damaged file never breaks the window. */
 function drawnIn(v: unknown): Drawn | null {
   if (!isObject(v)) return null;
-  const steps = (Array.isArray(v.steps) ? v.steps : []).slice(0, MOST_STEPS).flatMap((s: unknown): DrawnStep[] => { const look = isObject(s) ? lookIn(s.look) : null; return look ? [{ at: Number((s as Loose).at) || 0, look }] : []; }), id = text(v.id, 60), files = filesIn(v.files);
+  const steps = (Array.isArray(v.steps) ? v.steps : []).slice(0, MOST_STEPS).flatMap((s: unknown): DrawnStep[] => { const look = isObject(s) ? lookIn(s.look) : null; return look ? [{ at: Number((s as Loose).at) || 0, look }] : []; }), id = text(v.id, 60), files = filesIn(v.files), models = modelsIn(v.models, steps.length);
   if (!id || !steps.length) return null;
-  return { id, name: text(v.name, 60) || 'drawing', steps, now: Number.isInteger(v.now) && steps[v.now as number] ? v.now as number : steps.length - 1, ...(files ? { files } : {}) };
+  return { id, name: text(v.name, 60) || 'drawing', steps, now: Number.isInteger(v.now) && steps[v.now as number] ? v.now as number : steps.length - 1, ...(files ? { files } : {}), ...(models.length ? { models } : {}) };
 }
 
 const bytes = (file: string) => { try { return readFileSync(file); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; } };
@@ -53,7 +55,8 @@ export function handleDrawn(handle: Handle, { file, known, mayChange }: Needs) {
   const ours = (project: string, m: Drawn) => { const step = m.files && m.steps[m.files.step]; return Boolean(m.files && step && bytes(join(project, m.files.svg))?.toString('utf8') === svgOf(m.name, step.look)); };
   const free = (project: string, name: string) => { const base = fileNameOf(name); for (let n = 1; ; n++) { const at = `${DRAWINGS}/${base}${n > 1 ? ` ${n}` : ''}`; if (!existsSync(join(project, `${at}.svg`)) && !existsSync(join(project, `${at}.png`))) return { svg: `${at}.svg`, png: `${at}.png` }; } };
 
-  handle('drawn-get', (project: string) => of(known(project)));
+  const beforeGet: ((project: string) => void)[] = [];
+  handle('drawn-get', (project: string) => { const p = known(project); for (const fn of beforeGet) fn(p); return of(p); });
   handle('drawn-hold', (project: string, id: string | undefined, name: string, look: Look): Drawn => {
     const p = known(project), now = lookIn(look), had = typeof id === 'string' ? of(p).find((x) => x.id === id) : undefined;
     if (!now) throw Error('There is no drawing in that.');
@@ -89,6 +92,7 @@ export function handleDrawn(handle: Handle, { file, known, mayChange }: Needs) {
       const next = stepped(had, lookOf({ line: m.line!, hue: m.hue, parts: m.parts }), Date.now());
       if (next !== had) keep(project, next);
     },
+    of, one, keep, onGet(fn: (project: string) => void) { beforeGet.push(fn); },
     forget(project: string) { const { [project]: gone, ...rest } = all(); if (gone !== undefined) saveFile(file, JSON.stringify(rest)); },
   };
 }

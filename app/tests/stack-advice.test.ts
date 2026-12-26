@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { unnamedDependencies } from '../../payload/workflow/tools/lib/deps.mjs';
 import { findStaleRefs } from '../../payload/workflow/tools/lib/docrefs.mjs';
+import { withStarterStack } from '../../src/starter-stack.mjs';
 import { practiceMaker, practiceThinker } from '../src/engine/practice-start';
 import { firstRules } from '../src/engine/quick';
 import { firstCardStackHint, newArgsOf, stackPage } from '../src/engine/stack-page';
@@ -237,4 +238,55 @@ test('madeOf and madeNow validate stack picks safely and StackAdvice UI renders 
   const appHtml = renderToStaticMarkup(createElement(HowItStarts, { idea: { words: 'A Python script that cleans CSV files' }, starts: [sampleAppPlugin], pick: null, onPick: () => undefined }));
   expect(appHtml).toContain('Python tool');
   expect(appHtml).toContain('deepest automatic checks');
+});
+
+test('regression 1 & 2: games never become web apps and picking Only code on a Godot idea updates HowItStarts', () => {
+  const godotIdea = start('A 3D game in Godot about climbing');
+  const codeOverride = recommendStack({ ...godotIdea, made: { with: 'code', add: [] } }, [sampleGamePlugin]);
+  expect(codeOverride.id).toBe('game-code');
+  expect(codeOverride.overridden).toBe(true);
+  expect(codeOverride.options.find((o) => o.label.startsWith('From code'))?.id).toBe('game-code');
+  // Even a stale stack: 'web' on a game stays game-code, never a React web app
+  expect(stackOf({ ...godotIdea, made: madeForStack('web') })).toBe('game-code');
+
+  const htmlDefault = renderToStaticMarkup(createElement(HowItStarts, { idea: { words: 'A 3D game in Godot about climbing' }, starts: [], pick: null, onPick: () => undefined }));
+  expect(htmlDefault).toContain('Godot game engine');
+  const htmlCode = renderToStaticMarkup(createElement(HowItStarts, { idea: { words: 'A 3D game in Godot about climbing' }, starts: [], pick: 'code', onPick: () => undefined }));
+  expect(htmlCode).toContain('Browser game from code');
+  expect(htmlCode).toContain('Picked by you');
+});
+
+test('regression 3: bare notebook never triggers Python and phone focus beats domain-guessed Python', () => {
+  expect(isPythonIdea('A personal notebook app for my daily thoughts')).toBe(false);
+  expect(isPythonIdea('A notebook on my phone')).toBe(false);
+  expect(isPythonIdea('A daily notebook for sketching ideas')).toBe(false);
+  expect(isPythonIdea('A Jupyter notebook for sales numbers')).toBe(true);
+  expect(isPythonIdea('A Python notebook for experiments')).toBe(true);
+
+  const notebookApp = recommendStack(start('A personal notebook for daily thoughts', { who: 'me', where: 'phone', offline: 'yes' }));
+  expect(notebookApp.id).toBe('web');
+  expect(notebookApp.title).toContain('pin to your phone');
+
+  // Domain-guessed Python respects where === 'phone', while explicit "in Python" still honors Python
+  expect(recommendStack(start('A data analysis tool for workouts', { where: 'phone' })).id).toBe('web');
+  expect(recommendStack(start('A data analysis tool in Python', { where: 'phone' })).id).toBe('python');
+});
+
+test('regression 4: withStarterStack preserves plugin-provided docs/STACK.md without duplicates', () => {
+  const custom = [{ kind: 'write' as const, path: 'docs/STACK.md', owner: 'project' as const, content: '# Custom plugin stack\n' }];
+  const kept = withStarterStack(custom, 'my-app', 'other', { title: 'Custom' }, '2026-12-26');
+  expect(kept).toHaveLength(1);
+  expect(kept[0]!.content).toBe('# Custom plugin stack\n');
+
+  const added = withStarterStack([{ kind: 'write' as const, path: 'README.md', owner: 'project' as const, content: '# Hi\n' }], 'my-app', 'other', { title: 'Custom' }, '2026-12-26');
+  expect(added.map((o) => o.path)).toEqual(['README.md', 'docs/STACK.md']);
+});
+
+test('regression 5: appOptions marks only the currently picked app starter plugin as picked', () => {
+  const secondAppPlugin: StartTool = { ...sampleAppPlugin, name: 'electron-app', title: 'Electron desktop', print: 'p3' };
+  const advice = recommendStack(start('A desktop note taker', {}, { made: madeFrom(sampleAppPlugin) }), [sampleAppPlugin, secondAppPlugin]);
+  expect(advice.id).toBe('plugin');
+  expect(advice.plugin).toBe('tauri-app');
+  const pluginOpts = advice.options.filter((o) => o.id === 'plugin');
+  expect(pluginOpts.map((o) => [o.tool?.name, o.picked])).toEqual([['tauri-app', true], ['electron-app', false]]);
 });

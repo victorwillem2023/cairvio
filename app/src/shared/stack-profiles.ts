@@ -18,7 +18,7 @@ export interface StackAlternative {
 }
 
 export interface StackOption {
-  id: StackPick | 'godot' | 'plugin';
+  id: AdviceId;
   label: string;
   summary: string;
   note: string;
@@ -41,6 +41,8 @@ export interface StackAdvice {
   cliLang: 'typescript' | 'python' | 'godot' | null;
   agentHint: string;
   overridden: boolean;
+  /** Plugin name when started with a starter plugin. */
+  plugin?: string;
   /** Packages/tools agreed for this stack, so docs/STACK.md names them for Cairvio's dependency check. */
   packages: string[];
   /** Honest note whenever Cairvio's automatic checks are simpler than on TypeScript. */
@@ -61,21 +63,21 @@ function toFigure(rows: StackChoiceRow[], left: { what: string; when: string }[]
   return { rows: rows.map((r) => ({ part: r.part, choice: r.choice, why: r.why, until: r.whenItChanges })), left };
 }
 
-function appOptions(active: StackAdvice['id'], starts: StartTool[]): StackOption[] {
+function appOptions(active: StackAdvice['id'], starts: StartTool[], currentPlugin?: string): StackOption[] {
   const base: StackOption[] = [
     { id: 'web', label: 'Web app (TypeScript + Vite & React)', summary: 'Opens in any browser on phones and computers. Nothing to install, and full Cairvio checks.', note: 'Recommended default', picked: active === 'web' },
     { id: 'expo', label: 'Phone app (Expo / React Native)', summary: 'An installable phone app for iOS and Android, built in TypeScript so logic can be shared.', note: 'Best for App Store / Play Store', picked: active === 'expo' },
     { id: 'python', label: 'Python tool or script', summary: 'Best for data work, notebooks, AI scripts, and command-line automation, run with uv.', note: 'Simpler automatic checks than TypeScript', picked: active === 'python' },
   ];
   const plugins = starts.filter((t) => t.kind === 'app').map((t): StackOption => ({
-    id: 'plugin', label: t.title, summary: `${t.use ? `${t.use}. ` : ''}${t.does}`, note: t.ours ? 'Free Cairvio plugin' : 'Your own plugin', picked: active === 'plugin', tool: t,
+    id: 'plugin', label: t.title, summary: `${t.use ? `${t.use}. ` : ''}${t.does}`, note: t.ours ? 'Free Cairvio plugin' : 'Your own plugin', picked: active === 'plugin' && t.name === currentPlugin, tool: t,
   }));
   return [...base, ...plugins];
 }
 
 function gameOptions(active: StackAdvice['id'], starts: StartTool[], currentPlugin?: string): StackOption[] {
   const base: StackOption[] = [
-    { id: 'web', label: 'From code (TypeScript in a browser)', summary: 'Nothing to install, opens on any computer or phone, and gets Cairvio’s full checks.', note: 'Fastest start', picked: active === 'game-code' },
+    { id: 'game-code', label: 'From code (TypeScript in a browser)', summary: 'Nothing to install, opens on any computer or phone, and gets Cairvio’s full checks.', note: 'Fastest start', picked: active === 'game-code' },
     { id: 'godot', label: 'Godot game engine', summary: 'A free 2D and 3D editor where you can drag levels, animations, and scenes by hand.', note: 'Free program', picked: active === 'godot' },
   ];
   const plugins = starts.filter((t) => t.kind === 'game').map((t): StackOption => ({
@@ -269,11 +271,11 @@ export function buildPluginAdvice(start: StartIn, starts: StartTool[]): StackAdv
   }];
   const alternatives: StackAlternative[] = [{ name: 'Built-in TypeScript starter', whyNot: `Does not include ${start.title}.`, whenInstead: 'You want Cairvio’s deepest TypeScript checks with no external program.' }];
   return {
-    id: 'plugin', title: `${start.title} (plugin)`, summary: `Starts with the ${start.title} starter plugin.`, why: `Uses the ${start.title} plugin you picked.`,
+    id: 'plugin', plugin: start.plugin, title: `${start.title} (plugin)`, summary: `Starts with the ${start.title} starter plugin.`, why: `Uses the ${start.title} plugin you picked.`,
     madeAs: `${kind === 'game' ? 'a game' : 'an app'} in ${start.title}`, cliLang: null,
     agentHint: `Build it as ${kind === 'game' ? 'a game' : 'an app'} in ${start.title} using the ${start.plugin} plugin setup.`,
     overridden: true, packages: [], checkNote: `Automatic checks depend on what the ${start.title} plugin provides; Cairvio’s deepest checks are built for TypeScript.`,
     rows, alternatives, left: [], figure: toFigure(rows, []),
-    options: start.kind === 'game' ? gameOptions('plugin', starts, start.plugin) : appOptions('plugin', starts),
+    options: start.kind === 'game' ? gameOptions('plugin', starts, start.plugin) : appOptions('plugin', starts, start.plugin),
   };
 }

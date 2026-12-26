@@ -36,7 +36,7 @@ export function HowItStarts({ idea, starts, pick, onPick }: { idea: IdeaNow; /**
   if (!ready && !now && !mine.length) return null;
   const tool = typeof now === 'object' ? now : null;
   const made: MadeHow | undefined = tool ? { with: 'plugin', add: [], start: { plugin: tool.name, print: tool.print, title: tool.title, kind: tool.kind, folder: tool.folder, shown: tool.shown } }
-    : now === 'godot' || now === 'blender' ? { with: 'godot', add: [] } : isStackPick(now) ? madeForStack(now) : undefined;
+    : now === 'godot' || now === 'blender' ? { with: 'godot', add: [] } : now === 'code' ? { with: 'code', add: [] } : isStackPick(now) ? madeForStack(now) : undefined;
   const advice = recommendStack({ ...idea, ...(made ? { made } : {}) }, starts);
   const extraNote = now === 'unity' || now === 'unreal'
     ? `Make an empty project in ${PROGRAM[now]} first, and open its folder here. Cairvio then suggests the plugin that lets your agent work in it.`
@@ -54,7 +54,7 @@ export function HowItStarts({ idea, starts, pick, onPick }: { idea: IdeaNow; /**
       <StartsIn starts={mine} now={tool} onPick={onPick} />
     </ul>
   ) : undefined;
-  return <StackAdviceCard advice={advice} canChange note={extraNote} onChoose={(p) => onPick(p)} extraPicker={gamePicker} />;
+  return <StackAdviceCard advice={advice} canChange note={extraNote} onChoose={(p) => onPick(p === 'game-code' ? 'code' : p)} extraPicker={gamePicker} />;
 }
 
 const TITLE: Record<string, string> = { godot: 'The Godot plugin', blender: 'The Blender plugin' };

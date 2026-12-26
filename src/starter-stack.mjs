@@ -51,3 +51,9 @@ Prices checked: ${date} — runs locally on this computer (no paid host, databas
 `;
   return { kind: 'write', path: 'docs/STACK.md', owner: 'project', content };
 }
+
+/** Appends a starter docs/STACK.md operation unless the scaffold (e.g. a starter plugin) already provides one. */
+export function withStarterStack(ops, name, language, start = null, date = new Date().toISOString().slice(0, 10)) {
+  if (ops.some((o) => o.path === 'docs/STACK.md')) return ops;
+  return [...ops, starterStackOp(name, language, start, date)];
+}

@@ -12,7 +12,7 @@ export const isStackPick = (v: unknown): v is StackPick => (STACK_PICKS as reado
 export type StackInput = IdeaNow & Pick<Start, 'made'>;
 
 const PYTHON_EXPLICIT = /\b(?:in|with|using)\s+python\b|\bpython\s+(?:script|tool|bot|cli|notebook|pipeline|automation|service|utility)\b/i;
-const PYTHON_DOMAIN = /\b(?:jupyter|notebook|pandas|numpy|pytorch|tensorflow|scikit-?learn|data\s+(?:analysis|pipeline|cleaning|science|processing)|csv\s+(?:cleaner|parser|processor|script)|web\s+scraper|scrape\s+(?:pages|sites|data)|cli\s+(?:tool|script)|command[- ]line\s+(?:tool|script)|automation\s+script|batch\s+script|machine\s+learning|train(?:ing)?\s+(?:a\s+)?model)\b/i;
+const PYTHON_DOMAIN = /\b(?:jupyter(?:\s+notebook)?|(?:data|python)\s+notebook|pandas|numpy|pytorch|tensorflow|scikit-?learn|data\s+(?:analysis|pipeline|cleaning|science|processing)|csv\s+(?:cleaner|parser|processor|script)|web\s+scraper|scrape\s+(?:pages|sites|data)|cli\s+(?:tool|script)|command[- ]line\s+(?:tool|script)|automation\s+script|batch\s+script|machine\s+learning|train(?:ing)?\s+(?:a\s+)?model)\b/i;
 const WEB_OR_MOBILE = /\b(?:website|web\s+app|phone\s+app|mobile\s+app|browser|dashboard|shop|store|ios\s+app|android\s+app)\b/i;
 const PHONE_WORDS = /\b(?:on\s+(?:my|a|the)\s+phone|phone\s+app|mobile\s+app|iphone|android)\b/i;
 const EXPO_EXPLICIT = /\b(?:in|with|using)\s+(?:expo|react\s+native)\b|\b(?:app\s+store|play\s+store|native\s+(?:phone|mobile)\s+app)\b/i;
@@ -43,11 +43,11 @@ const needsServer = (s: StackInput): 'public' | 'shared' | 'sync' | false => {
 
 /** What Cairvio would pick automatically, ignoring any manual stack override. */
 export function defaultStackOf(s: StackInput): AdviceId {
-  const mw = madeWith(s);
-  if (mw === 'plugin') return 'plugin';
+  const { made: _ignored, ...raw } = s;
+  const mw = madeWith(raw);
   if (mw === 'godot') return 'godot';
-  if (gameOf(s)) return 'game-code';
-  if (isPythonIdea(s.words)) return 'python';
+  if (gameOf(raw)) return 'game-code';
+  if (PYTHON_EXPLICIT.test(s.words) || (isPythonIdea(s.words) && !isPhoneFocus(s))) return 'python';
   if (isExpoIdea(s.words)) return 'expo';
   return 'web';
 }
@@ -57,6 +57,7 @@ export function stackOf(s: StackInput): AdviceId {
   const mw = madeWith(s);
   if (mw === 'plugin') return 'plugin';
   if (mw === 'godot') return 'godot';
+  if (gameOf(s)) return 'game-code';
   if (s.made?.stack) return s.made.stack;
   return defaultStackOf(s);
 }
@@ -70,7 +71,7 @@ export function cliLangOf(s: StackInput): 'typescript' | 'python' | 'godot' | nu
 /** Recommends a plain-English stack from the owner's product answers, with why, alternatives, and override options. */
 export function recommendStack(s: StackInput, starts: StartTool[] = []): StackAdvice {
   const id = stackOf(s), def = defaultStackOf(s);
-  const overridden = Boolean(s.made?.stack && s.made.stack !== def) || (id === 'godot' && s.made?.with === 'godot' && def !== 'godot') || id === 'plugin';
+  const overridden = id !== def;
   if (id === 'plugin' && s.made?.start) return buildPluginAdvice(s.made.start, starts);
   if (id === 'godot' || id === 'game-code') return buildGameAdvice(id, overridden, starts);
   if (id === 'python') return buildPythonAdvice(overridden, starts);

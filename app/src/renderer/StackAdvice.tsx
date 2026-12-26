@@ -22,14 +22,14 @@ function StackWhy({ advice }: { advice: StackAdvice }) {
   );
 }
 
-function StackPickList({ advice, busy, onPick }: { advice: StackAdvice; busy: boolean; onPick: (p: StackPick | StartTool) => void }) {
+function StackPickList({ advice, busy, onPick }: { advice: StackAdvice; busy: boolean; onPick: (p: StackPick | 'game-code' | StartTool) => void }) {
   return (
     <ul className="stack-pick">
       {advice.options.filter((o) => o.id !== 'godot').map((o) => (
         <li key={o.tool ? `plugin:${o.tool.name}` : o.id}>
           <div><strong>{o.label}</strong><span className="soft">{o.summary}</span></div>
           <span className="soft cost">{o.note}</span>
-          <button type="button" className="button small" disabled={busy} aria-pressed={o.picked} aria-label={`${o.picked ? 'Picked' : 'Use this'}: ${o.label}`} onClick={() => onPick(o.tool ?? (o.id as StackPick))}>{o.picked ? 'Picked' : 'Use this'}</button>
+          <button type="button" className="button small" disabled={busy} aria-pressed={o.picked} aria-label={`${o.picked ? 'Picked' : 'Use this'}: ${o.label}`} onClick={() => onPick(o.tool ?? (o.id as StackPick | 'game-code'))}>{o.picked ? 'Picked' : 'Use this'}</button>
         </li>
       ))}
     </ul>
@@ -42,13 +42,13 @@ export function StackAdviceCard({ advice, canChange, busy = false, note, onChoos
   canChange: boolean;
   busy?: boolean;
   note?: string;
-  onChoose?: (pick: StackPick | StartTool | null) => void;
+  onChoose?: (pick: StackPick | 'game-code' | StartTool | null) => void;
   extraPicker?: ReactNode;
 }) {
   const [whyOpen, setWhyOpen] = useState(false);
   const [pickOpen, setPickOpen] = useState(false);
-  useEffect(() => setPickOpen(false), [advice.id, note]);
-  const pick = (next: StackPick | StartTool | null) => { setPickOpen(false); onChoose?.(next); };
+  useEffect(() => setPickOpen(false), [advice.id, advice.plugin, advice.title, note]);
+  const pick = (next: StackPick | 'game-code' | StartTool | null) => { setPickOpen(false); onChoose?.(next); };
   const canPick = canChange && (Boolean(extraPicker) || (Boolean(onChoose) && advice.options.filter((o) => o.id !== 'godot').length > 1));
   return (
     <section className="stack-card" aria-label="What Cairvio picked for you">
@@ -80,8 +80,9 @@ export function StackMoment({ s, onStack }: { s: Start; onStack: (made: MadeHow 
   const [asking, setAsking] = useState<StartTool | null>(null);
   useEffect(() => { let here = true; void cairvio.starting.starts().then((l) => { if (here) setStarts(l); }, () => undefined); return () => { here = false; }; }, []);
   const advice = recommendStack(s, starts);
-  const choose = (p: StackPick | StartTool | null) => {
+  const choose = (p: StackPick | 'game-code' | StartTool | null) => {
     if (p === null) { setAsking(null); onStack(null); return; }
+    if (p === 'game-code') { setAsking(null); onStack({ with: 'code', add: [] }); return; }
     if (typeof p === 'object') { setAsking(p); return; }
     setAsking(null);
     onStack(madeForStack(p));

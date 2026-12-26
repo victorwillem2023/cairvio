@@ -53,30 +53,49 @@ const GIT_TO = `git(?:\\.exe)?["']?(?:\\s+(?:-(?:[Cc]|WorkingDirectory|WindowSty
 // where a command starts: also in a PowerShell block ({git push}), by its full path, and after Start-Process or cmd /c
 const START = `(?:^|[;&|({\\n])\\s*(?:(?:start-process|saps|start)\\s+(?:-FilePath\\s+)?|cmd(?:\\.exe)?\\s+/c\\s+)?(?:"[^"\\n]*[\\\\/]|'[^'\\n]*[\\\\/]|["']|[^\\s"';&|({]*[\\\\/])?`;
 
-const API_ARG = /^(?:-[XfFHqtRp]|--(?:method|field|raw-field|input|form|header|jq|template|repo|hostname|cache|preview))$/i;
-/** Normalizes shell quotes, backslash escapes, %2F/%20 and double slashes in a gh/glab api call. */
-const apiNorm = (s) => s.replace(/["']+/g, '').replace(/\\([^\s])/g, '$1').replace(/%2f/gi, '/').replace(/%20/gi, ' ').replace(/(?<!:)\/{2,}/g, '/');
-/** Each `gh api` / `glab api` call in a command with its normalized endpoint, raw slice and whether the target ends in a shell variable. */
-function apiCalls(c, tool) {
-  const re = new RegExp(`(?:^|[;&|({\\s])(?:[^\\s"']*[/\\\\])?${tool}(?:\\.exe)?["']?(?:\\s+(?:-R|--repo|--hostname)[\\s=]+\\S+)*\\s+["']?api\\b([^\\n]*)`, 'gi');
-  return [...c.matchAll(re)].map((m) => {
-    const raw = m[1].replace(/[;&|].*$/, ''), toks = raw.match(/(?:"[^"]*"|'[^']*'|\\.|[^\s"'<>|;&()])+/g) ?? [], pos = [];
-    for (let i = 0; i < toks.length; i++) { if (toks[i].startsWith('-')) { if (API_ARG.test(toks[i])) i++; continue; } pos.push(apiNorm(toks[i])); }
-    const ep = pos[0] ?? '', tail = ep.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').at(-1) ?? '';
-    return { raw, norm: apiNorm(raw), ep, unclear: !ep || /[$`]/.test(tail) };
-  });
+const unesc = (s) => s.replace(/\\([^\s])/g, '$1');
+const stripRedirs = (s) => s.replace(/("(?:\\.|[^"\\])*"|'[^']*')|(?:(?<=^|\s)\d+)?(?:>>?\|?|<<?)(?:&\d+|\s*(?:"[^"]*"|'[^']*'|[^\s"'<>|;&()]+))?/g, (m, q) => q ?? ' ');
+const normPath = (raw) => {
+  const s = unesc(raw).replace(/%([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/(?<!:)\/{2,}/g, '/');
+  const [, head = '', q = ''] = /^([^?#]*)(.*)$/.exec(s), parts = [];
+  for (const seg of head.split('/')) { if (seg !== '.') { if (seg === '..' && parts.length && parts.at(-1) !== '..') parts.pop(); else parts.push(seg); } }
+  return `${parts.join('/')}${q}`;
+};
+const SAFE_PARENT = /^(?:notes|comments|discussions|award_emoji|labels|issues|reactions)$/i;
+const API_SKIP = /^(?:-[a-zA-Z]*[HqtRp]|--(?:header|jq|template|repo|hostname|cache|preview|output))$/;
+/** Parses one `gh api` / `glab api` shell segment with pflag semantics and normalized endpoint paths. */
+function parseApiSeg(seg, tool) {
+  const w = bareWords(shellTokens(stripRedirs(seg.replace(/^[\x28\x7b\s]+/, '').replace(ENV_PRE, ''))));
+  if (basename(unesc(w[0] ?? '').replace(/\\/g, '/')).replace(/\.exe$/i, '').toLowerCase() !== tool) return null;
+  let i = 1, method = '', hasField = false, hasInput = false;
+  while (w[i]?.startsWith('-')) { const f = unesc(w[i++]); if (/^(?:-R|--repo|--hostname)$/.test(f) && i < w.length) i++; }
+  if (unesc(w[i] ?? '').toLowerCase() !== 'api') return null;
+  const fields = [], pos = [];
+  for (let j = i + 1; j < w.length; j++) {
+    const t = unesc(w[j]), mX = /^(?:-[a-zA-Z]*X(?:=(.*)|(.+))?|--method(?:=(.*))?)$/.exec(t);
+    if (mX) { method = (mX[1] ?? mX[2] ?? mX[3] ?? unesc(w[++j] ?? '')).toUpperCase(); continue; }
+    const mF = /^(?:-[a-zA-Z]*([fF])(?:=(.*)|(.+))?|--(?:field|raw-field|form)(?:=(.*))?)$/.exec(t);
+    if (mF) { hasField = true; const v = mF[2] ?? mF[3] ?? mF[4] ?? unesc(w[++j] ?? ''); fields.push(v); if (mF[1] === 'F' && v.includes('@')) hasInput = true; continue; }
+    if (/^--input(?:=|$)/.test(t)) { hasInput = true; if (!t.includes('=')) j++; continue; }
+    if (t.startsWith('-')) { if (API_SKIP.test(t) && !t.includes('=')) j++; continue; }
+    pos.push(normPath(t));
+  }
+  const isGet = method === 'GET' || (!method && !hasField && !hasInput), eps = pos.length ? pos : [''];
+  const unclear = eps.some((ep) => { const s = ep.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/'), tail = s.at(-1) ?? '', prev = s.at(-2) ?? ''; return !tail || (/[$`]/.test(tail) && !SAFE_PARENT.test(prev)); });
+  return { eps, fields, method, isWrite: !isGet, hasInput, unclear };
 }
+const apiCalls = (c, tool) => [...new Set([...shellSegments(c), ...shellSegments(c).flatMap(blocksOf), ...insides(c)])].map((s) => parseApiSeg(s, tool)).filter(Boolean);
 const API_LIST = '(?:\\/(?![\\w$])|(?!\\/[\\w$]|[\\w-]))';
-const API_SENDS = /\s(?:-f|-F|--field|--raw-field|--input|--form)\b|(?:-X|--method)[\s=]*["']?(?:POST|PUT|DELETE|PATCH)\b/i;
 
 /** The same for a merge request through glab, GitLab's command line. */
 function labWord(c) {
   const glab = (rest) => new RegExp(`(?:\\b|${START})glab(?:\\.exe)?["']?(?:\\s+(?:-R|--repo|--hostname)[\\s=]+\\S+)*\\s+["']?${rest}`, 'i').test(c);
   const mr = (verbs) => glab(`mr["']?(?:\\s+(?:-R|--repo)[\\s=]+\\S+)*\\s+["']?(?:${verbs})(?![\\w-])`);
   const calls = apiCalls(c, 'glab');
-  if (mr('merge|accept') || calls.some(({ raw, norm, ep }) => (/(?:^|\/)merge_requests\/[^/]+\/merge(?![\w-])/i.test(ep) && API_SENDS.test(raw)) || /\bmergeRequestAccept\b/.test(norm))) return 'merge';
+  if (mr('merge|accept') || calls.some(({ eps, fields, method, isWrite, unclear }) => (isWrite && ((method === 'PUT' && unclear) || eps.some((e) => /(?:^|\/)merge_requests\/[^/]+\/merge(?![\w-])/i.test(e)))) || fields.some((f) => /\bmergeRequestAccept\b/.test(f)))) return 'merge';
+  const labPush = new RegExp(`(?:^|\\/)(?:merge_requests|repository\\/(?:commits|branches|files\\/[^\\s?#]+))${API_LIST}`, 'i');
   if (mr('create|new|for|reopen|rebase') || (mr('update') && /\s(?:--ready|-r)\b/.test(c))
-    || calls.some(({ raw, norm, ep, unclear }) => (API_SENDS.test(raw) && (unclear || new RegExp(`(?:^|\\/)(?:merge_requests|repository\\/(?:commits|branches|files\\/[^\\s?#]+))${API_LIST}`, 'i').test(ep))) || /\bmergeRequestCreate\b/.test(norm))) return 'push';
+    || calls.some(({ eps, fields, isWrite, unclear }) => (isWrite && (unclear || eps.some((e) => labPush.test(e)))) || fields.some((f) => /\bmergeRequestCreate\b/.test(f)))) return 'push';
   return null;
 }
 
@@ -88,13 +107,11 @@ function pullWord(c) {
   if (lab) return lab;
   const pr = (verbs) => gh(`pr["']?(?:\\s+(?:-R|--repo)[\\s=]+\\S+)*\\s+["']?(?:${verbs})(?![\\w-])`);
   const calls = apiCalls(c, 'gh');
-  const get = (raw) => /(?:-X|--method)[\s=]*["']?GET\b/i.test(raw);
-  const put = (raw) => /(?:-X|--method)[\s=]*["']?PUT\b/i.test(raw);
-  const sends = (raw) => !get(raw) && (/\s(?:-f|-F|--field|--raw-field|--input)\b|(?:-X|--method)[\s=]*["']?(?:POST|PATCH)\b/i.test(raw));
-  if (pr('merge') || calls.some(({ raw, norm, ep, unclear }) => (put(raw) && (unclear || /(?:^|\/)pulls\/[^/]+\/merge(?![\w-])/i.test(ep))) || (sends(raw) && new RegExp(`(?:^|\\/)repos\\/[^\\s]+\\/merges${API_LIST}`, 'i').test(ep)) || /\b(?:merge|enqueue)PullRequest\b|\benablePullRequestAutoMerge\b/.test(norm))) return 'merge';
-  // a branch moved straight on GitHub is a push
-  if (calls.some(({ raw, ep }) => /(?:^|\/)git\/refs\/heads\//i.test(ep) && (sends(raw) || /(?:-X|--method)[\s=]*["']?(?:PUT|DELETE)\b/i.test(raw)))) return 'push';
-  if (pr('create|new|ready|reopen|revert') || calls.some(({ raw, norm, ep, unclear }) => (sends(raw) && (unclear || new RegExp(`(?:^|\\/)repos\\/[^\\s]+\\/pulls${API_LIST}`, 'i').test(ep))) || /\b(?:createPullRequest|markPullRequestReadyForReview)\b/.test(norm))) return 'push';
+  const ghMerge = new RegExp(`(?:^|\\/)repos\\/[^\\s]+\\/merges${API_LIST}`, 'i'), ghPulls = new RegExp(`(?:^|\\/)repos\\/[^\\s]+\\/pulls${API_LIST}`, 'i');
+  if (pr('merge') || calls.some(({ eps, fields, method, isWrite, hasInput, unclear }) => (method === 'PUT' && (unclear || eps.some((e) => /(?:^|\/)pulls\/[^/]+\/merge(?![\w-])/i.test(e)))) || (isWrite && eps.some((e) => ghMerge.test(e))) || (eps.includes('graphql') && hasInput) || fields.some((f) => /\b(?:merge|enqueue)PullRequest\b|\benablePullRequestAutoMerge\b/.test(f)))) return 'merge';
+  // a branch or file changed straight on GitHub is a push
+  if (calls.some(({ eps, isWrite }) => isWrite && eps.some((e) => /(?:^|\/)git\/refs(?:\/|$)|(?:^|\/)repos\/[^/]+\/[^/]+\/contents\//i.test(e)))) return 'push';
+  if (pr('create|new|ready|reopen|revert') || calls.some(({ eps, fields, isWrite, unclear }) => (isWrite && (unclear || eps.some((e) => ghPulls.test(e)))) || fields.some((f) => /\b(?:createPullRequest|markPullRequestReadyForReview)\b/.test(f)))) return 'push';
   return null;
 }
 
@@ -127,16 +144,16 @@ export function needsWords(command) {
 }
 
 /** Whether a gh command (its words, from its first own one) approves a pull request. */
-function approves(toks, from, seg, command) {
-  const group = toks[from]?.toLowerCase();
-  if (group === 'api') {
-    const body = apiNorm(command);
-    return apiCalls(seg, 'gh').some(({ raw, norm, ep, unclear }) => {
-      const review = /(?:^|\/)pulls\/[^/]+\/reviews(?![\w-])/i.test(ep);
-      return (review || /PullRequestReview\b/.test(norm) || unclear)
-        && (/\bAPPROVE\b/i.test(body) || /\s--input\b/i.test(raw) || (review && /\bevent\s*=\s*[^-\s]*[$`]/i.test(norm)));
-    });
+function approves(toks, from, seg) {
+  const api = parseApiSeg(seg, 'gh');
+  if (api) {
+    if (!api.isWrite) return false;
+    const review = api.eps.some((e) => /(?:^|\/)pulls\/[^/]+\/reviews(?![\w-])/i.test(e));
+    const gql = api.eps.includes('graphql') || api.fields.some((f) => /PullRequestReview\b/.test(f));
+    const approvesField = api.fields.some((f) => /^event\s*=\s*(?:APPROVE\b|[^-\s]*[$`])/i.test(f) || (review && !f.includes('=') && /[$`]/.test(f)) || (gql && /\bAPPROVE\b/i.test(f)));
+    return ((review || gql || api.unclear) && (api.hasInput || approvesField));
   }
+  const group = toks[from]?.toLowerCase();
   let i = from + 1;
   while (toks[i]?.startsWith('-')) i += /^(?:-R|--repo)$/.test(toks[i]) ? 2 : 1;
   // short options can stand together: -ab "fine"
@@ -148,13 +165,7 @@ const choosesWay = (own, pulls) => (own.includes('code') && own.some((t) => /^--
   || (own.includes('config') && own.includes('set') && own.some((t) => /^session(?:\.(?:flow|approval))?(?:=|$)/.test(t)));
 
 const binRe = (names) => new RegExp(`^(?:"[^"]*(?:${names})(?:\\.(?:exe|cmd))?"|'[^']*(?:${names})(?:\\.(?:exe|cmd))?'|(?:[^\\s]*[/\\\\])?(?:${names})(?:\\.(?:exe|cmd))?)(?=\\s|$)`, 'i');
-const GIT_CMD = binRe('git');
-const GH_CMD = binRe('gh');
-const GLAB_CMD = binRe('glab');
-const NPM_CMD = binRe('npm');
-const NODE_CMD = binRe('node');
-const INFRA_CMD = binRe('tofu|terraform');
-const PULUMI_CMD = binRe('pulumi');
+const [GIT_CMD, GH_CMD, GLAB_CMD, NPM_CMD, NODE_CMD, INFRA_CMD, PULUMI_CMD] = ['git', 'gh', 'glab', 'npm', 'node', 'tofu|terraform', 'pulumi'].map(binRe);
 const WAIVER_LABEL = /(?:^|[-_])(ok|skip|bypass|waive|override|nocheck|force)(?:$|[-_])|^no-/i;
 
 const RUNS_TEXT = /^(?:cmd|powershell|pwsh|(?:ba|z)?sh|start|start-process|saps|call|sudo|exec|env|command|nohup|eval|iex|invoke-expression|wscript|explorer)$/i;
@@ -202,20 +213,15 @@ export function deniedShell(command, { standalone = false, pulls = false } = {},
       continue;
     }
     if (GLAB_CMD.test(seg)) {
-      if (/\smr["']?(?:\s+(?:-R|--repo)[\s=]+\S+)*\s+["']?approve(?![\w-])/i.test(seg)
-        || apiCalls(seg, 'glab').some(({ raw, norm, ep, unclear }) => /(?:^|\/)approve(?![\w-])/i.test(ep) || /\bmergeRequestApprove\b/.test(norm) || (unclear && API_SENDS.test(raw)))) {
-        return 'approving a merge request is for a person, never for an agent';
-      }
+      const api = parseApiSeg(seg, 'glab');
+      if (/\smr["']?(?:\s+(?:-R|--repo)[\s=]+\S+)*\s+["']?approve(?![\w-])/i.test(seg) || (api && (api.eps.some((e) => /(?:^|\/)approve(?![\w-])/i.test(e)) || api.fields.some((f) => /\bmergeRequestApprove\b/.test(f)) || (api.unclear && api.isWrite)))) return 'approving a merge request is for a person, never for an agent';
       continue;
     }
     if (GH_CMD.test(seg)) {
       const toks = shellTokens(seg.replace(GH_CMD, '').trim());
       let i = 0;
-      while (i < toks.length && toks[i].startsWith('-')) {
-        const f = toks[i++];
-        if ((f === '-R' || f === '--repo' || f === '--hostname') && i < toks.length) i++;
-      }
-      if (approves(toks, i, seg, asWritten)) return 'approving a pull request is for a person, never for an agent';
+      while (i < toks.length && toks[i].startsWith('-')) i += /^(?:-R|--repo|--hostname)$/.test(toks[i]) ? 2 : 1;
+      if (approves(toks, i, seg)) return 'approving a pull request is for a person, never for an agent';
       if (/^pr$/i.test(toks[i])) while (toks[i + 1]?.startsWith('-')) i += /^(?:-R|--repo)$/.test(toks[i + 1]) ? 2 : 1;
       const verb = `${toks[i]} ${toks[i + 1]}`.toLowerCase();
       if (verb === 'pr edit') {
@@ -232,44 +238,26 @@ export function deniedShell(command, { standalone = false, pulls = false } = {},
     }
     const npmRest = NPM_CMD.test(seg) ? seg.replace(NPM_CMD, '').trim() : null;
     const nodeRest = NODE_CMD.test(seg) ? seg.replace(NODE_CMD, '').trim() : null;
-    if ((npmRest && /^run\s+signoff\b/i.test(npmRest)) || (nodeRest && /\bsignoff\.mjs\b/i.test(nodeRest))) {
-      return `\`${standalone ? 'cairvio signoff' : 'npm run signoff'}\` runs only in the owner's own terminal`;
-    }
-    if ((npmRest && /^run\s+gate\b[^\n]*--ok-loosened\b/i.test(npmRest)) || (nodeRest && /\bgate\.mjs\b[^\n]*--ok-loosened\b/i.test(nodeRest))) {
-      return '`--ok-loosened` runs only in the owner\'s own terminal';
-    }
+    if ((npmRest && /^run\s+signoff\b/i.test(npmRest)) || (nodeRest && /\bsignoff\.mjs\b/i.test(nodeRest))) return `\`${standalone ? 'cairvio signoff' : 'npm run signoff'}\` runs only in the owner's own terminal`;
+    if ((npmRest && /^run\s+gate\b[^\n]*--ok-loosened\b/i.test(npmRest)) || (nodeRest && /\bgate\.mjs\b[^\n]*--ok-loosened\b/i.test(nodeRest))) return '`--ok-loosened` runs only in the owner\'s own terminal';
     if ((npmRest && (/^run\s+infra-apply\b/i.test(npmRest) || /^run\s+infra-plan\b[^\n]*--allow-destroy\b/i.test(npmRest)))
       || (nodeRest && /\binfraplan\.mjs\b[^\n]*(?:--apply\b|--allow-destroy\b)/i.test(nodeRest))
       || (INFRA_CMD.test(seg) && /^\s+apply\b/i.test(seg.replace(INFRA_CMD, '')))
-      || (PULUMI_CMD.test(seg) && /^\s+up\b/i.test(seg.replace(PULUMI_CMD, '')))) {
-      return 'applying or destroying infrastructure runs only in the owner\'s own terminal';
-    }
+      || (PULUMI_CMD.test(seg) && /^\s+up\b/i.test(seg.replace(PULUMI_CMD, '')))) return 'applying or destroying infrastructure runs only in the owner\'s own terminal';
     const toks = shellTokens(seg).map((t) => t.toLowerCase());
     const cairvioIdx = toks.findIndex((t) => /(?:^|[\\/])cairvio(?:\.cmd|\.exe|\.ps1|\.mjs|@[\w.^~-]+)?$/i.test(t));
-    if (takesCairvioOff(seg)) {
-      return 'only the owner takes Cairvio off this computer: it takes the stop points away for every project';
-    }
+    if (takesCairvioOff(seg)) return 'only the owner takes Cairvio off this computer: it takes the stop points away for every project';
     if (cairvioIdx >= 0) {
-      if (toks.includes('--ok-loosened')) {
-        return '`--ok-loosened` runs only in the owner\'s own terminal';
-      }
+      if (toks.includes('--ok-loosened')) return '`--ok-loosened` runs only in the owner\'s own terminal';
       if (choosesWay(toks.slice(cairvioIdx + 1), pulls)) return 'how finished work gets on main is the owner\'s to choose: in Cairvio under Settings, Code and cards, or with this command in their own terminal';
       let subIdx = cairvioIdx + 1;
       if (toks[subIdx] === '--project') subIdx += 2;
       const sub = toks[subIdx];
-      if (sub === 'signoff') {
-        return '`cairvio signoff` runs only in the owner\'s own terminal';
-      }
+      if (sub === 'signoff') return '`cairvio signoff` runs only in the owner\'s own terminal';
       const what = sub === 'plugin' && /^(on|remove)(?=[<>]|$)/.exec(toks[subIdx + 1] ?? '')?.[1];
-      if (what) {
-        return `\`cairvio plugin ${what}\` is the owner's: in the app under Settings, Plugins, or in their own terminal`;
-      }
-      if (sub === 'computer' && toks.includes('--remove')) {
-        return '`cairvio computer --remove` runs only in the owner\'s own terminal: it takes the stop points away for every project';
-      }
-      if (sub === 'eject' || sub === 'restore') {
-        return `\`cairvio ${sub}\` runs only in the owner's own terminal; ask the owner to run it`;
-      }
+      if (what) return `\`cairvio plugin ${what}\` is the owner's: in the app under Settings, Plugins, or in their own terminal`;
+      if (sub === 'computer' && toks.includes('--remove')) return '`cairvio computer --remove` runs only in the owner\'s own terminal: it takes the stop points away for every project';
+      if (sub === 'eject' || sub === 'restore') return `\`cairvio ${sub}\` runs only in the owner's own terminal; ask the owner to run it`;
     }
     const cfgAt = toks.indexOf('config');
     if (cfgAt > 0 && ['set', 'edit'].includes(toks[cfgAt + 1])
@@ -326,10 +314,7 @@ export function siblingShell(command, { main = '', worktree = '', worktrees = []
     if (!isMut && GIT_CMD.test(seg)) {
       const toks = shellTokens(seg.replace(GIT_CMD, '').trim());
       let i = 0;
-      while (i < toks.length && toks[i].startsWith('-')) {
-        const f = toks[i++];
-        if ((f === '-C' || f === '-c' || f === '--git-dir' || f === '--work-tree') && i < toks.length) i++;
-      }
+      while (i < toks.length && toks[i].startsWith('-')) i += /^(?:-C|-c|--git-dir|--work-tree)$/.test(toks[i]) ? 2 : 1;
       if (GIT_MUT_SUBS.has(toks[i]?.toLowerCase() ?? '')) isMut = inPlace = true;
     }
     // git works on the folder it stands in, whatever it names

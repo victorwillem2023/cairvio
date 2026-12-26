@@ -102,6 +102,16 @@ describe('merge requests on GitLab', () => {
       'glab api -X PUT projects/1/merge_requests/7//merge',
       'glab api -X PUT projects/1/merge_requests/7%2Fmerge',
       'glab api -X PUT https://gitlab.com/api/v4/projects/1/merge_requests/7/MERGE',
+      'glab api user && glab api -X PUT projects/1/merge_requests/7/merge',
+      'glab api "projects/1/merge_requests/7/merge?sha=a&squash=true" -X PUT',
+      'glab api >/dev/null -X PUT projects/1/merge_requests/7/merge',
+      'glab api --output json -X PUT projects/1/merge_requests/7/merge',
+      'glab api -iX PUT projects/1/merge_requests/7/merge',
+      '"glab" api -X PUT projects/1/merge_requests/7/merge',
+      'glab api -X PUT projects/1/merge_requests/7/%6derge',
+      'glab api -fsha=1 projects/1/merge_requests/7/merge',
+      'glab api -X "P""UT" projects/1/merge_requests/7/merge',
+      'glab api -X PUT "$P/."',
     ]) assert.equal(needsWord(c), 'merge', c);
     for (const c of [
       'glab mr create --fill', 'glab mr update 7 --ready', 'glab api projects/1/merge_requests -f title=x',
@@ -128,12 +138,27 @@ describe('merge requests on GitLab', () => {
       'glab api -X POST projects/1/repository/commits>o --input x',
       'glab api -X POST "$URL" -f title=hi',
       'glab api -X POST $EP -f title=hi',
+      'glab api user && glab api -X POST projects/1/merge_requests -f title=x',
+      'glab api "projects/1/merge_requests?source_branch=a&target_branch=main" -X POST',
+      'glab api -f "title=a b & c" projects/1/merge_requests',
+      'glab api -X POST projects/1/%6derge_requests -f title=x',
+      'glab api -X POST projects/1/repository/branches/x/.. -f branch=b -f ref=main',
+      'glab api -ftitle=x projects/1/merge_requests',
     ]) assert.equal(needsWord(c), 'push', c);
     for (const c of [
       'glab mr view 7', 'glab mr list', 'glab api projects/1/merge_requests/7',
       'glab api projects/1/merge_requests?state=opened',
+      'glab api -X GET projects/1/merge_requests -f state=opened',
+      'glab api --method GET projects/1/merge_requests -f state=opened',
+      'glab api -X GET projects/1/repository/files/README.md -f ref=main',
+      'glab api -X GET projects/1/repository/branches -f search=main',
+      'glab api -X GET projects/1/repository/commits -f ref_name=main',
       'glab api -X POST projects/1/merge_requests/7/notes -f body=hi',
       'glab api -X POST "projects/$ID/merge_requests/$MR/notes" -f body=hi',
+      'glab api -f "body=hello; world" projects/1/merge_requests/7/notes',
+      'glab api -f "body=a & b" projects/1/merge_requests/7/notes',
+      'glab api -f "body=line1\nline2" projects/1/merge_requests/7/notes',
+      'glab api -X PUT "projects/1/merge_requests/7/notes/$NOTE_ID" -f body=edit',
       'echo "about glab mr things"',
     ]) assert.equal(needsWord(c), null, c);
     for (const c of [
@@ -161,12 +186,36 @@ describe('merge requests on GitLab', () => {
       'glab api -X POST "$URL"',
       'glab api -X POST $EP',
       'glab api -X POST projects/123/merge_requests/7/$ACT',
+      'glab api -H "Content-Type: application/json; charset=utf-8" -X POST projects/1/merge_requests/7/approve',
+      'glab api -f "sha=a b;c" -X POST projects/1/merge_requests/7/approve',
+      'glab api -f "a=1 b\n2" -X POST projects/1/merge_requests/7/approve',
+      'glab api -H "X: a;b" graphql -f query="mutation { mergeRequestApprove(input:{}) { errors } }"',
+      'glab api >/dev/null -X POST projects/1/merge_requests/7/approve',
+      'glab api -X POST 2>/dev/null projects/1/merge_requests/7/approve',
+      'glab api <in -X POST projects/1/merge_requests/7/approve',
+      'glab api --output json -X POST projects/1/merge_requests/7/approve',
+      'glab api "-X" POST projects/1/merge_requests/7/approve',
+      'glab api -iX POST projects/1/merge_requests/7/approve',
+      'glab "api" -H "X: 1" -X POST projects/1/merge_requests/7/approve',
+      '"glab" api -X POST projects/1/merge_requests/7/approve',
+      '"C:\\glab.exe" api -X POST projects/1/merge_requests/7/approve',
+      'glab a""pi -X POST projects/1/merge_requests/7/approve',
+      'glab -Rme/app api -X POST projects/1/merge_requests/7/approve',
+      'glab api -X POST projects/1/merge_requests/7/%61pprove',
+      'glab api -X POST "$P/."',
+      'glab api -fsha=1 "$URL"',
+      'glab api -X "P""OST" "$URL"',
+      'glab api -X $M "$URL"',
     ]) assert.match(String(deniedShell(c)), /for a person/, c);
     for (const c of [
       'glab mr view 7',
       'glab api projects/1/merge_requests/7/approvals',
       'glab api -X POST projects/1/merge_requests/7/notes -f body=hi',
       'glab api -X POST "projects/$ID/merge_requests/$MR/notes" -f body=hi',
+      'glab api -f "body=hello; world" projects/1/merge_requests/7/notes',
+      'glab api -f "body=a & b" projects/1/merge_requests/7/notes',
+      'glab api -f "body=line1\nline2" projects/1/merge_requests/7/notes',
+      'glab api -X PUT "projects/1/merge_requests/7/notes/$NOTE_ID" -f body=edit',
       'glab mr list --search "approve"',
     ]) assert.equal(deniedShell(c), null, c);
   });
@@ -174,6 +223,7 @@ describe('merge requests on GitLab', () => {
   it('does not accept a stale passing merged-results pipeline from before the newest push', () => {
     const old = { sha: 'old-synthetic', ref: 'refs/merge-requests/7/merge', status: 'success', created_at: '2026-12-26T09:00:00Z' };
     assert.equal(pipelineIn({ iid: 7, sha: 'new-sha', detailed_merge_status: 'ci_still_running', head_pipeline: old }), null);
+    assert.equal(pipelineIn({ iid: 7, sha: 'new-sha', detailed_merge_status: 'ci_still_running', head_pipeline: { ...old, status: 'failed', created_at: undefined } }), null);
     assert.equal(pipelineIn({ iid: 7, sha: 'new-sha', detailed_merge_status: 'ci_must_pass', head_pipeline: old }), null);
     assert.equal(pipelineIn({ iid: 7, sha: 'new-sha', detailed_merge_status: 'mergeable', head_pipeline: old }, [{ head_commit_sha: 'new-sha', created_at: '2026-12-26T10:00:00Z' }]), null);
     const fresh = { sha: 'new-synthetic', ref: 'refs/merge-requests/7/merge', status: 'success', created_at: '2026-12-26T10:05:00Z' };

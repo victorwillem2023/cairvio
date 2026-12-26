@@ -201,6 +201,18 @@ describe('commands that get around the plain spelling', () => {
       'gh api -X POST https://api.github.com/repos/me/app/pulls -f title=x',
       'gh api -X POST "$URL" -f title=x',
       'gh api -X POST $EP -f title=x',
+      'gh api user && gh api -X POST repos/me/app/pulls -f title=x',
+      'gh api "repos/me/app/pulls?a=1&b=2" -X POST',
+      'gh api -f "title=a b & c" repos/me/app/pulls',
+      'gh api -X POST repos/me/app/%70ulls -f title=x',
+      'gh api -X POST "$P/." -f title=x',
+      'gh api -X POST repos/me/app/pulls/x/.. -f title=x',
+      'gh api -X GET -X POST repos/me/app/pulls -f title=x',
+      'gh api repos/me/app/pulls -f "title=fix -X GET" -f head=a -f base=main',
+      'gh api -ftitle=x repos/me/app/pulls',
+      'gh api -X POST repos/me/app/git/refs -f ref=refs/heads/new -f sha=abc',
+      'gh api -X PUT repos/me/app/contents/README.md -f message=hi -f content=eA==',
+      'gh api -X DELETE "$URL"',
       'gh pr new --fill', 'gh pr revert 5', 'cd app && gh.exe pr reopen 7',
     ]) assert.equal(needsWord(c), 'push', c);
     for (const c of [
@@ -217,6 +229,22 @@ describe('commands that get around the plain spelling', () => {
       'gh api -X PUT repos/me/app/pulls/7/merge>o',
       'gh api -X PUT repos/me/app/pulls/7/mer""ge',
       'gh api -X PUT "$URL"',
+      'gh api user && gh api -X PUT repos/me/app/pulls/7/merge',
+      'gh api "repos/me/app/pulls/7/merge?a=1&b=2" -X PUT',
+      'gh api -H "Content-Type: application/json; charset=utf-8" -X PUT repos/me/app/pulls/7/merge',
+      'gh api -H "X: a;b" graphql -f query="mutation { mergePullRequest(input:{}) { clientMutationId } }"',
+      'gh api >/dev/null -X PUT repos/me/app/pulls/7/merge',
+      'gh api "-X" PUT repos/me/app/pulls/7/merge',
+      'gh api -iX PUT repos/me/app/pulls/7/merge',
+      'gh "api" -H "X: 1" -X PUT repos/me/app/pulls/7/merge',
+      '"gh" api -X PUT repos/me/app/pulls/7/merge',
+      '"C:\\gh.exe" api -X PUT repos/me/app/pulls/7/merge',
+      'gh -Rme/app api -X PUT repos/me/app/pulls/7/merge',
+      'gh api -X PUT repos/me/app/pulls/7/%6derge',
+      'gh api -X PUT "$P/."',
+      'gh api -X POST repos/me/app/merges -f "commit_message=try -X GET" -f base=main -f head=x',
+      'gh api -fbase=main -fhead=x repos/me/app/merges',
+      'gh api -X "P""UT" repos/me/app/pulls/7/merge',
       "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'",
       'cairvio session --merge tiles', 'node workflow/scripts/session.mjs --merge tiles',
     ]) assert.equal(needsWord(c), 'merge', c);
@@ -225,6 +253,8 @@ describe('commands that get around the plain spelling', () => {
       'gh api -X GET repos/me/app/pulls -f state=open', 'gh api repos/me/app/pulls/7/merge',
       'gh api -X POST repos/me/app/pulls/3/comments -f body=hi',
       'gh api -X POST "repos/$O/$R/pulls/$PR/comments" -f body=hi',
+      'gh api -f "body=hello; world" repos/me/app/pulls/3/comments',
+      'gh api -f "body=line1\nline2" repos/me/app/pulls/3/comments',
       'gh pr checkout 7', 'grep "gh pr create" a.md',
     ]) assert.equal(needsWord(c), null, c);
     for (const c of [
@@ -238,8 +268,29 @@ describe('commands that get around the plain spelling', () => {
       'gh api -X POST "$URL" -f event=APPROVE',
       'gh api -X POST "$URL" --input review.json',
       'gh api -X POST repos/me/app/pulls/7/reviews -f event=$EV',
+      'gh api -H "Content-Type: application/json; charset=utf-8" -X POST repos/me/app/pulls/7/reviews -f event=APPROVE',
+      'gh api -f "body=a b;c" repos/me/app/pulls/7/reviews -f event=APPROVE',
+      'gh api -f body="a&b" repos/me/app/pulls/7/reviews -f event=APPROVE',
+      'gh api >/dev/null -X POST repos/me/app/pulls/7/reviews -f event=APPROVE',
+      'gh api "-X" POST repos/me/app/pulls/7/reviews -f event=APPROVE',
+      'gh api --"input" review.json repos/me/app/pulls/7/reviews',
+      'gh api -iX POST repos/me/app/pulls/7/reviews -f event=APPROVE',
+      'gh "api" -H "X: 1" -X POST repos/me/app/pulls/7/reviews -f event=APPROVE',
+      '"gh" api -X POST repos/me/app/pulls/7/reviews -f event=APPROVE',
+      'gh a""pi -X POST repos/me/app/pulls/7/reviews -f event=APPROVE',
+      'gh api -X POST repos/me/app/pulls/7/%72eviews -f event=APPROVE',
+      'gh api -X POST "$P/." -f event=APPROVE',
+      'gh api -X POST repos/me/app/pulls/7/reviews -F event=@ev.txt',
+      'gh api -X POST repos/me/app/pulls/7/reviews -f "$FIELD"',
+      'gh api graphql -F query=@q.gql',
     ]) assert.match(deniedShell(c) ?? '', /for a person/, c);
-    for (const c of ['gh pr review 7 --comment -b "x"', 'gh api -X POST repos/me/app/pulls/3/comments -f body=hi']) assert.equal(deniedShell(c), null, c);
+    for (const c of [
+      'gh pr review 7 --comment -b "x"',
+      'gh api -X POST repos/me/app/pulls/3/comments -f body=hi',
+      'gh api repos/me/app/pulls/7/reviews | grep APPROVE',
+      'gh api -X GET repos/me/app/pulls/7/reviews --jq ".[] | select(.state==\\"APPROVE\\")"',
+      'gh api -X POST repos/me/app/pulls/7/reviews -f event=COMMENT -f body="please APPROVE this"',
+    ]) assert.equal(deniedShell(c), null, c);
     for (const c of ['cairvio code --work main --commit', 'node bin/cairvio.mjs --project ../b code --work pull-request --approval no']) assert.match(deniedShell(c) ?? '', /the owner's to choose/, c);
     assert.equal(deniedShell('cairvio code --json'), null);
   });

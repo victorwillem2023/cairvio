@@ -160,7 +160,7 @@ These things cost little on the first day and much when a game is almost done. W
 - The controller is not a real one. Play a minute with yours before you give the game to others.
 - A saved moment nobody kept can't be checked, so keep some with much in them.
 
-## Sell your game on Steam
+## Put your game on Steam or itch.io
 
 Turn on the free tool `steam`, and tell your agent when you want your game to come out. It works for any engine.
 
@@ -169,6 +169,14 @@ Turn on the free tool `steam`, and tell your agent when you want your game to co
 3. It writes the files for Steam's own upload program, with one to try first that sends nothing.
 
 These stay yours: the account, your papers, the $100 for each game, signing in, and the button that releases it. The upload hasn't been tried with a real Steam account yet.
+
+**itch.io** is free and quick, so it is a good place for a first demo. The same free tool does it: say "Put my game on itch.io".
+
+1. It checks the finished game and what you need for its page: a cover, pictures and texts. For a game in the browser it also finds what would stop it there, such as too many files.
+2. You make the page and sign in to `butler`, itch.io's own upload program.
+3. Your agent first shows which files would go. After your yes it uploads them. You make the page public.
+
+This hasn't been tried with a real itch.io account yet.
 
 ## Work with the real programs
 
@@ -186,7 +194,7 @@ For levels, models and animation you use the real program, and your agent works 
 | `levels` | 2D maps for [Tiled](https://www.mapeditor.org) | Yes |
 | `music` | Music and sounds as WAV files | Yes, but nobody has judged the sound |
 | `characters` | How everyone in the game looks, from every side | On Linux, with a 3D model in a small Godot game |
-| `steam` | Your game ready for sale on Steam | Its checks, without a Steam account |
+| `steam` | Your game ready for Steam or itch.io | Its checks, without an account |
 | `story` | The story of a game on a storyboard, for [Ink](https://www.inklestudios.com/ink/) | On Linux, with the dialogue in a small Godot game |
 | `balance` | How hard a Godot game is, with AI players that play rounds | On Linux, with one small Godot game |
 

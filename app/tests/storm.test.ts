@@ -574,7 +574,7 @@ describe('asking the three', () => {
   it('leaves the practice sketches as they were drawn', async () => {
     for (const mind of ['dreamer', 'user', 'doubter'] as const) for (const { art } of (await practiceMinds(0)(asked({ mind, count: 3 }), () => undefined, new AbortController().signal)).parts) expect(onlyShapes(art!)).toBe(art);
   });
-  it('gives only whole new ideas, and shows them as they come', async () => {
+  it('gives only new ideas, shows them as they come, and lets none go again for a drawing that failed', async () => {
     const seen: { options?: { tools?: unknown; settingSources?: unknown } }[] = [], parts: number[] = [];
     const answer = `ON: Rain\nSAY: Hm\nIDEA: rain\nWHAT: Again\n${SVG}\nIDEA: New\nWHAT: b\n${SVG}\nIDEA: Half\nWHAT: c\n<svg><rect/>`;
     const query: OneShot = async function* (p) {
@@ -583,7 +583,7 @@ describe('asking the three', () => {
       yield { type: 'result', subtype: 'success', is_error: false, result: answer } as never;
     };
     const out = await minds(query)(asked(), (p) => { parts.push(p.length); }, new AbortController().signal);
-    expect([out.on, out.parts.map((p) => p.text), parts]).toEqual(['Rain', ['New'], [2]]);
+    expect([out.on, out.parts.map((p) => [p.text, p.art]), parts]).toEqual(['Rain', [['New', SVG], ['Half', undefined]], [2]]);
     expect(seen[0]!.options).toMatchObject({ tools: [], settingSources: [] });
     await minds(query)(asked({ jpg: new Uint8Array([1]) }), () => undefined, new AbortController().signal);
     expect(seen[1]!.options).toMatchObject({ tools: ['Read'] });

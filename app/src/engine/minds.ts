@@ -123,14 +123,17 @@ export async function tell(query: OneShot, prompt: string, how: Pick<Options, 'c
 const EVERY = 350;
 export const minds = (query: OneShot, env?: Record<string, string | undefined>): Minds => async (asked, onPart, signal) => {
   let last = 0;
+  const had = new Set(asked.there.map((t) => t.text.toLowerCase()));
+  /** What is on the board already isn't shown either while it comes, or it would go away again. */
+  const fresh = (all: Part[]) => all.filter((p) => asked.how === 'change' || !had.has(p.text.toLowerCase())).slice(0, asked.count);
   const ask = (cwd: string, more: Pick<Options, 'tools' | 'maxTurns'> = {}) => tell(query, mindPrompt(asked), { cwd, model: asked.topic ? 'opus' : 'sonnet', effort: 'low', ...more, ...(env ? { env } : {}) }, 4, signal, (text) => {
     if (Date.now() - last < EVERY) return;
     last = Date.now();
-    onPart(toAnswer(text).parts.slice(0, asked.count));
+    onPart(fresh(toAnswer(text).parts));
   });
   const answer = toAnswer(await (asked.jpg ? besidePicture(asked.jpg, (at) => ask(at, { tools: ['Read'], maxTurns: 4 })) : ask(tmpdir())));
-  const had = new Set(asked.there.map((t) => t.text.toLowerCase()));
-  const parts = answer.parts.filter((p) => p.art?.includes('</svg>') && p.more && (asked.how === 'change' || !had.has(p.text.toLowerCase()))).slice(0, asked.count);
+  // an idea without a whole drawing stays, without one: the person saw it come
+  const parts = fresh(answer.parts).filter((p) => p.more).map(({ art, ...p }): Part => (art?.includes('</svg>') ? { ...p, art } : p));
   if (!parts.length) throw Error('Nothing new came out of it.');
   return { ...answer, parts };
 };

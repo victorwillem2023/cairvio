@@ -18,7 +18,7 @@ const PROMISES = list({ say: text, point: { type: 'integer' }, from: { type: 'st
 
 export const promisesPrompt = (plan: string, asked: string) => `Someone asked for a change to their app${plan ? ', and got a plan for it' : ''}. Say what will be different for the people who use the app when it is done, as short promises that can be checked later one by one. Everything you need stands below: open no files.
 ${DATA}
-${plan ? `- "from": "plan" when the plan says it. "asked" when the person asked for it in their own words and the plan doesn't have it, also not in other words. When the plan says why it leaves something out, or the person took it back, it is no promise.
+${plan ? `- "from": "plan" when the plan says it. "asked" when the person asked for it in their own words and the plan doesn't have it, also not in other words. An example with names or numbers filled in counts as having it: with 'you add "lemon" under Hot while you sip' the plan has "tastes can be written under Hot". When the plan says why it leaves something out, or the person took it back, it is no promise.
 - "point": the number of the point of the plan it comes from, or 0.` : '- "from": "asked", and "point": 0. Give 1 to 3 promises.'}
 - "say": one short sentence of plain words, at most 12 words, about what a person notices in the app, like "The best route stands on top". No file names, function names or code. Keep every number and every limit that was named.
 Never a promise about how the work is done: no tests, commits, files, tidying up or steps to take. One promise per thing, and nothing that nobody said.

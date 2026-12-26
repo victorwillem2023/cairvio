@@ -30,12 +30,12 @@ export function Mark({ state }: { state: SessionState }) {
 }
 
 /** What the window shows while no session is open. */
-export type Where = 'start' | 'board' | 'docs' | 'ideas' | 'brand' | 'architecture' | 'collection' | 'goes' | 'studio' | 'story' | 'characters' | 'sounds' | 'balance' | 'storm' | 'scripts' | 'allow' | 'settings' | 'project';
+export type Where = 'start' | 'board' | 'docs' | 'ideas' | 'brand' | 'architecture' | 'collection' | 'goes' | 'studio' | 'story' | 'characters' | 'sounds' | 'balance' | 'storm' | 'scripts' | 'allow' | 'settings' | 'project' | 'paint';
 
 /** Every page of a project, to find by name. In the sidebar stand only the first ones; the rest is behind Project and the gear.
  * `made`: there as soon as the project is made; `planned`: once its first cards are there; `later`: once work has started; `found`: only by its name, in Search; `plugin`: while a plugin that brings it is on. */
 export const MENUS: [Exclude<Where, 'start'>, IconName, string, 'made' | 'planned' | 'later' | 'found' | 'plugin'][] = [
-  ['project', 'collection', 'Project', 'made'], ['board', 'board', 'What’s next', 'planned'], ['studio', 'studio', 'Studio', 'planned'], ['story', 'tale', 'Story', 'plugin'], ['characters', 'cast', 'Characters', 'plugin'], ['sounds', 'sound', 'Sounds', 'plugin'], ['balance', 'scales', 'Balance', 'plugin'], ['ideas', 'light', 'How it works', 'later'], ['brand', 'pen', 'Brand', 'made'], ['architecture', 'shape', 'Architecture', 'later'],
+  ['project', 'collection', 'Project', 'made'], ['board', 'board', 'What’s next', 'planned'], ['studio', 'studio', 'Studio', 'planned'], ['story', 'tale', 'Story', 'plugin'], ['characters', 'cast', 'Characters', 'plugin'], ['sounds', 'sound', 'Sounds', 'plugin'], ['balance', 'scales', 'Balance', 'plugin'], ['ideas', 'light', 'How it works', 'later'], ['paint', 'pen', 'Paint', 'later'], ['brand', 'pen', 'Brand', 'made'], ['architecture', 'shape', 'Architecture', 'later'],
   ['docs', 'docs', 'Docs', 'made'], ['collection', 'collection', 'Collection', 'later'], ['goes', 'goes', 'How it goes', 'later'], ['allow', 'lock', 'What it may do', 'later'], ['scripts', 'run', 'Scripts', 'made'], ['storm', 'start', 'Ideas', 'found'], ['settings', 'settings', 'Settings', 'made'],
 ];
 /** The pages of a project that have something in them by now. `start`: as long as it isn't finished. */

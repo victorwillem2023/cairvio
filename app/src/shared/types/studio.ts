@@ -199,10 +199,12 @@ export interface Start {
   quick?: Quick;
 }
 /** What a new project is made with. The person can change their mind: a first version can be made once more in the other way. */
-export type MadeWith = 'code' | 'godot';
+export type MadeWith = 'code' | 'godot' | 'plugin';
+/** What a plugin starts a project with. `folder`: where its own code is, empty for the project itself; `shown`: it plays in a page, so also in Cairvio. */
+export interface StartIn { plugin: string; print: string; title: string; kind: 'game' | 'app'; folder: string; shown: boolean }
 /** A plugin the person said yes to before there was a project. `print`: exactly the one they were shown. */
 export interface AddFirst { name: string; print: string }
-export interface MadeHow { with: MadeWith; add: AddFirst[] }
+export interface MadeHow { with: MadeWith; add: AddFirst[]; /** Only with a plugin. */ start?: StartIn }
 /** A first version of an app, made in one go without questions. Each one has a talk and a folder of its own. */
 export interface QuickVersion { session: string; folder: string; topic: string; /** What had to be different from the ones before it. */ asked?: string; /** Left out in one from before this was kept. */ made?: MadeWith }
 /** `said`: the person asked for it; `liked`: they said it is good as it is; `kept`: they never asked for it, and want to keep it. */

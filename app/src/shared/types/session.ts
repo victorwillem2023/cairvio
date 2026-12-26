@@ -1,7 +1,7 @@
 import type { Becomes } from '../becomes';
 import type { Pull } from '../pull-types';
 import type { Agent, BuildJob, BuildPart, Card, CardKey, Changes, Effect, Effort, Guarded, Intent, Leg, Made, PromiseView, Promises, Reach, Reviewer, Stage, Story, Swap, Trouble, TryTest } from './core';
-import type { Brief, ChatCard, FindKind, Item, Looked, MadeWith, Outcome, Question, Remark, Reuse, Said, Second, Seen, SessionState, Tries, Wanted } from './studio';
+import type { Brief, ChatCard, FindKind, Item, Looked, MadeWith, Outcome, Question, Remark, Reuse, Said, Second, Seen, SessionState, StartIn, Tries, Wanted } from './studio';
 
 export interface SessionInfo {
   /** Its agent set itself an alarm or watches something, which only goes on while its program runs. */
@@ -146,7 +146,7 @@ export interface SessionInfo {
   /** The app is open beside it from the start: the folder that app runs from, and its branch. */
   beside?: { folder: string; topic: string };
   /** It makes a first version of an app in one go: the start it belongs to, and which version it is, from 1. */
-  first?: { start: string; nth: number; /** How it is made, and whether it is a game. */ made?: MadeWith; game?: true; /** The person built on one of them, so from here this is a talk like any other. */ over?: true };
+  first?: { start: string; nth: number; /** How it is made, and whether it is a game. */ made?: MadeWith; by?: StartIn; game?: true; /** The person built on one of them, so from here this is a talk like any other. */ over?: true };
   updated: number;
 }
 export interface Model { value: string; name: string; about: string; /** The full name it stands for. */ full?: string; efforts?: Effort[] }
@@ -313,6 +313,8 @@ export interface FreeTool {
   /** What comes with this Cairvio: its fingerprint, what it can do, and when it is worth suggesting. */
   print?: string; reach?: string[]; when?: PluginWhen | null;
 }
+/** An engine or language that a plugin can start a project in. `ours`: it comes with Cairvio; `words`: what people call it. */
+export interface StartTool extends Omit<StartIn, 'plugin'>, Pick<FreeTool, 'name' | 'use' | 'does' | 'by' | 'web'> { needs: Omit<FreeTool['needs'][number], 'winget'>[]; words: string[]; ours: boolean; reach: string[] }
 /** What switching Cairvio on would add. `why`: the reason it can't be done now; `uses`: left out by a Cairvio that can't look yet; `missing`: what its checks still need. */
 export interface SwitchOn { files: { path: string; there: boolean }[]; why?: string; missing?: string[]; uses?: Uses }
 /** Something that went to main. `onTop`: what changed the same files since, first one first; `online`: GitHub has it too. */

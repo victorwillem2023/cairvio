@@ -254,6 +254,7 @@ const api: Api = {
     begin: (words, board, made, kind) => ipcRenderer.invoke('starting-begin', words, board, made, kind),
     quick: (words, board, made, kind) => ipcRenderer.invoke('starting-quick', words, board, made, kind),
     tools: () => ipcRenderer.invoke('starting-tools'),
+    starts: () => ipcRenderer.invoke('starting-starts'),
     madeWith: (project) => ipcRenderer.invoke('starting-made-with', project),
     get: (tool, need) => ipcRenderer.invoke('starting-get', tool, need),
     other: (id, session, made) => ipcRenderer.invoke('starting-other', id, session, made),

@@ -9,7 +9,8 @@ import { Storm } from './Storm';
 import { Art } from './WallCard';
 import { HowItStarts, MayAdd, wayNow, type Picked } from './Ways';
 import { sameIdea, Understood, useHeard, type Kind } from './Understood';
-import type { Heard, MadeHow } from '../shared/types';
+import { MayStart } from './StartsIn';
+import type { Heard, MadeHow, StartTool } from '../shared/types';
 
 const { cairvio } = window;
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -25,6 +26,13 @@ export function FromBoard({ g, onOpen }: { g: Omit<Given, 'start'>; onOpen?: (()
   );
 }
 
+/** What plugins can start a project in. None when that can't be looked up now: then it goes on without them. */
+function useStarts(): StartTool[] {
+  const [starts, setStarts] = useState<StartTool[]>([]);
+  useEffect(() => { let here = true; void cairvio.starting.starts().then((l) => { if (here) setStarts(l); }, () => undefined); return () => { here = false; }; }, []);
+  return starts;
+}
+
 /** The first sentence about a new project, and the ways to start it. `board`: the ideas board it starts from. */
 function Begin({ given, onWall, onBegun }: { given: Given | null; onWall: (key: string) => void; onBegun: (id: string) => void }) {
   const [why, setWhy] = useState(''), [words, setWords] = useState(''), [busy, setBusy] = useState(false);
@@ -38,16 +46,16 @@ function Begin({ given, onWall, onBegun }: { given: Given | null; onWall: (key: 
   const idea = useHeard(words, Boolean(given?.start)), [told, setKind] = useState<{ kind: Kind; of: string } | null>(null), kind = told && sameIdea(told.of, words) ? told.kind : undefined, [needs, setNeeds] = useState<'quick' | null>(null);
   useEffect(() => setNeeds(null), [words]);
   const nowOf = (heard: Heard | null | undefined, k = kind) => ({ words, ...(heard ? { heard } : {}), answers: k ? { kind: k } : {} });
-  const by = given?.start ? null : wayNow(nowOf(idea.heard), pick), elsewhere = by === 'unity' || by === 'unreal';
+  const starts = useStarts(), by = given?.start ? null : wayNow(nowOf(idea.heard), pick, starts), elsewhere = by === 'unity' || by === 'unreal';
   const press = async (way: 'quick' | 'begin', k = kind) => {
     if (given?.start) return go(way);
     setBusy(true); setNeeds(null);
     // pressed before it was read: it waits for that a moment, so nothing is made from a guess that could be better
-    const heard = await idea.read(), now = wayNow(nowOf(heard, k), pick);
+    const heard = await idea.read(), now = wayNow(nowOf(heard, k), pick, starts);
     setBusy(false);
     // a plan asks this as its first question; a version in one go has no other moment for it
     if (way === 'quick' && heard?.kind === 'unsure' && !k) setNeeds(way);
-    else if (now === 'godot' || now === 'blender') setAsking(way);
+    else if (now === 'godot' || now === 'blender' || (now && typeof now === 'object')) setAsking(way);
     else if (now !== 'unity' && now !== 'unreal') await go(way, now === 'code' ? { with: 'code', add: [] } : undefined, k);
   };
   const onKind = (k: Kind) => { setKind({ kind: k, of: words }); if (needs) void press(needs, k); };
@@ -73,8 +81,9 @@ function Begin({ given, onWall, onBegun }: { given: Given | null; onWall: (key: 
         {given && <FromBoard g={given} />}
         <Composer focus {...(box ? { keep: box, first: hasUnsent(box) ? '' : given.start?.words ?? given.said[0] ?? '' } : {})} placeholder="I want an app that plans our dinners for the week" onWords={(w) => { setWords(w); setAsking(null); }} onSend={() => undefined} />
         {!given?.start && !asking && <Understood words={words} heard={idea.heard} busy={idea.busy} kind={kind} needs={needs !== null} onKind={onKind} />}
-        {!given?.start && !asking && <HowItStarts idea={nowOf(idea.heard)} pick={pick} onPick={setPick} />}
-        {asking && <MayAdd busy={busy} blender={by === 'blender'} go="Add and build" no="No, build it from code" onBack={() => setAsking(null)} onNo={() => void go(asking, { with: 'code', add: [] })} onYes={(m) => go(asking, m)} />}
+        {!given?.start && !asking && <HowItStarts idea={nowOf(idea.heard)} starts={starts} pick={pick} onPick={setPick} />}
+        {asking && by && typeof by === 'object' && <MayStart tool={by} busy={busy} onBack={() => setAsking(null)} onNo={() => void go(asking, { with: 'code', add: [] })} onYes={(m) => go(asking, m)} />}
+        {asking && typeof by !== 'object' && <MayAdd busy={busy} blender={by === 'blender'} go="Add and build" no="No, build it from code" onBack={() => setAsking(null)} onNo={() => void go(asking, { with: 'code', add: [] })} onYes={(m) => go(asking, m)} />}
         {!asking && <WaysToStart given={!!given} busy={busy} none={none || elsewhere} onWall={wall} onPress={(way) => void press(way)} />}
         <p className="soft" role={why ? 'alert' : undefined}>{why || (given ? 'Both make a project in a folder of its own, and your board goes along. Nothing goes to GitHub until you say so.' : 'Claude reads your idea while you write it. Building and planning make a project in a folder of its own, and nothing goes to GitHub until you say so.')}</p>
         {!given && <YourBoards onWall={onWall} onWhy={setWhy} />}

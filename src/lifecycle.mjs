@@ -11,7 +11,7 @@ import { createContext, defaultRoots, js, LANGUAGES, version as bundledVersion }
 import { isAgentEnvironment } from './config.mjs';
 import { godotStarter } from './starter-godot.mjs';
 import { askAtTerminal, findUses, formatUses } from './uses.mjs';
-import { madeInOn, startWith } from './start-with.mjs';
+import { listStarts, madeInOn, startWith } from './start-with.mjs';
 import { whatIsHere } from './what-is-here.mjs';
 
 const sha256 = text => createHash('sha256').update(String(text).replace(/\r\n/g, '\n'), 'utf8').digest('hex');
@@ -197,6 +197,7 @@ export async function runInitCli(args, context, answered = null) {
 }
 
 export async function runNewCli(args, context) {
+  if (args[0] === '--starts') return console.log(args.includes('--json') ? JSON.stringify(listStarts(context), null, 2) : listStarts(context).map(s => `${s.name}: ${s.title}. ${s.does}`).join('\n'));
   const targetArg = args[0];
   if (!targetArg || targetArg.startsWith('-')) {
     throw Error('Usage: cairvio new <dir> [--lang typescript|python|godot | --with PLUGIN] [--profile ...] [--agents ...] [--cards cairvio] [--ci] [--yes] [--dry-run] [--json]');

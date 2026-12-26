@@ -1,5 +1,5 @@
 import { gameOf, isGameIdea, isGodotIdea, type IdeaNow } from './starting';
-import type { MadeWith, Quick, QuickVersion, Start } from './types';
+import type { MadeWith, Quick, QuickVersion, Start, StartTool } from './types';
 
 /** A program that the person named in their idea. For Unity and Unreal they make the empty project there themselves. */
 export function namedIn(words: string): 'godot' | 'unity' | 'unreal' | null {
@@ -20,20 +20,30 @@ export function engineOf(s: IdeaNow): { name: string; key?: Program } | null {
 /** What happens with a program they named that a project can't start in here. Empty when there is nothing to say. */
 export function notStarted(s: IdeaNow): string {
   const e = engineOf(s);
-  return !e || e.key === 'godot' ? '' : e.key ? `You named ${e.name}. Make an empty project in ${e.name} first and open its folder here, or go on and it starts from code.` : `You named ${e.name}. Cairvio can’t start a project in it yet, so this starts from code.`;
+  return !e || e.key === 'godot' ? '' : e.key ? `You named ${e.name}. Make an empty project in ${e.name} first and open its folder here, or go on and it starts from code.` : `You named ${e.name}. Cairvio can’t start a project in it yet, so this starts from code. A plugin can add that.`;
 }
+const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]+/gu, '');
+/** The plugin that can start what they named: by its name, its title, or a word people use for it. */
+export function startNamed(s: IdeaNow, starts: StartTool[]): StartTool | null {
+  const e = engineOf(s), name = e && !e.key ? plain(e.name) : '';
+  return (name && starts.find((t) => [t.name, t.title, ...t.words].some((w) => plain(w) === name || plain(w) === `${name}engine` || `${plain(w)}engine` === name))) || null;
+}
+/** What the person's press on it gives along. */
+export const madeFrom = (t: StartTool) => ({ with: 'plugin' as const, add: [{ name: t.name, print: t.print }], start: { plugin: t.name, print: t.print, title: t.title, kind: t.kind, folder: t.folder, shown: t.shown } });
+/** It is made in an engine or language of its own, which has its own folders. */
+export const ownPlace = (s: Made): string | null => (madeWith(s) === 'godot' ? 'game' : madeWith(s) === 'plugin' ? s.made?.start?.folder ?? '' : null);
 type Made = IdeaNow & Pick<Start, 'made'>;
 /** What this project is made with: what they picked, or else what their words name. */
 export const madeWith = (s: Made): MadeWith => s.made?.with ?? (engineOf(s)?.key === 'godot' ? 'godot' : 'code');
 /** How one version was made. One from before this was kept follows the words of its project. */
 export const wayOf = (s: Made, v: Pick<QuickVersion, 'made'>): MadeWith => v.made ?? madeWith(s);
 export const otherWay = (w: MadeWith): MadeWith => (w === 'godot' ? 'code' : 'godot');
-export const WAY_NAME: Record<MadeWith, string> = { code: 'From code', godot: 'In Godot' };
+export const WAY_NAME: Record<MadeWith, string> = { code: 'From code', godot: 'In Godot', plugin: 'With a plugin' };
 /** The name of the talk of a version. */
-export const titleOf = (s: Made, nth: number, made: MadeWith) => `Version ${nth}${canCompare(s) ? { code: ', from code', godot: ', in Godot' }[made] : ''}`;
+export const titleOf = (s: Made, nth: number, made: MadeWith) => `Version ${nth}${canCompare(s) ? { code: ', from code', godot: ', in Godot', plugin: '' }[made] : ''}`;
 
-/** A game can be felt in both ways. For an app a game engine adds nothing. */
-export const canCompare = (s: Made) => madeWith(s) === 'godot' || gameOf(s);
+/** A game can be felt in both ways. For an app a game engine adds nothing, and one that a plugin started stays in that. */
+export const canCompare = (s: Made) => madeWith(s) !== 'plugin' && (madeWith(s) === 'godot' || gameOf(s));
 /** The two that stand beside each other: this one, and the newest that was made in the other way, or else the one before it. */
 export function pairOf(s: Made & { quick?: Quick }, session: string): [string, string] | null {
   const q = s.quick;

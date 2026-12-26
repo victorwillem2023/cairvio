@@ -181,7 +181,7 @@ import { stormBoard } from './storm-board';
 import { conceptPage, handleConcept, handleLoose } from './storm-loose';
 import { handleWall } from './storm-wall';
 import type { BuildJob } from '../shared/types';
-import { addFree, addPlugin, askPlugins, listFree, listPlugins, pluginsFor, removePlugin, switchPlugin } from '../engine/plugins';
+import { addFree, addPlugin, askPlugins, listFree, listPlugins, listStarts, pluginsFor, removePlugin, switchPlugin } from '../engine/plugins';
 import { keepCopy } from '../engine/toolbox';
 import { handlePackages } from './packages';
 import { handleParts } from './parts';
@@ -639,7 +639,8 @@ async function makeVersion(s: Start, nth: number, asked?: string, made = madeWit
   // without what they have already it is a first version just the same
   const words = asked ? `${wantedOf(s)}\n\n${asked}` : wantedOf(s), have = await again.bring(s).then((bring) => bring?.(id) ?? null).catch(() => null);
   const info = add(project, titleOf(s, nth, made), null, id, at);
-  info.first = { start: s.id, nth, made, ...(canCompare(s) ? { game: true as const } : {}) };
+  const by = made === 'plugin' ? s.made?.start : undefined;
+  info.first = { start: s.id, nth, made, ...(by ? { by } : {}), ...(canCompare(s) || by?.kind === 'game' ? { game: true as const } : {}) };
   sendNews();
   await say(id, have ? withShelf(words, have) : words, [], true);
   return { session: id, ...at, made };
@@ -996,8 +997,9 @@ handle('promise-missed', (id: string, promise: string) => sessionOf(id).missed(S
 handle('promise-mine', (id: string, promise: unknown) => sessionOf(id).looked(String(promise)));
 const decisions = handleDecisions(handle, { sessions: () => store.sessions, known, notes, start: (project, words, title) => start(project, words, null, title), startAbout });
 const examples = handleExamples(handle, { data: app.getPath('userData'), starts: () => starts?.list() ?? [], tell: (now) => win?.webContents.send('examples', now) });
+const startTools = () => listStarts(askPlugin, app.getPath('temp'));
 const both = handleWays(handle, {
-  other: (id, session, made) => starts.other(id, session, made), known, temp: app.getPath('temp'), here: () => freeHere(app.getPath('temp')), get: (at, tool, need) => getProgram(at, tool, need), picked: (project) => starts.list().find((s) => s.path === project)?.made?.with, isForGame, plugins: (project) => listPlugins(askQuick, project), win: () => win,
+  other: (id, session, made) => starts.other(id, session, made), known, temp: app.getPath('temp'), here: () => freeHere(app.getPath('temp')), starts: startTools, get: (at, tool, need) => getProgram(at, tool, need), picked: (project) => starts.list().find((s) => s.path === project)?.made?.with, isForGame, plugins: (project) => listPlugins(askQuick, project), win: () => win,
   start: async (id) => {
     const s = sessionOf(id), folder = await folderOfApp(s), way = s.info.beside ? wayOf(folder) : null;
     if (!way) return { why: 'This version has nothing to play yet.' };
@@ -1008,7 +1010,7 @@ const both = handleWays(handle, {
   },
   folder: (id) => folderOfApp(sessionOf(id)),
 });
-handleStarting(handle, { starts: () => starts, store: () => store, win: () => win, fitting: () => fitting, again, demo, known, mayChange, start, fromBoard, tidy: () => examples.tidy() });
+handleStarting(handle, { startTools, starts: () => starts, store: () => store, win: () => win, fitting: () => fitting, again, demo, known, mayChange, start, fromBoard, tidy: () => examples.tidy() });
 const everywhere = handleEverywhere(handle, {
   demo, data: app.getPath('userData'), win: () => win, env: cleanEnv, projects: () => store.projects, sessions: () => store.sessions, topics: (s) => open.get(s.id)?.topics ?? [...(s.changes ?? []).map((c) => c.topic), ...(s.beside ? [s.beside.topic] : [])], newIn: () => newIn(store), known, mayChange,
   open: (path) => thrownAway.open(path), cairvio: ownProgram, start: (project, words, title) => start(project, words, null, title), storm: stormShelf, ideas: ideaShelf, brand: brandShelf, styles: styleShelf, studio, dropping, boardChanged: board.tell,

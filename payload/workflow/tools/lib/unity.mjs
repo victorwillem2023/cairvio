@@ -107,13 +107,13 @@ const onlyMetas = (dir, before, after) => git(dir, 'diff-tree', '-r', '--name-st
  * The gate's step for a Unity game. `root`: the project, `folder`: the game in it, `treeOf`: git's tree of the files as they are now.
  * It passes only on a report of Unity's own, now or before on exactly the same files.
  */
-export function checkUnity({ root, folder = '.', treeOf, env = process.env }) {
+export function checkUnity({ root, folder = '.', treeOf, env = process.env, fresh = false }) {
   const game = join(root, folder), kept = join(git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir'), KEPT);
   const inside = `${git(root, 'rev-parse', '--show-prefix')}${at(folder, '')}`;
   const top = git(root, 'rev-parse', '--show-toplevel'), before = treeOf(top), content = contentOf(top, before, inside);
   let passed = [];
   try { passed = JSON.parse(readFileSync(kept, 'utf8')); } catch { /* none yet */ }
-  const was = passed.find((p) => p.content === content);
+  const was = fresh ? null : passed.find((p) => p.content === content);
   if (was) return { ok: true, note: `${was.note} (earlier, on the same files)` };
   if (openInUnity(game)) return off('the game is open in Unity. Close it there, then check again with --fresh');
   const tmp = mkdtempSync(join(tmpdir(), 'cairvio-unity-')), file = join(tmp, 'tests.xml'), log = join(tmp, 'editor.log');
@@ -131,13 +131,13 @@ export function checkUnity({ root, folder = '.', treeOf, env = process.env }) {
     if (!said.ok) return said;
     const shown = { ...said, note: said.note + brought };
     const after = treeOf(top), all = [content, ...(after !== before && onlyMetas(top, before, after) ? [contentOf(top, after, inside)] : [])];
-    try { writeFileSync(kept, JSON.stringify([...all.map((c) => ({ content: c, note: said.note })), ...passed].slice(0, KEEP))); } catch { /* it only costs another run */ }
+    try { writeFileSync(kept, JSON.stringify([...all.map((c) => ({ content: c, note: said.note })), ...passed.filter((p) => !all.includes(p.content))].slice(0, KEEP))); } catch { /* it only costs another run */ }
     return shown;
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 
 /** The type check of a Unity game. `files`: what this change touches, or null to ask Unity whatever changed. `heavy` waits for other heavy work. */
-export function unityStep({ projectRoot, engineFolder }, files, { heavy, treeOf }) {
+export function unityStep({ projectRoot, engineFolder }, files, { heavy, treeOf, fresh = false }) {
   if (files && !files.some((f) => readByUnity(f, engineFolder))) return { ok: true, note: 'nothing changed that Unity reads' };
-  return heavy('Unity', () => checkUnity({ root: projectRoot, folder: engineFolder, treeOf }));
+  return heavy('Unity', () => checkUnity({ root: projectRoot, folder: engineFolder, treeOf, fresh }));
 }

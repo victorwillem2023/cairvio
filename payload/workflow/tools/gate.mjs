@@ -749,7 +749,7 @@ const steps = [
   }],
   ['typecheck', () => {
     // standalone starts without the command only where there are no types at all (src/runtime.mjs): off and said, never passed
-    if (standalone && !config.commands.typecheck) return standalone.engine === 'Unity' ? unityStep(standalone, wholeSuite ? null : [...changed, ...gone], { heavy, treeOf }) : { off: standalone.engine ? `(only in ${standalone.engine}) - whether the code compiles is seen in ${standalone.engine} itself` : '(no types) - this project has no types, so there is nothing to check' };
+    if (standalone && !config.commands.typecheck) return standalone.engine === 'Unity' ? unityStep(standalone, wholeSuite ? null : [...changed, ...gone], { heavy, treeOf, fresh: flag('--fresh') }) : { off: standalone.engine ? `(only in ${standalone.engine}) - whether the code compiles is seen in ${standalone.engine} itself` : '(no types) - this project has no types, so there is nothing to check' };
     // a change of only docs and settings (`ignoreChanged`, the files no test is picked for either) cannot break a type: not run
     // again for it (the notes commit, a doc edit). With --all, at /ship in a pilot or in production, and on GitHub it always runs.
     if (!wholeSuite && !process.env.CI && [...forTests, ...gone].every((f) => matchesAny(f, config.ignoreChanged))) return { ok: true, note: changed.length ? `only docs and settings changed${gateSettings ? ` (the gate's own: ${gateSettings.join(', ')})` : ''}: nothing it reads` : gone.length ? 'only docs removed' : 'nothing changed' };

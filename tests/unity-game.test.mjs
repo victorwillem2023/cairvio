@@ -68,6 +68,11 @@ test('Unity compiles and tests the game, once for the same files', t => {
   put({ 'docs/notes.md': 'z\n' });
   assert.match(run(['gate']).stdout, /earlier, on the same files/);
   assert.equal(calls(), before);
+  // --fresh asks Unity again even on the same files
+  const fresh = run(['gate', '--fresh']);
+  assert.equal(fresh.status, 0, fresh.all);
+  assert.doesNotMatch(fresh.stdout, /earlier, on the same files/);
+  assert.equal(calls(), before + 1);
 });
 
 test('Unity is asked once more when it stopped halfway, and only then', t => {

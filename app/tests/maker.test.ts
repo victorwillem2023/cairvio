@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -107,12 +107,16 @@ describe('a game that is ready to give away', () => {
     mkdirSync(join(p, 'dist/windows'), { recursive: true }); mkdirSync(join(p, '.git')); mkdirSync(join(p, 'game'));
     for (const f of ['Firefly.exe', 'Firefly.console.exe', 'Firefly.pck']) writeFileSync(join(p, 'dist/windows', f), 'x');
     expect(exportedIn(p).map((g) => g.name)).toEqual(['Firefly']);
+    for (const [d, f] of [['linux', 'Firefly.x86_64'], ['linux', 'notes.txt'], ['mac', 'Firefly.zip']] as const) { mkdirSync(join(p, 'dist', d), { recursive: true }); writeFileSync(join(p, 'dist', d, f), 'x'); }
+    expect(exportedIn(p).map((g) => g.name).sort()).toEqual(['Firefly', 'Firefly for Linux', 'Firefly for Mac']);
+    for (const d of ['linux', 'mac']) rmSync(join(p, 'dist', d), { recursive: true });
     // a game in a part of the repository
     expect(exportedIn(join(p, 'game')).map((g) => g.name)).toEqual(['Firefly']);
   });
   it('has its button in the talk that made it', () => {
     expect(saysGame(['It stands in dist/windows.'])).toBe(true);
     expect(saysGame(['Start Firefly.exe'])).toBe(true);
+    expect(saysGame(['It stands in dist\\linux.'])).toBe(true);
     expect(saysGame(['I made the light brighter.'])).toBe(false);
   });
 });

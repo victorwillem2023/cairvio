@@ -1,7 +1,7 @@
 // The scripts in the free tools (templates/plugins): notes to sound, and looking at a map of Tiled.
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import test from 'node:test';
@@ -412,18 +412,33 @@ test('a Windows version keeps the exports of the project, and stands outside git
   assert.equal(withWindows('[preset.0]\nname="PC"\nplatform="Windows Desktop"\n[preset.0.options]\ncustom_template/release="x.exe"\n').chip, null);
   assert.deepEqual(['Bad: one?', ' .. ', 'CON', 'Ridge Runner.'].map(fileName), ['Bad one', 'Game', 'Game', 'Ridge Runner']);
 
+  const { withExport, withMacPictures } = await import('../templates/plugins/godot/skills/godot/windows.mjs');
+  const both = withExport(added.cfg, 'linux');
+  assert.ok(both.cfg.startsWith(added.cfg.trimEnd()) && /^\[preset\.2\]\n\nname="Linux"\nplatform="Linux"$/m.test(both.cfg) && both.chip === 'x86_64');
+  assert.deepEqual([withExport(both.cfg, 'linux').cfg === both.cfg, withExport('[preset.0]\nname="Old"\nplatform="Linux/X11"\n', 'linux').name], [true, 'Old']);
+  assert.equal(withExport('', 'mac').nameless, true);
+  const mac = withExport(both.cfg, 'mac', 'com.ana.boat');
+  assert.match(mac.cfg, /\[preset\.3\.options\][^[]*codesign\/codesign=1\n[^[]*application\/bundle_identifier="com\.ana\.boat"\n$/);
+  assert.deepEqual([withExport(mac.cfg, 'mac').cfg === mac.cfg, withExport(mac.cfg, 'mac').nameless, mac.chip], [true, undefined, 'universal']);
+  const empty = withExport('[preset.0]\nname="M"\nplatform="macOS"\n[preset.0.options]\na=1\napplication/bundle_identifier=""\n', 'mac', 'com.ana.boat');
+  assert.equal(empty.cfg, '[preset.0]\nname="M"\nplatform="macOS"\n[preset.0.options]\na=1\napplication/bundle_identifier="com.ana.boat"\n');
+  const wide = 'textures/vram_compression/import_etc2_astc=true';
+  assert.deepEqual([withMacPictures('a=1\n'), withMacPictures('[rendering]\nb=1\n'), withMacPictures(`[rendering]\n${wide}\n`)], [`a=1\n\n[rendering]\n\n${wide}\n`, `[rendering]\n\n${wide}\nb=1\n`, `[rendering]\n${wide}\n`]);
+
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'godot-windows-')));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   // stands in for Godot: makes a file, or says why not
   writeFileSync(join(dir, 'godot'), `#!${process.execPath}
 const fs = require('node:fs'), a = process.argv;
 if (a.includes('--version')) { console.log('4.7.stable.official.5b4e0cb0f'); process.exit(0); }
+if (!a.includes('--export-release')) process.exit(0);
 if (fs.existsSync(a[a.indexOf('--path') + 1] + '/broken')) { console.error('ERROR: Cannot export project.\\n   at: x (editor/a.cpp:1)\\nNo template found.'); process.exit(1); }
-fs.writeFileSync(a.at(-1), a[a.indexOf('--export-release') + 1]);
+if (a.at(-1).endsWith('.x86_64')) fs.writeFileSync(a.at(-1), '#!/bin/sh\\necho started', { mode: 0o755 });
+else fs.writeFileSync(a.at(-1), a[a.indexOf('--export-release') + 1]);
 `, { mode: 0o755 });
   const data = join(dir, 'data'), env = { ...process.env, GODOT: join(dir, 'godot'), XDG_DATA_HOME: data, HOME: data };
   const parts = join(data, process.platform === 'darwin' ? 'Library/Application Support/Godot' : 'godot', 'export_templates/4.7.stable');
-  mkdirSync(parts, { recursive: true }); writeFileSync(join(parts, 'windows_release_x86_64.exe'), '');
+  mkdirSync(parts, { recursive: true }); for (const f of ['windows_release_x86_64.exe', 'linux_release.x86_64', 'macos.zip']) writeFileSync(join(parts, f), '');
   const main = join(dir, 'main'), work = join(dir, 'work'), git = (...a) => assert.equal(spawnSync('git', ['-C', main, '-c', 'user.name=x', '-c', 'user.email=x@x', ...a]).status, 0);
   mkdirSync(join(main, 'game'), { recursive: true });
   writeFileSync(join(main, 'game', 'project.godot'), '[application]\nconfig/name="Moon: \\"One\\""\n');
@@ -435,6 +450,17 @@ fs.writeFileSync(a.at(-1), a[a.indexOf('--export-release') + 1]);
   assert.equal(readFileSync(join(main, 'dist/windows/Moon One.exe'), 'utf8'), 'Windows');
   assert.match(good.stdout, /not started here/);
   assert.equal(spawnSync('git', ['-C', main, 'status', '--porcelain'], { encoding: 'utf8' }).stdout, '');
+  const deck = run(join(work, 'game'), '--for', 'linux');
+  assert.equal(deck.status, 0, deck.stderr);
+  if (process.platform === 'linux' && process.arch === 'x64') assert.match(deck.stdout, /It was started once/);
+  assert.ok(statSync(join(main, 'dist/linux/Moon One.x86_64')).mode & 0o100, 'it stays a program');
+  assert.match(run(join(work, 'game'), '--for', 'mac').stderr, /--id com\.name\.game/);
+  assert.match(run(join(work, 'game'), '--for', 'mac', '--id', 'boat').stderr, /letters, digits/);
+  const apple = run(join(work, 'game'), '--for', 'mac', '--id', 'com.ana.boat');
+  assert.equal(apple.status, 0, apple.stderr);
+  assert.equal(readFileSync(join(main, 'dist/mac/Moon One.zip'), 'utf8'), 'macOS');
+  assert.match(readFileSync(join(work, 'game', 'project.godot'), 'utf8'), /import_etc2_astc=true/);
+  assert.match(run(join(work, 'game'), '--for', 'linux', '--people', 'v1').stderr, /for Windows only/);
   // a folder with things of the game is never one that Godot passes over
   mkdirSync(join(work, 'game', 'builds')); writeFileSync(join(work, 'game', 'builds', 'm.tscn'), '');
   assert.match(run(join(work, 'game'), '--out', join(work, 'game', 'builds')).stderr, /folder of the game itself/);

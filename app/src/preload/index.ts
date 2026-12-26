@@ -250,8 +250,9 @@ const api: Api = {
   },
   starting: {
     list: () => ipcRenderer.invoke('starting'),
-    begin: (words, board, made) => ipcRenderer.invoke('starting-begin', words, board, made),
-    quick: (words, board, made) => ipcRenderer.invoke('starting-quick', words, board, made),
+    understand: (words) => ipcRenderer.invoke('starting-understand', words),
+    begin: (words, board, made, kind) => ipcRenderer.invoke('starting-begin', words, board, made, kind),
+    quick: (words, board, made, kind) => ipcRenderer.invoke('starting-quick', words, board, made, kind),
     tools: () => ipcRenderer.invoke('starting-tools'),
     madeWith: (project) => ipcRenderer.invoke('starting-made-with', project),
     get: (tool, need) => ipcRenderer.invoke('starting-get', tool, need),

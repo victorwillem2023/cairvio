@@ -20,7 +20,7 @@ import type { StormApi } from '../storm';
 import type { TaleApi } from '../tale';
 import type { Advised, Agent, AllowPlan, Allowing, BuildJob, CardList, CodeAt, Effort, Exported, Ideas, Linked, Look, MadeBy, Moment, OldOnes, PartCards, Phase, Point, Rule, Tried, Update, Whole } from './core';
 import type { Advice, Agents, Binned, FindsNow, FreeTool, HabitChoice, HabitsNow, LaidPart, Local, Nearby, PartsNow, Picks, Project, Settled, Shipped, StudioNow, StudioRule, SwitchOn, Throwing } from './session';
-import type { About, Backup, BothSide, Brief, ChatGiven, Chosen, CodePlace, Doc, Drawing, Feel, Film, Goal, KeptPiece, LikeKind, Likes, LivesIn, MadeHow, NewCard, Note, OwnKind, PageCheck, PieceOpen, Place, QuickWay, Shape, Start } from './studio';
+import type { About, Backup, BothSide, Brief, ChatGiven, Chosen, CodePlace, Doc, Drawing, Feel, Film, Goal, Heard, KeptPiece, LikeKind, Likes, LivesIn, MadeHow, NewCard, Note, OwnKind, PageCheck, PieceOpen, Place, QuickWay, Shape, Start } from './studio';
 
 export interface WorkApi {
   projects(): Promise<Project[]>;
@@ -264,10 +264,12 @@ export interface WorkApi {
   examples: ExamplesApi;
   starting: {
     list(): Promise<Start[]>;
-    /** `board`: the ideas board it starts from. */
-    begin(words: string, board?: string, made?: MadeHow): Promise<string>;
+    /** Reads what an idea is, with a small AI. Null when that can't be done now: then the words are guessed by. */
+    understand(words: string): Promise<Heard | null>;
+    /** `board`: the ideas board it starts from; `kind`: the person said themselves whether it is a game. */
+    begin(words: string, board?: string, made?: MadeHow, kind?: 'game' | 'app'): Promise<string>;
     /** Makes a first version in one go, without questions. */
-    quick(words: string, board?: string, made?: MadeHow): Promise<string>;
+    quick(words: string, board?: string, made?: MadeHow, kind?: 'game' | 'app'): Promise<string>;
     /** The programs a game can be made with, and whether they are on this computer. No project is needed for it. */
     tools(): Promise<FreeTool[]>;
     /** What a game is made with, and the programs beside it. Null for anything else. */

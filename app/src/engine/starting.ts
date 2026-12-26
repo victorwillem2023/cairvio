@@ -3,7 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { askOther, canCompare, madeWith, otherWay, wayOf } from '../shared/ways';
-import { answerOf, chosen, firstOf, firstsOf, folderFor, keepsNothing, laterOf, nextQuestion, piecesOf, QUESTIONS, said, UNSURE } from '../shared/starting';
+import { answerOf, chosen, firstOf, firstsOf, folderFor, gameOf, keepsNothing, laterOf, nextQuestion, piecesOf, said, UNSURE } from '../shared/starting';
+import { Hearings, type Hearing } from './idea';
+import { answered, decidedPart, freshStart, heardAgain } from './starting-heard';
 import { choseOf, nextBig } from '../shared/choices';
 import { toChoose } from '../shared/again';
 import { againPart, ownFits } from './again';
@@ -119,11 +121,9 @@ export function plainCards(s: Start): FirstCard[] {
   ];
 }
 
-const isUnsure = (s: Start, q: About) => s.answers[q] === UNSURE;
 const cell = (t: string) => t.replace(/\s+/g, ' ').replaceAll('|', '/');
 
 export function productPage(s: Start): string {
-  const answer = (q: 'who' | 'where' | 'offline') => (isUnsure(s, q) ? `Not sure yet; for now: ${said({ ...s, answers: { ...s.answers, [q]: answerOf(s, q) } }, q)}` : said(s, q));
   return `# ${cell(s.name)}: the product
 
 What this app is for. Every plan starts from this page, and it changes when what we learn changes it.
@@ -137,7 +137,7 @@ ${s.brief ? `## In short
 - **What it must not become.** ${cell(s.brief.not)}
 
 ` : ''}## What was decided at the start
-${QUESTIONS.map((q) => `- **${q.ask}** ${q.id === 'first' ? `${cell(firstOf(s) ?? '')}${isUnsure(s, 'first') ? ' (not sure yet)' : ''}` : answer(q.id)}`).join('\n')}
+${decidedPart(s)}
 
 ## What comes first
 ${firstsOf(s).map((t) => `- ${cell(t)}`).join('\n')}
@@ -299,7 +299,7 @@ export function maker(cairvio: (cwd: string, args: string[]) => Promise<string>,
 }
 
 interface Tools {
-  think: Thinker; answer?: Answerer;
+  think: Thinker; /** Reads what an idea is. Without it the words are guessed by. */ hear?: Hearing; answer?: Answerer;
   maker: Maker;
   draw: { make(project: string, words: string): string; others(id: string, words: string): void; change(id: string, version: string, words: string): Promise<void>; /** Stops what is being drawn. */ halt(id: string): Promise<void>; /** Takes a look further, and says which round that is. `rest` waits until nothing is being drawn, and says whether it came to its own end. */ better?(id: string, version: string, words: string): Promise<string | null>; rest?(id: string): Promise<boolean>; get(id: string): Drawing; html(id: string, version: string): Promise<string>; /** A picture that stands beside a drawing, and the scene of the game engine it was made of. */ beside(id: string, name: string): Promise<{ bytes: Buffer; scene: string | null }> };
   /** What the person's other projects already have for this idea. */
@@ -364,10 +364,11 @@ export class Starts {
     return s;
   }
 
-  begin(wanted: string, board?: Start['board'], made?: MadeHow): string {
-    const words = String(wanted).trim().slice(0, 4000);
-    if (!words) throw Error('Say what you want to make first.');
-    const s: Start = { id: randomUUID(), at: Date.now(), words, ...(board ? { board } : {}), ...(made ? { made } : {}), name: '', wishes: null, answers: {} };
+  /** What a small AI reads in an idea. Asked before the press, so what was understood can stand on the page. */
+  readonly heard = new Hearings(() => this.tools.hear);
+  /** `kind`: the person said themselves whether it is a game. */
+  begin(wanted: string, board?: Start['board'], made?: MadeHow, kind?: 'game' | 'app'): string {
+    const s = freshStart(wanted, this.heard, { board, made, kind });
     this.all = [s, ...this.all];
     this.save();
     void this.wish(s.id);
@@ -380,6 +381,7 @@ export class Starts {
     if (s.path || s.doing || s.quick) throw Error('The project is made already. Your board stands in it, under Ideas.');
     this.set(id, { board, ...(words ? { words } : {}) });
     this.reweigh(id);
+    if (words && words !== s.words) this.hearAgain(id);
     if (s.answers.first === undefined) void (this.thinking.get(`wishes ${id}`) ?? Promise.resolve()).then(() => { if (this.all.some((x) => x.id === id)) void this.wish(id); });
   }
   /** Comes in while the person answers the first questions. Without it they say the last one in their own words. */
@@ -515,10 +517,8 @@ export class Starts {
   }
 
   /** Makes a project and a first version in it, without asking anything. */
-  quick(wanted: string, parent: string, board?: Start['board'], made?: MadeHow): string {
-    const words = String(wanted).trim().slice(0, 4000);
-    if (!words) throw Error('Say what you want to make first.');
-    const s: Start = { id: randomUUID(), at: Date.now(), words, ...(board ? { board } : {}), ...(made ? { made } : {}), name: '', wishes: null, answers: {}, quick: { parent, versions: [] } };
+  quick(wanted: string, parent: string, board?: Start['board'], made?: MadeHow, kind?: 'game' | 'app'): string {
+    const s: Start = { ...freshStart(wanted, this.heard, { board, made, kind }), quick: { parent, versions: [] } };
     this.all = [s, ...this.all];
     this.save();
     void this.quickOn(s.id);
@@ -680,18 +680,22 @@ export class Starts {
     return asked;
   }
 
+  /** The idea got longer, and can be another one now. */
+  private hearAgain(id: string) {
+    const { words } = this.get(id);
+    void this.heard.of(words).then((now) => {
+      const s = this.all.find((x) => x.id === id), heard = s && now && heardAgain(s, words, now);
+      if (heard) { this.set(id, { heard }); this.reweigh(id); }
+    }).catch(() => undefined);
+  }
   answer(id: string, q: About, answer: string | null) {
     const s = this.get(id);
     if (s.path || s.doing) throw Error('The project is made already. Say in a session what should be different.');
-    const known = QUESTIONS.find((x) => x.id === q);
-    if (!known) throw Error('This isn’t one of the questions.');
-    const { [q]: old, ...others } = s.answers;
-    const said = typeof answer === 'string' ? answer.trim().slice(0, q === 'first' ? 600 : 120) : '';
-    if (said && known.choices.length && said !== UNSURE && !known.choices.some(([k]) => k === said)) throw Error('This isn’t one of the choices.');
+    const { said, old, others, heard } = answered(s, q, answer);
     // an answer is taken away first and then given again: together that is one change
     const key = `${id} ${q}`, was = old ?? this.taken.get(key);
     if (said) { this.taken.delete(key); if (was !== undefined && was !== said) this.did(id, { kind: 'answer', about: q, text: said, was }); } else if (old !== undefined) this.taken.set(key, old);
-    try { this.set(id, { answers: said ? { ...others, [q]: said } : others }); } finally { this.reweigh(id); }
+    try { this.set(id, { answers: said ? { ...others, [q]: said } : others, ...(heard ? { heard } : {}) }); } finally { this.reweigh(id); }
   }
 
   /** What a start was when its choices were looked for. An answer for an older one is thrown away. */
@@ -710,7 +714,7 @@ export class Starts {
     this.weighing.set(id, mine);
     // an open one stays until this look has an answer: without one, it still has to be asked
     this.set(id, { weighed: { big: s.weighed?.big ?? [], small: [], busy: true } });
-    const madeAs = madeWith(s) === 'godot' ? 'a game in Godot' : 'an app with web technology, in TypeScript';
+    const madeAs = madeWith(s) === 'godot' ? 'a game in Godot' : gameOf(s) ? 'a game that plays in a browser, in TypeScript' : 'an app with web technology, in TypeScript';
     const found = await this.tools.think.weigh(weighedOn(s), madeAs, kept).catch(() => null);
     const now = this.all.find((x) => x.id === id);
     if (!now || now.path || now.doing || this.weighing.get(id) !== mine) return;
@@ -813,6 +817,7 @@ export class Starts {
       this.did(id, { kind: 'words', text: more });
       this.set(id, { words });
       this.reweigh(id);
+      this.hearAgain(id);
       void (this.thinking.get(`again ${id}`) ?? Promise.resolve()).then(() => { if (this.all.some((x) => x.id === id)) void this.before(id); });
       // ideas for what it does first came from the old words
       if (s.answers.first === undefined) void (this.thinking.get(`wishes ${id}`) ?? Promise.resolve()).then(() => { if (this.all.some((x) => x.id === id)) void this.wish(id); });

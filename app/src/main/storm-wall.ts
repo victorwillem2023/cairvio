@@ -1,22 +1,35 @@
+import type { Starts } from '../engine/starting';
 import type { Finder } from '../engine/finds';
 import type { GameFinder } from '../engine/games';
 import type { Learner } from '../engine/lessons';
 import { whoFor, type Minds } from '../engine/minds';
-import { isPhoto, thoughtOf, type AppNow } from '../engine/storm';
-import { isGameIdea } from '../shared/starting';
+import { isPhoto, thoughtOf, type AppNow, type Kept } from '../engine/storm';
+import { gameOf, isGameIdea } from '../shared/starting';
 import { boxOf, comingBox, COUNT, freeSpot, isLoose, mindName, MINDS, spread, type Coming, type How, type Live, type Mind, type Spot, type Thought } from '../shared/storm';
 import { toShown } from '../shared/style';
 import { placeOf } from './storm';
 import { type Handle, type StormBoard } from './storm-board';
 import { handlePlayers } from './storm-players';
 
-interface With { games: GameFinder; learn: Learner; think: Minds; finds: Finder; app: (project: string) => Promise<AppNow>; live: (now: Live) => void }
+interface With { /** The projects that began here, and the reading of what an idea is. */ ideas?: () => Pick<Starts, 'list' | 'heard'> | undefined; games: GameFinder; learn: Learner; think: Minds; finds: Finder; app: (project: string) => Promise<AppNow>; live: (now: Live) => void }
 const HOWS: How[] = ['wild', 'wilder', 'more', 'mix', 'change'];
 const FINDS = 8;
 const same = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const jpgOf = (t: Thought | undefined) => (isPhoto(t?.art) ? new Uint8Array(Buffer.from(t.art.slice(t.art.indexOf(',') + 1), 'base64')) : undefined);
-/** The first thing the person threw in says whether it is about a game. */
-export const isPlay = (all: Thought[]) => all.some((t) => t.by === 'you' && isGameIdea(t.text));
+/** Without a reading, the words the person threw in say whether it is about a game. */
+export const isPlay = ({ thoughts, play }: Pick<Kept, 'thoughts' | 'play'>) => play?.is ?? thoughts.some((t) => t.by === 'you' && isGameIdea(t.text));
+/** Reads once whether a board is about a game. A project that began here was read already. */
+async function readPlay(board: StormBoard, project: string, ideas: Pick<Starts, 'list' | 'heard'> | undefined): Promise<boolean> {
+  const k = board.kept(project), start = ideas?.list().find((s) => s.path === project), mine = k.thoughts.filter((t) => t.by === 'you' && !t.topic && t.text).slice(0, 3);
+  if (k.play) return k.play.is;
+  if (start) return gameOf(start);
+  const heard = mine.length ? await ideas?.heard.soon(mine.map((t) => t.text).join('\n')) : null;
+  if (!heard || heard.kind === 'unsure') return isPlay(k);
+  const play = heard.kind === 'game';
+  // the three ask at the same time, and one of them writes it down
+  if (!board.kept(project).play && board.kept(project).thoughts.some((t) => t.id === mine[0]!.id)) board.change(project, (now) => ({ ...now, play: { is: play, of: mine[0]!.id } }));
+  return play;
+}
 
 /** What is asked and not here yet: its place on the board, and stopping it. */
 function underWay(board: StormBoard) {
@@ -59,7 +72,7 @@ function underWay(board: StormBoard) {
 }
 
 /** The three that think along on the board, and what is found in a picture. Only a press of the person asks them something. */
-export function handleWall(handle: Handle, board: StormBoard, { think, finds, app, live, games, learn }: With) {
+export function handleWall(handle: Handle, board: StormBoard, { ideas, think, finds, app, live, games, learn }: With) {
   const { known, kept, change, coming, taken, room, find } = board, way = underWay(board), { waitFor, place, busyWith, halt, halted } = way;
   handlePlayers(handle, board, way, { games, learn });
 
@@ -69,7 +82,7 @@ export function handleWall(handle: Handle, board: StormBoard, { think, finds, ap
     const topic = from.find((t) => t.topic)?.topic, /** The first time they think about something they may also ask. */ asks = how === 'wild' && from.length === 1 && (Boolean(topic) || from[0]!.by === 'you') && !k.thoughts.some((t) => t.asks && t.mind === mind && !t.asks.given);
     const jpg = jpgOf([...from, ...from.flatMap((t) => k.thoughts.filter((x) => t.from.includes(x.id)))].find((t) => isPhoto(t.art)));
     await waitFor(project, c, async (signal) => think({
-      mind, how, count, from, there: k.thoughts.slice(-60), gone: (k.gone ?? []).slice(-20), play: isPlay(k.thoughts), ...(topic ? { topic } : {}), ...(asks ? { asks } : {}), ...(words ? { words } : {}), ...(jpg ? { jpg } : {}), ...(isLoose(project) ? {} : { app: await app(project) }),
+      mind, how, count, from, there: k.thoughts.slice(-60), gone: (k.gone ?? []).slice(-20), play: await readPlay(board, project, ideas?.()), ...(topic ? { topic } : {}), ...(asks ? { asks } : {}), ...(words ? { words } : {}), ...(jpg ? { jpg } : {}), ...(isLoose(project) ? {} : { app: await app(project) }),
     }, (parts) => live({ project, key: c.key, parts }), signal), ({ parts, on, says, question }) => change(project, (was) => {
       const to = was.thoughts.find((t) => t.by === 'claude' && t.mind !== mind && same(t.text) === same(on)) ?? was.thoughts.find((t) => t.id === from[0]?.id);
       const fresh = place(project, c, [...parts, ...(asks && question ? [question] : [])].map((p) => ({ ...p, mind, ...(topic ? { topic } : {}) })));
@@ -94,7 +107,7 @@ export function handleWall(handle: Handle, board: StormBoard, { think, finds, ap
     const doubted = late && !stopped() && kept(project).thoughts.some((t) => !before.has(t.id) && t.by === 'claude') && (!from.length || kept(project).thoughts.some((t) => t.id === from[0]!.id));
     if (doubted) await one('doubter');
     if (!failed.length || stopped()) return;
-    const play = isPlay(k.thoughts), round = who.filter((m) => m !== 'doubter' || !late || doubted), topic = from.find((t) => t.topic)?.topic, names = failed.map((m) => mindName(m, play, topic));
+    const play = isPlay(kept(project)), round = who.filter((m) => m !== 'doubter' || !late || doubted), topic = from.find((t) => t.topic)?.topic, names = failed.map((m) => mindName(m, play, topic));
     throw Error(failed.length === round.length ? 'Claude gave no ideas this time. Try it again.' : `${names.join(' and ').replace(' and T', ' and t')} gave no answer this time. ${round.length - failed.length > 1 ? 'The others did' : `${mindName(round.find((m) => !failed.includes(m))!, play, topic)} did`}.`);
   });
   handle('storm-stop', (project: string) => halt(known(project)));

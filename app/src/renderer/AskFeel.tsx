@@ -1,5 +1,5 @@
 import { feelsFor, MOST_KINDS, MOST_WORDS } from '../shared/feel';
-import { isGameIdea } from '../shared/starting';
+import { gameOf } from '../shared/starting';
 import type { Feel, Start } from '../shared/types';
 import { FeelFace } from './FeelFaces';
 import { Icon } from './Icon';
@@ -8,7 +8,7 @@ import './feel.css';
 
 /** Asks what sort of design they want, before anything is drawn. `drawn`: there are looks already, and three others come in their place. */
 export function AskFeel({ s, draft: { kinds, words = '' }, onDraft, drawn, onAnswer, onBack, onBoard }: { s: Start; /** What they filled in so far. The page keeps it, so it is still there when something else was asked in between. */ draft: Feel; onDraft: (f: Feel) => void; drawn: boolean; onAnswer: (f: Feel) => void; /** To the board, to find out with the three. */ onBoard: () => void; onBack?: () => void }) {
-  const game = isGameIdea(s.words), any = kinds.length > 0 || words.trim() !== '';
+  const game = gameOf(s), any = kinds.length > 0 || words.trim() !== '';
   const flip = (id: string) => onDraft({ words, kinds: kinds.includes(id) ? kinds.filter((x) => x !== id) : [...kinds, id].slice(-MOST_KINDS) });
   const go = () => { if (any) onAnswer({ kinds, ...(words.trim() ? { words: words.trim() } : {}) }); };
   return (

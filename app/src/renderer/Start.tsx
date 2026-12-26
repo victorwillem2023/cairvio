@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CodePlace as Where, Drawing, Feel, Goal, Project, Start as Started, Taste, Version } from '../shared/types';
 import { HOW_TO_SIGN_IN, needsYou } from '../shared/account';
-import { chosen, firstOf, firstsSaid, folderFor, nextQuestion, piecesOf, QUESTIONS, said as saidTo, UNSURE, type Place } from '../shared/starting';
+import { chosen, firstOf, firstsSaid, folderFor, nextQuestion, piecesOf, UNSURE, type Place, type Question } from '../shared/starting';
 import { isWeighing, nextBig } from '../shared/choices';
 import { answersChanged, briefChanged, storyOf, wordsOf } from '../shared/story';
 import { BriefLines } from './Brief';
@@ -9,6 +9,7 @@ import { complete, placeFrom, START } from '../shared/places';
 import { AskBig, BigGiven } from './Choices';
 import { Composer } from './Composer';
 import { FromBoard } from './NewProject';
+import { GivenAnswers } from './GivenAnswers';
 import { Icon, type IconName } from './Icon';
 import { PlacePick, useServices } from './Places';
 import { Line } from './settings/rows';
@@ -155,11 +156,7 @@ export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /*
         <ol>
           <ScoutLine s={s} onGoal={onGoal} onStop={onStop} onOpen={weigh} />
           <Moment icon="talk" title="A few questions first" side="About you and the app">
-            {Object.keys(s.answers).length > 0 && (
-              <ul className="given">{QUESTIONS.filter((q) => s.answers[q.id] !== undefined).map((q) => (
-                <li key={q.id}><span className="soft">{q.ask}</span><strong>{q.id === 'first' && s.answers.first === UNSURE ? `Not sure yet, so: ${firstOf(s)}` : saidTo(s, q.id)}</strong>{!s.path && <button className="link" disabled={!!s.doing} aria-label={`Change: ${q.ask}`} onClick={() => run(cairvio.starting.answer(s.id, q.id, null))}>Change</button>}</li>
-              ))}</ul>
-            )}
+            <GivenAnswers s={s} onAnswer={(q, a) => run(cairvio.starting.answer(s.id, q, a))} />
             <Changed list={answersChanged(s)} />
           </Moment>
           {s.brief && <Moment icon="light" title="In short" side={s.path ? 'Kept in your docs' : 'Press a line that isn’t right'}><div className="frame"><BriefLines brief={s.brief} onChange={s.path || s.doing ? undefined : (to) => cairvio.starting.brief(s.id, to)} /></div><Changed list={briefChanged(s)} /></Moment>}
@@ -223,7 +220,7 @@ export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /*
           : s.taste ? <p className="soft center">Your project is ready. Press the first card to start building.</p>
           : look ? <div className="ask"><div className="words"><strong>Is this the start you want?</strong><span className="soft">Click the screen to change something in it first.</span></div><div className="choices"><button className="button quiet" onClick={() => setAnew(true)}>Another sort of design</button><Others label={round?.one ? 'Another version' : 'Three other looks'} onOthers={(w) => run(cairvio.starting.looks(s.id, w))} /><button className="button main" onClick={() => run(cairvio.starting.agree(s.id))}>Yes, plan the first cards</button></div></div>
           : <div className="ask"><div className="words"><strong>{round?.one ? 'Is this what you had in mind?' : round ? 'Which look fits?' : 'The looks aren’t drawn yet'}</strong><span className="soft">{round?.one ? 'Click it to see it up close.' : round ? 'Click one to see it up close.' : 'Draw them again when you are ready.'}</span></div>{round ? <div className="choices"><button className="button quiet" onClick={() => setAnew(true)}>Another sort of design</button><Others label={round?.one ? 'Another version' : 'Three other looks'} onOthers={(w) => run(cairvio.starting.looks(s.id, w))} /></div> : <button className="button" onClick={() => run(cairvio.starting.looks(s.id))}>{s.feel?.ideas ? 'Draw your design' : 'Draw three looks'}</button>}</div>}
-        {s.taste ? <Say project={project} onOpen={onSession} onAgents={onAgents} /> : asked?.id !== 'first' && !feeling && !(big && !s.path) && <Along s={s} />}
+        {s.taste ? <Say project={project} onOpen={onSession} onAgents={onAgents} /> : asked?.id !== 'first' && !asked?.id.startsWith('own:') && !feeling && !(big && !s.path) && <Along s={s} />}
       </div></footer>
     </main>
   );
@@ -235,8 +232,8 @@ function NoLook({ drawing, why }: { drawing: boolean; why: string | undefined })
   return <li className="waiting" style={{ aspectRatio: '1.6 / .755' }}>{drawing ? <Sketching /> : <span className="soft missing-look">This look didn’t come. {why}</span>}</li>;
 }
 
-function Ask({ s, q, onAnswer }: { s: Started; q: (typeof QUESTIONS)[number]; onAnswer: (a: string) => unknown }) {
-  const first = q.id === 'first';
+function Ask({ s, q, onAnswer }: { s: Started; q: Question; onAnswer: (a: string) => unknown }) {
+  const first = q.id === 'first', own = q.id.startsWith('own:');
   const [picked, setPicked] = useState<string[]>([]);
   const choices: [string, string][] = first ? (s.wishes ?? []).map((w) => [w.label, w.label]) : q.choices;
   // a suggestion that made place for another isn't picked anymore
@@ -249,6 +246,7 @@ function Ask({ s, q, onAnswer }: { s: Started; q: (typeof QUESTIONS)[number]; on
       <div className="choices four">{choices.map(([key, label]) => <button key={key} className="button" aria-pressed={first ? mine.includes(key) : undefined} onClick={() => (first ? tick(key) : onAnswer(key))}>{label}</button>)}{(!first || choices.length > 0) && <button className="button quiet" onClick={() => onAnswer(UNSURE)}>Not sure</button>}</div>
       {first && mine.length > 0 && <div className="choices"><button className="button main" onClick={() => onAnswer(firstsSaid(mine))}>{mine.length > 1 ? `Start with these ${mine.length}` : 'Start with this'}</button></div>}
       {first && <Composer placeholder={mine.length ? 'Add something in your own words' : choices.length ? 'Or say it in your own words' : 'Say it in your own words'} onSend={(t) => onAnswer(firstsSaid([...mine, t]))} />}
+      {own && <Composer placeholder="Or say it in your own words" onSend={onAnswer} />}
     </div>
   );
 }

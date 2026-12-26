@@ -92,7 +92,7 @@ test('from the first sentence to the first card, also when the program was close
   const id = all.begin('An app for dinners');
   await vi.waitFor(() => expect(all.get(id).wishes).toHaveLength(3));
   await expect(all.make(id, 'x', dir)).rejects.toThrow('questions first');
-  for (const [q, a] of Object.entries({ who: 'house', where: 'phone', offline: 'yes', first: 'Pick meals for the week' })) all.answer(id, q as 'who', a);
+  for (const [q, a] of Object.entries({ who: 'house', where: 'phone', offline: 'yes', first: 'Pick meals for the week' })) all.answer(id, q as 'who', a!);
   all.answer(id, 'offline', null);
   expect(nextQuestion(all.get(id))!.id).toBe('offline');
   all.answer(id, 'offline', 'no');
@@ -161,7 +161,7 @@ test('ideas that come in after the project is made change nothing in it', async 
   let come = (_: { name: string; wishes: [] | NonNullable<Start['wishes']> }) => {};
   const { all, dir } = starts({ think: { ...practiceThinker(0), wishes: () => new Promise((r) => { come = r; }) } });
   const id = all.begin('An app for dinners');
-  for (const [q, a] of Object.entries({ ...ALL, first: 'unsure' })) all.answer(id, q as 'who', a);
+  for (const [q, a] of Object.entries({ ...ALL, first: 'unsure' })) all.answer(id, q as 'who', a!);
   await all.make(id, 'Dinners', dir);
   come({ name: 'Late', wishes: [{ label: 'Something else', part: 'x', does: 'y' }] });
   await vi.waitFor(() => expect(all.get(id).wishes).toEqual([]));
@@ -172,7 +172,7 @@ test('without Claude the person says it in their own words, and still gets cards
   const { all, dir } = starts({ think: { wishes: async () => { throw Error('offline'); }, weigh: async () => { throw Error('offline'); }, cards: async () => { throw Error('offline'); } } });
   const id = all.begin('An app for dinners');
   await vi.waitFor(() => expect(all.get(id).wishes).toEqual([]));
-  for (const [q, a] of Object.entries({ who: 'me', where: 'unsure', offline: 'unsure', first: 'Write down what we eat' })) all.answer(id, q as 'who', a);
+  for (const [q, a] of Object.entries({ who: 'me', where: 'unsure', offline: 'unsure', first: 'Write down what we eat' })) all.answer(id, q as 'who', a!);
   await all.make(id, 'Dinners', dir);
   await vi.waitFor(() => expect(all.get(id).cards?.map((c) => c.title)).toEqual(['Write down what we eat', 'Keep a copy of what is in it']));
 });
@@ -180,7 +180,7 @@ test('without Claude the person says it in their own words, and still gets cards
 test('a project that can’t be made says why, and nothing of it stays', async () => {
   const { all, dir, made } = starts({ make: maker(async () => { throw Error('not found'); }, () => ['claude'], async () => undefined) });
   const id = all.begin('An app for dinners');
-  for (const [q, a] of Object.entries(ALL)) all.answer(id, q as 'who', a);
+  for (const [q, a] of Object.entries(ALL)) all.answer(id, q as 'who', a!);
   await all.make(id, 'Dinners', dir);
   expect(all.get(id).why).toMatch('“cairvio” isn’t on this computer');
   expect(all.get(id).doing).toBeUndefined();
@@ -264,7 +264,7 @@ test('there is always a way to say something while a project starts', async () =
   expect(all.get(id).words).toBe('An app for dinners\nAlso for my parents');
   await vi.waitFor(() => expect(asked).toEqual(['An app for dinners', 'An app for dinners\nAlso for my parents']));
   await vi.waitFor(() => expect(all.get(id).wishes).toHaveLength(3));
-  for (const [q, a] of Object.entries({ who: 'house', where: 'phone', offline: 'yes', first: 'Pick meals for the week' })) all.answer(id, q as 'who', a);
+  for (const [q, a] of Object.entries({ who: 'house', where: 'phone', offline: 'yes', first: 'Pick meals for the week' })) all.answer(id, q as 'who', a!);
   const before = all.get(id).wishes;
   await all.say(id, 'And quick');
   expect(all.get(id).wishes).toBe(before);
@@ -306,7 +306,7 @@ test('words said quickly after each other are all heard, and a pick in between c
   await all.say(id, 'Also for my parents');
   await new Promise((r) => setTimeout(r, 20));
   expect(all.get(id).wishes).toHaveLength(3);
-  for (const [q, a] of Object.entries({ who: 'house', where: 'phone', offline: 'yes', first: 'Pick meals for the week' })) all.answer(id, q as 'who', a);
+  for (const [q, a] of Object.entries({ who: 'house', where: 'phone', offline: 'yes', first: 'Pick meals for the week' })) all.answer(id, q as 'who', a!);
   slow = true;
   await all.make(id, 'Dinner plan', dir);
   await Promise.all([all.say(id, 'ONE'), all.say(id, 'TWO')]);
@@ -345,7 +345,7 @@ test('a new request comes under what was there, with its looks under it, and not
   const id = all.begin('An app for dinners');
   await vi.waitFor(() => expect(all.get(id).wishes).not.toBeNull());
   await all.say(id, 'for the whole week');
-  for (const [q, a] of Object.entries(ALL)) all.answer(id, q as 'who', a);
+  for (const [q, a] of Object.entries(ALL)) all.answer(id, q as 'who', a!);
   all.answer(id, 'where', null);
   all.answer(id, 'where', 'both');
   expect(wordsOf(all.get(id))).toEqual(['An app for dinners', 'for the whole week']);
@@ -398,7 +398,7 @@ test('what was said before the history keeps its place when they ask for others'
   const { all, dir, studio, file, tools } = starts();
   const id = all.begin('An app for dinners');
   await vi.waitFor(() => expect(all.get(id).wishes).not.toBeNull());
-  for (const [q, a] of Object.entries(ALL)) all.answer(id, q as 'who', a);
+  for (const [q, a] of Object.entries(ALL)) all.answer(id, q as 'who', a!);
   await all.make(id, 'Dinners', dir);
   const d = () => studio.get(all.get(id).drawing!), ready = () => vi.waitFor(() => expect(d().state).toBe('ready'));
   await ready();

@@ -1,5 +1,5 @@
 import type { Feel, Start } from './types';
-import { isGameIdea } from './starting';
+import { gameOf, type IdeaNow } from './starting';
 
 /** A sort of design to choose, before anything is drawn. */
 export interface FeelKind { id: string; name: string; /** How it is said to who draws. */ means: string }
@@ -21,10 +21,11 @@ export const GAME_FEELS: FeelKind[] = [
   { id: 'pixel', name: 'Pixel art', means: 'made of clear pixels, a small set of colours' },
 ];
 export const MOST_KINDS = 2, MOST_WORDS = 600, MOST_IDEAS = 14;
-export const feelsFor = (s: Pick<Start, 'words'>) => (isGameIdea(s.words) ? GAME_FEELS : APP_FEELS);
+/** An app with parts of a game in it can look like either. */
+export const feelsFor = (s: IdeaNow) => (gameOf(s) ? GAME_FEELS : s.heard?.mixed ? [...APP_FEELS, ...GAME_FEELS] : APP_FEELS);
 
 /** Only what can be in it, whoever sends it. */
-export function readFeel(s: Pick<Start, 'words'>, f: Feel): Feel {
+export function readFeel(s: IdeaNow, f: Feel): Feel {
   const known = feelsFor(s), words = String(f.words ?? '').trim().slice(0, MOST_WORDS);
   const ideas = (Array.isArray(f.ideas) ? f.ideas : []).flatMap((x) => { const t = String(x).trim().slice(0, 400); return t ? [t] : []; }).slice(0, MOST_IDEAS);
   return { kinds: known.filter((k) => Array.isArray(f.kinds) && f.kinds.includes(k.id)).slice(0, MOST_KINDS).map((k) => k.id), ...(words ? { words } : {}), ...(ideas.length ? { ideas } : {}) };

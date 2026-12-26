@@ -2,7 +2,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import type { PathFacts, ToSend } from '../shared/path';
 import type { Start } from '../shared/types';
-import { isGameIdea } from '../shared/starting';
+import { gameOf } from '../shared/starting';
 import { readCast } from './cast';
 import { compassOf } from './compass';
 import { godotIn } from './engine';
@@ -37,7 +37,7 @@ export async function pathFacts(project: string, { start, cairvio, pages, ideas,
   const opens = existsSync(project) && wayOf(project) !== null, scenes = tale?.scenes ?? [], place = scenes.find((s) => s.place)?.place || scenes[0]?.title;
   const bare = people.find((m) => !m.look), send = toSend(project);
   return {
-    game: game || (!!start && isGameIdea(start.words)), ours: !!start, cairvio, ideas, built, drawn, opens, ...(played ? { played } : {}),
+    game: game || (!!start && gameOf(start)), ours: !!start, cairvio, ideas, built, drawn, opens, ...(played ? { played } : {}),
     // every new project opens from its first minute, with nothing in it yet
     runs: (opens || godotIn(project) !== null) && (!start || built > 0 || !!start.quick?.end),
     lines: lines ? [lines.for, lines.good, lines.not].filter(Boolean).length : 0,

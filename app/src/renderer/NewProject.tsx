@@ -8,7 +8,8 @@ import { said } from './Studio';
 import { Storm } from './Storm';
 import { Art } from './WallCard';
 import { HowItStarts, MayAdd, wayNow, type Picked } from './Ways';
-import type { MadeHow } from '../shared/types';
+import { sameIdea, Understood, useHeard, type Kind } from './Understood';
+import type { Heard, MadeHow } from '../shared/types';
 
 const { cairvio } = window;
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -27,20 +28,33 @@ export function FromBoard({ g, onOpen }: { g: Omit<Given, 'start'>; onOpen?: (()
 /** The first sentence about a new project, and the ways to start it. `board`: the ideas board it starts from. */
 function Begin({ given, onWall, onBegun }: { given: Given | null; onWall: (key: string) => void; onBegun: (id: string) => void }) {
   const [why, setWhy] = useState(''), [words, setWords] = useState(''), [busy, setBusy] = useState(false);
-  const [boards, setBoards] = useState<LooseBoard[]>([]);
-  useEffect(() => { let here = true; void cairvio.storm.loose().then((l) => { if (here) setBoards(l); }, () => undefined); return () => { here = false; }; }, []);
   const run = (what: () => Promise<void>) => { setBusy(true); setWhy(''); return what().catch((e: unknown) => { setWhy(said(e)); setBusy(false); }); };
   /** The words changed here wait in the box while the person looks at the board again. */
   const box = given && `begin ${given.key}`;
   const [pick, setPick] = useState<Picked | null>(null);
   /** What they pressed, while it waits for the one question about adding something. */
   const [asking, setAsking] = useState<'quick' | 'begin' | null>(null);
-  const by = given?.start ? null : wayNow(words, pick), elsewhere = by === 'unity' || by === 'unreal';
-  const press = (way: 'quick' | 'begin') => { if (by === 'godot' || by === 'blender') setAsking(way); else void go(way, by === 'code' ? { with: 'code', add: [] } : undefined); };
-  const go = (way: 'quick' | 'begin', made?: MadeHow) => run(async () => {
+  /** What the idea is: read by a small AI, and corrected by the person. */
+  const idea = useHeard(words, Boolean(given?.start)), [told, setKind] = useState<{ kind: Kind; of: string } | null>(null), kind = told && sameIdea(told.of, words) ? told.kind : undefined, [needs, setNeeds] = useState<'quick' | null>(null);
+  useEffect(() => setNeeds(null), [words]);
+  const nowOf = (heard: Heard | null | undefined, k = kind) => ({ words, ...(heard ? { heard } : {}), answers: k ? { kind: k } : {} });
+  const by = given?.start ? null : wayNow(nowOf(idea.heard), pick), elsewhere = by === 'unity' || by === 'unreal';
+  const press = async (way: 'quick' | 'begin', k = kind) => {
+    if (given?.start) return go(way);
+    setBusy(true); setNeeds(null);
+    // pressed before it was read: it waits for that a moment, so nothing is made from a guess that could be better
+    const heard = await idea.read(), now = wayNow(nowOf(heard, k), pick);
+    setBusy(false);
+    // a plan asks this as its first question; a version in one go has no other moment for it
+    if (way === 'quick' && heard?.kind === 'unsure' && !k) setNeeds(way);
+    else if (now === 'godot' || now === 'blender') setAsking(way);
+    else if (now !== 'unity' && now !== 'unreal') await go(way, now === 'code' ? { with: 'code', add: [] } : undefined, k);
+  };
+  const onKind = (k: Kind) => { setKind({ kind: k, of: words }); if (needs) void press(needs, k); };
+  const go = (way: 'quick' | 'begin', made?: MadeHow, k = kind) => run(async () => {
     const there = way === 'begin' ? given?.start?.id : undefined;
     if (there) await cairvio.starting.board(there, words);
-    const id = there ?? await cairvio.starting[way](words, given?.key, made);
+    const id = there ?? await cairvio.starting[way](words, given?.key, made, k);
     if (box) keepUnsent(box, '');
     onBegun(id);
   });
@@ -58,19 +72,35 @@ function Begin({ given, onWall, onBegun }: { given: Given | null; onWall: (key: 
         <SignInFirst />
         {given && <FromBoard g={given} />}
         <Composer focus {...(box ? { keep: box, first: hasUnsent(box) ? '' : given.start?.words ?? given.said[0] ?? '' } : {})} placeholder="I want an app that plans our dinners for the week" onWords={(w) => { setWords(w); setAsking(null); }} onSend={() => undefined} />
-        {!given?.start && !asking && <HowItStarts words={words} pick={pick} onPick={setPick} />}
+        {!given?.start && !asking && <Understood words={words} heard={idea.heard} busy={idea.busy} kind={kind} needs={needs !== null} onKind={onKind} />}
+        {!given?.start && !asking && <HowItStarts idea={nowOf(idea.heard)} pick={pick} onPick={setPick} />}
         {asking && <MayAdd busy={busy} blender={by === 'blender'} go="Add and build" no="No, build it from code" onBack={() => setAsking(null)} onNo={() => void go(asking, { with: 'code', add: [] })} onYes={(m) => go(asking, m)} />}
-        {!asking && <div className="ways">
-          {!given && <button className="new" disabled={busy} onClick={wall}><strong><Icon name="light" />Throw ideas around</strong><span className="soft">Three agents think along and sketch on a wall. You keep what you like.</span></button>}
-          <button disabled={none || elsewhere} onClick={() => press('quick')}><strong><Icon name="start" />Just build it</strong><span className="soft">You get a first version to try, without questions. {given ? 'It is made from your board.' : 'It can use what you made in other projects.'}</span></button>
-          <button disabled={none || elsewhere} onClick={() => press('begin')}><strong><Icon name="shape" />Plan it first</strong><span className="soft">Four short questions, a look you choose, and then the first piece of work.{given ? ' The agent has read your board.' : ''}</span></button>
-        </div>}
+        {!asking && <WaysToStart given={!!given} busy={busy} none={none || elsewhere} onWall={wall} onPress={(way) => void press(way)} />}
         <p className="soft" role={why ? 'alert' : undefined}>{why || (given ? 'Both make a project in a folder of its own, and your board goes along. Nothing goes to GitHub until you say so.' : 'Building and planning make a project in a folder of its own. Nothing goes to GitHub until you say so.')}</p>
-        {!given && boards.length > 0 && <div className="boards"><h3>Your ideas boards</h3><ul>{boards.map((b) => (
-          <li key={b.key}><button className="open" onClick={() => onWall(b.key)}><strong>{b.title}</strong><span className="soft">{b.ideas ? `${many(b.ideas, 'idea')}${b.kept ? `, you keep ${b.kept}` : ''}` : 'No ideas yet'}</span></button><Remove title={b.title} onYes={() => { void cairvio.storm.away(b.key).then(() => setBoards((l) => l.filter((x) => x.key !== b.key)), (e: unknown) => setWhy(said(e))); }} /></li>
-        ))}</ul></div>}
+        {!given && <YourBoards onWall={onWall} onWhy={setWhy} />}
       </section></div></div>
     </main>
+  );
+}
+/** The three ways to go on with an idea. */
+function WaysToStart({ given, busy, none, onWall, onPress }: { /** It starts from an ideas board. */ given: boolean; busy: boolean; none: boolean; onWall: () => void; onPress: (way: 'quick' | 'begin') => void }) {
+  return (
+    <div className="ways">
+      {!given && <button className="new" disabled={busy} onClick={onWall}><strong><Icon name="light" />Throw ideas around</strong><span className="soft">Three agents think along and sketch on a wall. You keep what you like.</span></button>}
+      <button disabled={none} onClick={() => onPress('quick')}><strong><Icon name="start" />Just build it</strong><span className="soft">You get a first version to try, without questions. {given ? 'It is made from your board.' : 'It can use what you made in other projects.'}</span></button>
+      <button disabled={none} onClick={() => onPress('begin')}><strong><Icon name="shape" />Plan it first</strong><span className="soft">A few short questions about your idea, a look you choose, and then the first piece of work.{given ? ' The agent has read your board.' : ''}</span></button>
+    </div>
+  );
+}
+/** The boards that wait for a project. */
+function YourBoards({ onWall, onWhy }: { onWall: (key: string) => void; onWhy: (why: string) => void }) {
+  const [boards, setBoards] = useState<LooseBoard[]>([]);
+  useEffect(() => { let here = true; void cairvio.storm.loose().then((l) => { if (here) setBoards(l); }, () => undefined); return () => { here = false; }; }, []);
+  if (!boards.length) return null;
+  return (
+    <div className="boards"><h3>Your ideas boards</h3><ul>{boards.map((b) => (
+      <li key={b.key}><button className="open" onClick={() => onWall(b.key)}><strong>{b.title}</strong><span className="soft">{b.ideas ? `${many(b.ideas, 'idea')}${b.kept ? `, you keep ${b.kept}` : ''}` : 'No ideas yet'}</span></button><Remove title={b.title} onYes={() => { void cairvio.storm.away(b.key).then(() => setBoards((l) => l.filter((x) => x.key !== b.key)), (e: unknown) => onWhy(said(e))); }} /></li>
+    ))}</ul></div>
   );
 }
 /** A board is gone for good, so it asks once more. */

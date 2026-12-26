@@ -66,7 +66,7 @@ describe('the code of a part', () => {
   });
   it('is older than the last look only when the files themselves hold something else', async () => {
     const run = new Map<string, (...a: unknown[]) => unknown>(), kept = mkdtempSync(join(tmpdir(), 'cairvio kept '));
-    handlePartMap((name, f) => { run.set(name, f as never); }, { file: join(kept, 'map.json'), written: join(kept, 'written.json'), known: (p) => p, mayChange: (p) => p, words: () => 'A game', game: () => Promise.resolve(true), think: () => Promise.resolve([]), family: (path) => Promise.resolve([{ name: 'app', path, root: true }]) });
+    handlePartMap((name, f) => { run.set(name, f as never); }, { file: join(kept, 'map.json'), written: join(kept, 'written.json'), known: (p) => p, mayChange: (p) => p, start: () => ({ words: 'A game' }), game: () => Promise.resolve(true), think: () => Promise.resolve([]), family: (path) => Promise.resolve([{ name: 'app', path, root: true }]) });
     const now = async () => { const by = await run.get('map-code')!(dir) as Awaited<ReturnType<typeof look>>, { pieces } = readPieces(dir), all = pieces.map((p) => ({ ...p, ...(by[p.key] ? { real: by[p.key]! } : {}) })); return { all, swim: all.find((p) => p.key === 'swim')! }; };
     put('src/swim.ts', 'export const speed = 1;\n'); part('swim', 'step: shape\n');
     await run.get('map-edit')!(dir, 'swim', { step: 'test', from: 'shape' });

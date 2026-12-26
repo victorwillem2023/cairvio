@@ -35,10 +35,13 @@ interface Needs {
   start: (project: string, text: string, card: Card | null, title?: string, send?: (id: string) => string) => string;
 }
 
+const kindOf = (v: unknown) => (v === 'game' || v === 'app' ? v : undefined);
 function registerStartingFlow(handle: Handle, n: Needs, newIn: () => string): void {
   const { starts, fitting } = n;
   handle('starting', () => starts().list());
-  handle('starting-begin', (words: string, board?: string, made?: unknown) => n.fromBoard(board, (given) => starts().begin(words, given, madeOf(made))));
+  // what was understood is there before anything is decided with it; pressed too soon, it waits for that a moment
+  handle('starting-understand', (words: string) => starts().heard.soon(String(words)));
+  handle('starting-begin', async (words: string, board?: string, made?: unknown, kind?: unknown) => { await starts().heard.soon(String(words)); return n.fromBoard(board, (given) => starts().begin(words, given, madeOf(made), kindOf(kind))); });
   handle('starting-board', (id: string, words: string) => { const key = starts().get(id).board?.key; if (key) n.fromBoard(key, (given) => { starts().board(id, words, given!); return id; }); });
   handle('starting-choose', (id: string, choice: string, answer: string | null) => starts().choose(id, String(choice), answer));
   handle('starting-again', (id: string, keys: unknown) => starts().again(id, Array.isArray(keys) ? keys.map(String) : null));
@@ -51,7 +54,7 @@ function registerStartingFlow(handle: Handle, n: Needs, newIn: () => string): vo
   handle('starting-lesson', (id: string, lesson: string, on: unknown) => starts().players.take(id, String(lesson), on === true));
   handle('starting-feel', (id: string, feel: Feel | null) => starts().feel(id, feel));
   handle('starting-unweighed', (id: string) => starts().unweighed(id));
-  handle('starting-quick', (words: string, board?: string, made?: unknown) => n.fromBoard(board, (given) => starts().quick(words, newIn(), given, madeOf(made))));
+  handle('starting-quick', async (words: string, board?: string, made?: unknown, kind?: unknown) => { await starts().heard.soon(String(words)); return n.fromBoard(board, (given) => starts().quick(words, newIn(), given, madeOf(made), kindOf(kind))); });
   handle('starting-quick-on', (id: string) => starts().quickOn(id));
   handle('starting-another', (id: string, asked: string, from?: string) => starts().another(id, asked, from));
   handle('starting-build-on', (id: string, session: string) => starts().buildOn(id, session));

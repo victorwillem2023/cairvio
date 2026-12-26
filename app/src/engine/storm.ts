@@ -22,7 +22,7 @@ export async function aboutApp(project: string): Promise<string> {
 /** A concept as it is kept, with the page itself. */
 export interface KeptConcept { of: string[]; at: number; name: string; say: string; html: string }
 /** `gone`: what the person dropped, so it isn't thought up again. */
-export interface Kept { thoughts: Thought[]; spots: Record<string, Spot>; off?: Mind[]; gone?: string[]; concept?: KeptConcept }
+export interface Kept { thoughts: Thought[]; spots: Record<string, Spot>; off?: Mind[]; gone?: string[]; concept?: KeptConcept; /** Whether it is about a game, read in what the person threw in. `of`: the thought it goes by, and without that one it is read again. */ play?: { is: boolean; of: string } }
 const GOES: Goes[] = ['try', 'real', 'keep'];
 const near = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e6;
 export const spotOf = (v: unknown): Spot | null => { const s = v as Partial<Spot> | null; return s && near(s.x) && near(s.y) ? { x: Math.round(s.x), y: Math.round(s.y) } : null; };
@@ -50,7 +50,7 @@ function sourceOf(v: unknown): Pick<Thought, 'source'> {
   return name && /^https:\/\/(?:store\.steampowered|steamcommunity)\.com\/app\/\d+\//.test(link) ? { source: { name, link, side: s.side === 'complaint' ? 'complaint' : 'praise', said: many(s.said), of: many(s.of) } } : {};
 }
 export function toKept(raw: unknown): Kept {
-  const all = (raw ?? {}) as { thoughts?: unknown; spots?: unknown; off?: unknown; gone?: unknown; concept?: unknown };
+  const all = (raw ?? {}) as { thoughts?: unknown; spots?: unknown; off?: unknown; gone?: unknown; concept?: unknown; play?: unknown };
   const ids = new Set<string>();
   const looks = (t: Partial<Record<keyof Thought, unknown>>): Partial<Thought> => {
     const mind = mindOf(t.mind), notes = remarks(t.notes), colours = texts(t.colours, 7, 6).filter((c) => HEX.test(c));
@@ -67,8 +67,8 @@ export function toKept(raw: unknown): Kept {
     }];
   });
   const spots = Object.entries(typeof all.spots === 'object' && all.spots ? all.spots : {}).flatMap(([k, v]) => { const at = spotOf(v); return at ? [[k, at] as const] : []; });
-  const off = (Array.isArray(all.off) ? all.off : []).flatMap((m) => mindOf(m) ?? []), gone = texts(all.gone, WORDS), concept = conceptOf(all.concept);
-  return { thoughts, spots: Object.fromEntries(spots), ...(off.length ? { off } : {}), ...(gone.length ? { gone } : {}), ...(concept ? { concept } : {}) };
+  const off = (Array.isArray(all.off) ? all.off : []).flatMap((m) => mindOf(m) ?? []), gone = texts(all.gone, WORDS), concept = conceptOf(all.concept), play = (all.play ?? {}) as { is?: unknown; of?: unknown };
+  return { thoughts, spots: Object.fromEntries(spots), ...(off.length ? { off } : {}), ...(gone.length ? { gone } : {}), ...(concept ? { concept } : {}), ...(typeof play.is === 'boolean' && thoughts.some((t) => t.id === play.of) ? { play: { is: play.is, of: String(play.of) } } : {}) };
 }
 
 /** The ideas board of each project, in a file of its own beside the app's other notes. */

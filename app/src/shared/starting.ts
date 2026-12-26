@@ -1,10 +1,13 @@
-import type { Drawing, About, Round, SessionInfo, Start, Version } from './types';
+import type { Drawing, Heard, About, Round, SessionInfo, Start, Version } from './types';
 
 /** Said to the agent with every look that was picked before the work began. A plan that comes after it needs no three others. */
 export const NO_OTHERS = 'so no other versions of it first.';
 
+export interface Question { id: About; ask: string; why: string; choices: [key: string, label: string][] }
+/** Only asked when the reading of the idea couldn't tell. */
+export const KIND: Question = { id: 'kind', ask: 'Is it a game, or something else?', why: 'This decides how it is made and what you are asked.', choices: [['game', 'A game'], ['app', 'Something else']] };
 /** What a new project is asked: about the person and the app, never about technology. */
-export const QUESTIONS: { id: About; ask: string; why: string; choices: [key: string, label: string][] }[] = [
+export const QUESTIONS: (Question & { id: 'who' | 'where' | 'offline' | 'first' })[] = [
   { id: 'who', ask: 'Who uses it?', why: 'This decides where things are kept.', choices: [['me', 'Only me'], ['house', 'Our house'], ['anyone', 'Anyone who signs up']] },
   { id: 'where', ask: 'Where do you use it most?', why: 'This decides the first screen we draw.', choices: [['phone', 'On a phone'], ['computer', 'At a computer'], ['both', 'Both']] },
   { id: 'offline', ask: 'Must it work without internet?', why: 'Easy to build in now, hard to add later.', choices: [['yes', 'Yes, and catch up later'], ['no', 'Not needed']] },
@@ -18,20 +21,37 @@ const TAKEN = { who: 'house', where: 'both', offline: 'no' } as const;
 export const isGodotIdea = (words: string) => /\b(?:in|with|using) godot\b(?! (?:plugins?|add-?ons?))|\bgodot[ -](?:\w+ )?game\b/i.test(words);
 /** Whether the person asks for a game to play, and not for an app about games. */
 export const isGameIdea = (words: string) => isGodotIdea(words) || (/\b(?:game|platformer|roguelike|shooter|spelletje)\b/i.test(words) && !/\b(?:apps?|website|site|tracker|planner|tracks?|keeps? score|scores? of|results|game[ -](?:nights?|shop|store|library|club|collection))\b/i.test(words));
+/** An idea, with what was read in it and what the person said about it. */
+export type IdeaNow = Pick<Start, 'words' | 'heard'> & { answers?: Start['answers'] };
+/** Whether it is a game: what the person said, then what was read in the idea, and without that a guess by its words. */
+export const gameOf = ({ words, heard, answers }: IdeaNow): boolean => (answers?.kind === 'game' || answers?.kind === 'app' ? answers.kind === 'game' : heard && heard.kind !== 'unsure' ? heard.kind === 'game' : isGameIdea(words));
+/** Who uses it decides where things are kept, so only a game can do without that question. */
+export const isSkipped = (s: IdeaNow, q: About) => Boolean(s.heard?.skip.includes(q)) && s.answers?.[q] === undefined && (q !== 'who' || gameOf(s));
+/** What this project is asked: the questions every project gets as far as its idea leaves them open, and those that belong to this idea. */
+export function questionsOf(s: IdeaNow): Question[] {
+  const own = (s.heard?.asks ?? []).map((a): Question => ({ ...a, choices: a.choices.map((c) => [c, c]) }));
+  return [...(s.heard?.kind === 'unsure' ? [KIND] : []), ...QUESTIONS.filter((q) => q.id !== 'first' && !isSkipped(s, q.id)), ...own, ...QUESTIONS.filter((q) => q.id === 'first')];
+}
+/** The person never said it: it stood in their idea. */
+export const isTold = (s: IdeaNow, q: About) => (q === 'who' || q === 'where' || q === 'offline') && s.answers?.[q] !== undefined && s.heard?.told[q] === s.answers[q];
+/** Which question it is at, of the ones that are really asked. */
+export const atQuestion = (s: IdeaNow, q: Question) => { const all = questionsOf(s).filter((x) => !isTold(s, x.id)); return `Question ${all.findIndex((x) => x.id === q.id) + 1} of ${all.length}`; };
+/** A new reading after the idea got longer. The questions stay as they were asked, and a doubt doesn't take away what was clear. */
+export const heardMore = (was: Heard | undefined, now: Heard): Heard => { if (!was) return { ...now, told: {}, skip: [], asks: [] }; return { ...now, kind: now.kind === 'unsure' ? was.kind : now.kind, told: was.told, skip: was.skip, asks: was.asks }; };
 // a game is played alone unless somebody says otherwise, and needs no code for the house
-export const answerOf = (s: Start, q: 'who' | 'where' | 'offline') => { const a = s.answers[q]; return a !== UNSURE ? a : q === 'who' && isGameIdea(s.words) ? 'me' : TAKEN[q]; };
+export const answerOf = (s: Start, q: 'who' | 'where' | 'offline') => { const a = s.answers[q]; return a !== UNSURE && !isSkipped(s, q) ? a : q === 'who' && gameOf(s) ? 'me' : TAKEN[q]; };
 /** Whether the person says that the app itself keeps nothing. “It saves nothing to a server” says only where. */
-export const keepsNothing = (s: Pick<Start, 'words'>) => /\b(?:(?:keep|save|store|remember)s? nothing|nothing (?:is|gets|has to be|needs to be) (?:kept|saved|stored|remembered)|(?:does ?n[o’']t|do ?n[o’']t|does not|do not|never|without|no need to) (?:keep|sav|stor|remember)(?:e|ing)? (?:anything|any data))\b(?! (?:on|to|in|at|online|about|from|except|but)\b)/i.test(s.words);
+export const keepsNothing = (s: Pick<Start, 'words' | 'heard'>) => Boolean(s.heard?.nothing) || /\b(?:(?:keep|save|store|remember)s? nothing|nothing (?:is|gets|has to be|needs to be) (?:kept|saved|stored|remembered)|(?:does ?n[o’']t|do ?n[o’']t|does not|do not|never|without|no need to) (?:keep|sav|stor|remember)(?:e|ing)? (?:anything|any data))\b(?! (?:on|to|in|at|online|about|from|except|but)\b)/i.test(s.words);
 /** Each thing they picked to try first stands on a line of its own in the answer. */
 export const firstsSaid = (all: string[]) => all.map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
 export const firstsOf = (s: Start): string[] => { const a = s.answers.first; return a === undefined ? [] : a === UNSURE ? [s.wishes?.[0]?.label ?? 'The first screen'] : a.split('\n').filter(Boolean); };
 export const firstOf = (s: Start) => (s.answers.first === undefined ? undefined : firstsOf(s).join(', '));
 /** What they could have picked and didn't. */
 export const laterOf = (s: Start) => (s.wishes ?? []).filter((w) => !firstsOf(s).includes(w.label));
-export const nextQuestion = (s: Start) => QUESTIONS.find((q) => s.answers[q.id] === undefined);
+export const nextQuestion = (s: Start) => questionsOf(s).find((q) => s.answers[q.id] === undefined);
 export function said(s: Start, q: About): string {
   const a = s.answers[q];
-  return a === UNSURE ? 'Not sure yet' : QUESTIONS.find((x) => x.id === q)!.choices.find(([key]) => key === a)?.[1] ?? a?.replaceAll('\n', ', ') ?? '';
+  return a === UNSURE ? 'Not sure yet' : [KIND, ...questionsOf(s), ...QUESTIONS].find((x) => x.id === q)?.choices.find(([key]) => key === a)?.[1] ?? a?.replaceAll('\n', ', ') ?? '';
 }
 
 export type Place = 'screens' | 'rules' | 'data' | 'people' | 'copy';
@@ -50,7 +70,7 @@ export function piecesOf(s: Start): Piece[] {
   // a game keeps its own things on each device, but what somebody writes down on one is wanted on the other
   // then there is no place where things stay, and nobody has to say who they are for it
   const keeps = !keepsNothing(s);
-  const onDevice = alone && (where !== 'both' || isGameIdea(s.words));
+  const onDevice = alone && (where !== 'both' || gameOf(s));
   const all: (Piece | false | undefined | '')[] = [
     where && { id: 'screens', name: { phone: 'Phone screens', computer: 'Computer screens', both: 'Phone and computer' }[where]!, does: 'what you see', uses: ['rules', 'copy'] },
     first && { id: 'rules', name: parts.length ? `${parts.length} parts` : wish?.part ?? 'The rules', does: parts.length ? short(parts.join(', ')) : wish?.does ?? 'what the app decides', uses: ['data'] },

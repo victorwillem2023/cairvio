@@ -67,7 +67,9 @@ import { addFirst, handleWays } from './ways';
 import { minds as voices } from '../engine/minds';
 import { aboutApp, LooseBoards, StormShelf } from '../engine/storm';
 import { isLoose } from '../shared/storm';
+import { hearing, practiceHearing } from '../engine/idea';
 import { practiceMaker, practiceThinker } from '../engine/practice-start';
+import { small } from '../engine/small';
 import { PRACTICE_NAME, practiceVersion } from '../engine/practice-first';
 import { judgeVersion } from '../engine/quick';
 import { qrOf } from '../engine/qr';
@@ -199,7 +201,7 @@ import { becomesOf, orderOf } from '../shared/becomes';
 import { handleHabits, type Habits, HabitsShelf } from './habits';
 import { noticer, practiceNoticer } from '../engine/habits';
 import { FittingShelf, handleFitting, type Fitting } from './fitting';
-import { judge, practiceJudge, soundsLikeGame } from '../engine/fitting';
+import { judge, practiceJudge, startsAsGame } from '../engine/fitting';
 import { everyoneReads } from '../engine/open-repo';
 import { Room } from '../engine/room';
 import { finder } from '../engine/worth';
@@ -881,7 +883,7 @@ const appNow = async (project: string) => {
   return { about, does: (ideaShelf.get(project)?.ideas ?? []).map(({ name, idea }) => ({ name, idea })), cards };
 };
 handleStorm(handle, board, (project, words) => studio.sketch(known(project), words));
-handleWall(handle, board, { think: demo ? practiceVoices() : voices(query, cleanEnv()), finds: demo ? practiceFinds() : pictureFinder(query, cleanEnv()), app: appNow, games: demo ? practiceGames() : gameFinder(query, notes, cleanEnv()), learn: demo ? practiceLearner() : learner(query, notes, steamReviews(), cleanEnv()), live: (now) => win?.webContents.send('storm-live', now) });
+handleWall(handle, board, { ideas: () => starts, think: demo ? practiceVoices() : voices(query, cleanEnv()), finds: demo ? practiceFinds() : pictureFinder(query, cleanEnv()), app: appNow, games: demo ? practiceGames() : gameFinder(query, notes, cleanEnv()), learn: demo ? practiceLearner() : learner(query, notes, steamReviews(), cleanEnv()), live: (now) => win?.webContents.send('storm-live', now) });
 handleConcept(handle, board, demo ? practiceConcepts() : concepts(query, cleanEnv()), appNow);
 const looseWall = handleLoose(handle, board, looseBoards, () => starts?.list() ?? []), fromBoard = looseWall.from;
 /** Starts work from a button. What it is about goes along as a file. */
@@ -1141,9 +1143,9 @@ fitting = handleFitting(handle, {
   lay: (project, name) => { keepCopy(name); return addFree(askPlugin, project, name); },
   on: async (project, name, print) => { await switchPlugin(askPlugin, project, name, print, 'here'); await renewed(project, true); },
   about: async (project) => {
-    const words = starts.list().find((s) => s.path === project)?.words ?? '';
+    const begun = starts.list().find((s) => s.path === project), words = begun?.words ?? '';
     const [files, game] = await Promise.all([git(project, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']).then((l) => l.split('\0'), () => []), isForGame(project).catch(() => false)]);
-    return { about: [basename(project), words].filter(Boolean).join(': '), files, game: game || soundsLikeGame(words) };
+    return { about: [basename(project), words].filter(Boolean).join(': '), files, game: game || startsAsGame(begun) };
   },
   tight: () => room.tight, quiet: (project) => wantedShelf.resting(project), tell: (project) => win?.webContents.send('fits', project),
 });
@@ -1787,7 +1789,7 @@ function run(): Promise<void> {
       again,
       scout: demo ? practiceScout() : scout(query, notes, cleanEnv()),
       learn: demo ? practiceLearner() : learner(query, notes, steamReviews(), cleanEnv()),
-      think: demo ? practiceThinker() : thinker(query, notes, cleanEnv()), answer: demo ? refusing(account, practiceAnswerer) : answerer(query, notes, cleanEnv()),
+      hear: demo ? practiceHearing() : hearing(small(query, notes, cleanEnv())), think: demo ? practiceThinker() : thinker(query, notes, cleanEnv()), answer: demo ? refusing(account, practiceAnswerer) : answerer(query, notes, cleanEnv()),
       maker: keepingLines(demo ? practiceMaker() : maker(ownCairvio, always, ownPackages)),
       draw: { make: (project, words) => studio.make(project, 'screen', words, 'The first screen'), others: (id, words) => studio.others(id, words), change: (id, version, words) => studio.again(id, version, words, false), halt: (id) => studio.halt(id), better: (id, version, words) => studio.better(id, version, words), rest: (id) => studio.rest(id), get: (id) => studio.get(id), html: (id, version) => studio.html(id, version), beside: async (id, name) => ({ bytes: (await studio.kept(id, name)).bytes, scene: studio.sceneOf(id, name) }) },
       likes: { picked: took, turnedDown: (d, why) => likes.turnedDown(d, why) },

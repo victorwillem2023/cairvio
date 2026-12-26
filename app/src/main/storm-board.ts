@@ -16,9 +16,9 @@ export function stormBoard({ shelf, known, changed, page }: With) {
   /** Each stops what it has under way for a board. */
   const ends: ((project: string) => void)[] = [];
   const now = (project: string): Storm => {
-    const { thoughts, spots, off = [], concept } = shelf.get(project), busy = making.get(project);
+    const { thoughts, spots, off = [], concept, play } = shelf.get(project), busy = making.get(project);
     const made = concept && { of: concept.of, at: concept.at, name: concept.name, say: concept.say, page: page(project, concept.at) };
-    return { thoughts, spots, off, coming: coming.get(project) ?? [], ...(busy ? { concept: busy } : made ? { concept: made } : {}), ...(dropped.get(project)?.length ? { back: true as const } : {}) };
+    return { thoughts, spots, off, coming: coming.get(project) ?? [], ...(busy ? { concept: busy } : made ? { concept: made } : {}), ...(dropped.get(project)?.length ? { back: true as const } : {}), ...(play === undefined ? {} : { play: play.is }) };
   };
   const tell = (project: string) => changed({ project, storm: now(project) });
   const change = (project: string, how: (k: Kept) => Kept) => { shelf.keep(project, how(shelf.get(project))); tell(project); };

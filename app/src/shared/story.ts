@@ -1,5 +1,5 @@
 import type { About, Did, Drawing, Round, Start } from './types';
-import { QUESTIONS, UNSURE } from './starting';
+import { KIND, QUESTIONS, questionsOf, UNSURE } from './starting';
 
 /**
  * What happened in the start of a project, oldest first: what the person said and did, and what was drawn for it. Something new
@@ -17,7 +17,8 @@ export type Beat = { id: string; at: number } & (
   | { kind: 'change'; round: Round }
 );
 
-const label = (q: About, key: string) => (key === UNSURE ? 'Not sure yet' : QUESTIONS.find((x) => x.id === q)?.choices.find(([k]) => k === key)?.[1] ?? key);
+const asked = (s: Start, q: string | undefined) => [KIND, ...questionsOf(s), ...QUESTIONS].find((x) => x.id === q);
+const label = (s: Start, q: About, key: string) => (key === UNSURE ? 'Not sure yet' : asked(s, q)?.choices.find(([k]) => k === key)?.[1] ?? key);
 const of = (s: Start, ...kinds: Did['kind'][]) => (s.past ?? []).filter((p) => kinds.includes(p.kind));
 
 /** The first sentence, and what was added to the idea after it. */
@@ -26,7 +27,7 @@ export function wordsOf(s: Start): string[] {
   return tail && s.words.endsWith(tail) ? [s.words.slice(0, -tail.length), ...more] : [s.words];
 }
 /** The answers and the lines of the brief that were changed later, each in a quiet line. */
-export const answersChanged = (s: Start) => of(s, 'answer').map((p) => ({ id: p.id, text: `${QUESTIONS.find((q) => q.id === p.about)?.ask ?? ''} You changed “${label(p.about as About, p.was ?? '')}” to “${label(p.about as About, p.text)}”` }));
+export const answersChanged = (s: Start) => of(s, 'answer').map((p) => ({ id: p.id, text: `${asked(s, p.about)?.ask ?? ''} You changed “${label(s, p.about as About, p.was ?? '')}” to “${label(s, p.about as About, p.text)}”` }));
 export const briefChanged = (s: Start) => of(s, 'brief').map((p) => ({ id: p.id, text: `You changed “${p.was}”` }));
 
 /** What was said about the looks before Cairvio kept this history: it stands together in one text. */

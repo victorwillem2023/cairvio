@@ -19,3 +19,5 @@
 .hows, .readyones { display: grid; gap: 6px; } .hows button, .readyones button { display: grid; gap: 2px; width: 100%; padding: 9px 12px; border: 1px solid var(--edge); border-radius: 9px; background: none; text-align: left; } :is(.hows, .readyones) button:hover { background: var(--hover); } :is(.hows, .readyones) small { color: var(--soft); font-size: 12px; line-height: 1.4; } .hows [aria-pressed='true'] { border-color: var(--blue); }
 @media (max-width: 980px) { .team { flex-direction: column; overflow-y: auto; } .teamchart { flex: none; overflow: visible; } .teamside { width: 100%; border-left: 0; border-top: 1px solid var(--line); overflow: visible; } }
 @media (prefers-reduced-motion: reduce) { .agent.busy strong i { animation: none; } }
+.agent.paused { border-style: dashed; } .agent.paused :is(strong, small) { opacity: .55; }
+.hows.two { grid-template-columns: 1fr 1fr; } .leaves { display: flex; flex-wrap: wrap; gap: 6px 18px; } .teamside .leaves .link, .ownrole > .link { justify-self: start; margin: 0; }

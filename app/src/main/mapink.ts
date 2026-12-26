@@ -82,7 +82,7 @@ function changed({ add, lay, edit, now, without }: ReturnType<typeof inkOf>, pro
   return id;
 }
 
-const sure = (team: Team, by: unknown) => { if (!here(team).some((m) => m.id === by)) throw Error('Nobody in your team has that name.'); };
+const sure = (team: Team, by: unknown) => { const m = here(team).find((x) => x.id === by); if (!m) throw Error('Nobody in your team has that name.'); if (m.paused) throw Error('That agent is paused. Wake it on the Team tab first.'); };
 /** What somebody is called for: some parts, or the whole map. */
 function calledMark(project: string, { words, on, layer = '' }: Called): Omit<MapMark, 'id' | 'no'> {
   const { pieces } = readPieces(project), parts = texts(on, 12).filter((k) => pieces.some((p) => p.key === k)), said = text(words, MOST_WORDS);

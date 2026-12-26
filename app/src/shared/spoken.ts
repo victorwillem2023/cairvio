@@ -1,5 +1,6 @@
 import { wantsSet, type Setting } from './spoken-set';
 import { asksClear } from './clear';
+import { teamOrder } from './spoken-team';
 import type { Button } from './pressing';
 import { asksPress, namesButton } from './spoken-press';
 import { boundsOf, type Bound } from './spoken-steps';
@@ -16,7 +17,9 @@ export type Do =
   | { do: 'keep' | 'drop' | 'open' | 'enter' | 'mine'; on: string } | { do: 'size'; on: string; to: 'bigger' | 'smaller' } | { do: 'into'; on: string; to: string } | { do: 'uses'; a: string; b: string } | { do: 'move'; on: string; to: { way: Way } | { by: string } }
   | { do: 'set'; what: string; to: string } | { do: 'press'; on: string } | { do: 'zoom'; to: 'in' | 'out' | 'all' } | { do: 'send' | 'undo' | 'off' | 'help' | 'no' | 'leave' | 'look' | /** Empties the box with words. */ 'clear' } | { do: 'yes'; /** With what it is about: a yes alone is too easily misheard for what can't be taken back. */ sure?: true }
   /** An agent is called by its role. `on`: what it is about, empty when nothing was named or picked. */
-  | { do: 'call'; role: string; text: string; on: string[] };
+  | { do: 'call'; role: string; text: string; on: string[] }
+  /** Somebody new in the team, from what was said about them. */
+  | { do: 'agent'; text: string } | { do: 'staff'; role: string; to: 'pause' | 'wake' | 'out' };
 /** `again`: the sentence that would say the same with the missing part in it, `…` where it belongs. */
 export type Heard =
   /** `rest`: what comes after it in the same sentence, to be read once this is done. It is never dropped without a word. */
@@ -34,6 +37,8 @@ export type Heard =
   | { is: 'unknown'; about?: string };
 export interface Scene {
   things: Named[]; places: Named[]; roles: Named[];
+  /** Everybody in the team, also who is paused and can't be called now. */
+  staff?: Named[];
   /** The groups a new part can go in. */
   kinds?: Named[];
   /** What is picked now, and what the last sentence was about: “it”. */
@@ -218,6 +223,8 @@ function one(whole: Line, all: Scene): Heard {
   }
   p = parts(full, /^(?:(?:(?:i have|ive got|i got|heres|here is|add|make|create|put up|write down|throw in)(?: a| an| another| my)?(?: new)?|new|another) idea)(?: (?:for|about|that says|saying|called|named|that|where|to))?(?: (.+))?$/) ?? parts(full, /^what if (.+)$/);
   if (p) return p[0]!.read.length ? done({ do: 'idea', text: /^what if /.test(reads(full)) ? titleOf(full) : titleOf(p[0]!) }) : { is: 'more', ask: 'What is the idea?', again: 'new idea …' };
+  const ofTeam = s.staff && teamOrder(reads(full), wordsOf(full), s.staff);
+  if (ofTeam) return done(ofTeam);
   p = parts(full, /^(?:put|add|throw|write) (.+) (?:on|to|onto) the (?:board|wall|ideas board)$/);
   if (p) return done({ do: 'idea', text: titleOf(p[0]!) });
 
@@ -377,7 +384,7 @@ function nearly(l: Line, s: Scene): Heard | null {
   if (own.read.length < 2 || first.length < 3 || STARTS.includes(first)) return null;
   for (const v of nearest(first, STARTS.map((name) => ({ id: name, name })))) {
     const say = `${v.id} ${cut(own, 1).said.join(' ')}`.replace(/[.,!?]+$/, ''), h = one(lineOf(say), s);
-    if (h.is === 'do' && !['part', 'idea', 'card', 'type', 'call'].includes(h.all[0]!.do)) return { is: 'guess', all: h.all, say };
+    if (h.is === 'do' && !['part', 'idea', 'card', 'type', 'call', 'agent'].includes(h.all[0]!.do)) return { is: 'guess', all: h.all, say };
   }
   return null;
 }
@@ -412,7 +419,7 @@ export function understand(text: string, s: Scene): Heard {
   const isPart = read.is === 'do' && read.all[0]!.do === 'part';
   // “add a part and circle the map”: that is no name but the next step
   const whole: Heard = isPart && new RegExp(`^(?:and |then )+(?:${VERBS}) `).test(`${plainWords((read.all[0] as { text: string }).text).join(' ')} `) ? { is: 'unknown' } : read;
-  if (whole.is === 'do' && ['type', 'card', 'note', 'idea', 'call', 'part', 'press'].includes(whole.all[0]!.do) && !(isPart && all.some((b) => b.sure))) return whole;
+  if (whole.is === 'do' && ['type', 'card', 'note', 'idea', 'call', 'agent', 'part', 'press'].includes(whole.all[0]!.do) && !(isPart && all.some((b) => b.sure))) return whole;
   let missed: { step: string; why?: string; rest: string } | undefined;
   for (const { to, from, ends, sure } of all) {
     const own = cut(l, 0, to), was = one(own, s), a = was.is === 'unknown' ? repaired(own, s) ?? was : was, after = cut(l, from);

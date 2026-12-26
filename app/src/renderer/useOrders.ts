@@ -47,7 +47,7 @@ async function send(): Promise<Done> {
   button.click(); setTo('board');
   return { say: 'Sent' };
 }
-const WHAT: Partial<Record<Do['do'], string>> = { ring: 'Circling', keep: 'Keeping', think: 'Thinking along', sign: 'Drawing signs', draw: 'Drawing', tie: 'Connecting', note: 'Notes', part: 'Making a part', call: 'Calling an agent', idea: 'Ideas', move: 'Moving', zoom: 'Zooming', drop: 'Deleting' };
+const WHAT: Partial<Record<Do['do'], string>> = { ring: 'Circling', keep: 'Keeping', think: 'Thinking along', sign: 'Drawing signs', draw: 'Drawing', tie: 'Connecting', note: 'Notes', part: 'Making a part', call: 'Calling an agent', agent: 'Adding an agent', staff: 'Changing your team', idea: 'Ideas', move: 'Moving', zoom: 'Zooming', drop: 'Deleting' };
 
 /** Somewhere to go that is no page of this project: a session, another project, a page of the settings. */
 export interface GoesTo extends Named { go: () => void }
@@ -61,7 +61,7 @@ export function useOrders({ project, places, onPlace, goes, settings: { all: set
   const [shown, setShown] = useState<Shown | null>(null), [helps, setHelps] = useState(false);
   const waits = useRef<Asks | null>(null), last = useRef<string[]>([]), before = useRef<Do | undefined>(undefined), madeBy = useRef<Do | undefined>(undefined), back = useRef<Done[]>([]), turns = useRef<Turn[]>([]), queue = useRef(Promise.resolve());
   const pages: Named[] = places.flatMap((id) => { const m = MENUS.find((x) => x[0] === id); return m ? [{ id, name: m[2], ...(ALSO[id] ? { also: ALSO[id] } : {}) }] : []; }), names = [...pages, ...goes.filter((g) => !pages.some((x) => x.name === g.name && g.id.startsWith('settings ')))];
-  const scene = (): Scene => { const h = handsNow(); return { things: h?.things ?? [], places: names, settings: settingsNow(settings), buttons: buttonsNow(), roles: h?.roles ?? [], ...(h?.kinds ? { kinds: h.kinds } : {}), picked: h?.picked ?? [], last: last.current.filter((id) => h?.things.some((t) => t.id === id)), ...(before.current ? { before: before.current } : {}), ...(madeBy.current ? { made: madeBy.current } : {}) }; };
+  const scene = (): Scene => { const h = handsNow(); return { things: h?.things ?? [], places: names, settings: settingsNow(settings), buttons: buttonsNow(), roles: h?.roles ?? [], ...(h?.staff ? { staff: h.staff } : {}), ...(h?.kinds ? { kinds: h.kinds } : {}), picked: h?.picked ?? [], last: last.current.filter((id) => h?.things.some((t) => t.id === id)), ...(before.current ? { before: before.current } : {}), ...(madeBy.current ? { made: madeBy.current } : {}) }; };
   const nameOf = (id: string) => { const t = handsNow()?.things.find((x) => x.id === id); return t?.sort === 'mark' ? t.show ?? t.name : `“${t?.name ?? names.find((n) => n.id === id)?.name ?? buttonsNow().find((b) => b.id === id)?.name ?? id}”`; };
 
   const kindOf = (id: string) => { const t = handsNow()?.things.find((x) => x.id === id); return t?.kind ?? (t?.sort === 'mark' ? 'drawing' : 'part'); };

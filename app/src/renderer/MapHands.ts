@@ -10,6 +10,7 @@ import type { Way } from '../shared/spoken';
 import { drawItself, useHands, type Done } from './hands';
 import { mineOf } from './MapInk';
 import { sightOf } from './map-sight';
+import { staffOf, teamCan } from './TeamHands';
 import { areaOf, CARD } from './partlayout';
 import type { useCamera } from './useCamera';
 import type { PartMapNow } from './usePartMap';
@@ -88,8 +89,9 @@ export function useMapHands({ map, here, spots, layer, picked, camera, onPick, o
   useHands(!map.now ? null : {
     things: [...here.map((p) => ({ id: p.key, name: p.name })), ...groups.map((g): Named => ({ id: GROUP + g.id, name: g.name, also: [`${g.name} ${g.keys.length}`], sort: 'group' })), ...marks],
     show: (ids) => { const all = ids.flatMap((id) => { try { return [lying(id)]; } catch { return []; /* it lies on another layer */ } }); if (all.length) show(joined(all)); },
-    picked: picked ? [picked] : [], kinds: map.kinds.map(([id, n]) => ({ id, name: n, also: [id] })), roles: rolesNow(map.game, map.team),
+    picked: picked ? [picked] : [], kinds: map.kinds.map(([id, n]) => ({ id, name: n, also: [id] })), roles: rolesNow(map.game, map.team), staff: staffOf(map),
     can: {
+      ...teamCan(map),
       ring: (d) => put({ on: flat(d.on), ring: true }, `Circled ${names(d.on)}`),
       tie: (d) => {
         const [a, b] = [d.a, d.b], inside = [[a, b], [b, a]].find(([x, y]) => y!.startsWith(GROUP) && lies.has(x!) && keys(y!).includes(x!));

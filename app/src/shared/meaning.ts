@@ -35,7 +35,7 @@ ${LIST}`;
 export function screenOf(s: Scene): { text: string; scene: Scene } {
   const { scene } = sameName(s), out: string[] = [], line = (id: string, sort: string, name: string, more = '') => out.push(`${id} ${sort} "${name.slice(0, 80)}"${more}`);
   for (const t of scene.things) line(t.id, t.kind ?? (t.sort === 'group' ? 'group' : t.sort === 'mark' ? 'drawing' : 'part'), t.name, t.about ? `, ${t.about}` : '');
-  const lists: [string, { id: string; name: string }[] | undefined][] = [['Pages, sessions and projects', scene.places], ['Agents', scene.roles], ['Kinds of parts', scene.kinds]];
+  const lists: [string, { id: string; name: string }[] | undefined][] = [['Pages, sessions and projects', scene.places], ['Agents', scene.roles], ['Team, also who is paused', scene.staff], ['Kinds of parts', scene.kinds]];
   const rest = lists.filter(([, l]) => l?.length).map(([h, l]) => `${h}: ${l!.map((x) => `${x.id} "${x.name.slice(0, 60)}"`).join(', ')}`);
   if (scene.settings?.length) rest.push(`Settings: ${scene.settings.map((x) => `${x.id} "${x.name}" (${x.options.slice(0, 12).map((o) => `${o.id || '""'}${o.name.toLowerCase() === o.id ? '' : ` = ${o.name}`}`).join(', ')}; now ${x.now || 'the first'})`).join(', ')}`);
   // a card, a mark and an agent can be pressed too, but they stand on the list already

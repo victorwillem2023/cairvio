@@ -35,7 +35,7 @@ it('writes only what changed, and shows that Cairvio is still there', () => {
 it('has the agent that was called answer in its own role', async () => {
   const asked: string[] = [], query = (async function* ({ prompt }: { prompt: AsyncIterable<{ message: { content: { text: string }[] } }> }) { for await (const m of prompt) asked.push(m.message.content.at(-1)!.text); yield { type: 'result', subtype: 'success', is_error: false, structured_output: { say: 'It is dark.', changes: [] } }; }) as unknown as Parameters<typeof planner>[0];
   const w = { level: { level: 'a', parts: [], selected: [], cut: false }, words: 'What goes wrong?', before: [] }, { signal } = new AbortController();
-  await planner(query, '.')({ ...w, as: { name: 'Doubter', does: 'Finds what goes wrong' } }, signal);
+  await planner(query, '.')({ ...w, as: { name: 'Doubter', does: 'Finds what goes wrong.' } }, signal);
   await planner(query, '.')(w, signal);
   expect(asked[0]).toMatch(/They called Doubter[^]*Finds what goes wrong[^]*What goes wrong\?/);
   expect(asked[1]).not.toContain('called');

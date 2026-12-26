@@ -1,18 +1,26 @@
-import { helperDoes, here, KNOWN, TAKEN_NAMES, type Helper, type Known, type Member, type Team } from './roles';
+import { helperDoes, here, KNOWN, TAKEN_NAMES, type Helper, type Known, type Member, type Team, type Words } from './roles';
 import type { Piece } from './rounds';
 
 // The team of one project: the person, and the agents they can call. It stands in the project itself.
 
 export const TEAM_FILE = '.cairvio/team.json';
-export const MOST_TEAM = 16, MOST_NAME = 24, MOST_DOES = 160;
+export const MOST_TEAM = 16, MOST_NAME = 24, MOST_DOES = 400, MOST_TALKS = 200, MOST_ASKS = 4, MOST_ASK = 140;
 export type TeamChange =
-  | { add: Known } | { own: { name: string; does: string; after?: string[] } } | { out: Helper } | { part: string; by: Helper; on: boolean } | { set: Helper; how?: Member['how'] | null; name?: string; does?: string }
+  | { add: Known } | { own: Words & { after?: string[]; /** For all projects of the person. */ mine?: boolean } } | { part: string; by: Helper; on: boolean } | { set: Helper; how?: Member['how'] | null } & Partial<Words>
+  /** Out of this team. `everywhere`: one for all projects goes out of all of them. */
+  | { out: Helper; everywhere?: boolean } | { pause: Helper; on: boolean }
+  /** For all projects of the person, or only for this one. */
+  | { mine: boolean; of: Helper }
+  /** One that Cairvio brings gets its own words back. */
+  | { plain: Known }
   /** As it was before this change, by its number, as long as nothing came after it. */
   | { back: number };
 export interface TeamNow { team: Team; /** So many sounds there are in the project. */ sounds: number; /** The number of the last change here, while it can still be taken back. */ back?: number }
 export interface TeamApi {
   get(project: string): Promise<TeamNow>;
   change(project: string, change: TeamChange): Promise<TeamNow>;
+  /** What an agent could look at, how it talks and what it asks, from a name or a sentence. Nothing is kept yet. */
+  idea(project: string, said: string): Promise<Words>;
 }
 
 /** Roles that stand ready, beside those of Cairvio itself. They are filled in like one the person makes up. */

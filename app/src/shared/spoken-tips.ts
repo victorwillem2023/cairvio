@@ -8,7 +8,7 @@ export const TIPS: Record<Do['do'], ((a: About) => string) | null> = {
   note: (a) => `Put a note on ${a.it} saying …`, idea: () => 'New idea …', part: () => 'Make a part called …', card: () => 'Make a card saying …', type: () => 'Add to my prompt: make the buttons bigger',
   size: (a) => (a.drawn ? `Make the ${a.drawn} bigger` : ''), move: (a) => (a.drawn ? `Put the ${a.drawn} next to ${a.it}` : `Move ${a.it} to the right`), drop: (a) => (a.drawn ? `Remove the ${a.drawn}` : `Delete ${a.it}`), keep: (a) => `Keep ${a.it}`,
   open: (a) => `Open ${a.it}`, enter: (a) => `Go inside ${a.it}`, leave: () => 'Go back up', into: (a) => (a.other ? `Put ${a.it} inside ${a.other}` : ''), uses: (a) => (a.other ? `${a.it} uses ${a.other}` : ''), mine: (a) => `I will do ${a.it} myself`,
-  call: (a) => (a.role ? (a.picked ? `${a.role}, what do you think of this?` : `${a.role}, what do you think of ${a.it}?`) : ''), look: () => 'Look over the map', think: (a) => `Think about ${a.it}`,
+  call: (a) => (a.role ? (a.picked ? `${a.role}, what do you think of this?` : `${a.role}, what do you think of ${a.it}?`) : ''), agent: () => 'Add a businessman to my team', staff: (a) => (a.role ? `Pause the ${a.role.toLowerCase()}` : ''), look: () => 'Look over the map', think: (a) => `Think about ${a.it}`,
   zoom: () => 'Show everything', pick: (a) => `Where is ${a.it}?`, go: () => 'Go to the Studio', send: () => 'Send it', clear: () => 'Clear everything', undo: () => 'Undo that', off: () => 'Stop listening',
   set: () => 'Turn on tips', press: () => 'Press …',
   // answers to a question, and the list itself

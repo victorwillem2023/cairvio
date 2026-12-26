@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { agentNow, listed, type AgentNow } from '../shared/agent-now';
 import { letters } from '../shared/hues';
-import { here, rolesNow, type Helper } from '../shared/roles';
+import { awake, rolesNow, type Helper } from '../shared/roles';
 import { partsAfter } from '../shared/team';
 import type { SessionInfo } from '../shared/types';
 import { Icon } from './Icon';
@@ -23,7 +23,7 @@ export interface One { key: string; name: string; face: ReactNode; hue: string; 
 export function everybody({ map, sessions, onCall, onMark, onSession }: Omit<WhoProps, 'you'>): One[] {
   const { team, game, ink: { ink }, looked, pieces } = map;
   const roles = rolesNow(game, team), names = roles.map((r) => r.name), rank = (o: One) => (FIRST.indexOf(o.now) + 1 || 9);
-  const agents = here(team).map((m): One => {
+  const agents = awake(team).map((m): One => {
     const { name } = roles.find((r) => r.id === m.id)!, now = agentNow(ink, m.id, (k) => looked.of.get(k)?.name), after = partsAfter(m, pieces).map((p) => p.name);
     return { key: m.id, name, face: letters(name, names), hue: hueOf(m.id, team), now: now?.is ?? '', says: now?.says ?? (after.length ? `Looks after ${listed(after)}` : 'Ready when you call'), calls: !now?.mark, press: () => (now?.mark ? onMark(now.mark) : onCall(m.id)) };
   });

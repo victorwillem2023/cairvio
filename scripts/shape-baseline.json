@@ -25,7 +25,7 @@
     "app/src/renderer/Studio.tsx": 336,
     "app/src/renderer/Tale.tsx": 250,
     "app/src/shared/reel.ts": 331,
-    "app/src/shared/spoken.ts": 306,
+    "app/src/shared/spoken.ts": 309,
     "modules/ui/payload/workflow/scripts/ui-loop-overlay.mjs": 352,
     "modules/ui/payload/workflow/scripts/ui-loop-queue.mjs": 276,
     "modules/ui/payload/workflow/scripts/ui-loop.mjs": 491,
@@ -116,7 +116,7 @@
     "app/src/renderer/Game.tsx:FeelPanel": 71,
     "app/src/renderer/Ideas.tsx:Ideas": 77,
     "app/src/renderer/Live.tsx:Live": 157,
-    "app/src/renderer/MapHands.ts:useMapHands": 108,
+    "app/src/renderer/MapHands.ts:useMapHands": 109,
     "app/src/renderer/MapInk.tsx:useInkOnMap": 65,
     "app/src/renderer/PartMap.tsx:PartMap": 63,
     "app/src/renderer/Parts.tsx:Parts": 85,
@@ -143,7 +143,7 @@
     "app/src/shared/reel.ts:changeReel": 86,
     "app/src/shared/reel.ts:readReel": 67,
     "app/src/shared/reel.ts:shot": 82,
-    "app/src/shared/spoken.ts:one": 164,
+    "app/src/shared/spoken.ts:one": 166,
     "modules/ui/payload/workflow/scripts/shots.mjs:run": 63,
     "modules/ui/payload/workflow/scripts/ui-loop.mjs:startUiLoop": 238,
     "payload/workflow/scripts/session-live.mjs:serve": 60,
@@ -229,7 +229,7 @@
     "app/src/renderer/Cards.tsx <-> app/src/renderer/ProjectPage.tsx <-> app/src/renderer/Sidebar.tsx",
     "app/src/renderer/Collection.tsx <-> app/src/renderer/Panes.tsx <-> app/src/renderer/Parts.tsx",
     "app/src/renderer/Markdown.tsx <-> app/src/renderer/Peek.tsx",
-    "app/src/shared/spoken-more.ts <-> app/src/shared/spoken-press.ts <-> app/src/shared/spoken.ts",
+    "app/src/shared/spoken-more.ts <-> app/src/shared/spoken-press.ts <-> app/src/shared/spoken-team.ts <-> app/src/shared/spoken.ts",
     "src/computer.mjs <-> src/config.mjs <-> src/engine.mjs <-> src/glue.mjs <-> src/modules.mjs <-> src/plugins.mjs <-> src/skills.mjs"
   ],
   "folderCycles": [
@@ -269,6 +269,7 @@
     "The spoken orders are one list that is read in order, so they stay in one file; the cycle is types only. The map, the voice bar and its hands each got one more thing to show.",
     "Calling an agent in Godot's bar belongs to the bar's own flow; what could stand apart is in engine/atop-who.ts",
     "spoken-press only takes the types of a sentence, like spoken-more",
-    "Understanding goes through one list of actions now; the map's own actions and the talk stay together in one place each"
+    "Understanding goes through one list of actions now; the map's own actions and the talk stay together in one place each",
+    "The team's orders take the type of an order from the list they belong to, like spoken-more and spoken-press do"
   ]
 }

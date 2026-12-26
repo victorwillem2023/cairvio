@@ -1,21 +1,24 @@
 import { understand, type Scene } from '../src/shared/spoken';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ideaFrom, practiceThinks } from '../src/engine/agent-idea';
 import { mapPrompt } from '../src/engine/mapink';
 import { makePart } from '../src/engine/partpages';
 import { readPieces } from '../src/engine/rounds';
 import { canGoBack, changeTeam, readTeam, soundsIn } from '../src/engine/team';
 import { handleTeam } from '../src/main/team';
 import { kindsOf } from '../src/shared/partmap';
-import { askedFirst, calledIn, FIRST_TEAM, helperIn, helperName, here, rolesNow } from '../src/shared/roles';
+import { askedFirst, calledIn, FIRST_TEAM, helperIn, helperName, here, roleSays, rolesNow } from '../src/shared/roles';
+import { meantBy } from '../src/shared/meaning';
 import { laterKey, missing, TEAM_FILE } from '../src/shared/team';
 
 let dir = '';
-beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'cairvio team ')); });
-afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+let home = '';
+beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'cairvio team ')); home = mkdtempSync(join(tmpdir(), 'cairvio home ')); vi.stubEnv('CLAUDE_CONFIG_DIR', join(home, '.claude')); });
+afterEach(() => { vi.unstubAllEnvs(); for (const d of [dir, home]) rmSync(d, { recursive: true, force: true }); });
 const own = (name: string, does = 'Walks through it', after?: string[]) => changeTeam(dir, { own: { name, does, ...(after ? { after } : {}) } }).at(-1)!;
 const put = (text: string) => { mkdirSync(join(dir, '.cairvio'), { recursive: true }); writeFileSync(join(dir, TEAM_FILE), text); };
 
@@ -23,7 +26,7 @@ describe('the team in the project', () => {
   it('is everybody until something changes, and then stands in the project', () => {
     expect(readTeam(dir)).toEqual(FIRST_TEAM);
     const m = own('Level tester', 'Walks every level', ['town']);
-    expect(m).toEqual({ id: 'own-level-tester', name: 'Level tester', does: 'Walks every level', after: ['town'] });
+    expect(m).toEqual({ id: 'own-level-tester', name: 'Level tester', does: 'Walks every level', colour: 'blue', where: 'project', after: ['town'] });
     expect(JSON.parse(readFileSync(join(dir, TEAM_FILE), 'utf8')).agents).toHaveLength(6);
     expect(here(readTeam(dir)).map((x) => x.id)).toContain('own-level-tester');
   });
@@ -70,7 +73,7 @@ describe('the team in the project', () => {
   });
   it('is not written where nothing may be written', async () => {
     const run = new Map<string, (...a: never[]) => unknown>();
-    handleTeam((name, f) => { run.set(name, f as never); }, { known: (p) => p, mayChange: () => { throw Error('Not here.'); } });
+    handleTeam((name, f) => { run.set(name, f as never); }, { known: (p) => p, mayChange: () => { throw Error('Not here.'); }, idea: practiceThinks, game: () => Promise.resolve(false) });
     expect(() => run.get('team-change')!(dir as never, { out: 'seller' } as never)).toThrow('Not here.');
     expect(await run.get('team-get')!(dir as never)).toMatchObject({ team: FIRST_TEAM, sounds: 0 });
   });
@@ -94,7 +97,7 @@ describe('calling somebody of the team', () => {
     makePart(dir, { kind: 'place', name: 'Town' });
     const { id } = own('Tester', 'Walks every level', ['town', 'gone']), { pieces } = readPieces(dir);
     const prompt = mapPrompt({ project: dir, team: readTeam(dir), by: id, pieces, kinds: kindsOf(true), game: true, others: [], mark: { id: 'm', on: ['town'], layer: '', at: [0, 0], near: [], said: [], no: [] } }, '');
-    expect(prompt).toContain('Here you are Tester. The person made up this role. What you do: Walks every level. You look after these parts: Town.');
+    expect(prompt).toContain('Here you are Tester. What you do: Walks every level. You look after these parts: Town.');
   });
 });
 
@@ -131,5 +134,85 @@ describe('who a project could use', () => {
     execFileSync('git', ['init', '-q'], { cwd: dir });
     for (const f of ['a.ogg', 'b.WAV', 'c.txt', 'old.mp3', '.gitignore']) writeFileSync(join(dir, f), f === '.gitignore' ? 'old.mp3' : '');
     expect(await soundsIn(dir)).toBe(2);
+  });
+});
+
+describe('an agent of the person', () => {
+  const FILE = '.claude/agents/businessman.md', does = 'You look at what it costs. Then at what it brings in.', man = { name: 'Businessman', does, talks: 'Short, with numbers', asks: ['Who pays for this?', 'What does it cost?'] };
+  const file = (at = dir, path = FILE) => readFileSync(join(at, path), 'utf8'), of = (at: string) => here(readTeam(at)).find((m) => m.id === 'own-businessman');
+  it('stands where Claude Code finds it, and may only read', () => {
+    const m = changeTeam(dir, { own: man }).at(-1)!;
+    expect(m).toEqual({ id: 'own-businessman', ...man, colour: 'blue', where: 'project', after: [] });
+    expect(file()).toMatch(/^---\nname: businessman\ndescription: "Businessman\. You look at what it costs\. Only when the person asks for Businessman by name\."\ncolor: blue\ntools: Read, Grep, Glob\ncairvio: team\n---\n\n# Businessman\n/);
+    expect(readFileSync(join(dir, TEAM_FILE), 'utf8')).not.toContain('what it costs');
+    expect(roleSays(m.id, readTeam(dir))).toMatch(/brings in\. How you talk: Short, with numbers\. .*Who pays for this\? What does it cost\?/);
+    expect(calledIn('Businessman, is this worth it?', readTeam(dir))).toEqual({ role: m.id, words: 'is this worth it?' });
+  });
+  it('follows its file, and keeps what somebody else wrote in it', () => {
+    changeTeam(dir, { own: man });
+    writeFileSync(join(dir, FILE), `${file().replaceAll('You look at what it costs.', 'You look at the money.').replace('tools: Read, Grep, Glob', 'tools: Read, Grep, Glob\nmodel: opus')}\n## Prices\n\nAlways in euros.\n`);
+    expect(of(dir)?.does).toBe('You look at the money. Then at what it brings in.');
+    changeTeam(dir, { set: 'own-businessman', talks: 'Long' });
+    expect(file()).toMatch(/model: opus[^]*You look at the money[^]*Long[^]*## Prices\n\nAlways in euros\./);
+    const nth = canGoBack(dir)!;
+    writeFileSync(join(dir, FILE), `${file()}x`);
+    expect(() => changeTeam(dir, { back: nth })).toThrow(/after that/);
+    rmSync(join(dir, FILE));
+    expect(of(dir)).toBeUndefined();
+    // it can still be there for somebody else
+    changeTeam(dir, { pause: 'doubter', on: true });
+    expect(JSON.parse(file(dir, TEAM_FILE)).agents.find((a: { id: string }) => a.id === 'own-businessman')).not.toHaveProperty('gone');
+  });
+  it('can be there for all projects, and leave one or all of them', () => {
+    const other = mkdtempSync(join(home, 'other '));
+    changeTeam(dir, { own: { ...man, mine: true } });
+    expect(of(dir)?.where).toBe('mine');
+    expect(of(other)).toMatchObject(man);
+    changeTeam(other, { out: 'own-businessman' });
+    expect([of(other), of(dir)?.name]).toEqual([undefined, 'Businessman']);
+    changeTeam(dir, { mine: false, of: 'own-businessman' });
+    expect([of(dir)?.where, file().includes('# Businessman')]).toEqual(['project', true]);
+    changeTeam(dir, { mine: true, of: 'own-businessman' });
+    changeTeam(dir, { out: 'own-businessman', everywhere: true });
+    expect(of(dir)).toBeUndefined();
+    expect(existsSync(join(home, '.claude/agents/businessman.md'))).toBe(false);
+    changeTeam(dir, { back: canGoBack(dir)! });
+    expect(of(dir)).toMatchObject(man);
+  });
+  it('leaves an agent alone that somebody made for Claude Code itself', () => {
+    mkdirSync(join(dir, '.claude/agents'), { recursive: true });
+    writeFileSync(join(dir, FILE), '---\nname: businessman\ndescription: x\n---\nMine.\n');
+    expect(readTeam(dir)).toEqual(FIRST_TEAM);
+    expect(changeTeam(dir, { own: man }).at(-1)!.id).toBe('own-businessman-2');
+    expect(file()).toContain('Mine.');
+    expect(changeTeam(dir, { own: { name: 'Plan', does: '## You plan' } }).at(-1)).toMatchObject({ id: 'own-plan-2', does: 'You plan' });
+  });
+  it('is not called while it is paused', () => {
+    changeTeam(dir, { part: 'town', by: 'doubter', on: true });
+    changeTeam(dir, { pause: 'doubter', on: true });
+    const team = readTeam(dir);
+    expect(here(team).map((m) => m.id)).toContain('doubter');
+    expect([rolesNow(false, team).some((r) => r.id === 'doubter'), calledIn('Doubter, look', team), askedFirst(['town'], team)]).toEqual([false, null, 'maker']);
+    expect(() => changeTeam(dir, { pause: 'maker', on: true })).toThrow(/can’t be paused/);
+    expect(askedFirst(['town'], changeTeam(dir, { pause: 'doubter', on: false }))).toBe('doubter');
+  });
+  it('lets the person change one that Cairvio brings, and put it back', () => {
+    const team = changeTeam(dir, { set: 'doubter', name: 'Critic', does: 'You only look at the ending.' });
+    expect([helperName('doubter', false, team), roleSays('doubter', team)]).toEqual(['Critic', 'You only look at the ending.']);
+    expect(calledIn('Critic, look', team)?.role).toBe('doubter');
+    expect(changeTeam(dir, { plain: 'doubter' }).find((m) => m.id === 'doubter')).toEqual({ id: 'doubter', after: [] });
+    expect(existsSync(join(dir, '.claude/agents/doubter.md'))).toBe(false);
+  });
+  it('is thought up from one sentence, and cut to what fits', async () => {
+    expect((await practiceThinks({ project: dir, said: 'Can we add another agent, uh call it the businessman?', team: FIRST_TEAM, game: false })).name).toBe('Businessman');
+    expect(ideaFrom({ name: 'the accountant', does: `${'You count. '.repeat(60)}`, asks: ['a', 'b', 'c', 'd', 'e'] })).toMatchObject({ name: 'Accountant', does: expect.stringMatching(/count\.$/), asks: ['a', 'b', 'c', 'd'] });
+    expect(() => ideaFrom({ name: 'x' })).toThrow(/fill it in/);
+  });
+  it('is added, paused and taken out in words', () => {
+    const s: Scene = { things: [], places: [], roles: [], staff: [{ id: 'own-businessman', name: 'Businessman' }], picked: [], last: [] }, all = (t: string) => { const h = understand(t, s); return h.is === 'do' ? h.all : h; };
+    expect(all('Can we add another agent, uh call it the businessman?')).toEqual([{ do: 'agent', text: expect.stringMatching(/businessman/) }]);
+    expect(all('Pause the businessman')).toEqual([{ do: 'staff', role: 'own-businessman', to: 'pause' }]);
+    expect(all('Take the businessman out of the team')).toEqual([{ do: 'staff', role: 'own-businessman', to: 'out' }]);
+    expect(meantBy('{"do":[{"do":"staff","role":"m1","to":"wake"},{"do":"agent","text":"a businessman"}]}', s).do).toEqual([{ do: 'staff', role: 'own-businessman', to: 'wake' }, { do: 'agent', text: 'a businessman' }]);
   });
 });

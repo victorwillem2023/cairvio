@@ -33,7 +33,7 @@ export function handleProjectPage(handle: Needs['handle'], { data, known, mayCha
   handleCodeMap(handle, family);
   handleCompass(handle, { guess, known, mayChange });
   const map = handlePartMap(handle, { family, file: join(data, 'map.json'), written: join(data, 'parts-written.json'), known, mayChange, think, game, words: (project) => start(project)?.words });
-  const team = handleTeam(handle, { known, mayChange });
+  const team = handleTeam(handle, { known, mayChange, idea: helpers.idea, game });
   const ink = handleMapInk(handle, { team: team.of, file: join(data, 'map-ink.json'), known, kinds: map.kinds, helpers, tell: tellInk });
   const path = handlePath(handle, { file: join(data, 'path.json'), known, show, about: async (project) => ({ ...about(project), pages: await pages(project).catch(() => []), start: start(project) }) });
   return { /** The project is gone from Cairvio. */ forget(project: string) { try { map.forget(project); } finally { try { ink.forget(project); team.forget(project); } finally { path.forget(project); } } } };

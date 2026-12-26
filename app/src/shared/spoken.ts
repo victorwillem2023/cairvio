@@ -196,7 +196,7 @@ function one(whole: Line, all: Scene): Heard {
   const more = onward(whole, l, all);
   if (more) return more;
   if (/^(?:(?:yes|yeah|yep|yup|ok|okay|sure) )*(?:yes|yeah|yep|yup|ok|okay|sure|do it|go ahead|go for it|correct|exactly|of course|please do|thats right|thats it|yes please)$/.test(t)) return done({ do: 'yes' });
-  if (/^yes,? (?:delete|drop|remove|throw|send|press)(?: (?:it|that|them))?(?: away)?$/.test(t)) return done({ do: 'yes', sure: true });
+  if (/^yes,? (?:delete|drop|remove|throw|send|press|run)(?: (?:it|that|them))?(?: away)?$/.test(t)) return done({ do: 'yes', sure: true });
   if (/^(?:no|nope|no thanks|no thank you|neither|none|none of them|dont|dont do it|cancel|forget it|dismiss|close it|never mind|nevermind|leave it|stop that)$/.test(t)) return done({ do: 'no' });
   if (/^(?:undo|undo (?:it|that|this)|take (?:it|that) back|no undo(?: that)?|not that|no not that|go back one step|oops)$/.test(t)) return done({ do: 'undo' });
   if (/^(?:stop|stop listening|be quiet|go to sleep|microphone off|turn off the microphone|turn the microphone off)$/.test(t)) return done({ do: 'off' });

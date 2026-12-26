@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'vitest';
 import { ACTIONS } from '../src/shared/actions';
+import { exactly } from '../src/shared/exact';
 import { filled, meantBy, promptOf, RULES } from '../src/shared/meaning';
 import { makeRegister, MOST_SHOWN, type Offer } from '../src/shared/offers';
-import type { Scene } from '../src/shared/spoken';
-import { next, weighed } from '../src/shared/talking';
-import { startPrograms, withOffers } from '../src/renderer/offers';
-import { asksSure } from '../src/renderer/spoken-answers';
+import type { Do, Scene } from '../src/shared/spoken';
+import { next, weighed, type Asks } from '../src/shared/talking';
+import { offers, startPrograms, withOffers } from '../src/renderer/offers';
+import { answersFor, asksSure, hardHint } from '../src/renderer/spoken-answers';
 
 const base: Scene = {
   things: [{ id: 'harbour', name: 'Harbour' }, { id: 'mark 7', name: 'boat', sort: 'mark', kind: 'drawing' }],
@@ -211,7 +212,7 @@ describe('offers wired into voice talk', () => {
 
     // Listening on, then stopped after link resolves
     const stop1 = startPrograms(true, '/game', async (p) => { started.push(p); return () => closed.push(p); });
-    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 0));
     expect(started).toEqual(['/game']);
     expect(closed).toEqual([]);
     stop1();
@@ -220,14 +221,97 @@ describe('offers wired into voice talk', () => {
     // Stopped BEFORE link resolves: still closes as soon as it resolves
     let finish!: (close: () => void) => void;
     const stop2 = startPrograms(true, '/other', (p) => { started.push(p); return new Promise((r) => { finish = r; }); });
+    await Promise.resolve();
     stop2();
     finish(() => closed.push('/other'));
-    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 0));
     expect(closed).toEqual(['/game', '/other']);
 
     // Failed link does not reject unhandled
     const stop3 = startPrograms(true, '/broken', async () => { throw Error('offline'); });
-    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 0));
     stop3();
+  });
+
+  test('hardHint matches exact.ts and spoken.ts for every hard action without weakening bare yes or do it', () => {
+    const cases: Do[] = [
+      { do: 'drop', on: 'harbour' },
+      { do: 'send' },
+      { do: 'press', on: 'b1' },
+      { do: 'use', name: 'radio.wipe', fields: {} },
+    ];
+    for (const d of cases) {
+      const asks: Asks = { ask: 'sure', all: [d], hard: true };
+      const hint = hardHint(asks.all);
+      expect(exactly(hint, asks), `${d.do}: ${hint}`).toEqual({ is: 'yes', sure: true });
+      expect(next(hint, base, asks), `${d.do}: ${hint}`).toEqual({ then: 'do', all: [d] });
+      // Bare yes / do it / yes do it remain rejected for hard confirmations
+      for (const weak of ['Yes', 'Do it', 'Yes, do it']) {
+        expect(exactly(weak, asks), `${d.do}: ${weak}`).toEqual({ is: 'yes', sure: false });
+        expect(next(weak, base, asks), `${d.do}: ${weak}`).toEqual({ then: 'ask', asks });
+      }
+    }
+  });
+
+  test('startPrograms serializes rapid ON -> OFF -> ON so a late earlier link never closes the newer active session', async () => {
+    const events: string[] = [];
+    let resolve1!: (close: () => void) => void;
+    const stop1 = startPrograms(true, '/race', () => {
+      events.push('link1');
+      return new Promise((r) => { resolve1 = r; });
+    });
+    await Promise.resolve();
+    expect(events).toEqual(['link1']);
+
+    // Rapid OFF1 -> ON2 while link1 is still pending
+    stop1();
+    const stop2 = startPrograms(true, '/race', async () => {
+      events.push('link2');
+      return () => { events.push('close2'); };
+    });
+
+    // link1 resolves late: it must close ONLY itself, then link2 runs and stays open
+    resolve1(() => { events.push('close1'); });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(events).toEqual(['link1', 'close1', 'link2']);
+
+    // Rapid OFF2 -> ON3 -> OFF3 -> ON4: intermediate skipped cleanly
+    let resolve3!: (close: () => void) => void;
+    stop2();
+    const stop3 = startPrograms(true, '/race', () => {
+      events.push('link3');
+      return new Promise((r) => { resolve3 = r; });
+    });
+    const stop4 = startPrograms(true, '/race', async () => {
+      events.push('link4');
+      return () => { events.push('close4'); };
+    });
+    stop3();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(events).toEqual(['link1', 'close1', 'link2', 'close2', 'link4']);
+    expect(resolve3).toBeUndefined();
+    stop4();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(events).toEqual(['link1', 'close1', 'link2', 'close2', 'link4', 'close4']);
+  });
+
+  test('asksSure and answersFor still show friendly wording and cost for hidden >12-offer programs', () => {
+    const big: Offer[] = [
+      { name: 'wipe_scene', description: 'Clears the whole scene.', annotations: { destructiveHint: true }, cost: 'cannot be undone', inputSchema: { type: 'object', properties: {}, required: [] } },
+      ...Array.from({ length: MOST_SHOWN }, (_, i): Offer => ({
+        name: `tool_${i}`, description: `Step ${i}.`, inputSchema: { type: 'object', properties: {}, required: [] },
+      })),
+    ];
+    const out = offers.put({ owner: 'blender', about: '3D editor', list: () => big, run: () => ({ say: 'ok' }) }, { from: 'program', trusted: true });
+    try {
+      // scene() called with empty said hides blender (>12 offers) from scene().offers
+      const hiddenScene = withOffers(base, [], '', offers);
+      expect(hiddenScene.offers).toBeUndefined();
+      const { question } = answersFor({ scene: () => hiddenScene, nameOf: String, kindOf: () => 'thing' });
+      const shown = { heard: 'in blender wipe scene', asks: { ask: 'sure' as const, all: [{ do: 'use' as const, name: 'blender.wipe_scene', fields: {} }], hard: true } };
+      expect(question(shown)).toBe('Let blender do “wipe scene”? (cannot be undone)');
+    } finally {
+      out();
+    }
   });
 });

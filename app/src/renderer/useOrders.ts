@@ -11,7 +11,7 @@ import { isFiller, isNothing, lastOf, next, pick, weighed, type Asks, type Next 
 import type { Setting } from '../shared/spoken-set';
 import type { Project } from '../shared/types';
 import { setTo, theBox, toNow } from './callin';
-import { noteStep, returnAfterPrompt, startReturn, type ReturnNote } from './drawn-return';
+import { noteLeft, noteStep, returnAfterPrompt, startReturn, type ReturnNote } from './drawn-return';
 import { handsNow, type Done } from './hands';
 import { said } from './Notes';
 import { finishDrawing } from './sketch';
@@ -54,7 +54,7 @@ export function useOrders(own: Orders) {
 
   const kindOf = (id: string) => { const t = handsNow()?.things.find((x) => x.id === id); return t?.kind ?? (t?.sort === 'mark' ? 'drawing' : 'part'); };
 
-  const one = async (d: Do): Promise<Done | null> => {
+  const one = async (d: Do, from?: ReturnNote): Promise<Done | null> => {
     if (d.do === 'undo') { const done = back.current.pop(); if (!done) throw Error('There is nothing to take back.'); await done.undo!(); return { say: 'Took it back' }; }
     if (d.do === 'off') { off(); return null; }
     if (d.do === 'window') { const was = d.to === 'maximize' ? 'restore' as const : d.to === 'restore' ? 'maximize' as const : d.to === 'full screen' ? 'leave full screen' as const : d.to === 'leave full screen' ? 'full screen' as const : null; return { say: await cairvio.hear.window(d.to), ...(was ? { undo: async () => { await cairvio.hear.window(was); } } : {}) }; }
@@ -76,7 +76,7 @@ export function useOrders(own: Orders) {
     if (can) return can(d);
     // what lies on the map can be asked for everywhere: it goes there first
     if (MAPS.includes(d.do) && !('on' in d) && !('by' in d) && latest.current.places.includes('project') && !all?.ring) {
-      latest.current.onPlace('project'); await settled();
+      noteLeft(from); latest.current.onPlace('project'); await settled();
       for (const end = Date.now() + THERE; Date.now() < end; await new Promise((r) => setTimeout(r, 60))) { const now = handsNow()?.can[d.do] as ((d: Do) => Promise<Done> | Done) | undefined; if (now) return now(d); }
     }
     // where nothing opens, it is shown
@@ -127,7 +127,7 @@ export function useOrders(own: Orders) {
           try {
             made.push('');
             d = filled(step, made);
-            const kind = d.do === 'drop' ? kindOf(d.on) : '', done = await one(d);
+            const kind = d.do === 'drop' ? kindOf(d.on) : '', done = await one(d, from);
             if (!done) continue;
             requestAnimationFrame(changed); steps++; what ||= d.do;
             made[made.length - 1] = done.made ?? '';

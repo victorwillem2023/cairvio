@@ -322,7 +322,7 @@ export interface WorkApi {
     /** Words of the person along the way: about the idea, about the looks, or about the look they picked. */
     say(id: string, text: string): Promise<void>;
     /** Makes the project in a new folder, and starts drawing its looks. */
-    make(id: string, name: string, place: CodePlace): Promise<void>;
+    make(id: string, name: string, place: CodePlace, made?: MadeHow): Promise<void>;
     /** Three other looks, or the first three when that stopped halfway. */
     looks(id: string, why?: string): Promise<void>;
     /** Goes on with what stopped because nobody was signed in. */

@@ -40,13 +40,13 @@ function Begin({ given, onWall, onBegun }: { given: Given | null; onWall: (key: 
   const nowOf = (heard: Heard | null | undefined, k = kind) => ({ words, ...(heard ? { heard } : {}), answers: k ? { kind: k } : {} });
   const by = given?.start ? null : wayNow(nowOf(idea.heard), pick), elsewhere = by === 'unity' || by === 'unreal';
   const press = async (way: 'quick' | 'begin', k = kind) => {
-    if (given?.start) return go(way);
+    if (given?.start && way === 'begin') return go(way);
     setBusy(true); setNeeds(null);
     // pressed before it was read: it waits for that a moment, so nothing is made from a guess that could be better
     const heard = await idea.read(), now = wayNow(nowOf(heard, k), pick);
     setBusy(false);
     // a plan asks this as its first question; a version in one go has no other moment for it
-    if (way === 'quick' && heard?.kind === 'unsure' && !k) setNeeds(way);
+    if (way === 'quick' && !given?.start && heard?.kind === 'unsure' && !k) setNeeds(way);
     else if (now === 'godot' || now === 'blender') setAsking(way);
     else if (now !== 'unity' && now !== 'unreal') await go(way, now === 'code' ? { with: 'code', add: [] } : undefined, k);
   };

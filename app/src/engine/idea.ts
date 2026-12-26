@@ -82,7 +82,7 @@ const MOST_KEPT = 30;
 export const PATIENCE = 10_000;
 /** The readings of this moment: the same words are read once, also when the page asked for them before the press. */
 export class Hearings {
-  private readonly all = new Map<string, { done?: Heard; coming: Promise<Heard | null> }>();
+  private readonly all = new Map<string, { at: number; done?: Heard; coming: Promise<Heard | null> }>();
   constructor(private readonly hear: () => Hearing | undefined, private readonly patience = PATIENCE) {}
   private static key(idea: string) { return idea.trim().slice(0, 4000); }
   /** What is there already. */
@@ -91,15 +91,20 @@ export class Hearings {
     const key = Hearings.key(idea), had = this.all.get(key), hear = this.hear();
     if (had) return had.coming;
     if (!key || !hear) return Promise.resolve(null);
-    const one: { done?: Heard; coming: Promise<Heard | null> } = { coming: hear(key).catch(() => null).then((h) => { if (h) one.done = h; else if (this.all.get(key) === one) this.all.delete(key); return h; }) };
+    const one: { at: number; done?: Heard; coming: Promise<Heard | null> } = { at: Date.now(), coming: hear(key).catch(() => null).then((h) => { if (h) one.done = h; else if (this.all.get(key) === one) this.all.delete(key); return h; }) };
     this.all.set(key, one);
     for (const old of [...this.all.keys()].slice(0, -MOST_KEPT)) this.all.delete(old);
     return one.coming;
   }
   /** The same for somebody who waits: after a while it goes on without. */
   soon(idea: string): Promise<Heard | null> {
+    const coming = this.of(idea), one = this.all.get(Hearings.key(idea));
+    if (!one) return coming;
+    if (one.done) return Promise.resolve(one.done);
+    const left = this.patience - (Date.now() - one.at);
+    if (left <= 0) return Promise.resolve(null);
     let late: NodeJS.Timeout | undefined;
-    return Promise.race([this.of(idea), new Promise<null>((r) => { late = setTimeout(() => r(null), this.patience); })]).finally(() => clearTimeout(late));
+    return Promise.race([coming, new Promise<null>((r) => { late = setTimeout(() => r(null), left); })]).finally(() => clearTimeout(late));
   }
 }
 

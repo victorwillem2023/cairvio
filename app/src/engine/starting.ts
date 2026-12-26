@@ -575,9 +575,10 @@ export class Starts {
     return this.get(id).quick!.versions.at(-1)!.session;
   }
   /** The same once more, in the other way: from code and in Godot stand beside each other then, and nothing is chosen yet. */
-  async other(id: string, session: string, { add }: MadeHow): Promise<string> {
+  async other(id: string, session: string, { with: picked, add }: MadeHow): Promise<string> {
     const s = this.get(id), one = this.versionOf(id, session), to = otherWay(wayOf(s, one));
     if (!canCompare(s)) throw Error('Only a game can be made in both ways.');
+    if (to === 'godot' && picked !== 'godot') throw Error('Say first whether Cairvio may add Godot.');
     if (this.tools.first.busy(session)) throw Error(BUSY);
     await this.adding(id, add);
     const { why } = this.get(id), next = await this.another(id, askOther(to), session, to);
@@ -846,7 +847,7 @@ export class Starts {
     this.looks(id, '', did);
   }
 
-  async make(id: string, name: string, parent: string, place?: CodePlace) {
+  async make(id: string, name: string, parent: string, place?: CodePlace, made?: MadeHow) {
     const s = this.get(id);
     if (s.path) return;
     if (nextQuestion(s)) throw Error('Answer the questions first.');
@@ -854,7 +855,7 @@ export class Starts {
     if (nextBig(s)) throw Error('Answer the big choice first.');
     this.unweighed(id);
     await this.busy(id, 'Making the project', async () => {
-      this.set(id, { name: String(name).replace(/\s+/g, ' ').trim().slice(0, 40) });
+      this.set(id, { name: String(name).replace(/\s+/g, ' ').trim().slice(0, 40), ...(made ? { made } : {}) });
       const path = await this.tools.maker.make(this.get(id), parent);
       await this.tools.made(path);
       this.set(id, { path });

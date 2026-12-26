@@ -6,14 +6,13 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { functionsIn } from './funclen.mjs';
+import { CONTROL, functionsIn } from './funclen.mjs';
 import { importsOf, isNodeModule, lazyImportsOf, resolveGo, resolveImport, resolvePython, resolveRust, rustUses, typeImportsOf } from './graph.mjs';
 import { allowanceUsed, byKind, limitOf, lineCount, measureOf, readsFile, workLineCount } from './size.mjs';
 
 /** What reads the files: when one of these changes, by an update of the kit, what was kept no longer counts. */
 const READERS = ['gatecache.mjs', 'funclen.mjs', 'graph.mjs', 'size.mjs'];
 const MAX_ENTRIES = 20_000;
-const CONTROL = /^\s*(?:\}\s*)?(?:else\s+)?(?:if|for|while|switch|match|loop|try|with)\b/;
 const NON_JS = /\.(?:rs|py|go|gd|cs)$/;
 
 const hash = (text) => createHash('sha1').update(text).digest('hex');

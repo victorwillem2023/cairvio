@@ -97,7 +97,7 @@ export function copiedFunctions(files, minLines = 4) {
   return [...byBody.values()].filter((g) => g.length > 1);
 }
 
-const CONTROL = /^\s*(?:\}\s*)?(?:else\s+)?(?:if|for|while|switch|match|loop|try|with)\b/;
+export const CONTROL = /^\s*(?:\}\s*)?(?:else\s+)?(?:if|for|foreach|while|switch|match|loop|try|with)\b/;
 /** The width of one step of indentation in a file: the smallest indent a code line has (1 for tabs). */
 function indentStep(lines) {
   let step = 0;

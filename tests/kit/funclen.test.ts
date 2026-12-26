@@ -1,7 +1,8 @@
 // The function-length check (workflow/tools/lib/funclen.mjs): long functions found from the text, by name.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { longFunctions } from '../../payload/workflow/tools/lib/funclen.mjs';
+import { deepFunctions, functionsIn, longFunctions } from '../../payload/workflow/tools/lib/funclen.mjs';
+import { analyzeFile } from '../../payload/workflow/tools/lib/gatecache.mjs';
 
 const body = (n: number) => Array.from({ length: n }, (_, i) => `  const v${i} = { a: ${i} };`).join('\n');
 const files = (o: Record<string, string>) => new Map(Object.entries(o));
@@ -22,5 +23,32 @@ describe('function length', () => {
   it('two long functions of one name in a file get different keys', () => {
     const f = files({ 'src/a.ts': `function go() {\n${body(4)}\n}\nfunction go() {\n${body(4)}\n}\n` });
     assert.deepEqual(Object.keys(longFunctions(f, 6)), ['src/a.ts:go', 'src/a.ts:go#2']);
+  });
+  it('C# foreach loops count toward nesting depth', () => {
+    const cs = `public class Grid
+{
+    public void Scan(int[][][][][] data)
+    {
+        foreach (var a in data)
+        {
+            foreach (var b in a)
+            {
+                foreach (var c in b)
+                {
+                    foreach (var d in c)
+                    {
+                        foreach (var e in d)
+                        {
+                            Process(e);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+`;
+    assert.equal(analyzeFile('Assets/Grid.cs', cs).funcs.find((f) => f.name === 'Scan')?.depth, 5);
+    assert.equal(deepFunctions(files({ 'Assets/Grid.cs': cs }), 4)['Assets/Grid.cs:Scan'], 5);
   });
 });

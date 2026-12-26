@@ -27,7 +27,9 @@ const CHANGE_WORD = /\b(?:but|maar|except|behalve|however|echter|though|although
 const CHANGE_VERB = /\b(?:add(?:ed|ing)?|chang(?:e|ed|ing)|edit|modify|update|adjust|tweak|alter|replace|swap|switch|remove|delete|drop|omit|skip|exclude|hide|move|rename|resize|recolou?r|shorten|widen|narrow|simplify|split|merge|combine|sort|filter|limit|restrict|keep|leave|put|place|set|use|show|include|wrap|style|colou?r|make(?!\s+it\s+so(?:\s+(?:please|thanks|thank\s+you|now|then))*\s*(?:$|[.,;:!—–\n]))|maak|zet|verander\w*|wijzig\w*|aanpas\w*|pas\b[^.,;\n]*\baan|voeg\w*|verwijder\w*|haal\b[^.,;\n]*\bweg|laat\b[^.,;\n]*\bweg|sla\b[^.,;\n]*\bover|vervang\w*|verplaats\w*|hernoem\w*|verberg\w*|toon|laat\s+zien|gebruik\w*|houd|hou\b|behoud\w*|schrap\w*|wissel\w*|ruil\w*|draai\w*)\b/;
 const WITH_THING = /\b(?:with|met)\s+(?:a|an|een)\s+(?!option\b|optie\b)/;
 
-const DANGLING_END = new Set(['and', 'en', 'just', 'gewoon', 'very', 'heel', 'zeer', 'really', 'echt', 'then', 'dan', 'now', 'nu']);
+const DANGLING_END = new Set(['and', 'en', 'just', 'gewoon', 'very', 'heel', 'zeer', 'really', 'echt']);
+const TIME_END = new Set(['then', 'dan', 'now', 'nu']);
+const ACTION_YES = /\b(?:go(?:\s+(?:ahead|for\s+it|on))?|do\s+(?:it|this|that)|please\s+do|build|start|begin|proceed|continue|carry\s+on|let'?s\s+(?:go|do|build|start|begin|proceed)|make\s+it\s+so|fix\s+(?:it|this|that)|ship\s+it|(?:doe|begin|start|bouw|ga|maak|voer|zet|pak|kom)(?:\s+(?:het|dit|dat|'m|m|ze))?\s+maar|ga\s+(?:door|verder|je\s+gang|uw\s+gang|aan\s+de\s+slag)|aan\s+de\s+slag|laten\s+we)\b/;
 
 const YES_CORE = new Set([
   'y', 'yes', 'yep', 'yup', 'yeah', 'yea', 'ya', 'ok', 'okay', 'oke', 'sure', 'sure thing', 'alright', 'all right',
@@ -82,6 +84,7 @@ function coversYes(text: string, any = false): boolean {
   if (ELLIPSIS.test(text)) return false;
   const words = flat(text).split(/\s+/).filter(Boolean);
   if (!words.length || words.length > 14 || DANGLING_END.has(words.at(-1)!)) return false;
+  if (!any && TIME_END.has(words.at(-1)!) && !ACTION_YES.test(words.join(' '))) return false;
   const ways = Array.from({ length: words.length + 1 }, () => new Set<boolean>());
   ways[0]!.add(false);
   for (let i = 0; i < words.length; i++) {

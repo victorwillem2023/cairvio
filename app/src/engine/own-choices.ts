@@ -19,10 +19,10 @@ const POLITE_END = /(?:\s+(?:please|thanks|thank\s+you|thx|ty|graag|alsjeblieft|
 const ITEM_ADVICE = /\((?:my\s+advice|mijn\s+advies)\)/i;
 const ITEM_OPTION = /^(?:[*_`]*\s*)?(?:option|choice|way|approach|optie|keuze|manier|aanpak)\s+(?:\d|[a-d])\b/i;
 const HEADING_CHANGE = /\b(?:change|changes|changed|update|updates|updated|move|moves|get|gets|break|broke|fail|need|needs|touch|touched|affect|affected|verander\w*|wijzig\w*|krijg\w*|raak\w*)\b/i;
-const HEADING_CHOICE = /^(?:\s*[*_#-]*\s*)?(?:(?:which|welke?)\b.*\?\s*[*_]*$|which\s+(?:one|way|option|choice|approach|version|style|theme|look|mode|model|food|storage|format)\b|welke\s+(?:optie|keuze|manier|aanpak|versie|stijl|vorm)\b|(?:two|three|four|\d+)\s+(?:ways|options|choices|approaches|manieren|opties|keuzes)\b|(?:your\s+)?(?:options|choices|alternatives|opties|keuzes|alternatieven)\s*[*_]*[:?]?$|(?:pick|choose|kies)\s+(?:one|between|from|which|een|tussen|uit)\b)/i;
+const HEADING_CHOICE = /^(?:\s*[*_#-]*\s*)?(?:(?:which\s+(?!files?\b|screens?\b|parts?\b|steps?\b|lines?\b|tests?\b|functions?\b|components?\b|modules?\b|folders?\b|changes?\b|tasks?\b)|welke?\s+(?!bestanden\b|schermen\b|onderdelen\b|stappen\b|regels\b|wijzigingen\b|taken\b)).*\?\s*[*_]*$|which\s+(?:one|way|option|choice|approach|version|style|theme|look|mode|model|food|storage|format)\b|welke\s+(?:optie|keuze|manier|aanpak|versie|stijl|vorm)\b|(?:two|three|four|\d+)\s+(?:ways|options|choices|approaches|manieren|opties|keuzes)\b|(?:your\s+)?(?:options|choices|alternatives|opties|keuzes|alternatieven)\s*[*_]*[:?]?$|(?:pick|choose|kies)\s+(?:one|between|from|which|een|tussen|uit)\b)/i;
 const STEP_HEADING = /^(?:\s*[*_#-]*\s*)?(?:steps?|plan|changes|tasks|todo|what\s+i(?:'ll|\s+will)\s+do|how\s+i(?:'ll|\s+will)|stappen|wijzigingen|wat\s+ik\s+ga\s+doen)\b/i;
-const CLOSING_CHOICE = /\b(?:1\s*(?:or|of|\/)\s*2|which\s+(?:one|way|option|choice|approach|version|style|theme|place|food|model|mode|look)|choose\s+(?:one|between|which|option|way)|pick\s+(?:one|between|which|option|way|1)|prefer|your\s+choice|welke(?:\s+(?:optie|keuze|manier|versie|wil))?|kies\s+(?:een|tussen|uit|welke|1)|voorkeur)\b|["“']yes,?\s+(?:with|to|for|met)\s+\d["”']/i;
-const NON_CHOICE_OR = /\b(?:or\s+(?:tell\s+me|let\s+me\s+know|say|what\s+you\s+want|change|adjust|not\b|no\b|stop\b)|of\s+(?:zeg|vertel|laat\s+weten|verander|niet\b|nee\b))[^.\n]*/gi;
+const CLOSING_CHOICE = /\b(?:1\s*(?:or|of|\/)\s*2|which\s+(?:one|way|option|choice|approach|version|style|theme|place|food|model|mode|look)|choose\s+(?:one|between|which|option|way)|pick\s+(?:one|between|which|option|way|1)|do\s+you\s+prefer\b(?!\s+(?:something\s+else|a\s+change|another|to\s+change))|which\b[^.?\n]*\bprefer|your\s+choice|welke(?:\s+(?:optie|keuze|manier|versie|wil))?|kies\s+(?:een|tussen|uit|welke|1)|voorkeur)\b|["“']yes,?\s+(?:with|to|for|met)\s+\d["”']/i;
+const NON_CHOICE_OR = /\b(?:or\s+(?:tell\s+me|let\s+me\s+know|say|what\s+you\s+want|change|adjust|not\b|no\b|stop\b)|of\s+(?:zeg|vertel|laat\s+weten|verander|niet\b|nee\b)|(?:tell\s+me|let\s+me\s+know|say)\s+if\s+you\s+prefer|(?:if\s+you\s+)?prefer\s+(?:something\s+else|another|different|a\s+change|changes?|to\s+change))[^.)\n]*/gi;
 const DUTCH_CUES = /\b(?:het|de|een|jouw|mijn|kies|welke|ja|zeg|wil|nodig|met|voor|dit|deze|ofwel)\b/;
 const ENGLISH_CUES = /\b(?:the|your|this|that|shall|should|yes|with|from|you|please|pick|choose|which)\b/;
 
@@ -37,20 +37,18 @@ function stripCodeBlocks(text: string): string {
   const out: string[] = [];
   let fence = '', indented = false, prevBlank = true;
   for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
-    const m = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
-    if (!fence && !indented && m) { fence = m[1]!; prevBlank = false; continue; }
-    if (fence) {
-      if (m && m[1]![0] === fence[0] && m[1]!.length >= fence.length && !m[2]!.trim()) fence = '';
-      continue;
-    }
     const blank = !line.trim();
     if (indented) {
       if (blank || indentOf(line) >= 4) continue;
       indented = false;
-    } else if (prevBlank && !blank && indentOf(line) >= 4) {
-      indented = true;
+    }
+    const m = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+    if (!fence && m) { fence = m[1]!; prevBlank = false; continue; }
+    if (fence) {
+      if (m && m[1]![0] === fence[0] && m[1]!.length >= fence.length && !m[2]!.trim()) fence = '';
       continue;
     }
+    if (prevBlank && !blank && indentOf(line) >= 4) { indented = true; continue; }
     out.push(line);
     prevBlank = blank;
   }

@@ -462,6 +462,43 @@ describe('script reading of answers to an open plan (without AI)', () => {
     expect(agreed('OK, without the footer', true, unpairedWithout)).toBe(false);
   });
 
+  it('allows urgent action yeses ending in now/nu/then/dan, handles indented-then-fenced code, rhetorical headings and prefer-something-else', () => {
+    const urgentYeses = [
+      'fix it now', 'start now', 'go ahead now', 'yes, do it now', 'yes, build it now',
+      'make it so now', 'make it so then', 'yes, go ahead then', 'ja, doe maar dan',
+      'oké, doe maar dan', 'ja, begin maar nu',
+    ];
+    for (const text of urgentYeses) {
+      expect([text, readPlanReply(text), agreed(text, false)]).toEqual([text, 'yes', true]);
+    }
+    for (const text of ['yes, then', 'ja, dan', 'ok, dan', 'yes, now', 'ja, nu']) {
+      expect([text, readPlanReply(text), agreed(text, false)]).toEqual([text, 'unsure', false]);
+    }
+
+    const indentedThenFence = [
+      'Example output:',
+      '',
+      '    plain indented code',
+      '```txt',
+      '1. Apple (my advice)',
+      '2. Banana',
+      '```',
+      '',
+      'Needed from you: a yes to this plan.',
+    ].join('\n');
+    expect(agreed('yes, 1', true, indentedThenFence)).toBe(false);
+    expect(agreed('yes, apple', true, indentedThenFence)).toBe(false);
+
+    const rhetoricalEn = 'Which files?\n1. src/header.ts\n2. src/footer.ts\n\nNeeded from you: a yes to this plan.';
+    const rhetoricalNl = 'Welke bestanden?\n1. src/header.ts\n2. src/footer.ts\n\nNeeded from you: a yes to this plan.';
+    expect(agreed('yes, 1', true, rhetoricalEn)).toBe(false);
+    expect(agreed('ja, 1', true, rhetoricalNl)).toBe(false);
+
+    const preferElse = '1. Update the header.\n2. Add the footer.\n\nNeeded from you: a yes to this plan (tell me if you prefer something else).';
+    expect(agreed('yes, 1', true, preferElse)).toBe(false);
+    expect(agreed('yes, with 1', true, preferElse)).toBe(false);
+  });
+
   it('sends what the person typed word for word, and preserves saidInPrompt for every answer', async () => {
     const sent: SDKUserMessage[] = [];
     const query: AgentQuery = ({ prompt }) => Object.assign((async function* () {

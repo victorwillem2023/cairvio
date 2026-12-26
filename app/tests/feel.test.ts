@@ -142,5 +142,21 @@ test('flipping between game and app ignores stale feels in AskFeel and clears st
     await all.feel(id, { kinds: ['cosy'], words: 'warm wood' });
     all.answer(id, 'kind', 'app');
     expect(all.get(id).feel).toEqual({ kinds: [], words: 'warm wood' });
+
+    // offline starts (no AI reading) still clear incompatible feels when words flip via say() or board()
+    const offline = new Starts(join(dir, 'offline.json'), {
+      think: practiceThinker(0), maker: practiceMaker(),
+      first: {} as never, draw: {} as never, place: async () => undefined, made: () => undefined, changed: () => undefined,
+    });
+    const o1 = offline.begin('birds');
+    await offline.feel(o1, { kinds: ['calm'] });
+    await offline.say(o1, 'Make it a platformer game');
+    expect(offline.get(o1).feel).toBeUndefined();
+    expect(drawWords(offline.get(o1))).not.toContain('Calm and minimal');
+
+    const o2 = offline.begin('a platformer game');
+    await offline.feel(o2, { kinds: ['cosy'] });
+    offline.board(o2, 'An app that tracks scores', { key: 'b1', said: [], kept: [], gone: [] });
+    expect(offline.get(o2).feel).toBeUndefined();
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

@@ -379,7 +379,7 @@ export class Starts {
   board(id: string, wanted: string, board: NonNullable<Start['board']>) {
     const s = this.get(id), words = String(wanted).trim().slice(0, 4000);
     if (s.path || s.doing || s.quick) throw Error('The project is made already. Your board stands in it, under Ideas.');
-    this.set(id, { board, ...(words ? { words } : {}) });
+    this.put(id, fitFeel({ ...s, board, ...(words ? { words } : {}) }));
     this.reweigh(id);
     if (words && words !== s.words) this.hearAgain(id);
     if (s.answers.first === undefined) void (this.thinking.get(`wishes ${id}`) ?? Promise.resolve()).then(() => { if (this.all.some((x) => x.id === id)) void this.wish(id); });
@@ -816,7 +816,7 @@ export class Starts {
     if (!s.path) {
       const words = longer(s.words);
       this.did(id, { kind: 'words', text: more });
-      this.set(id, { words });
+      this.put(id, fitFeel({ ...this.get(id), words }));
       this.reweigh(id);
       this.hearAgain(id);
       void (this.thinking.get(`again ${id}`) ?? Promise.resolve()).then(() => { if (this.all.some((x) => x.id === id)) void this.before(id); });
@@ -853,6 +853,7 @@ export class Starts {
     if (nextQuestion(s)) throw Error('Answer the questions first.');
     if (toChoose(s).length) throw Error('Say first what it builds on.');
     if (nextBig(s)) throw Error('Answer the big choice first.');
+    if (madeWith(made ? { ...s, made } : s) === 'godot' && (made ?? s.made)?.with !== 'godot') throw Error('Say first whether Cairvio may add Godot.');
     this.unweighed(id);
     await this.busy(id, 'Making the project', async () => {
       this.set(id, { name: String(name).replace(/\s+/g, ' ').trim().slice(0, 40), ...(made ? { made } : {}) });

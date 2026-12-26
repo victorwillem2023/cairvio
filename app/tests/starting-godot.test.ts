@@ -126,3 +126,18 @@ test('Starts.other refuses to switch a quick version to Godot without MayAdd con
 
   await expect(all.other(id, session, { with: 'code', add: [] })).rejects.toThrow(/Godot/i);
 });
+
+test('Starts.make directly enforces Godot consent and NewProject startStep handles Unity, Unreal, and Blender', async () => {
+  const { all, dir } = ipc(async () => ({ kind: 'game', says: 'A Godot game', engine: 'Godot', told: {}, skip: ['who', 'offline'], asks: [] }));
+  await all.heard.soon('A platformer in Godot');
+  const id = all.begin('A platformer in Godot');
+  for (const [q, a] of [['where', 'computer'], ['first', 'Jump']] as const) all.answer(id, q, a);
+  await expect(all.make(id, 'Fox', dir)).rejects.toThrow(/May|Godot/i);
+
+  (globalThis as { window?: unknown }).window = { cairvio: {} };
+  const { startStep } = await import('../src/renderer/NewProject');
+  expect(startStep('quick', 'unity', { hasStart: true, unsure: false })).toMatchObject({ kind: 'elsewhere', message: expect.stringContaining('Unity') });
+  expect(startStep('quick', 'unreal', { hasStart: true, unsure: false })).toMatchObject({ kind: 'elsewhere', message: expect.stringContaining('Unreal') });
+  expect(startStep('quick', 'blender', { hasStart: true, unsure: false })).toEqual({ kind: 'may-add', blender: true });
+  expect(startStep('quick', 'godot', { hasStart: true, unsure: false })).toEqual({ kind: 'may-add', blender: false });
+});

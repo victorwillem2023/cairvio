@@ -6,7 +6,10 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { askFrom } from '../src/engine/ask';
 import { readChanges } from '../src/engine/changes';
+import { aboutPull } from '../src/engine/practice-pulls';
+import { applySaveButton, scopedSaveWords } from '../src/engine/save-button';
 import { COMMIT_IT, Session, type Tools } from '../src/engine/session';
+import { PULL_IT } from '../src/shared/pull';
 import { notedFromTranscript, saidInPrompt, verdict } from '../../payload/workflow/scripts/stop-points.mjs';
 
 const temps: string[] = [];
@@ -229,5 +232,30 @@ describe('Cairvio save button under finished work', () => {
     expect(verdict('cairvio session --finish tiles', noted, now, { cwd: projB, main: projB, worktree: tilesB, worktrees: [projB, tilesB] }).ok).toBe(false);
     expect(verdict('git commit -m "x"', noted, now, { cwd: tilesB, main: projB, worktree: tilesB, worktrees: [projB, tilesB] }).ok).toBe(false);
     s.close();
+  });
+
+  it('never turns non-handover titles without "?" into a real Save button (F6) and keeps practice PR flow working with save scope (F7)', () => {
+    const baseState = {
+      playing: false, spiking: false, trouble: false, helped: false, stages: ['build' as const],
+      planned: false, changes: [{ topic: 'tiles', base: 'a', tree: 'b'.repeat(40), files: [], areas: [{ name: 'x', files: ['a.txt'], lines: 1 }] }],
+      halfway: false, checkedWork: false, loose: false, pull: false, nextId: () => 'n1',
+    };
+    const draft = applySaveButton({
+      kind: 'reply', id: 'q1', title: 'Pick what happens to drafts on close',
+      choices: [{ key: 'reply:Save it', label: 'Save it', main: true }, { key: 'reply:Discard it', label: 'Discard it' }],
+    }, baseState);
+    expect(draft.replaced).toBe(false);
+    expect(draft.q?.kind === 'reply' && draft.q.choices.some((c) => c.key === 'done')).toBe(false);
+
+    const step = applySaveButton({
+      kind: 'reply', id: 'q2', title: 'Continue with step 2',
+      choices: [{ key: 'reply:Yes, go ahead', label: 'Yes, go ahead', main: true }, { key: 'reply:Skip it', label: 'Skip it' }],
+    }, baseState);
+    expect(step.replaced).toBe(false);
+    expect(step.q?.kind === 'reply' && step.q.choices.some((c) => c.key === 'done')).toBe(false);
+
+    // F7: aboutPull still matches PULL_IT when scopedSaveWords appends [cairvio-save: ...]
+    const scopedPull = scopedSaveWords(PULL_IT, { project: '0123456789abcdef', work: [{ topic: 'city-options', tree: 'a'.repeat(40) }] });
+    expect(aboutPull(scopedPull)).toBe(true);
   });
 });

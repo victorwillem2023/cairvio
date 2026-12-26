@@ -21,8 +21,8 @@ export function isWorkSaveLabel(label: string): boolean {
 /** Whether a question title is a handover or general next-step prompt rather than a question about a feature in the app. */
 export function isHandoverTitle(title: string): boolean {
   const clean = title.trim();
-  if (!clean.includes('?')) return true;
-  return /^(?:what(?:’s|'s)? next|what would you like to do(?: next)?|how does (?:it|this|that) look|does (?:it|this|that) (?:work|look)|(?:is|are) (?:it|this|that|everything|all) (?:ok|okay|good|ready|right|fine)|ready\b|all (?:good|set)\b|looks? good\b|are you happy\b|happy with\b|(?:shall|should|may|can|want me to|would you like me to) .*\b(?:save|commit|push|ship)\b)/i.test(clean);
+  if (!clean) return true;
+  return /^(?:what(?:’s|'s)? next|what would you like to do(?: next)?|how does (?:it|this|that) look|does (?:it|this|that) (?:work|look)|(?:is|are) (?:it|this|that|everything|all) (?:ok|okay|good|ready|right|fine)|ready\b|all (?:good|set)\b|looks? good\b|try it(?: out)?\b|are you happy\b|happy with\b|(?:shall|should|may|can|want me to|would you like me to) .*\b(?:save|commit|push|ship)\b)/i.test(clean);
 }
 
 /** Whether an agent's reply choice is trying to offer a commit/save button under this question. */

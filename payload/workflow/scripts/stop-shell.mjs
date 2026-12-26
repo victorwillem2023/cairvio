@@ -91,8 +91,9 @@ export function needsWords(command) {
   const merges = pull === 'merge' ? ['merge'] : [];
   // every git command that makes a commit: commit and merge, and cherry-pick, revert, am and rebase (stopping one is free)
   const commits = () => ['commit', 'merge', 'cherry-pick', 'revert', 'am', 'rebase'].some((n) => sub(`${n}(?!["']?\\s+--(?:abort|quit))`));
-  if (sub('push') || sub('send-pack') || session('push') || pull === 'push') return [...merges, ...(pull === 'push' && commits() ? ['commit'] : []), 'push'];
-  if (commits() || session('finish|commit-notes')) return [...merges, 'commit'];
+  const hasCommit = () => commits() || session('finish|commit-notes');
+  if (sub('push') || sub('send-pack') || session('push') || pull === 'push') return [...merges, 'push', ...(hasCommit() ? ['commit'] : [])];
+  if (hasCommit()) return [...merges, 'commit'];
   return merges;
 }
 

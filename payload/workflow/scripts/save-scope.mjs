@@ -16,7 +16,10 @@ const PROJ_RE = /^[0-9a-f]{16}$/;
 const TREE_RE = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const TOPIC_RE = /^[A-Za-z0-9._/@-]+$/;
 const QUOTED_RE = /["“”][^"“”]*["“”]|(^|\s)'[^'\n]*'(?=[\s.,!?;]|$)/g;
+const CAIRVIO_FOOTER = /(?:\r?\n){2}(?:From Cairvio: (?:where this work stands is in this file \(read it first\)|what I decided in another talk[^:\n]*)|What I get, and when it must still work, is in this file \(read it first\)[^:\n]*|What I see in the app now[^:\n]*):\r?\n(?:- [^\n]+(?:\r?\n|$))+$/;
 const SCOPE_TAIL = /\n*\[cairvio-save:\s+project=([0-9a-f]{16})\s+work=([A-Za-z0-9._/@=,-]+)\]\s*$/;
+/** Plain doc/note files agents legitimately touch during /ship (never code, tests, scripts, settings, or sign-off records). */
+const DOC_NOTE = /^(?!docs\/company\/(?:signoffs|signers)\.md$)(?:[^/]+\.md|docs\/(?!.*\.(?:[cm]js|[cm]?tsx?|jsx)$).+)$/i;
 const GIT_ENV = { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
 
 const gitSync = (cwd, args, env = GIT_ENV) => execFileSync('git', ['-c', 'core.quotepath=off', '-c', 'core.longpaths=true', ...args], {
@@ -85,9 +88,15 @@ export function formatSaveScope(scope) {
   return `${SAVE_MARK}project=${scope.project} work=${items.map((w) => `${w.topic}=${w.tree}`).join(',')}]`;
 }
 
+const stripFooters = (s) => {
+  let out = String(s ?? '');
+  while (CAIRVIO_FOOTER.test(out)) out = out.replace(CAIRVIO_FOOTER, '');
+  return out;
+};
+
 /** Strips a valid trailing Cairvio save scope marker so the person only sees plain words in the timeline. */
 export function stripSaveScope(text) {
-  return String(text ?? '').replace(SCOPE_TAIL, '');
+  return stripFooters(text).replace(SCOPE_TAIL, '');
 }
 
 /**
@@ -95,14 +104,14 @@ export function stripSaveScope(text) {
  * Never grants a yes by itself; a malformed unquoted marker sets `malformed: true` so the caller fails closed.
  */
 export function splitSaveScope(prompt) {
-  const raw = String(prompt ?? '');
-  const unq = raw.replace(QUOTED_RE, '$1 ');
+  const raw = String(prompt ?? ''), base = stripFooters(raw);
+  const unq = base.replace(QUOTED_RE, '$1 ');
   const hits = unq.match(/\[cairvio-save:/gi);
   if (!hits) return { text: raw, scope: null, malformed: false };
   if (hits.length > 1) return { text: '', scope: null, malformed: true };
-  const m = SCOPE_TAIL.exec(raw);
+  const m = SCOPE_TAIL.exec(base);
   if (!m) return { text: '', scope: null, malformed: true };
-  const before = raw.slice(0, m.index);
+  const before = base.slice(0, m.index);
   if (/\[cairvio-save:/i.test(before.replace(QUOTED_RE, '$1 '))) return { text: '', scope: null, malformed: true };
   const work = [], seen = new Set();
   for (const part of m[2].split(',')) {
@@ -123,35 +132,69 @@ const isCairvioBin = (t) => /(?:^|[\\/])cairvio(?:\.cmd|\.exe|\.ps1|\.mjs|@[\w.^
 
 /** Strips benign stderr redirections (2>&1, 2>/dev/null, 2>$null) before checking for file-writing redirections. */
 const withoutSafeRedir = (s) => s.replace(/\b2>(?:&1|\s*(?:\/dev\/null|\$null))\b/gi, '');
+/** Strips literal quoted heredoc commit messages (e.g. git commit -m "$(cat <<'EOF'\n...\nEOF\n)" or -F - <<'EOF'). */
+function withoutCommitHeredocs(s) {
+  let out = String(s ?? '').replace(/(\bgit(?:\.exe)?\b[^\n;&|]*\bcommit\b[^\n;&|]*?(?:-[a-z]*m|--message)[\s=]+)"\$\(\s*cat\s+<<-?\s*(['"])(\w+)\2[ \t]*\r?\n(?:[\s\S]*?\r?\n)?[ \t]*\3\s*\)"/gi, '$1""');
+  return out.replace(/(\bgit(?:\.exe)?\b[^\n;&|]*\bcommit\b[^\n;&|]*?(?:-F|--file)[\s=]+-\s*)<<-?\s*(['"])(\w+)\2[ \t]*\r?\n(?:[\s\S]*?\r?\n)?[ \t]*\3(?=[ \t]*(?:\r?\n|$))/gi, '$1');
+}
+
+function cleanSegment(seg) {
+  let bad = false;
+  const clean = withoutSafeRedir(seg).replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, (m) => {
+    if (m[0] === "'") return "''";
+    if (/(?:^|[^\\])\$\(/.test(m)) { bad = true; return m; }
+    if (m.includes('`')) {
+      const ticks = m.match(/`/g) ?? [];
+      const allPsQuote = !m.replace(/`\n?["']/g, '').includes('`');
+      const onePsEsc = ticks.length === 1 && /`\n?[nrt0abfv"'$]/.test(m);
+      if (!allPsQuote && !onePsEsc) { bad = true; return m; }
+    }
+    return '""';
+  });
+  return bad || /(?:^|[^\\])(?:\$\(|`)/.test(clean) || /[<>]/.test(clean) || WRITES.test(clean) ? null : clean;
+}
+
+function sessionCall(words) {
+  const first = (words[0] ?? '').replace(/\\/g, '/').split('/').at(-1).replace(/\.exe$/i, '').toLowerCase();
+  if (isCairvioBin(words[0] ?? '')) return sessionVerb(words.slice(1));
+  if (first === 'npx') {
+    let i = 1;
+    while (words[i] && /^(?:--no-install|-y|--yes|--)$/.test(words[i])) i++;
+    return isCairvioBin(words[i] ?? '') ? sessionVerb(words.slice(i + 1)) : null;
+  }
+  if (first === 'node') return /(?:^|[\\/])session\.mjs$/i.test(words[1] ?? '') ? sessionVerb(['session', ...words.slice(2)]) : null;
+  if (first === 'npm' && words[1] === 'run' && words[2] === 'session') return sessionVerb(['session', ...(words[3] === '--' ? words.slice(4) : words.slice(3))]);
+  return null;
+}
 
 /** Whether a shell segment is safe to run alongside a scoped save commit (navigation, read-only, git save, or cairvio session). */
 function safeSegment(seg) {
-  const noSingle = withoutSafeRedir(seg).replace(/'[^']*'/g, "''");
-  if (/(?:^|[^\\])(?:\$\(|`)/.test(noSingle)) return false;
-  const clean = noSingle.replace(/"(?:\\.|[^"\\])*"/g, '""');
-  if (/[<>]/.test(clean) || WRITES.test(clean)) return false;
+  if (cleanSegment(seg) === null) return false;
   const words = shellTokens(seg).flatMap(braced);
   const first = (words[0] ?? '').replace(/\\/g, '/').split('/').at(-1).replace(/\.exe$/i, '');
-  if (!first || SAFE_NAV.test(first) || LOOKS.test(first)) return !TAKES_AWAY.test(first);
+  if (!first || SAFE_NAV.test(first)) return true;
+  if (LOOKS.test(first)) return !TAKES_AWAY.test(first) && !/^(?:find|command)$/i.test(first);
   if (isGitBin(words[0] ?? '')) {
     const sub = gitSub(words.slice(1));
-    return Boolean(sub && SAFE_GIT.has(sub.verb));
+    if (!sub || sub.hasConfig || !SAFE_GIT.has(sub.verb)) return false;
+    if (/^(?:diff|log|show)$/.test(sub.verb) && sub.args.some((a) => /^--(?:output|ext-diff)(?:=|$)/.test(a))) return false;
+    if (sub.verb === 'branch' && sub.args.some((a) => /^-(?:[dDmMfFcC]|-[dfm]|-delete|--move|--copy|--force|--set-upstream)/.test(a))) return false;
+    return true;
   }
-  if (isCairvioBin(words[0] ?? '')) return sessionVerb(words.slice(1)) !== null;
-  if (/^(?:node|npm)$/i.test(first)) return /\bsession(?:\.mjs)?\b/.test(seg) && /--(?:finish|push|commit-notes)\b/.test(seg);
-  return false;
+  return sessionCall(words) !== null;
 }
 
 function gitSub(rest) {
-  let i = 0, dir = '';
+  let i = 0, dir = '', hasConfig = false;
   while (rest[i]?.startsWith('-')) {
     const [, name, value] = /^([^=]*)(?:=(.*))?$/.exec(rest[i]);
+    if (/^(?:-c|--config-env)$/.test(name)) hasConfig = true;
     if (/^(?:-C|--git-dir|--work-tree)$/.test(name)) {
       dir = (value ?? rest[i + 1] ?? '').replace(/(.)[\\/]\.git[\\/]?$/, '$1');
       i += value === undefined ? 2 : 1;
-    } else i += /^(?:-c|--namespace)$/.test(rest[i]) ? 2 : 1;
+    } else i += /^(?:-c|--config-env|--namespace)$/.test(name) && value === undefined ? 2 : 1;
   }
-  return rest[i] ? { dir, verb: rest[i].toLowerCase(), args: rest.slice(i + 1) } : null;
+  return rest[i] ? { dir, verb: rest[i].toLowerCase(), args: rest.slice(i + 1), hasConfig } : null;
 }
 
 function sessionVerb(rest) {
@@ -161,9 +204,25 @@ function sessionVerb(rest) {
   const args = rest.slice(i + 1);
   const f = args.indexOf('--finish');
   if (f >= 0) return { kind: 'finish', proj, topic: args[f + 1] ?? '' };
-  if (args.includes('--commit-notes')) return { kind: 'dir', proj };
+  if (args.includes('--commit-notes')) return { kind: 'commit-notes', proj };
   if (args.includes('--push')) return { kind: 'push', proj };
   return null;
+}
+
+function onlyDocChanges(folder, shownTree, nowTree) {
+  try {
+    if (gitSync(folder, ['cat-file', '-t', shownTree]) !== 'tree') return false;
+    const files = gitSync(folder, ['diff-tree', '-r', '--no-commit-id', '--name-only', shownTree, nowTree]).split(/\r?\n/).filter(Boolean);
+    return files.length > 0 && files.every((f) => DOC_NOTE.test(f));
+  } catch { return false; }
+}
+
+function onlyDocDirty(dir) {
+  try {
+    const raw = execFileSync('git', ['-c', 'core.quotepath=off', 'status', '--porcelain', '-uall'], { cwd: dir, env: GIT_ENV, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    const files = raw.split(/\r?\n/).filter(Boolean).map((l) => l.slice(3).replace(/^.* -> /, '').replace(/^"|"$/g, '')).filter((f) => !/^node_modules\/?$/.test(f));
+    return files.every((f) => DOC_NOTE.test(f));
+  } catch { return false; }
 }
 
 function worktreeForTopic(dir, topic) {
@@ -178,6 +237,7 @@ function worktreeForTopic(dir, topic) {
   return null;
 }
 
+const PS_IF_OK = /^if\s*\(\s*(?:\$\?|\$LASTEXITCODE\s*-eq\s*0)\s*\)\s*\{([\s\S]*)\}$/i;
 function collectTargets(read, cwd, real) {
   if (/\bGIT_(?:DIR|WORK_TREE)\b/.test(read)) return null;
   const to = (at, folder) => { const p = windowsDrive(folder); return /[$`%*]/.test(p) ? '\0' : real(resolve(at, p)); };
@@ -195,13 +255,16 @@ function collectTargets(read, cwd, real) {
       targets.push({ kind: 'dir', dir });
       return;
     }
-    const sv = isCairvioBin(words[0] ?? '') ? sessionVerb(words.slice(1)) : /\bsession(?:\.mjs)?\b/.test(seg) ? sessionVerb(['session', ...words.slice(words.findIndex((w) => /session(?:\.mjs)?$/i.test(w)) + 1)]) : null;
+    const sv = sessionCall(words);
     if (!sv || sv.kind === 'push') return;
     const dir = sv.proj ? to(shell.at, sv.proj) : shell.at;
     if (dir === '\0' || (sv.kind === 'finish' && !TOPIC_RE.test(sv.topic))) { bad = true; return; }
-    targets.push(sv.kind === 'finish' ? { kind: 'finish', dir, topic: sv.topic } : { kind: 'dir', dir });
+    targets.push(sv.kind === 'finish' ? { kind: 'finish', dir, topic: sv.topic } : { kind: sv.kind, dir });
   };
-  for (const raw of shellSegments(read).flatMap((s) => [s, ...blocksOf(s)])) shell.step(raw, inspect);
+  for (const s of shellSegments(read)) {
+    const ps = PS_IF_OK.exec(s.trim());
+    for (const raw of ps ? shellSegments(ps[1]) : [s, ...blocksOf(s)]) shell.step(raw, inspect);
+  }
   return bad || !targets.length ? null : targets;
 }
 
@@ -218,7 +281,7 @@ export function verifySaveScope(command, scope, ctx = {}) {
     return 'Stop point: this commit waits for the owner. Cairvio could not verify which work this Save button was for.';
   }
   const real = ctx.real ?? realOf;
-  const targets = collectTargets(asRun(command), cwd, real);
+  const targets = collectTargets(asRun(withoutCommitHeredocs(command)), cwd, real);
   if (!targets) {
     return 'Stop point: this commit waits for the owner. That Save button only counts for the work as shown, without other file changes in the same command.';
   }
@@ -227,6 +290,10 @@ export function verifySaveScope(command, scope, ctx = {}) {
     if (!mark || mark !== scope.project) {
       return 'Stop point: this commit waits for the owner. That Save button was for another project, so it does not count here.';
     }
+    if (t.kind === 'commit-notes') {
+      if (!onlyDocDirty(t.dir)) return 'Stop point: this commit waits for the owner. Only plain notes and docs in main can be saved alongside that Save button.';
+      continue;
+    }
     const topic = t.kind === 'finish' ? t.topic : branchOfSync(t.dir);
     const entry = scope.work.find((w) => w.topic === topic);
     if (!entry) {
@@ -234,7 +301,7 @@ export function verifySaveScope(command, scope, ctx = {}) {
     }
     const folder = t.kind === 'finish' ? worktreeForTopic(t.dir, t.topic) : t.dir;
     const tree = folder ? treeOfSync(folder) : null;
-    if (!tree || tree !== entry.tree) {
+    if (!tree || (tree !== entry.tree && !onlyDocChanges(folder, entry.tree, tree))) {
       return 'Stop point: this commit waits for the owner. The work changed after the Save button was shown, so that yes no longer counts. Show the newest work and ask again.';
     }
   }
